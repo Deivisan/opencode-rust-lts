@@ -233,6 +233,13 @@ impl ToolHost for CoreHost {
     }
 
     async fn session_prompt(&self, session_id: &str, text: &str, resume: Option<bool>) -> Result<(), String> {
+        // `SessionPrompt.prepare`'s `session.prompt` hook of the browser plugin: a subagent's session drops the grant it
+        // copied from its parent.
+        if let Some(key) = self.app.plugins.session_key(session_id)
+            && self.app.plugins.builtin_enabled(&key, crate::browser::PLUGIN_ID)
+        {
+            self.app.plugins.browsers.prompted(session_id);
+        }
         self.app
             .sessions
             .prompt(session_id, crate::session::PromptInput { text: text.into(), ..Default::default() })

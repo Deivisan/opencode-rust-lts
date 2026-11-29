@@ -117,6 +117,10 @@ impl PermissionContext for PermCtx {
                     }
                 }
             };
+            // opencode.browser's hook (a `post` plugin) applies the agent's own rules over an attachment's grant.
+            if plugins.builtin_enabled(&key, crate::browser::PLUGIN_ID) {
+                plugins.browsers.evaluate(&mut out);
+            }
             // opencode.config.policy registers its hook last (a `post` plugin): policies deny last.
             crate::policy::evaluate(&plugins.policies_at(&key), &mut out);
             out
@@ -143,6 +147,16 @@ impl App {
         let agents = Arc::new(RwLock::new(Agents::builtin(&global.home)));
         let global = Arc::new(global);
         let plugins = crate::plugins::Plugins::new(global.clone(), db.clone(), bus.clone(), &version);
+        {
+            let (db, agents) = (db.clone(), agents.clone());
+            plugins.browsers.set_rules(Arc::new(move |session_id: &str, agent: Option<&str>| {
+                let session = db.session_get(session_id).ok().flatten()?;
+                let agents = agents.read();
+                let id = agent.map(str::to_string).or(session.agent.clone()).unwrap_or_default();
+                let rules = agents.items.get(&id).map(|a| a.permissions.as_slice());
+                Some(crate::browser::configured_rules(rules, session.permissions.as_deref().unwrap_or(&[])))
+            }));
+        }
         let permissions = Arc::new(Permissions::new(Arc::new(PermCtx {
             db: db.clone(),
             bus: bus.clone(),

@@ -443,6 +443,7 @@ enum Notice {
 impl Plugins {
     pub fn new(global: Arc<oc_util::Global>, db: oc_storage::Database, bus: Bus, version: &str) -> Arc<Plugins> {
         let (changes, _) = broadcast::channel(256);
+        let cache = global.cache.clone();
         Arc::new_cyclic(|me| Plugins {
             global,
             claude: crate::claude_agent::ClaudeAgent::new(db.clone(), bus.clone(), me.clone()),
@@ -451,7 +452,7 @@ impl Plugins {
             copilot: crate::copilot::Copilot::new(bus.clone(), version),
             openai: Arc::new(crate::openai::OpenAi::new()),
             azure: Arc::default(),
-            browsers: crate::browser::Browsers::new(bus.clone(), version),
+            browsers: crate::browser::Browsers::new(bus.clone(), version, cache),
             warming: crate::warming::Warming::new(),
             catalogs: Mutex::new(HashMap::new()),
             bus,
@@ -939,8 +940,14 @@ impl Plugins {
             {
                 // Nothing configured and nothing running: built-ins only, no host needed.
                 state.fingerprint = Some(fingerprint);
+                let first = state.announced.is_none();
                 state.announced.get_or_insert_with(Vec::new);
                 state.report_plugins.get_or_insert_with(|| crate::skills::configured_plugins(location));
+                drop(locations);
+                // The browser plugin starts with the location: it first revokes the grants a crashed server left behind.
+                if first {
+                    self.browsers.reconcile_stale_grants(&oc_schema::types::LocationRef { directory: location.key.clone(), workspace_id: None });
+                }
                 return;
             }
             // Claim this configuration now: a second `ensure` for the same location (the runner and
@@ -1054,6 +1061,11 @@ impl Plugins {
         // The browser plugin's attachments end when it restarts or is disabled.
         if browser.is_some() && browser != self.browser_generation(&key) {
             self.browsers.restart(&key);
+        }
+        // A browser plugin that started or restarted first revokes the grants a crashed server left behind, as its
+        // `make` does.
+        if (first || browser != self.browser_generation(&key)) && self.browser_generation(&key).is_some() {
+            self.browsers.reconcile_stale_grants(&oc_schema::types::LocationRef { directory: key.clone(), workspace_id: None });
         }
         // So do the warming plugin's loops.
         if warming.is_some() && warming != self.generation_through(&key, crate::warming::PLUGIN_ID) {

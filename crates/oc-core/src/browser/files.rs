@@ -134,50 +134,294 @@ mod libc_codes {
     pub const EHOSTUNREACH: i32 = 65;
 }
 
-/// `BrowserFiles.read`: reads upload paths (relative to `directory`) on the server, at most 5 MiB in total.
-pub fn read(paths: &[String], directory: &Path) -> Result<Vec<File>, ToolError> {
+/// `BrowserFiles.read`: reads the authorized physical upload paths, at most 5 MiB in total. Each file keeps the
+/// display name of the path the agent gave (`names`).
+pub fn read(paths: &[PathBuf], names: &[PathBuf]) -> Result<Vec<File>, ToolError> {
     let mut files = Vec::with_capacity(paths.len());
-    for input in paths {
-        files.push(read_one(input, directory).map_err(|e| failure("read", e))?);
-    }
-    if files.iter().map(|f| f.data.len()).sum::<usize>() > MAX_FILE_BYTES {
-        return Err(failure(
-            "read",
-            NodeError::plain(
-                "The selected upload files exceed 5 MiB in total. Send fewer or smaller files; splitting them into one batch does not bypass the total limit.",
-            ),
-        ));
+    let mut remaining = MAX_FILE_BYTES as u64;
+    for (index, input) in paths.iter().enumerate() {
+        let name = node_basename(names.get(index).unwrap_or(input));
+        let file = read_one(input, name, &mut remaining).map_err(|e| failure("read", e))?;
+        files.push(file);
     }
     Ok(files)
 }
 
-fn read_one(input: &str, directory: &Path) -> Result<File, NodeError> {
-    let path = crate::session::relative_join(directory, input);
-    let directory_error = || NodeError::plain("Upload paths must name files, not directories. Select a server-local file.");
-    let mut file = match std::fs::File::open(&path) {
+fn read_one(path: &Path, name: String, remaining: &mut u64) -> Result<File, NodeError> {
+    let regular = || NodeError::plain("Upload paths must name regular files.");
+    let mut file = match std::fs::File::open(path) {
         Ok(file) => file,
         // Windows refuses to open a directory as a file; libuv opens it, and `fstat` then finds the directory.
-        Err(_) if cfg!(windows) && path.is_dir() => return Err(directory_error()),
-        Err(e) => return Err(NodeError::fs(&e, "open", Some(&path))),
+        Err(_) if cfg!(windows) && path.is_dir() => return Err(regular()),
+        Err(e) => return Err(NodeError::fs(&e, "open", Some(path))),
     };
     let stat = file.metadata().map_err(|e| NodeError::fs(&e, "fstat", None))?;
     if !stat.is_file() {
-        return Err(directory_error());
+        return Err(regular());
     }
-    if stat.len() > MAX_FILE_BYTES as u64 {
-        return Err(NodeError::plain(format!(
-            "Upload is {} bytes; the limit is {MAX_FILE_BYTES} bytes (5 MiB). Select a smaller file; do not retry the same upload.",
-            stat.len()
-        )));
+    if stat.len() > *remaining {
+        return Err(NodeError::plain("The selected upload files exceed 5 MiB in total."));
     }
-    let mut data = Vec::with_capacity(stat.len() as usize);
-    file.read_to_end(&mut data).map_err(|e| NodeError::fs(&e, "read", None))?;
-    Ok(File {
-        id: format!("file_{}", uuid::Uuid::new_v4()),
-        name: basename(input).to_string(),
-        mime: mime(&extname(input).to_lowercase()).to_string(),
-        data,
-    })
+    let mut data = vec![0u8; stat.len() as usize];
+    let mut offset = 0;
+    while offset < data.len() {
+        let read = file.read(&mut data[offset..]).map_err(|e| NodeError::fs(&e, "read", None))?;
+        if read == 0 {
+            return Err(NodeError::plain("The upload file changed while it was being read."));
+        }
+        offset += read;
+    }
+    *remaining -= data.len() as u64;
+    Ok(File { id: format!("file_{}", uuid::Uuid::new_v4()), mime: mime(&extname(&name).to_lowercase()).to_string(), name, data })
+}
+
+/// `path.basename` of a server path.
+fn node_basename(path: &Path) -> String {
+    let text = path.to_string_lossy();
+    if cfg!(windows) {
+        return text.rsplit(['/', '\\']).find(|p| !p.is_empty()).unwrap_or_default().to_string();
+    }
+    basename(&text).to_string()
+}
+
+/// `BrowserFiles.uploadPath`: an upload path as the server resolves it, `~` included.
+pub fn upload_path(directory: &Path, input: &str, home: &Path) -> PathBuf {
+    oc_tools::file_access::resolve_path(directory, input, home)
+}
+
+/// `BrowserFiles.physical`: each upload path with its links resolved.
+pub fn physical(paths: &[PathBuf]) -> Result<Vec<PathBuf>, ToolError> {
+    paths
+        .iter()
+        .map(|path| std::fs::canonicalize(path).map(strip_verbatim).map_err(|e| failure("read", NodeError::fs(&e, "realpath", Some(path)))))
+        .collect()
+}
+
+/// `realpath` without Windows' `\\?\` prefix.
+pub(crate) fn strip_verbatim(path: PathBuf) -> PathBuf {
+    #[cfg(windows)]
+    {
+        let text = path.to_string_lossy();
+        if let Some(rest) = text.strip_prefix(r"\\?\UNC\") {
+            return PathBuf::from(format!(r"\\{rest}"));
+        }
+        if let Some(rest) = text.strip_prefix(r"\\?\") {
+            return PathBuf::from(rest);
+        }
+    }
+    path
+}
+
+/// `BrowserFiles.authorize`: the read or edit permission for server paths, with `external_directory` first for the ones
+/// outside the workspace and project, as core's `FileAccess` names its lexical resources.
+pub async fn authorize(ctx: &oc_tools::ToolContext, action: &str, paths: &[PathBuf]) -> Result<(), ToolError> {
+    use oc_tools::util::{contains, relative};
+    if ctx.workspace_id.is_some() {
+        return Err(ToolError::new("Browser file transfers require a server-local workspace."));
+    }
+    let directory = &ctx.directory;
+    let project = &ctx.worktree;
+    let root = project.parent().is_none();
+    let outside: Vec<&PathBuf> = paths.iter().filter(|file| !contains(directory, file) && (root || !contains(project, file))).collect();
+    let slashes = |path: String| path.replace('\\', "/");
+    let metadata = || {
+        let listed: Vec<String> = paths.iter().map(|p| p.display().to_string()).collect();
+        oc_tools::tool::meta(vec![("input", serde_json::json!({ "paths": listed }))])
+    };
+    if !outside.is_empty() {
+        let mut resources: Vec<String> = Vec::new();
+        for file in &outside {
+            let parent = oc_tools::util::dirname(file);
+            let resource = slashes(parent.join("*").display().to_string());
+            if !resources.contains(&resource) {
+                resources.push(resource);
+            }
+        }
+        let request = ctx.permission("external_directory", resources, Some(vec![]), Some(metadata()));
+        ctx.host.ask_permission(request).await.map_err(permission_error)?;
+    }
+    let resources: Vec<String> = paths
+        .iter()
+        .map(|file| {
+            if outside.contains(&file) {
+                slashes(file.display().to_string())
+            } else {
+                let rel = relative(directory, file);
+                slashes(if rel.is_empty() { ".".into() } else { rel })
+            }
+        })
+        .collect();
+    let save = if !outside.is_empty() || resources.iter().any(|r| r.contains(['*', '?'])) { vec![] } else { resources.clone() };
+    let request = ctx.permission(action, resources, Some(save), Some(metadata()));
+    ctx.host.ask_permission(request).await.map_err(permission_error)
+}
+
+/// The plugin context's `permission.assert`: a rejection with a reason is a tool failure, a plain one a defect.
+pub(crate) fn permission_error(error: oc_tools::host::PermissionError) -> ToolError {
+    use oc_tools::host::PermissionError;
+    match error {
+        PermissionError::Blocked { message } => ToolError::with_cause(message.clone(), ErrorCause::PermissionRejected(message)),
+        PermissionError::Corrected { feedback } => ToolError::with_cause(feedback.clone(), ErrorCause::PermissionRejected(feedback)),
+        other => other.into_tool_error(String::new()),
+    }
+}
+
+/// A tool failure with a code (`metadata.code`) the caller reads apart from its message.
+pub(crate) fn coded(error: ToolError, code: &str) -> ToolError {
+    error.with_metadata(oc_tools::tool::meta(vec![("code", serde_json::json!(code))]))
+}
+
+/// What `BrowserFiles.entry` decides about a path from its text alone.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Entry {
+    /// Text that is no path.
+    Unresolved,
+    /// A path that leaves the workspace, or a `file:` address of another host.
+    Outside { absolute: PathBuf },
+    /// A name the desktop cannot open.
+    Invalid { absolute: PathBuf },
+    /// The entry relative to the workspace, with forward slashes.
+    Inside { absolute: PathBuf, entry: String },
+}
+
+/// `BrowserFiles.entry`: the workspace entry a path or `file:` address names, decided from its text alone: the address
+/// and its percent-encoding decoded, a line suffix dropped, `.` and `..` resolved. `None` for an address that is no
+/// file.
+pub fn entry(path: &str, directory: &Path) -> Option<Entry> {
+    use oc_tools::util::{contains, relative, resolve};
+    let value = super::tools::js_trim(path);
+    let file = value.len() >= 5 && value[..5].eq_ignore_ascii_case("file:");
+    if address(value) && !file {
+        return None;
+    }
+    let Some(local) = local_path(value, file) else { return Some(Entry::Unresolved) };
+    if local.is_empty() {
+        return Some(Entry::Outside { absolute: PathBuf::from(value) });
+    }
+    static LINE: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| {
+        regex::Regex::new(r"(?i)(?:#L[0-9]+(?:C[0-9]+)?(?:-L?[0-9]+(?:C[0-9]+)?)?|:[0-9]+(?::[0-9]+)?(?:-[0-9]+(?::[0-9]+)?)?:?)$").expect("valid regex")
+    });
+    let plain = LINE.replace(&local, "");
+    let absolute = resolve(directory, &oc_tools::file_access::windows_path(&plain));
+    if !contains(directory, &absolute) {
+        return Some(Entry::Outside { absolute });
+    }
+    let name = relative(directory, &absolute).replace('\\', "/");
+    if !name.is_empty() && !super::preview::preview_path(&name, cfg!(windows)) {
+        return Some(Entry::Invalid { absolute });
+    }
+    Some(Entry::Inside { absolute, entry: name })
+}
+
+/// A `file:` address as a local path, with forward slashes: empty for one that names another host, `None` for text
+/// that is no address or path at all.
+fn local_path(value: &str, file: bool) -> Option<String> {
+    if !file {
+        return Some(value.replace('\\', "/"));
+    }
+    let url = url::Url::parse(value).ok()?;
+    if url.host_str().is_some_and(|h| !h.is_empty()) {
+        return Some(String::new());
+    }
+    file_url_to_path(&url).map(|p| p.replace('\\', "/"))
+}
+
+/// Node's `fileURLToPath` for a URL without a host.
+fn file_url_to_path(url: &url::Url) -> Option<String> {
+    let pathname = url.path();
+    let lower = pathname.to_ascii_lowercase();
+    if cfg!(windows) {
+        if lower.contains("%2f") || lower.contains("%5c") {
+            return None;
+        }
+        let decoded = percent_encoding::percent_decode_str(pathname).decode_utf8().ok()?.replace('/', "\\");
+        let bytes = decoded.as_bytes();
+        // `\\C:\x` → `C:\x`; a path without a drive letter is invalid.
+        if bytes.len() < 3 || !bytes[1].is_ascii_alphabetic() || bytes[2] != b':' {
+            return None;
+        }
+        return Some(decoded[1..].to_string());
+    }
+    if lower.contains("%2f") {
+        return None;
+    }
+    Some(String::from_utf8_lossy(&percent_encoding::percent_decode_str(pathname).collect::<Vec<u8>>()).into_owned())
+}
+
+/// `BrowserFiles.address`: whether a preview path is an address with a scheme, such as https:, skill: or file:. A drive
+/// letter is no scheme.
+pub fn address(path: &str) -> bool {
+    static SCHEME: std::sync::LazyLock<regex::Regex> =
+        std::sync::LazyLock::new(|| regex::Regex::new(r"(?i)^[a-z][a-z0-9+.-]+:").expect("valid regex"));
+    SCHEME.is_match(super::tools::js_trim(path))
+}
+
+/// Where `BrowserFiles.locate` found a path.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Located {
+    pub absolute: PathBuf,
+    pub found: bool,
+    pub directory: bool,
+    pub outside: bool,
+    pub invalid: bool,
+}
+
+/// `BrowserFiles.locate`: resolves and authorizes the exact entry (`approve` asks for each name it reads). A missing
+/// path never triggers a search of unapproved directories.
+pub async fn locate<F, Fut>(path: &str, directory: &Path, approve: F) -> Result<Option<Located>, ToolError>
+where
+    F: Fn(PathBuf) -> Fut,
+    Fut: std::future::Future<Output = Result<(), ToolError>>,
+{
+    let Some(resolved) = entry(path, directory) else { return Ok(None) };
+    let invalid = || {
+        coded(ToolError::new("This path does not resolve to a file inside the workspace."), "unresolved_path")
+    };
+    let missing = |absolute: PathBuf| Located { absolute, found: false, directory: false, outside: false, invalid: false };
+    let absolute = match resolved {
+        Entry::Unresolved => return Err(invalid()),
+        // Outside and invalid names are refused lexically, without querying the filesystem or prompting to read them.
+        Entry::Outside { absolute } => return Ok(Some(Located { outside: true, ..missing(absolute) })),
+        Entry::Invalid { absolute } => return Ok(Some(Located { invalid: true, ..missing(absolute) })),
+        Entry::Inside { absolute, .. } => absolute,
+    };
+    approve(absolute.clone()).await?;
+    let target = match workspace_target(&absolute, &[directory.to_path_buf()]) {
+        Ok(target) => target,
+        Err(e) if matches!(errno(&e).0, "ENOENT" | "ENOTDIR") => return Ok(Some(missing(absolute))),
+        Err(_) => return Err(invalid()),
+    };
+    let Some(target) = target else { return Ok(Some(Located { outside: true, ..missing(absolute) })) };
+    // The physical file, named under the workspace as the session spells it: a workspace reached through a symlink
+    // (macOS's /var is /private/var) keeps its own path, and only a link inside it to another entry needs approval.
+    let root = std::fs::canonicalize(directory).map(strip_verbatim).map_err(|_| invalid())?;
+    let physical = oc_tools::util::resolve(directory, &oc_tools::util::relative(&root, &target));
+    if physical != absolute {
+        approve(physical.clone()).await?;
+    }
+    let info = std::fs::metadata(&target).map_err(|_| invalid())?;
+    Ok(Some(Located { absolute: physical, found: info.is_file(), directory: info.is_dir(), outside: false, invalid: false }))
+}
+
+/// `workspaceTarget`: the physical file when both the name and its resolved target are within the same workspace
+/// root. Physical names compare exactly, even on Windows: individual NTFS directories can be case sensitive.
+pub fn workspace_target(file: &Path, roots: &[PathBuf]) -> std::io::Result<Option<PathBuf>> {
+    let candidates: Vec<&PathBuf> = roots
+        .iter()
+        .filter(|root| {
+            let child = oc_tools::util::relative(root, file);
+            child != ".." && !child.starts_with(&format!("..{}", std::path::MAIN_SEPARATOR)) && !Path::new(&child).is_absolute()
+        })
+        .collect();
+    if candidates.is_empty() {
+        return Ok(None);
+    }
+    let target = strip_verbatim(std::fs::canonicalize(file)?);
+    let mut directories = Vec::with_capacity(candidates.len());
+    for root in candidates {
+        directories.push(strip_verbatim(std::fs::canonicalize(root)?));
+    }
+    Ok(directories.iter().any(|root| target.starts_with(root)).then_some(target))
 }
 
 fn mime(extension: &str) -> &'static str {
@@ -249,8 +493,28 @@ pub struct Saved {
     pub path: PathBuf,
 }
 
-/// `BrowserFiles.save`: writes captures under a fresh `<tmp>/opencode-browser-XXXXXX/<index>/<name>`.
-pub fn save(files: &[File]) -> Result<Vec<Saved>, ToolError> {
+/// `BrowserFiles.exportRoot`: a session owns one private cache tree. Neither file names nor session IDs are
+/// interpreted as directory paths.
+pub fn export_root(cache: &Path, session_id: &str) -> PathBuf {
+    use sha2::Digest;
+    cache.join("browser-exports").join(hex::encode(sha2::Sha256::digest(session_id.as_bytes())))
+}
+
+/// Where one result's files are saved (`BrowserFiles.exportPaths`): `<root>/<uuid>/<index>/<name>`.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Plan {
+    pub directory: PathBuf,
+    pub paths: Vec<PathBuf>,
+}
+
+pub fn export_paths(files: &[File], root: &Path) -> Plan {
+    let directory = root.join(uuid::Uuid::new_v4().to_string());
+    let paths = files.iter().enumerate().map(|(index, file)| directory.join(index.to_string()).join(capture_name(&file.name))).collect();
+    Plan { directory, paths }
+}
+
+/// `BrowserFiles.save`: writes captures to their planned paths, private to the server's user.
+pub fn save(files: &[File], plan: &Plan) -> Result<Vec<Saved>, ToolError> {
     if files.is_empty() {
         return Ok(vec![]);
     }
@@ -262,62 +526,33 @@ pub fn save(files: &[File]) -> Result<Vec<Saved>, ToolError> {
             ),
         ));
     }
-    let directory = mkdtemp(&tmpdir().join("opencode-browser-")).map_err(|e| failure("save", e))?;
+    let mkdir = |path: &Path, recursive: bool| -> Result<(), NodeError> {
+        let mut builder = std::fs::DirBuilder::new();
+        builder.recursive(recursive);
+        #[cfg(unix)]
+        std::os::unix::fs::DirBuilderExt::mode(&mut builder, 0o700);
+        builder.create(path).map_err(|e| NodeError::fs(&e, "mkdir", Some(path)))
+    };
+    let parent = oc_tools::util::dirname(&plan.directory);
+    mkdir(&parent, true).map_err(|e| failure("save", e))?;
+    mkdir(&plan.directory, false).map_err(|e| failure("save", e))?;
     let mut out = Vec::with_capacity(files.len());
-    for (index, file) in files.iter().enumerate() {
-        let name = capture_name(&file.name);
-        let parent = directory.join(index.to_string());
-        std::fs::create_dir(&parent).map_err(|e| failure("save", NodeError::fs(&e, "mkdir", Some(&parent))))?;
-        let path = parent.join(&name);
-        write_new(&path, &file.data).map_err(|e| failure("save", NodeError::fs(&e, "open", Some(&path))))?;
-        out.push(Saved { id: file.id.clone(), name: file.name.clone(), mime: file.mime.clone(), bytes: file.data.len(), path });
+    for (file, path) in files.iter().zip(&plan.paths) {
+        mkdir(&oc_tools::util::dirname(path), false).map_err(|e| failure("save", e))?;
+        write_new(path, &file.data).map_err(|e| failure("save", NodeError::fs(&e, "open", Some(path))))?;
+        out.push(Saved { id: file.id.clone(), name: file.name.clone(), mime: file.mime.clone(), bytes: file.data.len(), path: path.clone() });
     }
     Ok(out)
 }
 
 fn write_new(path: &Path, data: &[u8]) -> std::io::Result<()> {
     use std::io::Write;
-    let mut file = std::fs::OpenOptions::new().write(true).create_new(true).open(path)?;
-    file.write_all(data)
-}
-
-/// Node's `os.tmpdir()`: `TMPDIR`, `TMP` or `TEMP`, else `/tmp`, without a trailing slash.
-fn tmpdir() -> PathBuf {
+    let mut options = std::fs::OpenOptions::new();
+    options.write(true).create_new(true);
     #[cfg(unix)]
-    {
-        let value = ["TMPDIR", "TMP", "TEMP"]
-            .iter()
-            .find_map(|k| std::env::var(k).ok().filter(|v| !v.is_empty()))
-            .unwrap_or_else(|| "/tmp".to_string());
-        let trimmed = if value.len() > 1 { value.trim_end_matches('/') } else { value.as_str() };
-        PathBuf::from(if trimmed.is_empty() { "/" } else { trimmed })
-    }
-    #[cfg(not(unix))]
-    {
-        std::env::temp_dir()
-    }
-}
-
-/// `fs.mkdtemp(prefix)`: `prefix` + six random alphanumerics, created with mode 0700.
-fn mkdtemp(prefix: &Path) -> Result<PathBuf, NodeError> {
-    use rand::Rng;
-    const CHARS: &[u8] = b"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
-    let mut rng = rand::rng();
-    loop {
-        let suffix: String = (0..6).map(|_| CHARS[rng.random_range(0..CHARS.len())] as char).collect();
-        let path = PathBuf::from(format!("{}{suffix}", prefix.display()));
-        let mut builder = std::fs::DirBuilder::new();
-        #[cfg(unix)]
-        std::os::unix::fs::DirBuilderExt::mode(&mut builder, 0o700);
-        match builder.create(&path) {
-            Ok(()) => return Ok(path),
-            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
-            Err(e) => {
-                let template = PathBuf::from(format!("{}XXXXXX", prefix.display()));
-                return Err(NodeError::fs(&e, "mkdtemp", Some(&template)));
-            }
-        }
-    }
+    std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
+    let mut file = options.open(path)?;
+    file.write_all(data)
 }
 
 /// `captureName`: a file name that cannot leave its directory or name a Windows device.
@@ -416,35 +651,130 @@ mod tests {
             mime: "text/plain".into(),
             data: name.as_bytes().to_vec(),
         };
-        let saved = save(&[file(".."), file("."), file("CON.txt"), file("lpt1"), file("report.html")]).unwrap();
+        let files = [file(".."), file("."), file("CON.txt"), file("lpt1"), file("report.html")];
+        let root = std::env::temp_dir().join(format!("ocd-browser-exports-{}", uuid::Uuid::new_v4()));
+        let saved = save(&files, &export_paths(&files, &root)).unwrap();
         let names: Vec<String> = saved.iter().map(|s| s.path.file_name().unwrap().to_string_lossy().into_owned()).collect();
         assert_eq!(names, ["capture", "capture", "capture", "capture", "report.html"]);
         assert_eq!(saved.iter().map(|s| s.name.as_str()).collect::<Vec<_>>(), ["..", ".", "CON.txt", "lpt1", "report.html"]);
         assert_eq!(std::fs::read_to_string(&saved[0].path).unwrap(), "..");
-        let root = saved[0].path.parent().unwrap().parent().unwrap().to_path_buf();
-        assert!(root.file_name().unwrap().to_string_lossy().starts_with("opencode-browser-"));
+        // `<root>/<uuid>/<index>/<name>`, private to the server's user.
+        assert_eq!(saved[0].path.parent().unwrap().parent().unwrap().parent().unwrap(), root);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            assert_eq!(std::fs::metadata(&saved[0].path).unwrap().permissions().mode() & 0o777, 0o600);
+            assert_eq!(std::fs::metadata(saved[0].path.parent().unwrap()).unwrap().permissions().mode() & 0o777, 0o700);
+        }
         std::fs::remove_dir_all(root).unwrap();
     }
 
     #[test]
-    fn uploads_report_server_paths_and_limits() {
+    fn a_session_owns_one_hashed_export_tree() {
+        let root = export_root(Path::new("/cache"), "ses_1");
+        assert_eq!(root, Path::new("/cache/browser-exports").join(hex::encode(<sha2::Sha256 as sha2::Digest>::digest(b"ses_1"))));
+        assert_ne!(export_root(Path::new("/cache"), "../ses_1"), root);
+    }
+
+    #[test]
+    fn uploads_read_the_authorized_regular_file_and_keep_its_display_name() {
         let dir = std::env::temp_dir().join(format!("ocd-browser-files-{}", uuid::Uuid::new_v4()));
         std::fs::create_dir_all(dir.join("sub")).unwrap();
         std::fs::write(dir.join("a.PNG"), b"png").unwrap();
-        let files = read(&["a.PNG".into()], &dir).unwrap();
+        let paths = vec![dir.join("a.PNG")];
+        let files = read(&physical(&paths).unwrap(), &paths).unwrap();
         assert_eq!((files[0].name.as_str(), files[0].mime.as_str(), files[0].data.as_slice()), ("a.PNG", "image/png", &b"png"[..]));
         assert!(files[0].id.starts_with("file_") && files[0].id.len() == 41);
-        let missing = read(&["missing.txt".into()], &dir).unwrap_err();
+        let missing = physical(&[dir.join("missing.txt")]).unwrap_err();
         assert_eq!(
             missing.message,
             format!(
-                "Cannot read browser files on the server. Upload paths are on the server, not the desktop. Check that each path exists, is a file, and is readable on the server; correct paths or select smaller files before retrying. Details: ENOENT: no such file or directory, open '{}'",
+                "Cannot read browser files on the server. Upload paths are on the server, not the desktop. Check that each path exists, is a file, and is readable on the server; correct paths or select smaller files before retrying. Details: ENOENT: no such file or directory, realpath '{}'",
                 dir.join("missing.txt").display()
             )
         );
-        let directory = read(&["sub".into()], &dir).unwrap_err();
-        assert!(directory.message.ends_with("Details: Upload paths must name files, not directories. Select a server-local file."));
+        let directory = read(&[dir.join("sub")], &[dir.join("sub")]).unwrap_err();
+        assert!(directory.message.ends_with("Details: Upload paths must name regular files."), "{}", directory.message);
         std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn upload_paths_resolve_on_the_server() {
+        let home = Path::new("/home/user");
+        assert_eq!(upload_path(Path::new("/work"), "a.txt", home), Path::new("/work/a.txt"));
+        assert_eq!(upload_path(Path::new("/work"), "../b.txt", home), Path::new("/b.txt"));
+        assert_eq!(upload_path(Path::new("/work"), "~/c.txt", home), Path::new("/home/user/c.txt"));
+        assert_eq!(upload_path(Path::new("/work"), "~", home), Path::new("/home/user"));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn entries_are_decided_from_their_text() {
+        let dir = Path::new("/work");
+        assert_eq!(entry("https://example.com/report.html", dir), None);
+        assert_eq!(entry("skill://browser/SKILL.md", dir), None);
+        assert_eq!(entry("site/index.html#L2", dir), Some(Entry::Inside { absolute: dir.join("site/index.html"), entry: "site/index.html".into() }));
+        assert_eq!(entry(" site/index.html:3:4 ", dir), Some(Entry::Inside { absolute: dir.join("site/index.html"), entry: "site/index.html".into() }));
+        assert_eq!(entry("file:///work/a%20b.html", dir), Some(Entry::Inside { absolute: dir.join("a b.html"), entry: "a b.html".into() }));
+        assert_eq!(entry("file://localhost/work/x.html", dir), Some(Entry::Inside { absolute: dir.join("x.html"), entry: "x.html".into() }));
+        assert_eq!(entry("file://server/work/x.html", dir), Some(Entry::Outside { absolute: "file://server/work/x.html".into() }));
+        assert_eq!(entry("file:///work/a%2Fb.html", dir), Some(Entry::Unresolved));
+        assert_eq!(entry("../x.html", dir), Some(Entry::Outside { absolute: "/x.html".into() }));
+        assert_eq!(entry("site/\u{1}.html", dir), Some(Entry::Invalid { absolute: dir.join("site/\u{1}.html") }));
+        assert_eq!(entry(".", dir), Some(Entry::Inside { absolute: dir.into(), entry: String::new() }));
+        assert!(address("https://x") && address("skill:x") && address("file:/x") && !address("C:/x") && !address("x.html"));
+    }
+
+    /// tools.test.ts "a workspace file's path resolves the way the file panel resolves it".
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn a_workspace_files_path_resolves_the_way_the_file_panel_resolves_it() {
+        let directory = std::fs::canonicalize(std::env::temp_dir()).unwrap().join(format!("ocd-browser-preview-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(directory.join("site/docs")).unwrap();
+        std::fs::write(directory.join("site/index.html"), "<h1>hi</h1>").unwrap();
+        let free = |_: PathBuf| async { Ok::<(), ToolError>(()) };
+        let locate_in = |path: String, dir: PathBuf| async move { locate(&path, &dir, free).await.unwrap() };
+        let page = directory.join("site/index.html");
+        std::os::unix::fs::symlink(&directory, directory.join("site/docs/other")).unwrap();
+        let narrower = directory.join("site/docs");
+        for path in [page.display().to_string(), "../index.html".into(), "other/site/index.html".into()] {
+            assert!(locate_in(path.clone(), narrower.clone()).await.unwrap().outside, "{path}");
+        }
+        let found = Located { absolute: page.clone(), found: true, directory: false, outside: false, invalid: false };
+        // A backslash is a separator on every server, as it is in the pane.
+        for path in ["site/index.html", "./site/index.html", "site\\index.html", "site/index.html:3", "site/index.html#L2"] {
+            assert_eq!(locate_in(path.into(), directory.clone()).await, Some(found.clone()), "{path}");
+        }
+        assert_eq!(locate_in(page.display().to_string(), directory.clone()).await, Some(found.clone()));
+        let url = url::Url::from_file_path(&page).unwrap().to_string();
+        assert_eq!(locate_in(url, directory.clone()).await, Some(found.clone()));
+        // No implicit directory walk for an agent: it has permission only for the exact entry it named.
+        assert!(!locate_in("index.html".into(), directory.clone()).await.unwrap().found);
+        let missing = Located { absolute: directory.join("missing.html"), found: false, directory: false, outside: false, invalid: false };
+        assert_eq!(locate_in("missing.html".into(), directory.clone()).await, Some(missing));
+        assert!(!locate_in(directory.join("nowhere/x.png").display().to_string(), directory.clone()).await.unwrap().found);
+        let folder = Located { absolute: directory.join("site/docs"), found: false, directory: true, outside: false, invalid: false };
+        for path in ["site/docs", "site\\docs"] {
+            assert_eq!(locate_in(path.into(), directory.clone()).await, Some(folder.clone()), "{path}");
+        }
+        for path in ["https://example.com/report.html", "skill://browser/SKILL.md"] {
+            assert_eq!(locate_in(path.into(), directory.clone()).await, None);
+        }
+        // A workspace reached through a link (macOS's tmpdir is under /private) keeps its own spelling and asks once.
+        let linked = PathBuf::from(format!("{}-link", directory.display()));
+        std::os::unix::fs::symlink(&directory, &linked).unwrap();
+        let approved = std::sync::Mutex::new(Vec::new());
+        let through = locate("site/index.html", &linked, |absolute| {
+            approved.lock().unwrap().push(absolute);
+            async { Ok(()) }
+        })
+        .await
+        .unwrap();
+        assert_eq!(through, Some(Located { absolute: linked.join("site/index.html"), found: true, directory: false, outside: false, invalid: false }));
+        assert_eq!(*approved.lock().unwrap(), vec![linked.join("site/index.html")]);
+        std::fs::remove_file(&linked).unwrap();
+        std::fs::remove_dir_all(&directory).unwrap();
     }
 
     #[test]

@@ -738,6 +738,9 @@ impl Parser {
             if contains_esc {
                 return Err(self.raise(start, "'import.meta' must not contain escaped characters"));
             }
+            if self.classic {
+                return Err(self.raise(start, "Cannot use 'import.meta' outside a module"));
+            }
             // `allowImportExportEverywhere` lets `import.meta` parse outside a module; it is unsupported when reached.
             Ok(Expr::Unsupported { kind: "MetaProperty", loc: self.finish_loc(start, start_loc) })
         } else {

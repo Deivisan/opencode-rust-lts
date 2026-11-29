@@ -406,6 +406,10 @@ impl Engine {
         self.app.plugins.await_activation(&loc.key).await;
         // The OpenCode Console plugin's hook: a person's prompt starts the session's watch wake count over.
         oc_core::console_watches::prompted(&loc.key, id);
+        // The browser plugin's hook: a subagent's session drops the browser grant it copied from its parent.
+        if self.app.plugins.builtin_enabled(&loc.key, oc_core::browser::PLUGIN_ID) {
+            self.app.plugins.browsers.prompted(id);
+        }
         let mut body = body;
         if self.app.plugins.has_hook(&loc.key, "session.prompt", None) {
             let message_id = body.id.clone().unwrap_or_else(oc_schema::id::message);

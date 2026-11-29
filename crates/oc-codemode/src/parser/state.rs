@@ -168,6 +168,9 @@ pub(super) struct Parser {
     pub exports: std::collections::HashSet<String>,
     /// The id of the last class [`Parser::parse_class`] parsed, for the export checks (the AST keeps no class id).
     pub last_class_id: Option<ast::Ident>,
+    /// acorn's defaults for a classic script (`new vm.Script` / `<script>`): no `return` or `await` outside functions
+    /// and no `import`/`export` declarations or `import.meta`.
+    pub classic: bool,
 }
 
 /// Deepest nesting the parser allows before failing with "Maximum call stack size exceeded" (where acorn would run out
@@ -212,6 +215,7 @@ impl Parser {
             exports: std::collections::HashSet::new(),
             last_class_id: None,
             depth: 0,
+            classic: false,
         };
         p.strict = p.strict_directive(0);
         if p.input.len() >= 2 && p.input[0] == b'#' as u16 && p.input[1] == b'!' as u16 {
@@ -607,8 +611,13 @@ impl Parser {
                 return flags & SCOPE_ASYNC > 0;
             }
         }
-        // allowAwaitOutsideFunction
-        true
+        // allowAwaitOutsideFunction, which a classic script does not have.
+        !self.classic
+    }
+
+    /// acorn's `inFunction`.
+    pub(super) fn in_function(&self) -> bool {
+        self.current_var_scope().flags & SCOPE_FUNCTION > 0
     }
 
     pub(super) fn allow_super(&self) -> bool {

@@ -71,3 +71,12 @@ pub fn validate_regexp(pattern: &str, flags: &str) -> Result<(), String> {
 pub fn parse(source: &str) -> Result<crate::ast::Program, ParseError> {
     state::Parser::new(source).parse_program()
 }
+
+/// Whether `source` parses as a classic script (`new vm.Script(source)` compiles it): acorn's defaults, so a
+/// `return` or `await` outside a function, `import`/`export` declarations and `import.meta` are syntax errors. The
+/// parser recurses, so call it on a thread with a large stack.
+pub fn compiles_as_script(source: &str) -> bool {
+    let mut parser = state::Parser::new(source);
+    parser.classic = true;
+    parser.parse_program().is_ok()
+}

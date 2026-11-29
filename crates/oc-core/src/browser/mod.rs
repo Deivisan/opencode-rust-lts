@@ -13,12 +13,20 @@
 //! - `tools.ts` → [`tools`]: the 45 operations of `Browser.Operations` as Code Mode tools, with the
 //!   definitions upstream's tool runtime exports (`assets/browser/schemas.json`, regenerated with
 //!   `scripts/browser-schemas.ts`), URL normalization, result validation and capture export.
-//! - `files.ts` → [`files`], `tunnel.ts` → [`tunnel`] (TCP relays for the desktop's proxy).
+//! - `files.ts` → [`files`] (with `workspace.ts`), `preview-path.ts` → [`preview`], `tunnel.ts` → [`tunnel`] (TCP
+//!   relays for the desktop's proxy).
+//! - 2.4.1: every call is checked against the agent's own rules first ([`Browsers::refuse`]), then asserted as the
+//!   `browser` permission with its operation as the resource; the `permission.evaluate` hook ([`evaluate`]) applies
+//!   those rules over the attachment's grant. The grant's owner (host, process, location) is stored as
+//!   `grant:<sessionID>` in the plugin's storage until its revoke succeeds, so a location's next start revokes the
+//!   grants a crashed server left behind ([`Browsers::reconcile_stale_grants`]), and a subagent's session drops the
+//!   grant it copied from its parent when its prompt is admitted ([`Browsers::prompted`]).
 //!
 //! `proxy.ts` is the desktop's own HTTP/CONNECT listener in front of the tunnels; the server never loads it.
 
 pub mod files;
 pub mod machine;
+pub mod preview;
 pub mod schema;
 pub mod tools;
 pub mod tunnel;
@@ -36,7 +44,7 @@ use tokio_util::sync::CancellationToken;
 
 use crate::bus::Bus;
 use crate::session::Sessions;
-use machine::{ConnectionState, Effect as MachineEffect, Event, Outcome, SyncResult};
+use machine::{ConnectionState, Effect as MachineEffect, Event, Failure, Outcome, SyncResult};
 
 pub const PLUGIN_ID: &str = "opencode.browser";
 pub const RPC_ID: &str = "experimental.browser";
@@ -133,8 +141,12 @@ struct Instance {
     /// The machine; effects run while it is held, so controls reach the bus in transition order.
     machine: Mutex<ConnectionState>,
     attachments: Mutex<HashMap<u64, Arc<Handle>>>,
-    requests: Mutex<HashMap<String, oneshot::Sender<Result<BrowserResult, String>>>>,
+    requests: Mutex<HashMap<String, oneshot::Sender<Result<BrowserResult, Failure>>>>,
 }
+
+/// The rules that decide a browser call (`rulesFor`): the agent's rules from config and its definition, then the
+/// session's own without the attachment's grant. `None` when the session does not exist.
+pub type RulesFn = Arc<dyn Fn(&str, Option<&str>) -> Option<Vec<PermissionRule>> + Send + Sync>;
 
 /// The browser attachments of every location.
 pub struct Browsers {
@@ -143,17 +155,140 @@ pub struct Browsers {
     instances: Mutex<HashMap<String, Arc<Instance>>>,
     timeout: Mutex<Duration>,
     watching: std::sync::Once,
+    /// The server's cache directory, under which each session's exports live.
+    cache: std::path::PathBuf,
+    rules: std::sync::OnceLock<RulesFn>,
 }
 
 impl Browsers {
-    pub fn new(bus: Bus, version: &str) -> Arc<Browsers> {
+    pub fn new(bus: Bus, version: &str, cache: std::path::PathBuf) -> Arc<Browsers> {
         Arc::new(Browsers {
             sessions: Sessions::new(bus.clone(), version.to_string()),
             bus,
             instances: Mutex::new(HashMap::new()),
             timeout: Mutex::new(REQUEST_TIMEOUT),
             watching: std::sync::Once::new(),
+            cache,
+            rules: std::sync::OnceLock::new(),
         })
+    }
+
+    /// Installs how the rules of a browser call are read (the app's agents and sessions).
+    pub fn set_rules(&self, rules: RulesFn) {
+        let _ = self.rules.set(rules);
+    }
+
+    /// `refuse`: fails a call that config, the agent's definition or the session's own rules deny. It reads rules only
+    /// and never prompts, so it runs before the tool reads a file, looks up a tab or says whether a desktop is
+    /// attached: a denied call reveals nothing but the denial.
+    pub(crate) fn refuse(&self, ctx: &oc_tools::ToolContext, operations: &[&str]) -> Result<(), oc_tools::ToolError> {
+        let Some(rules) = self.rules.get() else { return Ok(()) };
+        let Some(rules) = rules(&ctx.session_id, Some(&ctx.agent)) else {
+            return Err(oc_tools::ToolError::new(format!("Session not found: {}", ctx.session_id)));
+        };
+        match denial(&rules, operations) {
+            Some(message) => Err(oc_tools::ToolError::new(message)),
+            None => Ok(()),
+        }
+    }
+
+    /// `authorize`: the permission check for one call, with its operations as the resources, once a desktop is
+    /// attached. `Ok(Err(message))` when none is: the call is not asserted then.
+    pub(crate) async fn authorize(
+        &self,
+        key: &str,
+        ctx: &oc_tools::ToolContext,
+        resources: Vec<String>,
+    ) -> Result<Result<(), String>, oc_tools::ToolError> {
+        let instance = self.instances.lock().get(key).cloned();
+        let selected = match &instance {
+            Some(instance) => machine::select_connection(&instance.machine.lock(), &ctx.session_id),
+            None => machine::select_connection(&ConnectionState::default(), &ctx.session_id),
+        };
+        if let Err(message) = selected {
+            return Ok(Err(message));
+        }
+        let request = ctx.permission("browser", resources, None, None);
+        ctx.host.ask_permission(request).await.map_err(files::permission_error)?;
+        Ok(Ok(()))
+    }
+
+    /// The `browser` permission's evaluation hook: over an attachment's grant, which core resolves to allow, the
+    /// rules from config, the agent's definition and the session itself refuse a call one of them denies. An ask rule
+    /// is not applied in an attached session, and no matching rule leaves the call allowed.
+    pub fn evaluate(&self, event: &mut Value) {
+        if event.get("action").and_then(Value::as_str) != Some("browser") || event.get("effect").and_then(Value::as_str) == Some("deny") {
+            return;
+        }
+        let session = event.get("sessionID").and_then(Value::as_str).unwrap_or_default().to_string();
+        let agent = event.get("agent").and_then(Value::as_str).map(String::from);
+        let rules = self.rules.get().and_then(|rules| rules(&session, agent.as_deref()));
+        if rules.is_none() {
+            tracing::warn!(session, "Browser permission evaluation failed");
+        }
+        apply_rules(event, rules);
+    }
+
+    /// The plugin's storage key for `key` (`plugin:<hex of the plugin ID>:<key>`).
+    fn storage_key(key: &str) -> String {
+        static NAMESPACE: LazyLock<String> = LazyLock::new(|| {
+            let hex: String = PLUGIN_ID.encode_utf16().map(|unit| format!("{unit:04x}")).collect();
+            format!("plugin:{hex}:")
+        });
+        format!("{}{key}", *NAMESPACE)
+    }
+
+    /// `reconcileStaleGrants`: a crash or SIGKILL skips the revokes, so a session keeps its grant with no attachment
+    /// behind it. Revokes the grants this location's servers recorded, except those of a process that still runs:
+    /// several servers can share one database, and another one's attachment may be live.
+    pub fn reconcile_stale_grants(self: &Arc<Self>, location: &LocationRef) {
+        self.watching.call_once(|| self.watch_sessions());
+        let db = self.bus.db();
+        let prefix = Self::storage_key(GRANT_PREFIX);
+        let mut after: Option<String> = None;
+        loop {
+            let Ok((entries, next)) = db.kv_scan(&prefix, after.as_deref(), None) else { return };
+            for (key, value) in entries {
+                let Some(owner) = GrantOwner::decode(&value) else { continue };
+                if owner.directory != location.directory || owner.workspace_id != location.workspace_id || owner.running() {
+                    continue;
+                }
+                let session = &key[prefix.len()..];
+                let _ = write_permissions(&self.sessions, session, false);
+                let _ = db.kv_remove(&key);
+            }
+            match next {
+                Some(next) => after = Some(next),
+                None => return,
+            }
+        }
+    }
+
+    /// The `session.prompt` hook: a child session copies its parent's permissions, browser grant included, but not the
+    /// attachment. The grant is revoked while the child's prompt is admitted, so no step of the child lists browser
+    /// tools. The machine's lock keeps an attachment of the child's own from starting meanwhile; one that already
+    /// exists keeps its grant.
+    pub fn prompted(&self, session_id: &str) {
+        let Ok(session) = self.sessions.get(session_id) else { return };
+        if session.parent_id.is_none() || !session.permissions.as_deref().unwrap_or(&[]).iter().any(machine::is_grant) {
+            return;
+        }
+        let key = crate::location::canonical_directory(&session.location.directory);
+        let instance = self.instances.lock().get(&key).cloned();
+        let revoke = || {
+            if let Err(error) = write_permissions(&self.sessions, session_id, false) {
+                tracing::warn!(error, "Browser permission revoke failed");
+            }
+        };
+        match instance {
+            Some(instance) => {
+                let state = instance.machine.lock();
+                if !machine::has_session(&state, session_id) {
+                    revoke();
+                }
+            }
+            None => revoke(),
+        }
     }
 
     /// Overrides the 60-second request timeout (tests).
@@ -179,11 +314,21 @@ impl Browsers {
                 let Some(me) = me.upgrade() else { return };
                 let Some(session) = event.data.get("sessionID").and_then(Value::as_str) else { continue };
                 let instances: Vec<Arc<Instance>> = me.instances.lock().values().cloned().collect();
-                for instance in instances {
+                for instance in &instances {
                     let session = session.to_string();
                     let event =
                         if event.kind == "session.deleted" { Event::SessionDeleted { session } } else { Event::SessionMoved { session } };
-                    me.dispatch(&instance, event);
+                    me.dispatch(instance, event);
+                }
+                // A deleted session's grant went with it, and no revoke will forget its owner record.
+                if event.kind == "session.deleted" {
+                    let _ = me.bus.db().kv_remove(&Self::storage_key(&format!("{GRANT_PREFIX}{session}")));
+                    let exports = files::export_root(&me.cache, session);
+                    if let Err(error) = std::fs::remove_dir_all(&exports)
+                        && error.kind() != std::io::ErrorKind::NotFound
+                    {
+                        tracing::warn!(%error, "Could not remove deleted session's browser exports");
+                    }
                 }
             }
         });
@@ -276,12 +421,17 @@ impl Browsers {
         let gate = woken.then(|| crate::yields::Yield::register(&self.bus, &session));
         let (me, instance) = (self.clone(), instance.clone());
         let sync = {
-            let (sessions, session) = (self.sessions.clone(), session.clone());
+            let (sessions, session, db) = (self.sessions.clone(), session.clone(), self.bus.db().clone());
+            let owner = GrantOwner::current(&instance.location).encode();
+            // The owner is recorded before the grant and forgotten after the revoke, so a stored grant always has one.
             move || -> Result<(), String> {
-                let current = sessions.get(&session).map_err(|e| e.to_string())?;
-                match machine::reconcile(current.permissions.as_deref().unwrap_or(&[]), allow) {
-                    Some(permissions) => sessions.set_permissions(&session, permissions).map_err(|e| e.to_string()),
-                    None => Ok(()),
+                let key = Self::storage_key(&format!("{GRANT_PREFIX}{session}"));
+                if allow {
+                    db.kv_set(&key, &owner).map_err(|e| e.to_string())?;
+                    write_permissions(&sessions, &session, true)
+                } else {
+                    write_permissions(&sessions, &session, false)?;
+                    db.kv_remove(&key).map_err(|e| e.to_string())
                 }
             }
         };
@@ -368,11 +518,12 @@ impl Browsers {
                 let outcome = &input["outcome"];
                 // The outcome decodes with the input, before the handler runs.
                 let outcome = if outcome["type"] == "failure" {
-                    Err(format!(
-                        "[browser.{}] {}",
-                        outcome["code"].as_str().unwrap_or_default(),
-                        outcome["message"].as_str().unwrap_or_default()
-                    ))
+                    let code = outcome["code"].as_str().unwrap_or_default();
+                    // The code stays readable apart from the message, so the server acts on it without parsing text.
+                    Err(Failure {
+                        message: format!("[browser.{code}] {}", outcome["message"].as_str().unwrap_or_default()),
+                        code: Some(code.to_string()),
+                    })
                 } else {
                     Ok(decode_result(&outcome["result"]).map_err(|m| RpcFailure::system("rpc.invalid_input", m))?)
                 };
@@ -486,7 +637,10 @@ impl Browsers {
         drop(guard);
         match result {
             Ok(Ok(result)) => Ok(result),
-            Ok(Err(message)) => Err(oc_tools::ToolError::new(message)),
+            Ok(Err(Failure { message, code: Some(code) })) => {
+                Err(oc_tools::ToolError::new(message).with_metadata(oc_tools::tool::meta(vec![("code", json!(code))])))
+            }
+            Ok(Err(Failure { message, code: None })) => Err(oc_tools::ToolError::new(message)),
             Err(_) => Err(oc_tools::ToolError::new(machine::disconnected_after_dispatch())),
         }
     }
@@ -497,7 +651,7 @@ pub(crate) struct Target {
     instance: Arc<Instance>,
     session: String,
     connection: String,
-    tab: Option<Value>,
+    pub(crate) tab: Option<Value>,
 }
 
 struct RequestGuard<'a> {
@@ -541,16 +695,183 @@ fn access(effect: Effect) -> [PermissionRule; 2] {
     [rule("browser", "*"), rule("skill", "browser")]
 }
 
+const GRANT_PREFIX: &str = "grant:";
+
+/// `writePermissions`: the session's rules with or without the attachment's grant.
+fn write_permissions(sessions: &Sessions, session: &str, allow: bool) -> Result<(), String> {
+    let current = sessions.get(session).map_err(|e| e.to_string())?;
+    match machine::reconcile(current.permissions.as_deref().unwrap_or(&[]), allow) {
+        Some(permissions) => sessions.set_permissions(session, permissions).map_err(|e| e.to_string()),
+        None => Ok(()),
+    }
+}
+
+/// `rulesFor`: the agent's rules from config and its definition (without the browser denies the plugin appended to
+/// every agent after them), then the session's own without the grant. Core denies everything to an agent it cannot
+/// resolve, such as a disabled or removed one; so does this.
+pub fn configured_rules(agent: Option<&[PermissionRule]>, session: &[PermissionRule]) -> Vec<PermissionRule> {
+    let mut rules = match agent {
+        Some(rules) => {
+            let denies = crate::location::browser_denies();
+            if rules.ends_with(&denies) { rules[..rules.len() - denies.len()].to_vec() } else { rules.to_vec() }
+        }
+        None => crate::permission::missing_agent_permissions(),
+    };
+    rules.extend(session.iter().filter(|rule| !machine::is_grant(rule)).cloned());
+    rules
+}
+
+/// `denial`: the refusal for the first operation the rules deny, or `None` when they deny none.
+pub fn denial(rules: &[PermissionRule], operations: &[&str]) -> Option<String> {
+    let (operation, rule) = operations
+        .iter()
+        .map(|operation| (*operation, machine::select_browser_rule(rules, operation)))
+        .find(|(_, rule)| rule.is_some_and(|rule| rule.effect == Effect::Deny))?;
+    let rule = rule?;
+    Some(if rule.resource == "*" {
+        "[browser.denied] Browser tools are denied for this agent by configuration; no action ran. Do not retry browser tools.".to_string()
+    } else if operation == "preview" {
+        // No tool has this name any more: it is the permission that covers showing a workspace file.
+        "[browser.denied] Showing a workspace file in the browser (permission browser.preview) is denied for this agent by configuration; no action ran. Do not retry it.".to_string()
+    } else {
+        format!("[browser.denied] browser.{operation} is denied for this agent by configuration; no action ran. Do not retry it.")
+    })
+}
+
+/// The evaluation hook's decision for a `browser` call the rules allow so far: a deny of one of its operations by
+/// `rules` refuses it, and so does a session whose rules could not be read (`None`): the grant must not decide alone.
+fn apply_rules(event: &mut Value, rules: Option<Vec<PermissionRule>>) {
+    let message = match rules {
+        Some(rules) => {
+            let resources: Vec<&str> =
+                event.get("resources").and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_str).collect();
+            denial(&rules, &resources)
+        }
+        None => Some("Browser permissions could not be read; no action ran.".to_string()),
+    };
+    if let Some(message) = message {
+        event["effect"] = json!("deny");
+        event["message"] = json!(message);
+    }
+}
+
+/// The server process that wrote a session's grant (`GrantOwner`).
+#[derive(Debug, Clone, PartialEq)]
+struct GrantOwner {
+    host: String,
+    pid: u32,
+    directory: String,
+    workspace_id: Option<String>,
+}
+
+impl GrantOwner {
+    fn current(location: &LocationRef) -> Self {
+        GrantOwner {
+            host: hostname(),
+            pid: std::process::id(),
+            directory: location.directory.clone(),
+            workspace_id: location.workspace_id.clone(),
+        }
+    }
+
+    fn encode(&self) -> Value {
+        let mut location = Map::new();
+        location.insert("directory".into(), json!(self.directory));
+        if let Some(workspace) = &self.workspace_id {
+            location.insert("workspaceID".into(), json!(workspace));
+        }
+        json!({ "host": self.host, "pid": self.pid, "location": location })
+    }
+
+    fn decode(value: &Value) -> Option<Self> {
+        let pid = value.get("pid")?.as_f64()?;
+        let location = value.get("location")?.as_object()?;
+        let workspace_id = match location.get("workspaceID") {
+            None => None,
+            Some(Value::String(workspace)) => Some(workspace.clone()),
+            Some(_) => return None,
+        };
+        Some(GrantOwner {
+            host: value.get("host")?.as_str()?.to_string(),
+            pid: if pid.fract() == 0.0 && (0.0..=u32::MAX as f64).contains(&pid) { pid as u32 } else { u32::MAX },
+            directory: location.get("directory")?.as_str()?.to_string(),
+            workspace_id,
+        })
+    }
+
+    /// A process on another host, such as another container on a shared volume, cannot be checked; its grants count as
+    /// live. A reused process ID also counts as live, which only leaves a stale grant in place.
+    fn running(&self) -> bool {
+        self.host != hostname() || process_running(self.pid)
+    }
+}
+
+/// `process.kill(pid, 0)` succeeds, or fails only for lack of permission.
+fn process_running(pid: u32) -> bool {
+    #[cfg(unix)]
+    {
+        let Ok(pid) = i32::try_from(pid) else { return false };
+        if pid <= 0 {
+            return pid == 0;
+        }
+        // SAFETY: signal 0 checks the process without sending anything.
+        if unsafe { libc::kill(pid, 0) } == 0 {
+            return true;
+        }
+        std::io::Error::last_os_error().raw_os_error() == Some(libc::EPERM)
+    }
+    #[cfg(windows)]
+    {
+        use windows_sys::Win32::Foundation::{CloseHandle, ERROR_ACCESS_DENIED, GetLastError, STILL_ACTIVE};
+        use windows_sys::Win32::System::Threading::{GetExitCodeProcess, OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION};
+        // SAFETY: the handle is checked and closed; GetExitCodeProcess writes into a local.
+        unsafe {
+            let handle = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
+            if handle.is_null() {
+                return GetLastError() == ERROR_ACCESS_DENIED;
+            }
+            let mut code = 0u32;
+            let ok = GetExitCodeProcess(handle, &mut code) != 0;
+            CloseHandle(handle);
+            ok && code == STILL_ACTIVE as u32
+        }
+    }
+    #[cfg(not(any(unix, windows)))]
+    {
+        let _ = pid;
+        true
+    }
+}
+
+/// Node's `os.hostname()`.
+fn hostname() -> String {
+    #[cfg(unix)]
+    {
+        let mut buf = [0u8; 256];
+        // SAFETY: the buffer is valid for its length; gethostname NUL-terminates on success.
+        if unsafe { libc::gethostname(buf.as_mut_ptr().cast(), buf.len()) } == 0 {
+            let end = buf.iter().position(|b| *b == 0).unwrap_or(buf.len());
+            return String::from_utf8_lossy(&buf[..end]).into_owned();
+        }
+        String::new()
+    }
+    #[cfg(not(unix))]
+    {
+        std::env::var("COMPUTERNAME").unwrap_or_default()
+    }
+}
+
 /// The `Browser.Command` the desktop retrieves: the action (`type` first, like its schema), the tab's
 /// generation and the upload bytes. Uploads carry the files' names instead of server paths.
 fn encode_command(action: &Value, tab: Option<&Value>, uploads: &[files::File]) -> Value {
     let kind = action["type"].as_str().unwrap_or_default();
     let mut encoded = Map::new();
     encoded.insert("type".into(), json!(kind));
-    let properties = tools::operation(kind).and_then(|op| op.input_schema["properties"].as_object().cloned()).unwrap_or_default();
-    for key in properties.keys() {
-        if let Some(value) = action.get(key) {
-            encoded.insert(key.clone(), value.clone());
+    for key in tools::action_keys(kind) {
+        if key != "type"
+            && let Some(value) = action.get(key)
+        {
+            encoded.insert(key.to_string(), value.clone());
         }
     }
     if matches!(kind, "files.upload" | "files.drop") {
@@ -663,5 +984,69 @@ mod tests {
             serde_json::to_string(&encode_command(&json!({"type": "tabs.list"}), None, &[])).unwrap(),
             r#"{"action":{"type":"tabs.list"},"files":[]}"#
         );
+    }
+
+    /// connection.test.ts "the evaluate hook": the agent's rules from config and its definition, then the session's
+    /// own rules without the grant, decide; the grant alone allows. The hook only ever refuses.
+    #[test]
+    fn the_evaluate_hook_applies_the_configured_rules() {
+        let rule = |resource: &str, effect: Effect, action: &str| PermissionRule { action: action.into(), resource: resource.into(), effect };
+        let grant = || access(Effect::Allow).to_vec();
+        let denies = crate::location::browser_denies().to_vec();
+        let agent = |rules: Vec<PermissionRule>| -> Vec<PermissionRule> { rules.into_iter().chain(denies.clone()).collect() };
+        type Row = (&'static str, Option<Vec<PermissionRule>>, Vec<PermissionRule>, &'static [&'static str], &'static str, &'static str);
+        let rows: Vec<Row> = vec![
+            ("no rules", Some(agent(vec![])), vec![], &["tabs.list"], "browser", "allow"),
+            ("the whole browser denied", Some(agent(vec![rule("*", Effect::Deny, "browser")])), vec![], &["tabs.list"], "browser", "deny"),
+            ("one operation denied, that operation", Some(agent(vec![rule("tabs.open", Effect::Deny, "browser")])), vec![], &["tabs.open"], "browser", "deny"),
+            ("one operation denied, another operation", Some(agent(vec![rule("tabs.open", Effect::Deny, "browser")])), vec![], &["tabs.list"], "browser", "allow"),
+            ("an operation pattern denied", Some(agent(vec![rule("tabs.*", Effect::Deny, "browser")])), vec![], &["tabs.list"], "browser", "deny"),
+            ("every tool denied", Some(agent(vec![rule("*", Effect::Deny, "*")])), vec![], &["tabs.list"], "browser", "deny"),
+            (
+                "every tool denied, the browser allowed after",
+                Some(agent(vec![rule("*", Effect::Deny, "*"), rule("*", Effect::Allow, "browser")])),
+                vec![],
+                &["tabs.list"],
+                "browser",
+                "allow",
+            ),
+            ("an ask rule", Some(agent(vec![rule("*", Effect::Ask, "browser")])), vec![], &["tabs.list"], "browser", "allow"),
+            ("a session rule denying the operation", Some(agent(vec![])), vec![rule("tabs.list", Effect::Deny, "browser")], &["tabs.list"], "browser", "deny"),
+            ("a session rule denying it before the grant", Some(agent(vec![])), vec![rule("*", Effect::Deny, "browser")], &["tabs.list"], "browser", "deny"),
+            ("an agent no config defines", None, vec![], &["tabs.list"], "browser", "deny"),
+            ("the file route, preview denied", Some(agent(vec![rule("preview", Effect::Deny, "browser")])), vec![], &["tabs.open", "preview"], "browser", "deny"),
+            ("another action, the browser denied", Some(agent(vec![rule("*", Effect::Deny, "browser")])), vec![], &["tabs.list"], "read", "allow"),
+        ];
+        for (name, agent_rules, session, resources, action, effect) in rows {
+            let session: Vec<PermissionRule> = session.into_iter().chain(grant()).collect();
+            let rules = configured_rules(agent_rules.as_deref(), &session);
+            let mut event = json!({ "sessionID": "ses_a", "agent": "build", "action": action, "resources": resources, "effect": "allow" });
+            if action == "browser" {
+                apply_rules(&mut event, Some(rules));
+            }
+            assert_eq!(event["effect"], effect, "{name}");
+            if effect == "deny" {
+                assert!(event["message"].as_str().unwrap().starts_with("[browser.denied]"), "{name}");
+            }
+        }
+        // Without the rules, the grant must not decide alone.
+        let mut event = json!({ "action": "browser", "resources": ["tabs.list"], "effect": "allow" });
+        apply_rules(&mut event, None);
+        assert_eq!((event["effect"].as_str(), event["message"].as_str()), (Some("deny"), Some("Browser permissions could not be read; no action ran.")));
+        // A user rule identical to the plugin's deny stays: only the trailing pair the plugin appended is dropped.
+        let user = vec![rule("*", Effect::Deny, "browser")];
+        assert_eq!(configured_rules(Some(&user), &[]), user);
+    }
+
+    #[test]
+    fn grant_owners_round_trip() {
+        let owner = GrantOwner { host: "h".into(), pid: 7, directory: "/w".into(), workspace_id: None };
+        assert_eq!(owner.encode(), json!({ "host": "h", "pid": 7, "location": { "directory": "/w" } }));
+        assert_eq!(GrantOwner::decode(&owner.encode()), Some(owner));
+        assert_eq!(GrantOwner::decode(&json!({ "host": "h", "pid": "7", "location": { "directory": "/w" } })), None);
+        assert!(GrantOwner { host: "elsewhere".into(), pid: 4_194_305, directory: "/w".into(), workspace_id: None }.running());
+        assert!(!GrantOwner { host: hostname(), pid: 4_194_305, directory: "/w".into(), workspace_id: None }.running());
+        assert!(GrantOwner { host: hostname(), pid: std::process::id(), directory: "/w".into(), workspace_id: None }.running());
+        assert_eq!(Browsers::storage_key("grant:ses_1"), "plugin:006f00700065006e0063006f00640065002e00620072006f0077007300650072:grant:ses_1");
     }
 }

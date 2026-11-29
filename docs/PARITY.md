@@ -133,7 +133,7 @@ iterator's `next`.
 | background | background compaction on (the 2.3.1 default; the retired `experimental.background_compaction: false` no longer turns it off) and off (`compaction.background: false`): the event sequence and the requests the provider receives (group `compaction`) |
 | tools22 | tool changes of 2.2: webfetch redirects (a chain, a denied target, a `file:` target), patch moves, a subagent asked to use a decision model, `$0` in commands |
 | hg | Mercurial repositories (needs `hg` on `PATH`, otherwise recorded as skipped; the helper fixes author, date and config so changeset and project IDs match): a clean repo with every vcs endpoint and mode, worktree list/create, every kind of change (modified, added, removed, missing, moved, untracked files and folders, binary and BOM files), named branches and `.hg/branch` changes, a repo with no commits, git and hg nested both ways, `vcs.init?provider=hg`, a session with a write tool |
-| browser | the desktop browser attachment against a stand-in desktop (`scripts/parity/browser.py`): attach, replace and detach with the control events and session permissions, the `browser.*` Code Mode tools and what the model receives, tool errors, a desktop leaving mid-request, the 60 s timeout, tunnels, the attachment ending with its session, its location or the plugin |
+| browser | the desktop browser attachment against a stand-in desktop (`scripts/parity/browser.py`, answering like a 2.4.1 desktop): attach, replace and detach with the control events and session permissions, the `browser.*` Code Mode tools and what the model receives, tool errors, a desktop leaving mid-request, the 60 s timeout, tunnels, the attachment ending with its session, its location or the plugin; from 2.4.1 workspace files in tabs (`path`: an HTML file in a tab, another in the file panel, line links and `file:`/`workspace:` addresses, and the refusals before the desktop hears of a call), `wait` (pauses, text, a URL, an element polled until visible, `met: false`), `tabs.list` and `[browser.not_attached]` without a desktop, the open tabs an unknown tab lists, aliases and async scripts, configured `[browser.denied]` refusals, and a subagent's session losing its copied grant |
 
 | shell225 | shell permission asks and saved patterns under the 2.2.5 scanner, bash and PowerShell (redirects, dynamic `cd`, an eval sink, method calls) |
 | api225 | the 2.2.5 policy split (connect and use, per account, legacy conversion), artifact and schedule answers with the features off, and the catalog notifications of credential changes |
@@ -174,6 +174,15 @@ iterator's `next`.
 
 ## Results
 
+**Run after porting 2.4.1's browser plugin (debug build, 2026-11-29):** the scenarios this port touches rerun against
+the local v2.4.1 build: the nine it left (`browser_tools`, `browser_tool_errors`, `browser_disconnected`,
+`browser_timeout`, and the `browser` skill's text in `readonly_server`, `plugin_inventory`, `plugin_effect`,
+`plugin_live_changes`, `plugin_skill_files`) and the other `browser` scenarios are identical, and so are five new ones:
+`browser_path_tabs`, `browser_wait`, `browser_not_attached`, `browser_denied` and `browser_child_grant`. The stand-in
+desktop answers 2.4.1's file actions and waits, and the scrub masks the session hash in the export directory. With the
+R12 run below, **295 of 314 identical** (`fcm231_all_flags` still left out); the 19 left are R12's list without the
+browser item.
+
 **Run after the 2.4.1 catch-up (batch R12; debug build, 2026-11-28):** 309 of the 310 scenarios against the local
 v2.4.1 build (`fcm231_all_flags` left out: `experimental.all_flags` turns on 2.4.1's `machines`, which opens an iroh
 endpoint, not plain HTTP): **281 of 309 identical**. The harness now masks the version `2.4.1`. The run (partly in three
@@ -186,7 +195,7 @@ in its registered description, `stop_shell_keeps_output` reported the stopped co
 settles `completed` from the exit, and `subagent_stopped_child` gave the cancelled subagent's job update a location.
 `local_discovery` and `freeform_models_dev_openai` now poll until the location's plugins answer, since 2.4.1's
 handlers no longer wait for them. Left, 28:
-- 2.4.1's desktop browser plugin changes, not ported: `browser_tools`, `browser_tool_errors`, `browser_disconnected`,
+- 2.4.1's desktop browser plugin changes, since ported (see the run above): `browser_tools`, `browser_tool_errors`, `browser_disconnected`,
   `browser_timeout`, and the `browser` skill's new text in `readonly_server`, `plugin_inventory`, `plugin_effect`,
   `plugin_live_changes` and `plugin_skill_files`;
 - a foreground shell command's `experimental.job.updated` arriving before the step's `session.usage.updated`

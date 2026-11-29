@@ -1,11 +1,14 @@
 """Desktop browser attachment scenarios (2.2, `opencode.browser`): the `experimental.browser` RPC, its control events,
 the session permissions an attachment grants, the `browser.*` Code Mode tools with their command/result round trip, file
-transfers, timeouts, tunnels and detaching.
+transfers, timeouts, tunnels and detaching; from 2.4.1 workspace files in tabs (`path`), `wait` with a delay, a URL or
+an element, the `not_attached` and `tab_unavailable` errors, and the configured denies.
 
 `Desktop` stands in for the desktop app's browser pane (packages/gui-plugins/src/browser/pane.ts): it follows its own
 event stream, attaches once `server.connected` arrives, retrieves every announced command with `command` and answers it
 with canned results, publishing its tab inventory with `state` before answering `tabs.open`/`tabs.close` like the real
-pane. Tunnels are driven directly with the `tunnel.*` methods against loopback servers only.
+pane. It answers a 2.4.1 desktop's file actions (`preview`, `navigate.path`: an HTML file in a tab with the tab, any
+other file in the file panel) and waits (`delay` pauses, a text or URL that does not hold fails `condition_unmet`).
+Tunnels are driven directly with the `tunnel.*` methods against loopback servers only.
 """
 import base64
 import http.client
@@ -239,6 +242,11 @@ def _snapshot(d, command):
 
 def _evaluate(d, command):
     tab = d.tab(command["action"]["tabID"])
+    script = command["action"].get("script", "")
+    if "checkVisibility" in script:
+        # An element probe of browser.wait: hidden on the first poll, visible from the second on.
+        d.probes = getattr(d, "probes", 0) + 1
+        return success({"tab": tab, "value": {"count": 1, "visible": 1 if d.probes > 1 else 0}})
     return success({"tab": tab, "value": {"title": "Example", "items": [1, 2.5, None, True], "nested": {"a": "b"}}})
 
 
@@ -272,7 +280,44 @@ def _hang(d, command):
 
 
 def _preview(d, command):
-    return success({"path": command["action"]["path"]})
+    """A 2.4.1 desktop: an HTML file opens in a tab (or reloads the tab that shows it) and returns it; any other file
+    opens in the file panel and returns only its path."""
+    path = command["action"]["path"]
+    if not path.lower().endswith((".html", ".htm")):
+        return success({"path": path})
+    url = "oc-preview://grant/" + path
+    tab = next((t for t in d.tabs if t["url"] == url), None) or d.open(url, path)
+    d.focused = tab["id"]
+    d.publish()
+    return success({"path": path, "tabID": tab["id"], "url": tab["url"], "tab": tab})
+
+
+def _navigate_path(d, command):
+    action = command["action"]
+    tab = d.tab(action["tabID"])
+    tab.update(url="oc-preview://grant/" + action["path"], title=action["path"], canGoBack=True)
+    d.publish()
+    return success({"path": action["path"], "tabID": tab["id"], "url": tab["url"], "tab": tab})
+
+
+def _wait(d, command):
+    """`delay` pauses; `text` holds for "Ready" and `url` for a substring of the tab's address; `load` never settles."""
+    action = command["action"]
+    tab = d.tab(action["tabID"])
+    condition = action["condition"]
+    if condition == "delay":
+        time.sleep(min(action.get("timeoutMs", 0), 2000) / 1000)
+        return success(tab)
+    if condition in ("text", "textGone"):
+        held = (action.get("text") == "Ready") == (condition == "text")
+    elif condition == "url":
+        held = action.get("url", "") in tab["url"]
+    else:
+        return None
+    if held:
+        return success(tab)
+    return failure("condition_unmet", f"browser.wait failed for condition {json.dumps(condition)} (timeoutMs: "
+                   f"{action.get('timeoutMs', 10000)}). Details: Condition was not met.")
 
 
 DEFAULT_ANSWERS = {
@@ -291,6 +336,7 @@ DEFAULT_ANSWERS = {
     "network.list": _network_list,
     "wait": _hang,
     "preview": _preview,
+    "navigate.path": _navigate_path,
 }
 
 
@@ -336,14 +382,17 @@ def browser_events(e):
 
 
 def scrub(ctx):
-    """Mask the random part of the server-local capture directory (`<tmp>/opencode-browser-XXXXXX/...`) and the random
-    IDs of uploaded files (`file_<uuid>`: the normalizer's UUID mask needs a word boundary before the UUID)."""
+    """Mask the random part of the server-local capture directory (`<tmp>/opencode-browser-XXXXXX/...` before 2.4.1,
+    `<cache>/browser-exports/<sha256 of the session ID>/...` since), and the random IDs of uploaded files
+    (`file_<uuid>`: the normalizer's UUID mask needs a word boundary before the UUID)."""
     import re
     pattern = re.compile(r"opencode-browser-[A-Za-z0-9]{6}")
+    exports = re.compile(r"browser-exports/[0-9a-f]{64}")
     upload = re.compile(r"file_(?!00000000-)[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
 
     def walk(v):
         if isinstance(v, str):
+            v = exports.sub("browser-exports/<session>", v)
             return upload.sub("file_<upload>", pattern.sub("opencode-browser-XXXXXX", v))
         if isinstance(v, list):
             return [walk(x) for x in v]
@@ -734,3 +783,179 @@ def browser_disabled(ctx):
     d = Desktop(ctx, sid, connection="conn-off")
     ctx.rec("attach", d.call("attach", d.attachment(version=4)))
     ctx.rec("state", d.call("state", d.attachment(state={"tabs": [], "focusedTabID": None})))
+
+
+# ------------------------------------------------------------------------------------------------------------------
+# 2.4.1
+
+
+@scenario("browser", timeout=240)
+def browser_path_tabs(ctx):
+    """2.4.1 workspace files in tabs: tabs.open/navigate with `path` (an HTML file in a tab, another file in the file
+    panel, a line link, the file: and workspace: addresses tabs.list shows), and what is refused before the desktop
+    hears of it: a missing file, a folder, a file outside the workspace, oc-preview:, url with path, a local path as url."""
+    ctx.make_project(files={"site/index.html": "<h1>hi</h1>", "site/next.html": "<p>next</p>", "chart.svg": "<svg/>",
+                            "notes.md": "# notes", "docs/keep.txt": "x"})
+    with open(ctx.project + "/../beside.html", "w") as f:
+        f.write("<p>beside</p>")
+    ctx.set_script([
+        turn("const out = []\n"
+             "const run = async (f) => { try { out.push(await f()) } catch (e) { out.push(String(e && e.message || e)) } }\n"
+             "await run(() => tools.browser.tabs.open({ path: 'site/index.html' }))\n"
+             "await run(() => tools.browser.tabs.open({ path: 'chart.svg' }))\n"
+             "await run(() => tools.browser.tabs.open({ path: ' notes.md#L1 ', focus: false }))\n"
+             "await run(() => tools.browser.tabs.open({ url: 'file://$PROJECT/site/index.html' }))\n"
+             "const { tabs } = await tools.browser.tabs.list({})\n"
+             "await run(() => tools.browser.navigate({ tabID: tabs[0].id, path: 'site/next.html:2' }))\n"
+             "await run(() => tools.browser.navigate({ tabID: tabs[0].id, path: 'chart.svg' }))\n"
+             "await run(() => tools.browser.tabs.open({ path: 'missing.html' }))\n"
+             "await run(() => tools.browser.tabs.open({ path: 'docs' }))\n"
+             "await run(() => tools.browser.tabs.open({ path: '../beside.html' }))\n"
+             "await run(() => tools.browser.tabs.open({ path: 'workspace://ses_other/site/index.html' }))\n"
+             "await run(() => tools.browser.navigate({ tabID: tabs[0].id, url: 'oc-preview://grant/site/index.html' }))\n"
+             "await run(() => tools.browser.tabs.open({ url: 'https://example.com', path: 'site/index.html' }))\n"
+             "await run(() => tools.browser.tabs.open({ path: 'https://example.com/x.html' }))\n"
+             "await run(() => tools.browser.tabs.open({ url: '~/report.html' }))\n"
+             "await run(() => tools.browser.navigate({ tabID: tabs[0].id }))\n"
+             "return out", "call_1"),
+        {"text": "Done."},
+    ])
+    ctx.start()
+    sid = ctx.create_session(title="Browser paths")
+    d = Desktop(ctx, sid, connection="conn-paths").start()
+    ctx.prompt(sid, "Show the files.")
+    record_desktop(ctx, d)
+    ctx.record_llm()
+    d.detach()
+    d.stop()
+
+
+@scenario("browser", timeout=240)
+def browser_wait(ctx):
+    """2.4.1 browser.wait: a pause (delayMs, time in seconds, a lone timeout), text that holds or not (met: false with
+    what the page showed), a URL, an element by selector polled until visible, and ambiguous or unknown parameters."""
+    ctx.make_project()
+    ctx.set_script([
+        turn("const out = []\n"
+             "const run = async (f) => { try { const r = await f(); out.push({ met: r.met, waited: r.waited, observed: r.observed, id: r.id }) }"
+             " catch (e) { out.push(String(e && e.message || e)) } }\n"
+             "const tab = await tools.browser.tabs.open({ url: 'https://example.com/dashboard' })\n"
+             "await run(() => tools.browser.wait({ tabID: tab.id, delayMs: 50 }))\n"
+             "await run(() => tools.browser.wait({ tabID: tab.id, time: 0.05 }))\n"
+             "await run(() => tools.browser.wait({ tabID: tab.id, timeout: 30 }))\n"
+             "await run(() => tools.browser.wait({ tabID: tab.id, text: 'Ready', timeout: 5000 }))\n"
+             "await run(() => tools.browser.wait({ tabID: tab.id, text: 'Saved', timeoutMs: 1500 }))\n"
+             "await run(() => tools.browser.wait({ tabID: tab.id, text: 'Ready', state: 'hidden' }))\n"
+             "await run(() => tools.browser.wait({ tabID: tab.id, url: '/dashboard' }))\n"
+             "await run(() => tools.browser.wait({ tabID: tab.id, url: '/settings', timeout: 2000 }))\n"
+             "await run(() => tools.browser.wait({ tabID: tab.id, selector: '#save', timeout: 5000 }))\n"
+             "await run(() => tools.browser.wait({ tabID: tab.id, text: 'a', selector: 'b' }))\n"
+             "await run(() => tools.browser.wait({ tabID: tab.id, condition: 'element' }))\n"
+             "await run(() => tools.browser.wait({ tabID: tab.id, until: 'load' }))\n"
+             "await run(() => tools.browser.find({ tabID: tab.id }))\n"
+             "return out", "call_1"),
+        {"text": "Done."},
+    ])
+    ctx.start()
+    sid = ctx.create_session(title="Browser wait")
+    d = Desktop(ctx, sid, connection="conn-wait", answers={"wait": _wait}).start()
+    ctx.prompt(sid, "Wait for things.")
+    record_desktop(ctx, d)
+    ctx.record_llm()
+    d.detach()
+    d.stop()
+
+
+@scenario("browser", timeout=240)
+def browser_not_attached(ctx):
+    """2.4.1: a session allowed the browser without a desktop: tabs.list answers with no tabs and says why, other calls
+    fail [browser.not_attached]; once attached, an unknown tab lists the open ones and aliases fold into the action."""
+    ctx.make_project()
+    ctx.set_script([
+        turn("const out = []\n"
+             "const run = async (f) => { try { out.push(await f()) } catch (e) { out.push(String(e && e.message || e)) } }\n"
+             "await run(() => tools.browser.tabs.list({}))\n"
+             f"await run(() => tools.browser.snapshot({{ tabID: '{tab_id(1)}' }}))\n"
+             "await run(() => tools.browser.tabs.open({ url: 'https://example.com' }))\n"
+             "return out", "call_1"),
+        {"text": "Not attached."},
+        turn("const out = []\n"
+             "const run = async (f) => { try { out.push(await f()) } catch (e) { out.push(String(e && e.message || e)) } }\n"
+             "const tab = await tools.browser.tabs.open({ url: 'https://example.com' })\n"
+             f"await run(() => tools.browser.snapshot({{ tabID: '{tab_id(42)}' }}))\n"
+             "await run(() => tools.browser.evaluate({ tabID: tab.id, expression: 'return document.title' }))\n"
+             "await run(() => tools.browser.evaluate({ tabID: tab.id, code: 'await fetch(\"/x\")' }))\n"
+             "await run(() => tools.browser.evaluate({ tabID: tab.id, script: '1', code: '2' }))\n"
+             "await run(() => tools.browser.tabs.open({ url: 'chrome-extension://abcdefghijklmnopabcdefghijklmnop/options.html' }))\n"
+             "await run(() => tools.browser.tabs.list({ tabID: tab.id }))\n"
+             "return out", "call_2"),
+        {"text": "Done."},
+    ])
+    ctx.start()
+    sid = ctx.create_session(title="Browser not attached")
+    allow = [{"action": "browser", "resource": "*", "effect": "allow"},
+             {"action": "skill", "resource": "browser", "effect": "allow"}]
+    ctx.call("session.update", "PATCH", f"/api/session/{sid}", {"permissions": allow})
+    ctx.prompt(sid, "List tabs.")
+    d = Desktop(ctx, sid, connection="conn-later").start()
+    mark = len(ctx.server.events)
+    ctx.call("session.prompt.2", "POST", f"/api/session/{sid}/prompt", {"text": "Now with a desktop."})
+    ctx.wait_idle(sid, start=mark)
+    record_desktop(ctx, d)
+    ctx.record_llm()
+    d.detach()
+    d.stop()
+
+
+@scenario("browser", timeout=240)
+def browser_denied(ctx):
+    """2.4.1: the agent's configured rules refuse browser calls over an attachment's grant ([browser.denied], before
+    the desktop hears of them): one operation, `preview` for the path forms, and the agent's whole browser."""
+    ctx.make_project(files={"page.html": "<p>page</p>"}, config_extra={"permission": {"browser": {
+        "tabs.close": "deny", "preview": "deny"}}})
+    ctx.set_script([
+        turn("const out = []\n"
+             "const run = async (f) => { try { out.push(await f()) } catch (e) { out.push(String(e && e.message || e)) } }\n"
+             "const tab = await tools.browser.tabs.open({ url: 'https://example.com' })\n"
+             "await run(() => tools.browser.tabs.close({ tabID: tab.id }))\n"
+             "await run(() => tools.browser.tabs.open({ path: 'page.html' }))\n"
+             "await run(() => tools.browser.navigate({ tabID: tab.id, path: 'page.html' }))\n"
+             "await run(() => tools.browser.snapshot({ tabID: tab.id }))\n"
+             "return out", "call_1"),
+        {"text": "Done."},
+    ])
+    ctx.start()
+    sid = ctx.create_session(title="Browser denied")
+    d = Desktop(ctx, sid, connection="conn-denied").start()
+    mark = len(ctx.server.events)
+    ctx.prompt(sid, "Use the browser.")
+    record_desktop(ctx, d)
+    ctx.record_llm()
+    ctx.event_start = mark
+    ctx.record_events(filt=lambda e: e.get("type", "").startswith("permission."))
+    d.detach()
+    d.stop()
+
+
+@scenario("browser", timeout=240)
+def browser_child_grant(ctx):
+    """2.4.1: a subagent's session copies its parent's browser grant but not the attachment; the grant is revoked when
+    the child's prompt is admitted. A stale grant whose owner process is gone is revoked when its location starts."""
+    ctx.make_project()
+    ctx.start()
+    parent = ctx.create_session(title="Parent")
+    d = Desktop(ctx, parent, connection="conn-parent").start()
+    session_permissions(ctx, parent, "parent.attached")
+    _, data = ctx.call("session.child", "POST", "/api/session", {"parentID": parent, "title": "Child"}, record=False)
+    data = data.get("data", data) if isinstance(data, dict) else data
+    child = data["id"]
+    session_permissions(ctx, child, "child.created")
+    mark = len(ctx.server.events)
+    ctx.call("child.prompt", "POST", f"/api/session/{child}/prompt", {"text": "hello", "resume": False})
+    time.sleep(1.0)
+    session_permissions(ctx, child, "child.prompted")
+    session_permissions(ctx, parent, "parent.after")
+    ctx.event_start = mark
+    ctx.record_events(filt=lambda e: e.get("type", "").startswith("session.permissions"))
+    d.detach()
+    d.stop()

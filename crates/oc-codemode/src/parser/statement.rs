@@ -121,6 +121,9 @@ impl Parser {
                 })
             }
             TT::Return => {
+                if self.classic && !self.in_function() {
+                    return Err(self.raise(self.start, "'return' outside of function"));
+                }
                 self.next(false)?;
                 let argument = if self.eat(TT::Semi)? || self.insert_semicolon() {
                     None
@@ -182,6 +185,9 @@ impl Parser {
                         let expr = self.parse_expression(InFor::No, None)?;
                         return self.parse_expression_statement(expr, start, start_loc);
                     }
+                }
+                if self.classic {
+                    return Err(self.raise(self.start, "'import' and 'export' may appear only with 'sourceType: module'"));
                 }
                 // `allowImportExportEverywhere`: declarations parse anywhere; only top-level ones see `exports`.
                 if starttype == TT::Import {

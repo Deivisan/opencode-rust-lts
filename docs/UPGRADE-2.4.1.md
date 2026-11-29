@@ -135,3 +135,13 @@ Filled in as batches land.
   ([PARITY.md](PARITY.md)): 2.4.1's desktop browser plugin changes (its skill text and tools, about nine scenarios),
   the order of a shell job's update against the step's usage update, opt-in full Code Mode and Console features, and
   the known renames, races and orderings. Tests: 3,463 passed, none failed.
+- **Browser plugin** (done): `opencode.browser` follows 2.4.1: the new skill text and tool descriptions (44 tools,
+  `preview` gone), workspace files in tabs through `tabs.open`/`navigate` with `path` (checked on the server, sent as
+  the `preview` and `navigate.path` file actions), `wait` with pauses, text, a URL or an element, aliases, async
+  scripts and strict parameters, the `[browser.not_attached]`, `[browser.tab_unavailable]` and `[browser.denied]`
+  errors and a `tabs.list` that answers without a desktop, the extension and local-path guards, a permission assert per
+  call with the `permission.evaluate` hook applying the agent's and session's rules over the grant, `read`/`edit`
+  asserts for uploads and the per-session export tree, grant owners with the startup sweep of stale grants, and a
+  subagent's session dropping its copied grant. Upstream's connection, machine, preview-path, rpc, tools and wildcard
+  tests are ported (Rust unit tests and `oc-backend/tests/browser.rs`). Side by side the nine scenarios this left are
+  identical, and so are five new ones ([PARITY.md](PARITY.md): 295 of 314).

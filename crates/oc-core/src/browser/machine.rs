@@ -57,6 +57,26 @@ pub enum Outcome {
     Unavailable,
 }
 
+/// A failed browser request: the message the tool returns and, for a desktop failure, its code
+/// (`Browser.FailureCode`), readable apart from the message so the server acts on it without parsing text.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Failure {
+    pub message: String,
+    pub code: Option<String>,
+}
+
+impl Failure {
+    pub fn new(message: impl Into<String>) -> Self {
+        Failure { message: message.into(), code: None }
+    }
+}
+
+impl From<String> for Failure {
+    fn from(message: String) -> Self {
+        Failure::new(message)
+    }
+}
+
 /// How a permission sync ended.
 #[derive(Debug, Clone, PartialEq)]
 pub enum SyncResult {
@@ -98,7 +118,7 @@ pub enum Event {
         session: String,
         connection: String,
         request: String,
-        outcome: Result<BrowserResult, String>,
+        outcome: Result<BrowserResult, Failure>,
     },
     RequestTimedOut {
         session: String,
@@ -154,7 +174,7 @@ pub enum Effect {
     EmitControl(Value),
     SettleRequest {
         request: String,
-        settlement: Result<BrowserResult, String>,
+        settlement: Result<BrowserResult, Failure>,
     },
     Warn {
         message: String,
@@ -179,7 +199,7 @@ pub fn transition(state: &mut ConnectionState, event: Event) -> Vec<Effect> {
     if let Event::RequestStarted { session, connection, request, .. } = &event
         && !is_attached_connection(state, session, connection)
     {
-        return vec![Effect::SettleRequest { request: request.clone(), settlement: Err(disconnected_before_dispatch()) }];
+        return vec![Effect::SettleRequest { request: request.clone(), settlement: Err(disconnected_before_dispatch().into()) }];
     }
     let session = event.session().to_string();
     let entry = state.sessions.get(&session).cloned();
@@ -440,16 +460,16 @@ fn settle_request(connection: &str, event: &Event, command: &Value) -> Vec<Effec
         Event::RequestCancelled { .. } => vec![cancel],
         Event::RequestTimedOut { .. } => {
             let action = command["action"]["type"].as_str().unwrap_or_default();
-            vec![Effect::SettleRequest { request: request.clone(), settlement: Err(timed_out(action)) }, cancel]
+            vec![Effect::SettleRequest { request: request.clone(), settlement: Err(timed_out(action).into()) }, cancel]
         }
-        _ => vec![Effect::SettleRequest { request: request.clone(), settlement: settlement.unwrap_or_else(|| Err(String::new())) }],
+        _ => vec![Effect::SettleRequest { request: request.clone(), settlement: settlement.unwrap_or_else(|| Err(Failure::new(String::new()))) }],
     }
 }
 
 fn fail_pending(pending: &[(String, Value)]) -> Vec<Effect> {
     pending
         .iter()
-        .map(|(request, _)| Effect::SettleRequest { request: request.clone(), settlement: Err(disconnected_after_dispatch()) })
+        .map(|(request, _)| Effect::SettleRequest { request: request.clone(), settlement: Err(disconnected_after_dispatch().into()) })
         .collect()
 }
 
@@ -471,18 +491,36 @@ fn sync_warning(result: &SyncResult, sync: PermissionSync) -> Vec<Effect> {
 /// every other rule kept in order. `None` when they already are, so a replace writes nothing.
 pub fn reconcile(current: &[oc_schema::types::PermissionRule], allow: bool) -> Option<Vec<oc_schema::types::PermissionRule>> {
     use oc_schema::types::Effect as Rule;
-    let access = super::access(Rule::Allow);
-    let mut next: Vec<_> = current
-        .iter()
-        .filter(|rule| rule.effect != Rule::Allow || !access.iter().any(|a| a.action == rule.action && a.resource == rule.resource))
-        .cloned()
-        .collect();
+    let mut next: Vec<_> = current.iter().filter(|rule| !is_grant(rule)).cloned().collect();
     if allow {
-        next.extend(access);
+        next.extend(super::access(Rule::Allow));
     }
     let unchanged = next.len() == current.len()
         && next.iter().zip(current).all(|(a, b)| a.action == b.action && a.resource == b.resource && a.effect == b.effect);
     (!unchanged).then_some(next)
+}
+
+/// `isGrant`: one of the allows an attachment grants. A grant that holds only the browser allow, as some versions
+/// wrote it, is recognised too, so a revoke or the startup sweep removes it. A user rule of the same shape cannot be
+/// told apart from it.
+pub fn is_grant(rule: &oc_schema::types::PermissionRule) -> bool {
+    rule.effect == oc_schema::types::Effect::Allow
+        && super::access(oc_schema::types::Effect::Allow).iter().any(|a| a.action == rule.action && a.resource == rule.resource)
+}
+
+/// `selectBrowserRule`: the rule that decides `browser` on `operation`, picked as core's `Permission.evaluate` picks
+/// it: the last rule whose action and resource patterns both match. `None` when none matches.
+pub fn select_browser_rule<'a>(
+    rules: &'a [oc_schema::types::PermissionRule],
+    operation: &str,
+) -> Option<&'a oc_schema::types::PermissionRule> {
+    rules.iter().rev().find(|rule| crate::wildcard::matches("browser", &rule.action) && crate::wildcard::matches(operation, &rule.resource))
+}
+
+/// `hasSession`: whether the session has an attachment or a permission sync in flight, either of which owns its
+/// browser rules.
+pub fn has_session(state: &ConnectionState, session: &str) -> bool {
+    state.sessions.contains_key(session)
 }
 
 pub fn is_attached_connection(state: &ConnectionState, session: &str, connection: &str) -> bool {
@@ -517,37 +555,68 @@ pub fn select_pending_command(state: &ConnectionState, session: &str, connection
     }
 }
 
-/// `selectTarget`: the attachment and tab a browser tool call targets, or the error the tool returns.
-pub fn select_target(state: &ConnectionState, session: &str, action: &Value) -> Result<(String, Option<Value>), String> {
+/// `selectConnection`: the session's attached connection and its tabs, or the error a tool call returns while it has
+/// none. Reads nothing about its tabs, so it may answer before the call is authorized.
+pub fn select_connection(state: &ConnectionState, session: &str) -> Result<(String, Vec<Value>), String> {
     let entry = if state.disposed { None } else { state.sessions.get(session) };
-    let (connection_id, browser_state) = match entry {
-        None | Some(SessionState::Revoking { .. }) => {
-            return Err("[browser.disconnected] No desktop browser is connected to this session. Open this session in the desktop app and wait for it to connect. Then call browser.tabs.list({}). Repeating browser actions while disconnected will not help.".into());
-        }
+    match entry {
+        None | Some(SessionState::Revoking { .. }) => Err("No browser is attached to this session. It attaches when the session is open in the OpenCode desktop app. No action ran. Continue without the browser; retry only after it attaches.".into()),
         Some(SessionState::Attaching { .. }) => {
-            return Err("[browser.disconnected] The desktop browser is still connecting to this session; no action ran. Call browser.tabs.list({}) once it finishes connecting.".into());
+            Err("The desktop browser is still connecting to this session. No action ran. Retry only after it attaches.".into())
         }
-        Some(SessionState::Attached { connection_id, browser_state, .. }) => (connection_id, browser_state),
-    };
+        Some(SessionState::Attached { connection_id, browser_state, .. }) => {
+            Ok((connection_id.clone(), browser_state["tabs"].as_array().cloned().unwrap_or_default()))
+        }
+    }
+}
+
+/// `selectTarget`: the attachment and tab a browser tool call targets, or the error the tool returns. The error for an
+/// unknown tab lists the session's tabs, so this runs only once the call is authorized.
+pub fn select_target(state: &ConnectionState, session: &str, action: &Value) -> Result<(String, Option<Value>), String> {
+    let (connection_id, tabs) = select_connection(state, session)?;
     let tab = match action.get("tabID") {
         None => None,
-        Some(id) => {
-            let tab = browser_state["tabs"].as_array().and_then(|tabs| tabs.iter().find(|t| t["id"] == *id).cloned());
-            if tab.is_none() {
-                return Err("[browser.tab_unavailable] This tab is closed or does not belong to the connected session. Call browser.tabs.list({}) and use an exact returned tabID. If no tabs exist, use browser.tabs.open({}). Never substitute a request ID, file ID, or element ref for tabID.".into());
-            }
-            tab
-        }
+        Some(id) => match tabs.iter().find(|t| t["id"] == *id) {
+            Some(tab) => Some(tab.clone()),
+            None => return Err(tab_unavailable(id.as_str().unwrap_or_default(), &tabs)),
+        },
     };
-    Ok((connection_id.clone(), tab))
+    Ok((connection_id, tab))
+}
+
+/// Lists the session's open tabs, bounded, so the next call can use one directly.
+fn tab_unavailable(tab_id: &str, tabs: &[Value]) -> String {
+    let listed: Vec<String> = tabs
+        .iter()
+        .take(10)
+        .map(|tab| {
+            let url = tab["url"].as_str().unwrap_or_default();
+            let units: Vec<u16> = url.encode_utf16().collect();
+            let shown = if units.len() > 100 { format!("{}…", String::from_utf16_lossy(&units[..100])) } else { url.to_string() };
+            format!("{} ({shown})", tab["id"].as_str().unwrap_or_default())
+        })
+        .collect();
+    let more = if tabs.len() > listed.len() {
+        format!(", and {} more from browser.tabs.list({{}})", tabs.len() - listed.len())
+    } else {
+        String::new()
+    };
+    let open = if listed.is_empty() {
+        "This session has no open tabs. Open one with browser.tabs.open({ url })".to_string()
+    } else {
+        format!("Open tabs: {}{more}. Use one of these IDs", listed.join(", "))
+    };
+    format!(
+        "[browser.tab_unavailable] No open tab in this session has the ID {tab_id}; it was closed or came from another session. {open}. Never use a request ID, file ID, or element ref as a tabID."
+    )
 }
 
 fn disconnected_before_dispatch() -> String {
-    "[browser.disconnected] The desktop browser disconnected before this action was sent; no action ran. Reconnect this session in the desktop app, then call browser.tabs.list({}).".into()
+    "[browser.disconnected] The desktop app disconnected before this action was sent; no action ran. Call browser.tabs.list({}) to check whether it has reconnected before you try again.".into()
 }
 
 pub fn disconnected_after_dispatch() -> String {
-    "[browser.disconnected] Browser connection closed; the action may already have run. Reconnect this session in the desktop app, call browser.tabs.list({}), and inspect the target tab with browser.snapshot({tabID}). Do not repeat clicks, submissions, uploads, or evaluations until their outcome is known.".into()
+    "[browser.disconnected] The desktop app disconnected while this action ran; the action may already have run. Once browser.tabs.list({}) succeeds again, inspect the tab with browser.snapshot({tabID}) before you repeat a click, submission, upload, or evaluation.".into()
 }
 
 fn timed_out(action: &str) -> String {
@@ -662,17 +731,17 @@ mod tests {
         let effects =
             transition(&mut state, Event::RequestTimedOut { session: "ses_1".into(), connection: "c1".into(), request: "r1".into() });
         assert!(
-            matches!(&effects[0], Effect::SettleRequest { settlement: Err(m), .. } if m.starts_with("[browser.timeout] browser.tabs.list did not finish within 60 seconds"))
+            matches!(&effects[0], Effect::SettleRequest { settlement: Err(m), .. } if m.message.starts_with("[browser.timeout] browser.tabs.list did not finish within 60 seconds"))
         );
         assert_eq!(effects[1], Effect::EmitControl(json!({"type": "cancel", "connectionID": "c1", "requestID": "r1"})));
         transition(&mut state, start("r2"));
         let effects = transition(&mut state, Event::Disposed);
-        assert_eq!(effects[0], Effect::SettleRequest { request: "r2".into(), settlement: Err(disconnected_after_dispatch()) });
+        assert_eq!(effects[0], Effect::SettleRequest { request: "r2".into(), settlement: Err(disconnected_after_dispatch().into()) });
         assert!(matches!(effects[1], Effect::CloseAttachment { outcome: Outcome::Closed, .. }));
         let revoke = sync_attempt(&effects);
         // A request started after the attachment went away was never sent.
         assert!(
-            matches!(&transition(&mut state, start("r3"))[..], [Effect::SettleRequest { settlement: Err(m), .. }] if m.contains("before this action was sent"))
+            matches!(&transition(&mut state, start("r3"))[..], [Effect::SettleRequest { settlement: Err(m), .. }] if m.message.contains("before this action was sent"))
         );
         assert_eq!(synced(&mut state, "ses_1", revoke), vec![Effect::NotifyDrained]);
     }
@@ -681,7 +750,7 @@ mod tests {
     fn targets() {
         let mut state = ConnectionState::default();
         let action = json!({"type": "snapshot", "tabID": "tab_1"});
-        assert!(select_target(&state, "ses_1", &action).unwrap_err().contains("No desktop browser is connected"));
+        assert!(select_target(&state, "ses_1", &action).unwrap_err().starts_with("No browser is attached to this session."));
         let (_, effects) = attach(&mut state, "ses_1", "c1");
         assert!(select_target(&state, "ses_1", &action).unwrap_err().contains("still connecting"));
         synced(&mut state, "ses_1", sync_attempt(&effects));
@@ -706,5 +775,73 @@ mod tests {
             Some(vec![rule("read", "*", Rule::Deny), rule("browser", "*", Rule::Deny), allows[0].clone(), allows[1].clone()])
         );
         assert_eq!(reconcile(&[], false), None);
+    }
+
+    #[test]
+    fn a_grant_that_allowed_the_browser_alone_is_revoked_and_replaced_in_full() {
+        let rule = |action: &str, resource: &str, effect: Rule| PermissionRule { action: action.into(), resource: resource.into(), effect };
+        let user = rule("bash", "*", Rule::Ask);
+        let allows = vec![rule("browser", "*", Rule::Allow), rule("skill", "browser", Rule::Allow)];
+        let partial = vec![user.clone(), allows[0].clone()];
+        assert_eq!(reconcile(&partial, false), Some(vec![user.clone()]));
+        assert_eq!(reconcile(&partial, true), Some(vec![user.clone(), allows[0].clone(), allows[1].clone()]));
+        // Browser denies are not browser allows.
+        assert_eq!(reconcile(&[rule("browser", "*", Rule::Deny)], false), None);
+    }
+
+    #[test]
+    fn select_browser_rule_picks_the_last_matching_rule() {
+        let rule = |action: &str, effect: Rule, resource: &str| PermissionRule { action: action.into(), resource: resource.into(), effect };
+        let effect = |rules: &[PermissionRule], operation: &str| select_browser_rule(rules, operation).map(|r| r.effect.clone());
+        assert_eq!(effect(&[rule("browser", Rule::Deny, "*")], "tabs.list"), Some(Rule::Deny));
+        assert_eq!(effect(&[rule("*", Rule::Deny, "*"), rule("read", Rule::Allow, "*")], "tabs.list"), Some(Rule::Deny));
+        assert_eq!(effect(&[rule("brow*", Rule::Deny, "*")], "tabs.list"), Some(Rule::Deny));
+        assert_eq!(effect(&[rule("browser", Rule::Deny, "*"), rule("*", Rule::Ask, "*")], "tabs.list"), Some(Rule::Ask));
+        let partial = [rule("browser", Rule::Deny, "*"), rule("browser", Rule::Allow, "tabs.list")];
+        assert_eq!(effect(&partial, "tabs.list"), Some(Rule::Allow));
+        assert_eq!(effect(&partial, "evaluate"), Some(Rule::Deny));
+        assert_eq!(effect(&[], "tabs.list"), None);
+        // Resource patterns name operations.
+        assert_eq!(effect(&[rule("browser", Rule::Deny, "files.*")], "files.upload"), Some(Rule::Deny));
+        assert_eq!(effect(&[rule("browser", Rule::Deny, "files.*")], "tabs.list"), None);
+        assert_eq!(effect(&[rule("browser", Rule::Deny, "https://bank.example/*")], "tabs.list"), None);
+        // Other actions and literal regex characters do not match.
+        assert_eq!(effect(&[rule("browsers", Rule::Deny, "*"), rule("b.owser", Rule::Deny, "*")], "tabs.list"), None);
+    }
+
+    #[test]
+    fn a_closed_or_foreign_tab_id_fails_with_the_open_tabs_at_most_ten() {
+        let closed = "tab_99999999-0000-4000-8000-000000000000";
+        let tab = |n: usize| json!({"id": format!("tab_00000000-0000-4000-8000-{n:012}"), "url": "https://example.com/", "generation": 1});
+        let target = |tabs: Vec<Value>| {
+            let mut state = ConnectionState::default();
+            let (_, effects) = attach(&mut state, "ses_1", "c1");
+            synced(&mut state, "ses_1", sync_attempt(&effects));
+            transition(
+                &mut state,
+                Event::StateUpdated { session: "ses_1".into(), connection: "c1".into(), state: json!({"tabs": tabs, "focusedTabID": null}) },
+            );
+            select_target(&state, "ses_1", &json!({"type": "reload", "tabID": closed})).unwrap_err()
+        };
+        assert_eq!(
+            target(vec![]),
+            format!("[browser.tab_unavailable] No open tab in this session has the ID {closed}; it was closed or came from another session. This session has no open tabs. Open one with browser.tabs.open({{ url }}). Never use a request ID, file ID, or element ref as a tabID.")
+        );
+        assert!(target(vec![tab(1)]).contains(&format!("Open tabs: {} (https://example.com/). Use one of these IDs.", tab(1)["id"].as_str().unwrap())));
+        let many: Vec<Value> = (1..=12).map(tab).collect();
+        let message = target(many.clone());
+        assert!(message.contains(&format!("{} (https://example.com/), and 2 more from browser.tabs.list({{}}). Use one of these IDs.", many[9]["id"].as_str().unwrap())));
+        assert!(!message.contains(many[10]["id"].as_str().unwrap()));
+        let long = json!({"id": "tab_00000000-0000-4000-8000-000000000001", "url": format!("https://example.com/{}", "a".repeat(200)), "generation": 1});
+        assert!(target(vec![long]).contains(&format!("(https://example.com/{}…)", "a".repeat(80))));
+    }
+
+    #[test]
+    fn a_session_with_an_attachment_or_a_sync_in_flight_owns_its_rules() {
+        let mut state = ConnectionState::default();
+        assert!(!has_session(&state, "ses_1"));
+        attach(&mut state, "ses_1", "c1");
+        assert!(has_session(&state, "ses_1"));
+        assert!(select_connection(&state, "ses_1").unwrap_err().starts_with("The desktop browser is still connecting"));
     }
 }
