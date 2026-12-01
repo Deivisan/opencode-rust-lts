@@ -234,11 +234,10 @@ Filled in as batches land.
   it. Already in: web search's `isError` and notification handling (S3), the skill file route and default rule (S0),
   stdio stderr logging. Tests: upstream's new OAuth, quirk, lifecycle, pool-key, event and command tests ported to
   `oc-mcp` (`tests/oauth.rs` +10, `http.rs` +4, `pool.rs` +4, `events.rs` +2, unit tests in `oauth`, `pool`,
-  `naming`), `oc-config` and `oc-backend`. Side by side with the 2.4.3 binary: the new `mcp243` group 3 of 3 identical,
-  `mcp227` 5 of 5, `auth230` 5 of 5 (`auth230_oauth_refresh_ahead` differed only in what the `credential.create`
-  response listed, a race both binaries have; the scenarios now record the created row's identity), `mcp241` 3 of 3,
-  `mcpopt231_pool_shares_local_servers` and `clientmcp231_tickets_and_refusals` identical; the other `mcpopt231` and
-  `clientmcp231` differences are S2's. Left: MCP Skills (`mcp_skills`, opt-in), so `mcp.skills.changed` and the
+  `naming`), `oc-config` and `oc-backend`. Side by side with the 2.4.3 binary, on top of S2: **21 of 21 identical** (the new `mcp243` group, `mcp227`,
+  `auth230`, `mcp241`, `mcpopt231`, `clientmcp231`); `auth230_oauth_refresh_ahead`, the difference S3 saw, was only
+  what the `credential.create` response listed, a race both binaries have, so the scenarios now record the created
+  row's identity. Left: MCP Skills (`mcp_skills`, opt-in), so `mcp.skills.changed` and the
   skill-aware `instructions` are not ported; upstream's "stops waiting for a server whose registration failed" has no
   counterpart (ocd's registration can't fail); a shared connection's client is hidden from a Location once the slot
   reconnects under it, as upstream does, which only a session expiry on a shared connection (never modern) could cause.

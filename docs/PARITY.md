@@ -192,13 +192,12 @@ third command instead of racing it. Left: the shell job event order (`loop_shell
 `video_tool_generate`, which differs only in an ephemeral `session.tool.progress` the debug build publishes because
 the call took over 100 ms (upstream's finished sooner and dropped it).
 
-**2.4.3 MCP (batch S4; debug build, 2026-12-01):** against the official 2.4.3 binary, the new `mcp243` group is 3 of 3
-identical; `mcp227` 5 of 5, `auth230` 5 of 5, `mcp241` 3 of 3, `mcpopt231_pool_shares_local_servers` and
-`clientmcp231_tickets_and_refusals` identical. `auth230_oauth_refresh_ahead` and `mcp227_oauth_refresh_rotation`
-differed only in the `credential.create` response: both binaries list the stored row after the create, and ocd's
-connection had already refreshed it by then (a race, not an OAuth difference; the token requests, bearers and final rows
-were the same), so the scenarios now record only the created row's identity. `mcpopt231_automation_event_fires` differs
-in the automation `code` text and the other two `clientmcp231` scenarios in the media tools and Code Mode catalog (S2).
+**2.4.3 MCP (batch S4; debug build, 2026-12-01, on top of S2):** against the official 2.4.3 binary, **21 of 21
+identical**: the new `mcp243` group (3), `mcp227` (5), `auth230` (5), `mcp241` (3), `mcpopt231` (2) and `clientmcp231`
+(3). A first run had `auth230_oauth_refresh_ahead` and `mcp227_oauth_refresh_rotation` differ only in the
+`credential.create` response: both binaries list the stored row after the create, and ocd's connection had already
+refreshed it by then (a race, not an OAuth difference; the token requests, bearers and final rows were the same), so
+the scenarios now record only the created row's identity.
 
 **2.4.3 TUI and CLI (batch S5; debug build, 2026-12-01):** against the official 2.4.3 binary, the new `cli243` group
 is 2 of 2 identical (Bun's stack frames under the refused config are scrubbed; ocd prints the error without them),
