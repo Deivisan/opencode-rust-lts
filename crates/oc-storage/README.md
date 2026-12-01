@@ -40,7 +40,7 @@ whatever the flag was when each event was written.
 
 ## Tests
 
-`tests/projector.rs` (event projection), `tests/stored.rs` (migrations and schema against upstream 2.4.1's, part rows a
+`tests/projector.rs` (event projection), `tests/stored.rs` (migrations and schema against upstream 2.4.3's, part rows a
 newer release wrote, media blobs), `tests/native.rs` (pre-v2.1 native data), `tests/part_rows.rs` (the part-row writer:
 upstream's `session-projector.test.ts` and `session-store.test.ts` cases with `part_rows: true`, envelope updates,
 forks, reverts and deletes, the flag switched mid-session).

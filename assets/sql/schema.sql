@@ -246,6 +246,13 @@ CREATE TABLE `session_v2` (
           `resume_attempts` integer DEFAULT 0 NOT NULL,
           CONSTRAINT `fk_session_v2_project_id_project_id_fk` FOREIGN KEY (`project_id`) REFERENCES `project`(`id`) ON DELETE CASCADE
         );
+CREATE TABLE `space` (
+          `space` text NOT NULL,
+          `key` text NOT NULL,
+          `value` text,
+          `revision` integer NOT NULL,
+          CONSTRAINT `space_pk` PRIMARY KEY(`space`, `key`)
+        );
 CREATE TABLE `workspace` (
           `id` text PRIMARY KEY,
           `provider` text NOT NULL,
@@ -284,3 +291,6 @@ CREATE INDEX `session_v2_project_idx` ON `session_v2` (`project_id`);
 CREATE INDEX `session_v2_workspace_idx` ON `session_v2` (`workspace_id`);
 CREATE INDEX `session_v2_parent_idx` ON `session_v2` (`parent_id`);
 CREATE INDEX `session_v2_time_suspended_idx` ON `session_v2` (`time_suspended`) WHERE "session_v2"."time_suspended" is not null;
+CREATE INDEX `space_revision_idx` ON `space` (`space`,`revision`);
+CREATE INDEX `space_live_idx` ON `space` (`space`,`revision`) WHERE "space"."value" is not null;
+CREATE INDEX `space_tombstone_idx` ON `space` (`space`,`revision`,`value`) WHERE "space"."value" is null;
