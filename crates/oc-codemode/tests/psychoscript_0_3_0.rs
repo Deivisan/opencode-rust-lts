@@ -12,8 +12,8 @@
 //!
 //! psychoscript 0.3.0 ships no tests, so `tests/fixtures/psychoscript-0.3.0.json` holds programs written for it, and
 //! the 2.4.1 recordings whose result it changed, with the results 2.4.3's Code Mode gives
-//! (`tests/recorder/cases-2.4.1.ts` regenerates them, run against 2.4.3's `packages/codemode`), in the runtime of
-//! `tests/upstream_2_4_1.rs`. Every result must be identical, except the cases with a `gap` note, which must still
+//! (`tests/recorder/cases-2.4.3.ts` regenerates them, run against 2.4.3's `packages/codemode`), in the runtime of
+//! `tests/upstream_2_4_3.rs`. Every result must be identical, except the cases with a `gap` note, which must still
 //! differ.
 
 mod common;
@@ -22,7 +22,7 @@ mod language;
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn results_match_psychoscript_0_3_0() {
-    language::check("psychoscript-0.3.0.json", None).await;
+    language::check("psychoscript-0.3.0.json").await;
 }
 
 /// BigInt (2.4.3): literals, the operators and their refusals, the size limit, `BigInt()` and its methods, the
@@ -30,7 +30,7 @@ async fn results_match_psychoscript_0_3_0() {
 /// 2.4.3's Code Mode in `psychoscript-0.3.0-bigint.json`.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn bigint_results_match_psychoscript_0_3_0() {
-    language::check("psychoscript-0.3.0-bigint.json", None).await;
+    language::check("psychoscript-0.3.0-bigint.json").await;
 }
 
 /// Locale-aware number formatting (2.4.3): `Number`, `BigInt` and `Array` `toLocaleString` with locales and options
@@ -40,7 +40,7 @@ async fn bigint_results_match_psychoscript_0_3_0() {
 /// note format a locale ocd has no data for.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn number_format_results_match_psychoscript_0_3_0() {
-    language::check("psychoscript-0.3.0-number-format.json", None).await;
+    language::check("psychoscript-0.3.0-number-format.json").await;
 }
 
 /// `console.time` and `timeEnd`/`timeLog` give the wall-clock time between them as Node shows it (`label: 1.234ms`),

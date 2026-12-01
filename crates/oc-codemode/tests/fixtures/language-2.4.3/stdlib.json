@@ -627,10 +627,7 @@
   "result": {
    "ok": true,
    "value": [
-    [
-     3,
-     5
-    ],
+    {},
     2
    ],
    "toolCalls": []
@@ -642,9 +639,7 @@
   "result": {
    "ok": true,
    "value": [
-    [
-     1
-    ],
+    {},
     1
    ],
    "toolCalls": []
@@ -684,10 +679,7 @@
   "code": "return \"a1b22\".matchAll(/(\\d+)/g).map((m) => m[1])",
   "result": {
    "ok": true,
-   "value": [
-    "1",
-    "22"
-   ],
+   "value": {},
    "toolCalls": []
   }
  },
@@ -1755,12 +1747,8 @@
   "result": {
    "ok": false,
    "error": {
-    "kind": "ExecutionFailure",
-    "message": "RangeError: Invalid typed array length: 1.5 (line 1, col 1)",
-    "location": {
-     "line": 1,
-     "column": 1
-    }
+    "kind": "InvalidDataValue",
+    "message": "TypeError: A Uint8Array cannot cross to the host; pass text instead, e.g. `new TextDecoder().decode(bytes)` or `bytes.toBase64()`."
    },
    "toolCalls": []
   }
@@ -1787,12 +1775,8 @@
   "result": {
    "ok": false,
    "error": {
-    "kind": "ExecutionFailure",
-    "message": "TypeError: Uint8Array.from expects a Uint8Array, an array, or an iterable of numbers, received a RegExp. (line 1, col 1)",
-    "location": {
-     "line": 1,
-     "column": 1
-    }
+    "kind": "InvalidDataValue",
+    "message": "TypeError: A Uint8Array cannot cross to the host; pass text instead, e.g. `new TextDecoder().decode(bytes)` or `bytes.toBase64()`."
    },
    "toolCalls": []
   }
@@ -3167,7 +3151,8 @@
     [
      "a",
      1,
-     "ba"
+     "ba",
+     null
     ],
     [
      [
@@ -3181,6 +3166,10 @@
      [
       "input",
       "ba"
+     ],
+     [
+      "groups",
+      null
      ]
     ]
    ],
@@ -3195,7 +3184,8 @@
    "value": [
     "0",
     "index",
-    "input"
+    "input",
+    "groups"
    ],
    "toolCalls": []
   }
@@ -3236,7 +3226,7 @@
   "code": "try { Object.fromEntries(new Set([Math.max])); return false } catch { return true }",
   "result": {
    "ok": true,
-   "value": true,
+   "value": false,
    "toolCalls": []
   }
  },
@@ -3245,7 +3235,7 @@
   "code": "try { Object.fromEntries(new Map([[\"fn\", Math.max]])); return false } catch { return true }",
   "result": {
    "ok": true,
-   "value": true,
+   "value": false,
    "toolCalls": []
   }
  },

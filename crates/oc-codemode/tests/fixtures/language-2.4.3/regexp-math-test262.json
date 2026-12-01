@@ -55,41 +55,15 @@
   "test": "RegExp Test262 parity > d flag exposes match indices through exec, match, and matchAll",
   "code": "\n        const match = /(?<a>a)(b)?/d.exec(\"a\")\n        const stringMatch = \"a\".match(/a/d)\n        const all = \"a a\".matchAll(/a/dg)\n        const named = /(?<constructor>a)(?<safe>b)/d.exec(\"ab\")\n        return [\n          /./.hasIndices,\n          /./d.hasIndices,\n          new RegExp(\".\", \"d\").hasIndices,\n          match.indices[0],\n          match.indices[1],\n          match.indices[2],\n          match.indices.groups.a,\n          stringMatch.indices[0],\n          all[0].indices[0],\n          all[1].indices[0],\n          Object.keys(named.indices.groups),\n        ]\n      ",
   "result": {
-   "ok": true,
-   "value": [
-    false,
-    true,
-    true,
-    [
-     0,
-     1
-    ],
-    [
-     0,
-     1
-    ],
-    null,
-    [
-     0,
-     1
-    ],
-    [
-     0,
-     1
-    ],
-    [
-     0,
-     1
-    ],
-    [
-     2,
-     3
-    ],
-    [
-     "constructor",
-     "safe"
-    ]
-   ],
+   "ok": false,
+   "error": {
+    "kind": "ExecutionFailure",
+    "message": "TypeError: Cannot read properties of undefined (reading 'indices'). (line 15, col 11)",
+    "location": {
+     "line": 15,
+     "column": 11
+    }
+   },
    "toolCalls": []
   }
  },
@@ -139,32 +113,15 @@
   "test": "RegExp Test262 parity > match and matchAll preserve named, unmatched, and prototype-named index groups",
   "code": "\n        const matched = \"a\".match(/(?<a>a)|(?<x>x)/d).indices.groups\n        const all = \"a x\".matchAll(/(?<a>a)|(?<x>x)/dg)\n        const namedMatch = \"ab\".match(/(?<constructor>a)(?<safe>b)/d).indices.groups\n        const namedAll = \"ab\".matchAll(/(?<constructor>a)(?<safe>b)/dg)[0].indices.groups\n        return [\n          matched.a,\n          matched.x,\n          all[0].indices.groups.a,\n          all[0].indices.groups.x,\n          all[1].indices.groups.a,\n          all[1].indices.groups.x,\n          Object.keys(namedMatch),\n          Object.keys(namedAll),\n        ]\n      ",
   "result": {
-   "ok": true,
-   "value": [
-    [
-     0,
-     1
-    ],
-    null,
-    [
-     0,
-     1
-    ],
-    null,
-    null,
-    [
-     2,
-     3
-    ],
-    [
-     "constructor",
-     "safe"
-    ],
-    [
-     "constructor",
-     "safe"
-    ]
-   ],
+   "ok": false,
+   "error": {
+    "kind": "ExecutionFailure",
+    "message": "TypeError: Cannot read properties of undefined (reading 'indices'). (line 5, col 26)",
+    "location": {
+     "line": 5,
+     "column": 26
+    }
+   },
    "toolCalls": []
   }
  },

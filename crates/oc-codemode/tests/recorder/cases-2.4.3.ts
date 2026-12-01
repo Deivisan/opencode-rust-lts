@@ -1,7 +1,7 @@
-// Re-runs the programs of tests/fixtures/cases-2.4.1.json through an upstream Code Mode package and rewrites their
+// Re-runs the programs of tests/fixtures/cases-2.4.3.json through an upstream Code Mode package and rewrites their
 // results (each `gap` note is kept). Run from anywhere with the package's dependencies installed:
 //
-//   TZ=UTC bun run cases-2.4.1.ts <opencode>/packages/codemode crates/oc-codemode/tests/fixtures/cases-2.4.1.json
+//   TZ=UTC bun run cases-2.4.3.ts <opencode>/packages/codemode crates/oc-codemode/tests/fixtures/cases-2.4.3.json
 //
 // Every program runs in one runtime, which tests/upstream_2_3_1.rs rebuilds: the tools `echo` (returns its input)
 // and `shop.show` (returns nothing), both with an any-JSON input, and the extension `host`, whose `echo` returns its

@@ -2175,7 +2175,7 @@
   "code": "return console.group === undefined",
   "result": {
    "ok": true,
-   "value": true,
+   "value": false,
    "toolCalls": []
   }
  },
@@ -2997,15 +2997,8 @@
   "test": "Object.getPrototypeOf and Object.create > getPrototypeOf rejects null, undefined, and symbols",
   "code": "Object.getPrototypeOf(Symbol.iterator)",
   "result": {
-   "ok": false,
-   "error": {
-    "kind": "ExecutionFailure",
-    "message": "TypeError: Object.getPrototypeOf cannot convert a symbol to an object. (line 1, col 1)",
-    "location": {
-     "line": 1,
-     "column": 1
-    }
-   },
+   "ok": true,
+   "value": {},
    "toolCalls": []
   }
  },
@@ -3939,7 +3932,7 @@
     "abc",
     "aBc",
     "b",
-    2,
+    null,
     1
    ],
    "toolCalls": []

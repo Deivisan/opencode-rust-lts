@@ -386,7 +386,7 @@
    "ok": false,
    "error": {
     "kind": "ExecutionFailure",
-    "message": "TypeError: new Promise(...) expects an executor function (e.g. new Promise((resolve, reject) => { ... })). (line 1, col 1)",
+    "message": "TypeError: new Promise(...) cannot use this callable as an executor; wrap it in an arrow function, e.g. (resolve, reject) => fn(resolve, reject). (line 1, col 1)",
     "location": {
      "line": 1,
      "column": 1

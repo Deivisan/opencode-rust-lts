@@ -564,7 +564,7 @@
   "code": "return String(Symbol.iterator) + \" \" + String(Symbol.asyncIterator)",
   "result": {
    "ok": true,
-   "value": "Symbol(psychoscript.iterator) Symbol(psychoscript.async-iterator)",
+   "value": "Symbol(Symbol.iterator) Symbol(Symbol.asyncIterator)",
    "toolCalls": []
   }
  },
@@ -574,13 +574,13 @@
    "ok": false,
    "error": {
     "kind": "UnsupportedSyntax",
-    "message": "SyntaxError: Syntax 'WithStatement' is not supported. This is a restricted JavaScript-like language. Supported: plain and async functions, data literals, destructuring, standard control flow, await and Promise, and built-ins such as Array, Object, Math, JSON, Date, RegExp, Map, Set, and URL. Unsupported: private class members, BigInt, and custom Symbols. (line 1, col 1)",
+    "message": "SyntaxError: Syntax 'WithStatement' is not supported. This is a restricted JavaScript-like language. Supported: plain and async functions, data literals, destructuring, standard control flow, await and Promise, and built-ins such as Array, Object, Math, JSON, Date, RegExp, Map, Set, and URL. Unsupported: private class members and custom Symbols. (line 1, col 1)",
     "location": {
      "line": 1,
      "column": 1
     },
     "suggestions": [
-     "This is a restricted JavaScript-like language. Supported: plain and async functions, data literals, destructuring, standard control flow, await and Promise, and built-ins such as Array, Object, Math, JSON, Date, RegExp, Map, Set, and URL. Unsupported: private class members, BigInt, and custom Symbols."
+     "This is a restricted JavaScript-like language. Supported: plain and async functions, data literals, destructuring, standard control flow, await and Promise, and built-ins such as Array, Object, Math, JSON, Date, RegExp, Map, Set, and URL. Unsupported: private class members and custom Symbols."
     ]
    },
    "toolCalls": []
@@ -592,13 +592,13 @@
    "ok": false,
    "error": {
     "kind": "UnsupportedSyntax",
-    "message": "SyntaxError: Syntax 'DebuggerStatement' is not supported. This is a restricted JavaScript-like language. Supported: plain and async functions, data literals, destructuring, standard control flow, await and Promise, and built-ins such as Array, Object, Math, JSON, Date, RegExp, Map, Set, and URL. Unsupported: private class members, BigInt, and custom Symbols. (line 1, col 1)",
+    "message": "SyntaxError: Syntax 'DebuggerStatement' is not supported. This is a restricted JavaScript-like language. Supported: plain and async functions, data literals, destructuring, standard control flow, await and Promise, and built-ins such as Array, Object, Math, JSON, Date, RegExp, Map, Set, and URL. Unsupported: private class members and custom Symbols. (line 1, col 1)",
     "location": {
      "line": 1,
      "column": 1
     },
     "suggestions": [
-     "This is a restricted JavaScript-like language. Supported: plain and async functions, data literals, destructuring, standard control flow, await and Promise, and built-ins such as Array, Object, Math, JSON, Date, RegExp, Map, Set, and URL. Unsupported: private class members, BigInt, and custom Symbols."
+     "This is a restricted JavaScript-like language. Supported: plain and async functions, data literals, destructuring, standard control flow, await and Promise, and built-ins such as Array, Object, Math, JSON, Date, RegExp, Map, Set, and URL. Unsupported: private class members and custom Symbols."
     ]
    },
    "toolCalls": []
@@ -1064,7 +1064,7 @@
   "code": "try { return Buffer.byteLength(Symbol.iterator) } catch (e) { return [e.name, e.message] }",
   "result": {
    "ok": true,
-   "value": 29,
+   "value": 23,
    "toolCalls": []
   }
  },
@@ -1997,6 +1997,12 @@
     "includes",
     "indexOf",
     "lastIndexOf",
+    "readBigInt64BE",
+    "readBigInt64LE",
+    "readBigUInt64BE",
+    "readBigUInt64LE",
+    "readBigUint64BE",
+    "readBigUint64LE",
     "readDoubleBE",
     "readDoubleLE",
     "readFloatBE",
@@ -2020,6 +2026,8 @@
     "readUint32BE",
     "readUint32LE",
     "readUint8",
+    "readUintBE",
+    "readUintLE",
     "slice",
     "subarray",
     "swap16",
@@ -2028,6 +2036,12 @@
     "toJSON",
     "toString",
     "write",
+    "writeBigInt64BE",
+    "writeBigInt64LE",
+    "writeBigUInt64BE",
+    "writeBigUInt64LE",
+    "writeBigUint64BE",
+    "writeBigUint64LE",
     "writeDoubleBE",
     "writeDoubleLE",
     "writeFloatBE",
@@ -2050,7 +2064,9 @@
     "writeUint16LE",
     "writeUint32BE",
     "writeUint32LE",
-    "writeUint8"
+    "writeUint8",
+    "writeUintBE",
+    "writeUintLE"
    ],
    "toolCalls": []
   }
@@ -2060,18 +2076,19 @@
   "result": {
    "ok": true,
    "value": [
-    "BYTES_PER_ELEMENT",
     "alloc",
     "allocUnsafe",
     "allocUnsafeSlow",
     "byteLength",
     "compare",
     "concat",
+    "copyBytesFrom",
     "from",
     "isBuffer",
     "isEncoding",
     "length",
     "name",
+    "of",
     "poolSize",
     "prototype"
    ],
@@ -2147,7 +2164,7 @@
      "column": 23
     },
     "suggestions": [
-     "This is a restricted JavaScript-like language. Supported: plain and async functions, data literals, destructuring, standard control flow, await and Promise, and built-ins such as Array, Object, Math, JSON, Date, RegExp, Map, Set, and URL. Unsupported: private class members, BigInt, and custom Symbols."
+     "This is a restricted JavaScript-like language. Supported: plain and async functions, data literals, destructuring, standard control flow, await and Promise, and built-ins such as Array, Object, Math, JSON, Date, RegExp, Map, Set, and URL. Unsupported: private class members and custom Symbols."
     ]
    },
    "toolCalls": []
@@ -2218,7 +2235,7 @@
      "column": 94
     },
     "suggestions": [
-     "This is a restricted JavaScript-like language. Supported: plain and async functions, data literals, destructuring, standard control flow, await and Promise, and built-ins such as Array, Object, Math, JSON, Date, RegExp, Map, Set, and URL. Unsupported: private class members, BigInt, and custom Symbols."
+     "This is a restricted JavaScript-like language. Supported: plain and async functions, data literals, destructuring, standard control flow, await and Promise, and built-ins such as Array, Object, Math, JSON, Date, RegExp, Map, Set, and URL. Unsupported: private class members and custom Symbols."
     ]
    },
    "toolCalls": []
@@ -2252,7 +2269,7 @@
      "column": 11
     },
     "suggestions": [
-     "This is a restricted JavaScript-like language. Supported: plain and async functions, data literals, destructuring, standard control flow, await and Promise, and built-ins such as Array, Object, Math, JSON, Date, RegExp, Map, Set, and URL. Unsupported: private class members, BigInt, and custom Symbols."
+     "This is a restricted JavaScript-like language. Supported: plain and async functions, data literals, destructuring, standard control flow, await and Promise, and built-ins such as Array, Object, Math, JSON, Date, RegExp, Map, Set, and URL. Unsupported: private class members and custom Symbols."
     ]
    },
    "toolCalls": []
@@ -2270,7 +2287,7 @@
      "column": 11
     },
     "suggestions": [
-     "This is a restricted JavaScript-like language. Supported: plain and async functions, data literals, destructuring, standard control flow, await and Promise, and built-ins such as Array, Object, Math, JSON, Date, RegExp, Map, Set, and URL. Unsupported: private class members, BigInt, and custom Symbols."
+     "This is a restricted JavaScript-like language. Supported: plain and async functions, data literals, destructuring, standard control flow, await and Promise, and built-ins such as Array, Object, Math, JSON, Date, RegExp, Map, Set, and URL. Unsupported: private class members and custom Symbols."
     ]
    },
    "toolCalls": []
@@ -2580,7 +2597,7 @@
      "column": 11
     },
     "suggestions": [
-     "This is a restricted JavaScript-like language. Supported: plain and async functions, data literals, destructuring, standard control flow, await and Promise, and built-ins such as Array, Object, Math, JSON, Date, RegExp, Map, Set, and URL. Unsupported: private class members, BigInt, and custom Symbols."
+     "This is a restricted JavaScript-like language. Supported: plain and async functions, data literals, destructuring, standard control flow, await and Promise, and built-ins such as Array, Object, Math, JSON, Date, RegExp, Map, Set, and URL. Unsupported: private class members and custom Symbols."
     ]
    },
    "toolCalls": []
@@ -2627,7 +2644,7 @@
      "column": 27
     },
     "suggestions": [
-     "This is a restricted JavaScript-like language. Supported: plain and async functions, data literals, destructuring, standard control flow, await and Promise, and built-ins such as Array, Object, Math, JSON, Date, RegExp, Map, Set, and URL. Unsupported: private class members, BigInt, and custom Symbols."
+     "This is a restricted JavaScript-like language. Supported: plain and async functions, data literals, destructuring, standard control flow, await and Promise, and built-ins such as Array, Object, Math, JSON, Date, RegExp, Map, Set, and URL. Unsupported: private class members and custom Symbols."
     ]
    },
    "toolCalls": []
@@ -2951,7 +2968,7 @@
      "column": 11
     },
     "suggestions": [
-     "This is a restricted JavaScript-like language. Supported: plain and async functions, data literals, destructuring, standard control flow, await and Promise, and built-ins such as Array, Object, Math, JSON, Date, RegExp, Map, Set, and URL. Unsupported: private class members, BigInt, and custom Symbols."
+     "This is a restricted JavaScript-like language. Supported: plain and async functions, data literals, destructuring, standard control flow, await and Promise, and built-ins such as Array, Object, Math, JSON, Date, RegExp, Map, Set, and URL. Unsupported: private class members and custom Symbols."
     ]
    },
    "toolCalls": []
@@ -2984,7 +3001,7 @@
      "column": 11
     },
     "suggestions": [
-     "This is a restricted JavaScript-like language. Supported: plain and async functions, data literals, destructuring, standard control flow, await and Promise, and built-ins such as Array, Object, Math, JSON, Date, RegExp, Map, Set, and URL. Unsupported: private class members, BigInt, and custom Symbols."
+     "This is a restricted JavaScript-like language. Supported: plain and async functions, data literals, destructuring, standard control flow, await and Promise, and built-ins such as Array, Object, Math, JSON, Date, RegExp, Map, Set, and URL. Unsupported: private class members and custom Symbols."
     ]
    },
    "toolCalls": []
@@ -3301,7 +3318,7 @@
      "column": 8
     },
     "suggestions": [
-     "This is a restricted JavaScript-like language. Supported: plain and async functions, data literals, destructuring, standard control flow, await and Promise, and built-ins such as Array, Object, Math, JSON, Date, RegExp, Map, Set, and URL. Unsupported: private class members, BigInt, and custom Symbols."
+     "This is a restricted JavaScript-like language. Supported: plain and async functions, data literals, destructuring, standard control flow, await and Promise, and built-ins such as Array, Object, Math, JSON, Date, RegExp, Map, Set, and URL. Unsupported: private class members and custom Symbols."
     ]
    },
    "toolCalls": []
@@ -3319,7 +3336,7 @@
      "column": 15
     },
     "suggestions": [
-     "This is a restricted JavaScript-like language. Supported: plain and async functions, data literals, destructuring, standard control flow, await and Promise, and built-ins such as Array, Object, Math, JSON, Date, RegExp, Map, Set, and URL. Unsupported: private class members, BigInt, and custom Symbols."
+     "This is a restricted JavaScript-like language. Supported: plain and async functions, data literals, destructuring, standard control flow, await and Promise, and built-ins such as Array, Object, Math, JSON, Date, RegExp, Map, Set, and URL. Unsupported: private class members and custom Symbols."
     ]
    },
    "toolCalls": []

@@ -1,10 +1,10 @@
-//! What opencode 2.4.1 changed in the Code Mode language, which it now runs as the `psychoscript` 0.2.1 package
-//! (#65011, #65207): the import errors (#64587), Buffer and base64 options (#64930, #64933, #64931), V8-format error
-//! stacks (#64939), getters and setters (#64908), classes (#64965) and Intl (#64935, #64938), and what the move
-//! changed (the supported-syntax text, `Symbol(psychoscript.iterator)`).
+//! The Code Mode language as upstream 2.4.3 runs it (the `psychoscript` 0.3.0 package, #65990), over the programs
+//! first recorded for 2.4.1's move to the `psychoscript` 0.2.1 package (#65011, #65207): the import errors (#64587),
+//! Buffer and base64 options (#64930, #64933, #64931), V8-format error stacks (#64939), getters and setters (#64908),
+//! classes (#64965) and Intl (#64935, #64938), and what the move changed (the supported-syntax text).
 //!
-//! `tests/fixtures/cases-2.4.1.json` holds the programs with the results upstream 2.4.1 gives
-//! (`tests/recorder/cases-2.4.1.ts` regenerates them), in the runtime of `tests/upstream_2_3_1.rs`: the tools `echo`
+//! `tests/fixtures/cases-2.4.3.json` holds the programs with the results upstream 2.4.3 gives
+//! (`tests/recorder/cases-2.4.3.ts` regenerates them), in the runtime of `tests/upstream_2_3_1.rs`: the tools `echo`
 //! (returns its input) and `shop.show` (returns nothing), and the extension `host` with `echo` (returns its
 //! arguments), `echoAsync` (the same, asynchronously), `bytes` (a host Buffer of "host") and `open` (throws a host
 //! Error with a cause). Every result must be
@@ -17,24 +17,20 @@ mod language;
 
 use language::check;
 
-/// The 2.4.1 recordings whose result psychoscript 0.3.0 (2.4.3) changed; `psychoscript-0.3.0.json` holds their 2.4.3
-/// results.
-const SKIPS: Option<&str> = Some("language-skips-2.4.3.txt");
-
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn results_match_upstream_2_4_1() {
-    check("cases-2.4.1.json", SKIPS).await;
+async fn results_match_upstream_2_4_3() {
+    check("cases-2.4.3.json").await;
 }
 
 /// psychoscript's own language tests (upstream `packages/codemode/test/*.test.ts` before the move, #65011): every
-/// program they run, with the result 2.4.1's Code Mode gives (`tests/fixtures/language-2.4.1/<test>.json`, collected
-/// by `tests/recorder/extract-programs.ts` and recorded by `tests/recorder/cases-2.4.1.ts`).
+/// program they run, with the result 2.4.3's Code Mode gives (`tests/fixtures/language-2.4.3/<test>.json`, collected
+/// by `tests/recorder/extract-programs.ts` and recorded by `tests/recorder/cases-2.4.3.ts`).
 macro_rules! language_tests {
     ($($name:ident => $file:literal),* $(,)?) => {
         $(
             #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
             async fn $name() {
-                check(concat!("language-2.4.1/", $file, ".json"), SKIPS).await;
+                check(concat!("language-2.4.3/", $file, ".json")).await;
             }
         )*
     };

@@ -1,9 +1,8 @@
-//! The runtime the language recordings run in (`tests/recorder/cases-2.4.1.ts`), and the check that replays a file
+//! The runtime the language recordings run in (`tests/recorder/cases-2.4.3.ts`), and the check that replays a file
 //! of them: the tools `echo` (returns its input) and `shop.show` (returns nothing), and the extension `host` with
 //! `echo` (returns its arguments), `echoAsync` (the same, asynchronously), `bytes` (a host Buffer of "host") and
-//! `open` (throws a host Error with a cause). Used by `upstream_2_4_1.rs` and `psychoscript_0_3_0.rs`.
+//! `open` (throws a host Error with a cause). Used by `upstream_2_4_3.rs` and `psychoscript_0_3_0.rs`.
 
-use std::collections::HashMap;
 use std::sync::Arc;
 
 use futures::future::BoxFuture;
@@ -95,33 +94,17 @@ pub fn libm_dependent(code: &str) -> bool {
         && LIBM.iter().any(|f| code.contains(&format!("Math.{f}(")) || code.contains(&format!("\"{f}\"")) || code.contains(&format!("'{f}'")))
 }
 
-/// The cases a later upstream changed (`file<TAB>index<TAB>reason`, the index counting from 0 in the file's list):
-/// each must still differ, since the file holds the result of the version it was recorded with.
-fn skips(name: &str) -> HashMap<(String, usize), String> {
-    let path = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures").join(name);
-    let text = std::fs::read_to_string(path).unwrap_or_default();
-    text.lines()
-        .filter(|l| !l.trim().is_empty() && !l.starts_with('#'))
-        .filter_map(|l| {
-            let mut parts = l.splitn(3, '\t');
-            Some(((parts.next()?.to_string(), parts.next()?.parse().ok()?), parts.next().unwrap_or("").to_string()))
-        })
-        .collect()
-}
-
-/// Runs every case of `file` (under `tests/fixtures`); a case's `gap` note, or a line of `skip_file`, says it must
-/// still differ.
-pub async fn check(file: &str, skip_file: Option<&str>) {
+/// Runs every case of `file` (under `tests/fixtures`); a case's `gap` note says it must still differ.
+pub async fn check(file: &str) {
     // The recordings run with `TZ=UTC`, and the host time zone is process-wide: every test here pins the same one.
     unsafe { std::env::set_var("TZ", "UTC") };
     let path = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures").join(file);
     let text = super::common::sanitize_surrogates(&std::fs::read_to_string(&path).unwrap());
     let cases: Vec<Json> = serde_json::from_str(&text).unwrap();
     let runtime = runtime();
-    let skipped = skip_file.map(skips).unwrap_or_default();
     let only = std::env::var("CASES_ONLY").ok();
     let (mut failures, mut stale) = (Vec::new(), Vec::new());
-    for (index, case) in cases.iter().enumerate() {
+    for case in &cases {
         let code = case["code"].as_str().unwrap();
         if let Some(only) = &only
             && !code.contains(only.as_str())
@@ -130,7 +113,7 @@ pub async fn check(file: &str, skip_file: Option<&str>) {
         }
         let ours = runtime.execute(code).await.to_json();
         let same = json_eq(&ours, &case["result"]);
-        let gap = case.get("gap").is_some() || skipped.contains_key(&(file.to_string(), index));
+        let gap = case.get("gap").is_some();
         match (same, gap) {
             (false, false) if libm_dependent(code) => {}
             (false, false) => failures.push(format!("{code}\n  expected {}\n  got      {ours}", case["result"])),
@@ -143,7 +126,7 @@ pub async fn check(file: &str, skip_file: Option<&str>) {
     std::fs::write(std::env::temp_dir().join(format!("oc-codemode-{name}.txt")), &report).ok();
     assert!(
         stale.is_empty(),
-        "{file}: these cases now match; delete their gap notes or skip lines:\n{}",
+        "{file}: these cases now match; delete their gap notes:\n{}",
         stale.join("\n\n")
     );
     assert!(failures.is_empty(), "{file}: {} of {} differ:\n\n{report}", failures.len(), cases.len());
