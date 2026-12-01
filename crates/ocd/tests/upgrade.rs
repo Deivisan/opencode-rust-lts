@@ -243,7 +243,9 @@ async fn an_unwritable_directory_fails_before_downloading() {
             || text.contains(&format!("■  Cannot replace {}\n", exe.display())),
         "{text}"
     );
-    assert!(text.contains("is not writable by this user"), "{text}");
+    // The message wraps at the terminal width, so a long temporary path can split it across lines.
+    let flat = text.replace('│', " ").split_whitespace().collect::<Vec<_>>().join(" ");
+    assert!(flat.contains("is not writable by this user"), "{text}");
     assert!(text.contains("Retry    Run sudo ocd upgrade, or download the release from"), "{text}");
     assert!(!text.contains("Upgrading"), "fails before the download starts: {text}");
     assert_eq!(c.downloads(), 0);
