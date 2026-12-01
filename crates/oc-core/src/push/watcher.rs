@@ -143,9 +143,10 @@ impl State {
                 if kind == "session.execution.interrupted" || (kind == "session.execution.succeeded" && !ran) {
                     return;
                 }
-                let error = (kind == "session.execution.failed").then(|| data.get("error").cloned()).flatten();
+                let failed = kind == "session.execution.failed";
+                let error = if failed { data.get("error").cloned() } else { None };
                 let idle_message_id = oc_schema::id::message_from_event(id);
-                if let Err(error) = finished(push, app, &session_id, ran, created, &idle_message_id, error) {
+                if let Err(error) = finished(push, app, &session_id, !failed, ran, created, &idle_message_id, error) {
                     tracing::warn!(%error, "Failed to notify phones");
                 }
             }
@@ -195,10 +196,12 @@ fn last_assistant(app: &App, session_id: &str) -> anyhow::Result<Option<(String,
     Ok(Some((message.id, text)))
 }
 
+#[allow(clippy::too_many_arguments)]
 fn finished(
     push: &Push,
     app: &App,
     session_id: &str,
+    succeeded: bool,
     ran: bool,
     time: u64,
     idle_message_id: &str,
@@ -215,7 +218,6 @@ fn finished(
     // or a session with a dev server running would never send one.
     let (active, running) = push.running(app);
     let running = crate::job::outstanding_from(app, running, session_id, &active);
-    let succeeded = error.is_none();
     if succeeded && running.iter().any(|job| str_of(job, "kind") == Some("subagent") && str_of(job, "sessionID") == Some(session_id)) {
         return Ok(());
     }
