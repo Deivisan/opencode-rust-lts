@@ -27,8 +27,8 @@ fn url_of(data: Option<&Value>) -> Option<String> {
     data?.as_object()?.get("$url")?.as_str().map(href)
 }
 
-/// `file(part)`: a PDF document or an image block.
-fn file(part: &Value) -> Result<Value, String> {
+/// `file(part)`: a PDF document, an image block, or a note that the file was left out.
+fn file(part: &Value) -> Value {
     let media = part.get("mediaType").and_then(Value::as_str).unwrap_or_default();
     let data = part.get("data");
     let block = if media == "application/pdf" {
@@ -36,13 +36,46 @@ fn file(part: &Value) -> Result<Value, String> {
     } else if matches!(media, "image/png" | "image/jpeg" | "image/gif" | "image/webp") {
         "image"
     } else {
-        let shown = part.get("mediaType").map(|v| js::stringify(v).trim_matches('"').to_string()).unwrap_or_else(|| "undefined".into());
-        return Err(format!("Claude Code does not support {shown} attachments"));
+        // Failing here would fail every later turn too, because the file stays in OpenCode's history.
+        let kind = part.get("mediaType").map(js_string).unwrap_or_else(|| "undefined".into());
+        let name = match filename(part) {
+            Some(filename) => format!("{filename} ({kind})"),
+            None => kind,
+        };
+        return text(format!("[{name} was left out: Claude Code cannot read this file type.]"));
     };
     if let Some(url) = url_of(data) {
-        return Ok(json!({ "type": block, "source": { "type": "url", "url": url } }));
+        return json!({ "type": block, "source": { "type": "url", "url": url } });
     }
-    Ok(json!({ "type": block, "source": { "type": "base64", "media_type": media, "data": base64(data) } }))
+    json!({ "type": block, "source": { "type": "base64", "media_type": media, "data": base64(data) } })
+}
+
+/// `String(value)` for a part's media type.
+fn js_string(value: &Value) -> String {
+    match value {
+        Value::String(text) => text.clone(),
+        other => js::stringify(other),
+    }
+}
+
+/// The part's `filename`, when it has a non-empty one.
+fn filename(part: &Value) -> Option<String> {
+    match part.get("filename")? {
+        Value::String(name) if name.is_empty() => None,
+        Value::String(name) => Some(name.clone()),
+        Value::Null | Value::Bool(false) => None,
+        other => Some(js_string(other)),
+    }
+}
+
+/// `past(block)`: Claude Code treats an image block in a user message as one the user just pasted: it saves a copy
+/// and adds an "[Image: source: ...]" line after the new prompt, so Claude takes an old image for a new attachment.
+/// An image inside a document block reaches Claude as it is.
+fn past(block: Value) -> Value {
+    if block.get("type").and_then(Value::as_str) != Some("image") {
+        return block;
+    }
+    json!({ "type": "document", "source": { "type": "content", "content": [block] } })
 }
 
 fn text(value: String) -> Value {
@@ -55,17 +88,34 @@ pub fn content(prompt: &[Value]) -> Result<Vec<Value>, String> {
     let mut blocks = vec![];
     let history = prompt.iter().any(|m| matches!(role(m), "assistant" | "tool"));
     for message in prompt {
-        let role = role(message);
-        if role == "system" {
+        if role(message) == "system" {
             continue;
         }
+        // OpenCode sends the files a tool returned as a user message after the tool result.
+        let role = if sync::is_tool_media(message) { "tool" } else { role(message) };
         if history {
             blocks.push(text(format!("<{role}>")));
         }
         for part in parts(message) {
             match kind(part) {
                 "text" => blocks.push(json!({ "type": "text", "text": part.get("text").cloned().unwrap_or(Value::Null) })),
-                "file" => blocks.push(file(part)?),
+                "file" => {
+                    let block = if history { past(file(part)) } else { file(part) };
+                    let name = filename(part);
+                    let kind = block.get("type").and_then(Value::as_str).unwrap_or_default().to_string();
+                    // An image block has no field for a name.
+                    if let (Some(name), "image") = (&name, kind.as_str()) {
+                        blocks.push(text(format!("Attached image: {name}")));
+                    }
+                    match (name, kind.as_str()) {
+                        (Some(name), "document") => {
+                            let mut block = block;
+                            block["title"] = json!(name);
+                            blocks.push(block);
+                        }
+                        _ => blocks.push(block),
+                    }
+                }
                 "tool-call" => {
                     let mut call = Map::new();
                     put(&mut call, "id", part.get("toolCallId"));
@@ -195,11 +245,10 @@ pub fn convert_result(output: &Value, files: &[Value], failed: bool) -> Result<T
             for part in output.get("value").and_then(Value::as_array).map(Vec::as_slice).unwrap_or(&[]) {
                 match sync::kind(part) {
                     "text" => items.push(json!({ "type": "text", "text": part.get("text").cloned().unwrap_or(Value::Null) })),
+                    // The part as a file, with its name and other fields (`{...part, type: "file"}`).
                     "image-data" | "file-data" => {
-                        let mut file = Map::new();
+                        let mut file = part.as_object().cloned().unwrap_or_default();
                         file.insert("type".into(), json!("file"));
-                        put(&mut file, "mediaType", part.get("mediaType"));
-                        put(&mut file, "data", part.get("data"));
                         items.push(Value::Object(file));
                     }
                     // Only picks an image block. URL images are sent without a media type.
@@ -360,18 +409,28 @@ mod tests {
                 json!({ "type": "document", "source": { "type": "base64", "media_type": "application/pdf", "data": "cGRm" } }),
             ])
         );
+        // A file the local agent CLI can't read is named in a note instead of failing the call (2.4.3).
         let image = convert_result(
-            &json!({ "type": "content", "value": [{ "type": "image-data", "mediaType": "image/png", "data": "aW1hZ2U=" }] }),
+            &json!({ "type": "content", "value": [
+                { "type": "image-data", "mediaType": "image/png", "data": "aW1hZ2U=" },
+                { "type": "file-data", "mediaType": "text/csv", "data": "YSxi", "filename": "data.csv" },
+            ] }),
             &[],
             false,
         )
         .unwrap();
-        assert_eq!(image.mcp["content"], json!([{ "type": "image", "mimeType": "image/png", "data": "aW1hZ2U=" }]));
+        assert_eq!(
+            image.mcp["content"],
+            json!([
+                { "type": "image", "mimeType": "image/png", "data": "aW1hZ2U=" },
+                { "type": "text", "text": "[data.csv (text/csv) was left out: Claude Code cannot read this file type.]" },
+            ])
+        );
         assert!(image.replacement.is_none());
     }
 
     #[test]
-    fn content_tags_history_and_rejects_unknown_media() {
+    fn content_tags_history_and_leaves_out_unknown_media() {
         let blocks = content(&[
             json!({ "role": "system", "content": "sys" }),
             json!({ "role": "user", "content": [{ "type": "text", "text": "hi" }] }),
@@ -380,12 +439,46 @@ mod tests {
         .unwrap();
         assert_eq!(blocks[0], json!({ "type": "text", "text": "<user>" }));
         assert_eq!(blocks[4], json!({ "type": "text", "text": "<tool-call>\n{\"id\":\"c\",\"name\":\"read\",\"input\":{\"a\":1}}\n</tool-call>" }));
-        let error = content(&[json!({ "role": "user", "content": [{ "type": "file", "mediaType": "text/plain", "data": "eA==" }] })]).unwrap_err();
-        assert_eq!(error, "Claude Code does not support text/plain attachments");
+        // 2.4.3: a file type the local agent CLI can't read is left out with a note, as an error would fail every
+        // later turn too.
+        let left_out = content(&[json!({ "role": "user", "content": [
+            { "type": "file", "mediaType": "text/plain", "data": "eA==" },
+            { "type": "file", "mediaType": "image/svg+xml", "data": "PHN2Zy8+", "filename": "logo.svg" },
+        ] })])
+        .unwrap();
+        assert_eq!(
+            left_out,
+            [
+                json!({ "type": "text", "text": "[text/plain was left out: Claude Code cannot read this file type.]" }),
+                json!({ "type": "text", "text": "[logo.svg (image/svg+xml) was left out: Claude Code cannot read this file type.]" }),
+            ]
+        );
         let url = content(&[
             json!({ "role": "user", "content": [{ "type": "file", "mediaType": "image/png", "data": { "$url": "https://example.com" } }] }),
         ])
         .unwrap();
         assert_eq!(url[0], json!({ "type": "image", "source": { "type": "url", "url": "https://example.com/" } }));
+    }
+
+    /// convert.test.ts: an image's name goes in a text block before it, a document's in its `title` (2.4.3).
+    #[test]
+    fn names_images_and_documents() {
+        let blocks = content(&[json!({ "role": "user", "content": [
+            { "type": "text", "text": "/compact @README.md are literal text" },
+            { "type": "file", "mediaType": "image/png", "data": "AQID", "filename": "chart.png" },
+            { "type": "file", "mediaType": "application/pdf", "data": "cGRm", "filename": "report.pdf" },
+            { "type": "file", "mediaType": "image/jpeg", "data": { "$url": "https://example.com/photo.jpg" } },
+        ] })])
+        .unwrap();
+        assert_eq!(
+            blocks,
+            [
+                json!({ "type": "text", "text": "/compact @README.md are literal text" }),
+                json!({ "type": "text", "text": "Attached image: chart.png" }),
+                json!({ "type": "image", "source": { "type": "base64", "media_type": "image/png", "data": "AQID" } }),
+                json!({ "type": "document", "source": { "type": "base64", "media_type": "application/pdf", "data": "cGRm" }, "title": "report.pdf" }),
+                json!({ "type": "image", "source": { "type": "url", "url": "https://example.com/photo.jpg" } }),
+            ]
+        );
     }
 }

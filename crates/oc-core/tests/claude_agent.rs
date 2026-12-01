@@ -110,6 +110,11 @@ impl Env {
         self.log().into_iter().filter(|e| e["event"] == "spawn").collect()
     }
 
+    /// Whether a stand-in process exited.
+    fn exited(&self) -> bool {
+        self.log().iter().any(|e| e["event"] == "exit")
+    }
+
     /// Messages the server wrote to `claude`.
     fn received(&self) -> Vec<Value> {
         self.log().into_iter().filter(|e| e["event"] == "in").map(|e| e["message"].clone()).collect()
@@ -398,6 +403,40 @@ async fn text_turns_continue_the_same_process() {
         )
     );
     assert_eq!(init["systemPromptSnapshot"], json!(false));
+    registry.close().await;
+}
+
+/// plugin.test.ts (2.4.3): an idle subagent's process stops at once (`retire`), and the next request resumes its saved
+/// session in a new process.
+#[tokio::test]
+async fn a_retired_session_stops_its_process_and_resumes_on_the_next_request() {
+    if standin().is_none() {
+        return;
+    }
+    let env = Env::new(json!({ "turns": [[{ "text": "COPPER-OTTER" }], [{ "text": "LILAC-HERON" }]] }));
+    let ctx = context(&env, Arc::default(), Arc::default());
+    let registry = Registry::new();
+    // Unknown and running sessions are left alone.
+    registry.retire("ses_unknown");
+    let (first, parts) = request(Some("ses_r"), vec![user("Reply with a marker")], vec![]);
+    registry.run(&ctx, first, CancellationToken::new()).await.unwrap();
+    assert_eq!(text(&parts), "COPPER-OTTER");
+    registry.retire("ses_r");
+    let stopped = async {
+        while !env.exited() {
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+    };
+    tokio::time::timeout(Duration::from_secs(20), stopped).await.expect("the process stops");
+    let prompt =
+        vec![user("Reply with a marker"), json!({ "role": "assistant", "content": [{ "type": "text", "text": "COPPER-OTTER" }] }), user("Another")];
+    let (second, parts) = request(Some("ses_r"), prompt, vec![]);
+    registry.run(&ctx, second, CancellationToken::new()).await.unwrap();
+    assert_eq!(text(&parts), "LILAC-HERON");
+    assert_eq!(env.spawns().len(), 2, "the next request starts a new process");
+    let spawns = env.spawns();
+    let argv: Vec<&str> = spawns[1]["argv"].as_array().unwrap().iter().filter_map(Value::as_str).collect();
+    assert!(argv.iter().any(|a| a.starts_with("--resume=")), "{argv:?}");
     registry.close().await;
 }
 

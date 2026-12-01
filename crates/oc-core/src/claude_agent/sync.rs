@@ -566,10 +566,14 @@ mod tests {
                 json!({ "role": "tool", "content": [{ "type": "tool-result", "toolCallId": "a", "toolName": "read", "output": { "type": "text", "value": "LEMON-IBIS\nSecond line" } }] }),
                 json!({ "role": "user", "content": [
                     { "type": "text", "text": "Attached media from tool result:" },
-                    { "type": "file", "mediaType": "image/png", "data": "AQI=" },
+                    { "type": "file", "mediaType": "image/png", "data": "AQI=", "filename": "swatch.png" },
                     { "type": "file", "mediaType": "application/pdf", "data": "AwQ=" },
+                    { "type": "file", "mediaType": "image/bmp", "data": "Qk0=" },
                 ] }),
-                user("Continue"),
+                json!({ "role": "user", "content": [
+                    { "type": "text", "text": "Continue" },
+                    { "type": "file", "mediaType": "image/png", "data": "BQY=" },
+                ] }),
             ],
             0,
         )
@@ -578,9 +582,24 @@ mod tests {
         assert!(text.contains("marker.txt"));
         assert!(text.contains("LEMON-IBIS"));
         assert!(!text.contains("PRIVATE"));
-        assert!(blocks.iter().any(|b| b["type"] == "image"));
-        assert!(blocks.iter().any(|b| b["type"] == "document"));
-        assert_eq!(blocks.last().unwrap(), &json!({ "type": "text", "text": "Continue" }));
+        // 2.4.3: tool media is tagged `<tool>`, an earlier image travels inside a document, and the new turn's image
+        // stays an image.
+        assert_eq!(
+            blocks[blocks.len() - 9..],
+            [
+                json!({ "type": "text", "text": "<tool>" }),
+                json!({ "type": "text", "text": "Attached media from tool result:" }),
+                json!({ "type": "document", "source": { "type": "content", "content": [
+                    { "type": "image", "source": { "type": "base64", "media_type": "image/png", "data": "AQI=" } },
+                ] }, "title": "swatch.png" }),
+                json!({ "type": "document", "source": { "type": "base64", "media_type": "application/pdf", "data": "AwQ=" } }),
+                json!({ "type": "text", "text": "[image/bmp was left out: Claude Code cannot read this file type.]" }),
+                json!({ "type": "text", "text": "</tool>" }),
+                json!({ "type": "text", "text": "</conversation-checkpoint>" }),
+                json!({ "type": "text", "text": "Continue" }),
+                json!({ "type": "image", "source": { "type": "base64", "media_type": "image/png", "data": "BQY=" } }),
+            ]
+        );
     }
 
     #[test]

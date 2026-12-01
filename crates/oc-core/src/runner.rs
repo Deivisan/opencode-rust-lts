@@ -1200,6 +1200,12 @@ impl Engine {
         if self.goal_enabled(&session) {
             self.goal_idle(session_id, &background).await;
         }
+        // opencode.provider.claude-agent (2.4.3): a finished subagent is rarely messaged again, so its local agent CLI
+        // process stops without waiting for the idle timer. Background work, its own or a descendant's, wakes it
+        // again, so its process stays until none is left.
+        if background.is_empty() && session.parent_id.is_some() && self.app.plugins.builtin_enabled(&key, crate::claude_agent::PLUGIN_ID) {
+            self.app.plugins.claude.registry.retire(session_id);
+        }
         if self.app.plugins.has_hook(&key, "session.experimental.idle", None) {
             let event = serde_json::json!({ "sessionID": session_id, "background": background });
             self.app.plugins.trigger(&key, "session.experimental.idle", event).await.map_err(|e| anyhow::anyhow!("{e}"))?;

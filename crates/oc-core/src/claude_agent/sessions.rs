@@ -300,6 +300,17 @@ impl Registry {
         arm_idle(&entry);
     }
 
+    /// `ClaudeSessions.retire`: stops the session's process in the background. Its saved Claude session stays, so the
+    /// next request resumes it. Runs as the idle timer, so the caller does not wait for the process to exit and a new
+    /// request cancels it.
+    pub fn retire(self: &Arc<Self>, session_id: &str) {
+        let Some(entry) = self.entries.lock().get(session_id).cloned() else { return };
+        if entry.data.lock().active.is_some() {
+            return;
+        }
+        arm_idle_after(&entry, Duration::ZERO);
+    }
+
     /// `ClaudeSessions.run`: one model call. `cancel` interrupts it (the turn is drained and saved).
     pub async fn run(self: &Arc<Self>, ctx: &Context, mut request: Request, cancel: CancellationToken) -> Result<(), String> {
         request.connection = super::without_default_folder(&request.connection, &ctx.io.env());
@@ -350,8 +361,6 @@ impl Registry {
     async fn branch(&self, ctx: &Context, entry: &Arc<Entry>, request: &Request, source: Option<Record>) -> Result<usize, String> {
         let Some(source) = source else { return Ok(0) };
         let Some(boundary) = sync::boundary(&request.prompt, Some(&source)) else { return Ok(0) };
-        // Validate catch-up input before creating a forked transcript on disk.
-        sync::catch_up(&request.prompt, boundary.start)?;
         let Some(fork) = ctx.io.fork(&source.claude_session_id, &boundary.message_id, request.config_dir().as_deref()).await? else {
             return Ok(0);
         };
@@ -497,9 +506,13 @@ async fn close_entry(entry: &Arc<Entry>) {
 }
 
 fn arm_idle(entry: &Arc<Entry>) {
+    arm_idle_after(entry, IDLE);
+}
+
+fn arm_idle_after(entry: &Arc<Entry>, delay: Duration) {
     let weak = Arc::downgrade(entry);
     let task = tokio::spawn(async move {
-        tokio::time::sleep(IDLE).await;
+        tokio::time::sleep(delay).await;
         let Some(entry) = weak.upgrade() else { return };
         let _guard = entry.lock.lock().await;
         stop(&entry).await;
