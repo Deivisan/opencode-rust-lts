@@ -229,10 +229,7 @@ impl AutomationTool {
     /// `owned(id, sessionID)`: tools act only on automations in the calling session's project.
     async fn owned(&self, id: &str, session_id: &str) -> Result<(), AutomationError> {
         let session = self.caller(session_id).await?;
-        let info = self.automations.get(id).await?;
-        if info.get("projectID").and_then(Value::as_str) != Some(session.project_id.as_str()) {
-            return Err(AutomationError::NotFound(id.to_string()));
-        }
+        self.automations.get_in(id, Some(&session.project_id)).await?;
         Ok(())
     }
 

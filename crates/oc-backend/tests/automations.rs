@@ -292,4 +292,9 @@ async fn plugins_create_list_and_delete_automations() {
     assert_eq!(api.call(call("automation.delete", json!({ "automationID": id }))).await.unwrap(), Value::Null);
     assert!(api.call(call("automation.delete", json!({ "automationID": id }))).await.is_err());
     assert_eq!(a.list("").await.1, json!({ "data": [] }));
+    // 2.4.3 (#65981) validates an Effect plugin's input against `CreateInput`; a Promise plugin's input is decoded
+    // against the endpoint first (`adaptApiMethod`), as here, so a bad shape never reaches the service.
+    let bad = api.call(call("automation.create", json!({ "directory": directory, "name": 1, "trigger": { "type": "cron" }, "action": {} }))).await;
+    assert!(bad.is_err(), "{bad:?}");
+    assert_eq!(a.list("").await.1, json!({ "data": [] }));
 }

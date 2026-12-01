@@ -352,7 +352,8 @@ def automation_tools_direct(ctx):
 def automation_checks(ctx):
     """code actions over HTTP: programs refused at creation (syntax, dynamic or aliased tools, `require("tools")`,
     unknown, shell and automation tools, session moves), a check that keeps state and hands one prompt to the creator, a check that
-    starts a quiet child, and one that returns an invalid shape and pauses."""
+    starts a quiet child, and one that returns an invalid shape (a failed run since 2.4.3, which keeps its schedule: it is
+    paused once it failed, like the one that throws)."""
     server = os.path.join(HERE, "fake_mcp.py")
     boot(ctx, script=[{"text": "Noted."}, {"text": "Child noted."}],
          extra={"mcp": {"servers": {"fake": {"type": "local", "command": [sys.executable, server]}}}})
@@ -386,7 +387,7 @@ def automation_checks(ctx):
             ids[label] = created_id(created)
     automations(ctx, "list.created", f"?sessionID={sid}")
     for label, done in [("send", lambda i: i.get("status") == "done"), ("child", lambda i: i.get("status") == "done"),
-                        ("shape", lambda i: i.get("status") == "paused"), ("throws", lambda i: (i.get("lastOutcome") == "failed"))]:
+                        ("shape", lambda i: i.get("lastOutcome") == "failed"), ("throws", lambda i: (i.get("lastOutcome") == "failed"))]:
         if label in ids:
             wait_status(ctx, ids[label], done, timeout=120)
     if "send" in ids:
@@ -394,7 +395,7 @@ def automation_checks(ctx):
     if "child" in ids:
         ctx.wait_idle(f"ses_{ids['child']}_1", timeout=60)
     for label, aid in ids.items():
-        if label != "throws":
+        if label not in ("shape", "throws"):
             ctx.call(f"get.{label}", "GET", f"/api/experimental/automation/{aid}")
         else:
             ctx.call(f"pause.{label}", "POST", f"/api/experimental/automation/{aid}/pause")

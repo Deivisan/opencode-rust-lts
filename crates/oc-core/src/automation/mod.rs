@@ -55,9 +55,6 @@ pub const LEADER_TTL: i64 = 2 * MAX_SLEEP;
 const DISABLED_RETRY: i64 = HOUR;
 /// How long an automation whose prompt failed waits before trying again.
 const FAILED_RETRY: i64 = 5 * MINUTE;
-/// How long an automation whose code failed waits before trying again, up to MAX_CODE_FAILURES.
-const CODE_FAILED_RETRY: i64 = MINUTE;
-const MAX_CODE_FAILURES: i64 = 3;
 const TICK_CONCURRENCY: usize = 4;
 
 /// `Automation.DisabledError`'s message.
@@ -104,6 +101,9 @@ pub enum AutomationError {
     DirectoryNotFound(String),
     /// Anything else a run can fail with (a failed admission, a storage error).
     Other(String),
+    /// An unexpected failure, a defect upstream (a wake that dies): a run never records it as its own failure, so a
+    /// timer backs off and an event watch stops on it.
+    Defect(String),
 }
 
 impl AutomationError {
@@ -117,7 +117,7 @@ impl AutomationError {
             AutomationError::Corrected(feedback) => feedback.clone(),
             AutomationError::Declined => "The user declined this tool call".to_string(),
             AutomationError::DirectoryNotFound(directory) => format!("Directory not found: {directory}"),
-            AutomationError::Other(message) => message.clone(),
+            AutomationError::Other(message) | AutomationError::Defect(message) => message.clone(),
         }
     }
 
@@ -681,7 +681,16 @@ impl Automations {
 
     /// `findVisible(id)`: the row of an automation callers may manage: it exists and its directory has automations on.
     async fn find_visible(&self, id: &str) -> Result<Row, AutomationError> {
+        self.find_visible_in(id, None).await
+    }
+
+    /// `findVisible(id, projectID)` (2.4.3, #65986): also in `project_id` when given. Ownership is checked first, so
+    /// another project's config is never read.
+    async fn find_visible_in(&self, id: &str, project_id: Option<&str>) -> Result<Row, AutomationError> {
         let row = self.find(id)?;
+        if project_id.is_some_and(|project| row.project_id != project) {
+            return Err(AutomationError::NotFound(id.to_string()));
+        }
         if !self.visible(&row.directory).await {
             return Err(AutomationError::Disabled);
         }
@@ -882,45 +891,24 @@ impl Automations {
         Ok(child.id)
     }
 
-    /// `codeFailed(row, now, outcome)`
-    fn code_failed(&self, row: &Row, now: i64, error: &str, output: Option<&str>, invalid: bool) {
+    /// `codeFailed(row, now, outcome, event?)` (2.4.3, #66422): a failed run is recorded and the schedule advances, as
+    /// the event cursor moves past the event; nothing retries it or pauses the automation.
+    fn code_failed(&self, row: &Row, error: &str, output: Option<&str>, event: Option<&event::Message>) {
         let ended = self.clock.now();
-        let strikes = row.failures + 1;
         // Preserve the diagnostic even when logs alone would fill the budget.
         let reason = match output {
             None => error.to_string(),
             Some(output) => format!("{error}\n{output}"),
         };
-        if row.trigger_type() == "event" {
-            return self.pause_with(row, now, &code::bounded_output(&reason));
-        }
-        if !invalid && strikes < MAX_CODE_FAILURES {
-            return self.settle(
-                row,
-                &[
-                    ("failures", Sql::Integer(strikes)),
-                    ("last_outcome", text("failed")),
-                    ("last_output", Sql::Text(code::bounded_output(&reason))),
-                    ("retry_at", Sql::Integer(ended + CODE_FAILED_RETRY)),
-                    ("time_updated", Sql::Integer(ended)),
-                ],
-                false,
-            );
-        }
-        let prefix = if invalid { "Paused: ".to_string() } else { format!("Paused after {strikes} failed runs: ") };
-        self.settle(
-            row,
-            &[
-                ("status", text("paused")),
-                ("failures", Sql::Integer(strikes)),
-                ("last_run_at", Sql::Integer(now)),
-                ("last_outcome", text("failed")),
-                ("last_output", Sql::Text(code::bounded_output(&format!("{prefix}{reason}")))),
-                ("retry_at", Sql::Null),
-                ("time_updated", Sql::Integer(ended)),
-            ],
-            true,
-        );
+        let mut values: Values<'static> = vec![
+            ("failures", Sql::Integer(row.failures + 1)),
+            ("last_outcome", text("failed")),
+            ("last_output", Sql::Text(code::bounded_output(&reason))),
+            ("retry_at", Sql::Null),
+        ];
+        values.extend(Self::advance(row, ended, false, event));
+        values.push(("time_updated", Sql::Integer(ended)));
+        self.settle(row, &values, false);
     }
 
     /// `admit(sessionID, text, values, done)`: admits the prompt through the session API, then commits the run.
@@ -1091,8 +1079,17 @@ impl Automations {
         };
         let outcome = code::run(self, &owner, action, input, &row.directory).await?;
         let (state, done, send, output) = match outcome {
-            code::Outcome::Failed { error, output, invalid } => {
-                self.code_failed(row, now, &error, output.as_deref(), invalid);
+            // A tool the program names is missing from the catalog right now: this run is skipped.
+            code::Outcome::Failed { error, unavailable: true, .. } => {
+                let mut values: Values<'static> =
+                    vec![("last_outcome", text("skipped")), ("last_output", Sql::Text(format!("skipped: {error}"))), ("retry_at", Sql::Null)];
+                values.extend(Self::advance(row, self.clock.now(), false, event));
+                values.push(("time_updated", Sql::Integer(now)));
+                self.settle(row, &values, false);
+                return Ok(());
+            }
+            code::Outcome::Failed { error, output, .. } => {
+                self.code_failed(row, &error, output.as_deref(), event);
                 return Ok(());
             }
             code::Outcome::Ok { state, done, send, output } => (state, done, send, output),
@@ -1119,11 +1116,20 @@ impl Automations {
             self.admit(row, now, late, &target, &send.prompt, values, done, event).await
         }
         .await;
-        if let Err(error) = sent {
-            let invalid = matches!(error, AutomationError::Invalid(_) | AutomationError::DirectoryNotFound(_));
-            self.code_failed(row, now, &error.message(), output.as_deref(), invalid);
+        match sent {
+            // An invalid target pauses the automation; a missing folder and a defect are the caller's to handle.
+            Err(
+                error @ (AutomationError::Invalid(_)
+                | AutomationError::DirectoryNotFound(_)
+                | AutomationError::Declined
+                | AutomationError::Defect(_)),
+            ) => Err(error),
+            Err(error) => {
+                self.code_failed(row, &error.message(), output.as_deref(), event);
+                Ok(())
+            }
+            Ok(()) => Ok(()),
         }
-        Ok(())
     }
 
     /// `runDue(row, now)`: runs one due automation, after the checks both kinds of action share: leadership,
@@ -1643,7 +1649,12 @@ impl Automations {
 
     /// `get(id)`: fails with `Disabled` where the automation's directory has automations off.
     pub async fn get(&self, id: &str) -> Result<Value, AutomationError> {
-        Ok(self.find_visible(id).await?.info())
+        self.get_in(id, None).await
+    }
+
+    /// `get(id, { projectID })`: an automation in another project is missing, whatever its directory's config.
+    pub async fn get_in(&self, id: &str, project_id: Option<&str>) -> Result<Value, AutomationError> {
+        Ok(self.find_visible_in(id, project_id).await?.info())
     }
 
     pub async fn pause(&self, id: &str) -> Result<Value, AutomationError> {

@@ -64,7 +64,7 @@ impl Prompter for TestPrompter {
                 .await
                 .map_err(|e| AutomationError::Other(e.to_string()))?;
             if fail {
-                return Err(AutomationError::Other("wake failed".into()));
+                return Err(AutomationError::Defect("wake failed".into()));
             }
             wakes.lock().push(session_id);
             if let Some(f) = during {
@@ -1206,8 +1206,9 @@ async fn code_that_returns_nothing_leaves_state_unchanged() {
     subset(&h.get(id(&automation)), json!({"status": "active", "runCount": 3, "state": {"seen": 0}, "lastOutput": null}));
 }
 
+// 2.4.3 (#66422): "keeps state and its schedule on failed runs, never pauses, and runs again once it works".
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn code_keeps_state_on_failure_retries_a_minute_later_and_pauses_after_3_failed_runs() {
+async fn code_keeps_state_and_its_schedule_on_failed_runs_never_pauses_and_runs_again_once_it_works() {
     let h = harness();
     let s = h.session().await;
     let action = code("const t = await tools.slack.read_thread({}); return { state: { replies: t.replies } }");
@@ -1217,31 +1218,68 @@ async fn code_keeps_state_on_failure_retries_a_minute_later_and_pauses_after_3_f
     assert_eq!(h.get(id(&automation))["state"], json!({"replies": 2}));
     h.slack.failing.store(true, Ordering::SeqCst);
     *h.slack.replies.lock() = 5;
-    for _ in 0..2 {
+    for minute in [3, 4, 5, 6] {
         h.minute().await;
         let info = h.get(id(&automation));
-        subset(&info, json!({"status": "active", "runCount": 1, "lastOutcome": "failed", "state": {"replies": 2}}));
-        assert!(info["lastOutput"].as_str().unwrap().contains("Slack is down"), "{info}");
+        subset(
+            &info,
+            json!({"status": "active", "runCount": 1, "lastOutcome": "failed", "lastOutput": "Slack is down", "state": {"replies": 2}, "nextDueAt": minute * MINUTE}),
+        );
+        assert_eq!(h.automations.row(id(&automation)).unwrap().failures, minute - 2);
     }
+    h.slack.failing.store(false, Ordering::SeqCst);
     h.minute().await;
-    let info = h.get(id(&automation));
-    subset(&info, json!({"status": "paused", "runCount": 1, "lastOutcome": "failed", "state": {"replies": 2}}));
-    assert!(info["lastOutput"].as_str().unwrap().contains("Paused after 3 failed runs"), "{info}");
+    subset(&h.get(id(&automation)), json!({"status": "active", "runCount": 2, "lastOutcome": "fired", "state": {"replies": 5}}));
+    assert_eq!(h.automations.row(id(&automation)).unwrap().failures, 0);
 }
 
+// 2.4.3 (#66422): "records an invalid result as a failed run and keeps its schedule".
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn code_pauses_at_once_when_a_run_returns_an_invalid_shape() {
+async fn code_records_an_invalid_result_as_a_failed_run_and_keeps_its_schedule() {
     let h = harness();
     let s = h.session().await;
-    let automation = h.create(json!({"sessionID": s, "name": "bad", "trigger": every("1 minute"), "action": code("return \"not-a-result\"")})).await.unwrap();
+    let action = code("const t = await tools.slack.read_thread({}); return t.replies > 0 ? { state: t.replies } : \"not-a-result\"");
+    let automation = h.create(json!({"sessionID": s, "name": "bad", "trigger": every("1 minute"), "action": action})).await.unwrap();
     h.minute().await;
     subset(
         &h.get(id(&automation)),
         json!({
-            "status": "paused", "runCount": 0, "lastOutcome": "failed",
-            "lastOutput": "Paused: An automation must return nothing or { state?, done?, send? }: SchemaError(Expected Automation.CodeResult | null)",
+            "status": "active", "runCount": 0, "lastOutcome": "failed", "nextDueAt": 2 * MINUTE,
+            "lastOutput": "An automation must return nothing or { state?, done?, send? }: SchemaError(Expected Automation.CodeResult | null)",
         }),
     );
+    *h.slack.replies.lock() = 1;
+    h.minute().await;
+    subset(&h.get(id(&automation)), json!({"status": "active", "runCount": 1, "lastOutcome": "fired", "state": 1}));
+}
+
+// 2.4.3 (#66422): "skips runs while a tool its program names is unavailable, then runs once it is back".
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn code_skips_runs_while_a_tool_its_program_names_is_unavailable_then_runs_once_it_is_back() {
+    let h = harness();
+    let s = h.session().await;
+    let action = code("const t = await tools.slack.read_thread({}); return { state: { replies: t.replies } }");
+    let automation = h.create(json!({"sessionID": s, "name": "thread", "trigger": every("1 minute"), "action": action})).await.unwrap();
+    let removed = {
+        let mut tools = h.engine.extra_tools.lock();
+        let index = tools.iter().position(|tool| tool.name() == "read_thread").unwrap();
+        tools.remove(index)
+    };
+    // More skips than the failures that would have paused it.
+    for minute in [2, 3, 4] {
+        h.minute().await;
+        subset(
+            &h.get(id(&automation)),
+            json!({"status": "active", "runCount": 0, "lastOutcome": "skipped", "lastOutput": "skipped: slack.read_thread unavailable", "nextDueAt": minute * MINUTE}),
+        );
+        assert_eq!(h.automations.row(id(&automation)).unwrap().failures, 0);
+    }
+    assert_eq!(h.slack.reads.load(Ordering::SeqCst), 0);
+    h.engine.extra_tools.lock().push(removed);
+    *h.slack.replies.lock() = 2;
+    h.minute().await;
+    subset(&h.get(id(&automation)), json!({"status": "active", "runCount": 1, "lastOutcome": "fired", "state": {"replies": 2}}));
+    assert_eq!(h.slack.reads.load(Ordering::SeqCst), 1);
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -1321,23 +1359,18 @@ async fn code_keeps_the_handoff_visible_and_logs_within_the_utf8_output_budget()
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn code_bounds_failed_output_including_the_pause_reason_in_utf8_bytes() {
+async fn code_bounds_failed_output_in_utf8_bytes() {
     let h = harness();
     let s = h.session().await;
     let action = code("console.log(\"starting check\"); throw new Error(\"check failed: \" + \"🧪\".repeat(20000))");
     let automation = h.create(json!({"sessionID": s, "name": "verbose failure", "trigger": every("1 minute"), "action": action})).await.unwrap();
-    for strike in 1..=3 {
-        h.minute().await;
-        let info = h.get(id(&automation));
-        let output = info["lastOutput"].as_str().unwrap_or_default();
-        assert!(output.len() <= 32 * 1024);
-        assert_eq!(info["status"], if strike == 3 { "paused" } else { "active" });
-        assert!(output.contains("check failed: "));
-        assert!(output.ends_with("🧪…"));
-        if strike == 3 {
-            assert!(output.starts_with("Paused after 3 failed runs: "), "{}", output.chars().take(40).collect::<String>());
-        }
-    }
+    h.minute().await;
+    let info = h.get(id(&automation));
+    let output = info["lastOutput"].as_str().unwrap_or_default();
+    assert!(output.len() <= 32 * 1024);
+    assert_eq!(info["status"], "active");
+    assert!(output.contains("check failed: "));
+    assert!(output.ends_with("🧪…"));
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -1359,16 +1392,17 @@ async fn code_bad_targets_and_session_or_agent_policy_never_deliver_or_commit_th
     let blocked = create(&denied, json!({"subagent": "helper"})).await.unwrap();
     h.minute().await;
     h.minute().await;
-    for row in rows.iter().chain([&deep, &blocked]) {
-        let info = h.get(id(row));
-        subset(&info, json!({"status": "paused", "lastOutcome": "failed", "runCount": 1, "state": "before"}));
-        assert!(info["lastOutput"].as_str().unwrap().contains("Paused:"), "{info}");
+    // A result that doesn't decode is a failed run (2.4.3); a target that can't be reached is a setup problem.
+    let info = h.get(id(&rows[0]));
+    subset(&info, json!({"status": "active", "lastOutcome": "failed", "runCount": 1, "state": "before"}));
+    assert!(info["lastOutput"].as_str().unwrap().contains("must return nothing or"), "{info}");
+    for row in rows[1..].iter().chain([&deep, &blocked]) {
+        subset(&h.get(id(row)), json!({"status": "paused", "lastOutcome": "failed", "runCount": 1, "state": "before"}));
     }
-    assert_eq!(h.get(id(&deep))["lastOutput"], "Paused: Subagent depth limit reached (1)");
-    assert_eq!(h.get(id(&blocked))["lastOutput"], "Paused: Cannot start subagent helper: Permission denied: subagent");
+    assert_eq!(h.get(id(&deep))["lastOutput"], "Subagent depth limit reached (1)");
+    assert_eq!(h.get(id(&blocked))["lastOutput"], "Cannot start subagent helper: Permission denied: subagent");
     let outputs: Vec<String> = rows.iter().map(|r| h.get(id(r))["lastOutput"].as_str().unwrap().to_string()).collect();
-    assert!(outputs[0].contains("must return nothing or"), "{}", outputs[0]);
-    assert_eq!(outputs[1..4], ["Paused: Subagent internal is hidden", "Paused: Agent build is primary-only", "Paused: Unknown subagent: missing"]);
+    assert_eq!(outputs[1..4], ["Subagent internal is hidden", "Agent build is primary-only", "Unknown subagent: missing"]);
     assert!(outputs[4].contains("subagent helper: Permission subagent needs approval"), "{}", outputs[4]);
     assert!(h.pending().is_empty());
     assert!(h.wakes().is_empty());
@@ -1766,6 +1800,34 @@ async fn tools_treat_another_projects_automation_as_missing() {
         assert!(error.model_message().contains(&format!("Automation not found: {aut}")), "{}", error.model_message());
     }
     subset(&h.get(&aut), json!({"status": "active", "sessionID": other}));
+}
+
+// automation.test.ts (2.4.3, #65986) "tools treat another project's automation as missing even while its location has
+// automations off": ownership is checked before the location's config.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn tools_treat_another_projects_automation_as_missing_even_while_its_location_has_automations_off() {
+    let h = harness();
+    write_config(&h.root.join("toggle"), config(true, json!({})));
+    let owner = h.session_in("toggle", None).await;
+    let automation = h.create(json!({"sessionID": owner, "name": "poll", "trigger": every("1 hour"), "action": prompt("x")})).await.unwrap();
+    let aut = id(&automation).to_string();
+    write_config(&h.root.join("toggle"), config(false, json!({})));
+    h.reload("toggle").await;
+    // The caller lives in another project whose location has automations on.
+    let other = h.session().await;
+    h.app
+        .db
+        .with(|c| {
+            c.execute("INSERT INTO project (id, worktree, sandboxes, time_created, time_updated) VALUES ('prj_elsewhere', '/elsewhere', '[]', 0, 0)", [])?;
+            c.execute("UPDATE session_v2 SET project_id = 'prj_elsewhere' WHERE id = ?", [&other])
+        })
+        .unwrap();
+    for name in ["automation_pause", "automation_resume", "automation_delete"] {
+        let error = h.call(&other, name, json!({"id": aut})).await.unwrap_err();
+        assert_eq!(error.model_message(), format!("Automation not found: {aut}"), "{name}");
+    }
+    assert_eq!(h.automations.get_in(&aut, Some("prj_elsewhere")).await, Err(AutomationError::NotFound(aut.clone())));
+    assert_eq!(h.automations.get(&aut).await, Err(AutomationError::Disabled));
 }
 
 /// 2.4.1 (#65296): automations follow the top-level `automations` of the highest-priority document that sets it, and

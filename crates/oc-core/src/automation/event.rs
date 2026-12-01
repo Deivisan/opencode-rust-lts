@@ -14,7 +14,7 @@ use serde_json::{Map, Value, json};
 
 use oc_schema::types::SessionInfo;
 
-use super::{AutomationError, Automations, COLUMNS, CreateInput, DISABLED_RETRY, Invocation, Row, encode_trigger, matches_author, text};
+use super::{AutomationError, Automations, COLUMNS, CreateInput, DISABLED_RETRY, Invocation, Row, Values, encode_trigger, matches_author, text};
 use crate::claude_agent::js;
 use crate::permission::AssertInput;
 
@@ -228,7 +228,24 @@ impl Automations {
                 }
                 oc_mcp::manager::EventUpdate::Pending => continue,
             };
-            self.run_action(&current, at, Some(&message)).await?;
+            // A run that fails is recorded and the cursor moves past its event (2.4.3, #66422); a missing folder still
+            // ends the watch.
+            match self.run_action(&current, at, Some(&message)).await {
+                Ok(()) => {}
+                Err(error @ (AutomationError::DirectoryNotFound(_) | AutomationError::Declined | AutomationError::Defect(_))) => {
+                    return Err(error);
+                }
+                Err(error) => {
+                    let mut values: Values<'static> = vec![
+                        ("last_outcome", text("failed")),
+                        ("last_output", Sql::Text(super::code::bounded_output(&error.message()))),
+                        ("retry_at", Sql::Null),
+                    ];
+                    values.extend(Self::advance(&current, at, false, Some(&message)));
+                    values.push(("time_updated", Sql::Integer(at)));
+                    self.settle(&current, &values, false);
+                }
+            }
             if self.find(id)?.status != "active" {
                 return Ok(());
             }

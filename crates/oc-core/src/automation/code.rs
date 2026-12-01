@@ -14,7 +14,6 @@ use std::time::Duration;
 use serde_json::{Map, Value, json};
 
 use oc_codemode::codemode::{ExecResult, ExecutionLimits};
-use oc_codemode::interp::errors::DiagnosticKind;
 use oc_schema::types::{Effect, PermissionRule, SessionInfo};
 
 use super::{AutomationError, Automations, Invocation, matches_author};
@@ -77,17 +76,14 @@ pub struct Send {
 pub enum Outcome {
     /// `state` is `None` when the program left it out (the stored state is kept).
     Ok { state: Option<Value>, done: bool, send: Option<Send>, output: Option<String> },
-    /// `invalid`: the program cannot succeed on a retry, e.g. a parse error or an unknown tool.
-    Failed { error: String, output: Option<String>, invalid: bool },
+    /// `unavailable`: a tool the program names is missing from the catalog right now, so the run is skipped
+    /// (2.4.3, #66422).
+    Failed { error: String, output: Option<String>, unavailable: bool },
 }
 
 impl Outcome {
     fn failed(error: impl Into<String>) -> Outcome {
-        Outcome::Failed { error: error.into(), output: None, invalid: false }
-    }
-
-    fn invalid(error: impl Into<String>) -> Outcome {
-        Outcome::Failed { error: error.into(), output: None, invalid: true }
+        Outcome::Failed { error: error.into(), output: None, unavailable: false }
     }
 }
 
@@ -183,6 +179,7 @@ fn scoped_rules(rules: &[PermissionRule], action: &str) -> Vec<PermissionRule> {
 /// `resolveCapabilities(scanned)`: the permission each registered Code Mode tool the program calls asks for, then the
 /// extension permissions, deduplicated. A tool is found by its registry ID (`path` with `.` as `_`), and must be a
 /// Code Mode tool at exactly that path (`Tool.codeModeTools`).
+/// Fails with the path of the first tool that is not a Code Mode tool right now.
 async fn resolve_capabilities(env: &crate::runner::CheckEnv, scanned: &Scanned) -> Result<Vec<String>, String> {
     let mut actions = Vec::new();
     if !scanned.tools.is_empty() {
@@ -194,7 +191,7 @@ async fn resolve_capabilities(env: &crate::runner::CheckEnv, scanned: &Scanned) 
                 .iter()
                 .find(|(registered, t)| *registered == id && t.options().codemode && crate::codemode::qualified_name(t.as_ref()) == *path)
             else {
-                return Err(format!("Unknown Code Mode tool: {path}"));
+                return Err(path.clone());
             };
             actions.push(tool.options().permission.unwrap_or_else(|| id.clone()));
         }
@@ -243,7 +240,9 @@ pub async fn authorize(
     {
         return Err(AutomationError::Invalid("Create the automation with the session's current agent".into()));
     }
-    let actions = resolve_capabilities(&env, &scanned).await.map_err(AutomationError::Invalid)?;
+    let actions = resolve_capabilities(&env, &scanned)
+        .await
+        .map_err(|path| AutomationError::Invalid(format!("Unknown Code Mode tool: {path}")))?;
     let app = automations.app().ok_or(AutomationError::Declined)?;
     let agent_rules = env.agent.as_ref().map(|a| a.permissions.clone()).unwrap_or_default();
     let rules = crate::permission::merge(&[&agent_rules, session.permissions.as_deref().unwrap_or(&[])]);
@@ -365,12 +364,12 @@ async fn run_once(automations: &Automations, session: &SessionInfo, action: &Val
     let code = action.get("code").and_then(Value::as_str).unwrap_or_default();
     let scanned = match scan(code) {
         Ok(scanned) => scanned,
-        Err(error) => return Ok(Outcome::invalid(error)),
+        Err(error) => return Ok(Outcome::failed(error)),
     };
     let paths = scanned.tools.clone();
     let resolved = match resolve_capabilities(&env, &scanned).await {
         Ok(actions) => actions,
-        Err(error) => return Ok(Outcome::invalid(error)),
+        Err(path) => return Ok(Outcome::Failed { error: format!("{path} unavailable"), output: None, unavailable: true }),
     };
     let mut actions = vec!["execute".to_string()];
     actions.extend(resolved);
@@ -409,11 +408,7 @@ async fn run_once(automations: &Automations, session: &SessionInfo, action: &Val
     let output = |logs: Option<&Vec<String>>| logs.filter(|l| !l.is_empty()).map(|l| bounded_output(&l.join("\n")));
     match result {
         ExecResult::Failure { error, logs, .. } => {
-            let invalid = matches!(
-                error.kind,
-                DiagnosticKind::ParseError | DiagnosticKind::UnsupportedSyntax | DiagnosticKind::UnknownTool | DiagnosticKind::InvalidToolInput
-            ) || error.message.contains("needs approval");
-            Ok(Outcome::Failed { error: error.message, output: output(logs.as_ref()), invalid })
+            Ok(Outcome::Failed { error: error.message, output: output(logs.as_ref()), unavailable: false })
         }
         ExecResult::Success { value, logs, .. } => {
             let output = output(logs.as_ref());
@@ -421,7 +416,7 @@ async fn run_once(automations: &Automations, session: &SessionInfo, action: &Val
                 Err(failure) => Ok(Outcome::Failed {
                     error: format!("An automation must return nothing or {{ state?, done?, send? }}: SchemaError({failure})"),
                     output,
-                    invalid: true,
+                    unavailable: false,
                 }),
                 Ok((state, done, send)) => Ok(Outcome::Ok { state, done, send, output }),
             }
