@@ -355,3 +355,18 @@ Filled in as batches land.
   Approximate: locales outside the 20, and numbering systems: `arab` and `arabext` have their own symbols and affixes,
   the others change only the digits and keep the locale's symbols, which matched for the ones recorded (`thai`, `deva`,
   `beng`, `hanidec`, `fullwide`, `mathbold`, `tamldec`) but is not checked for every system.
+- **S9d** (done): the Code Mode language corpus is re-recorded through 2.4.3's Code Mode (psychoscript 0.3.0, Bun 1.4.4,
+  `TZ=UTC`, no provider): the 1,943 programs of `cases-2.4.1.json` (278) and `language-2.4.1/` (1,665 in 30 files, the
+  400 Intl date calls among them) are now `cases-2.4.3.json` and `language-2.4.3/`, which `tests/upstream_2_4_3.rs`
+  replays in place of the 2.4.1 recordings (recorder `tests/recorder/cases-2.4.3.ts`). 31 results changed from 2.4.1's:
+  the 12 reworded supported-syntax texts, `String(Symbol.iterator)`, and the 18 records `language-skips-2.4.3.txt` held
+  (6 `matchAll`, 2 match `groups`, 2 `Object.fromEntries` of functions, `console.group`, `Symbol.prototype`, `new
+  Promise(Symbol)`, `new Uint8Array(1.5)`, `Uint8Array.from(/x/)`, the 2 `Buffer` name lists and
+  `Buffer.byteLength(Symbol.iterator)`); `Promise.try(5)`, which the review thought might change, did not. All 1,943
+  replay identically with no interpreter change, so the skip list is retired (the check takes no skip file); the
+  `libm_dependent` allowance stays. Older notes: the 8 gap notes in `cases-2.3.1.json`/`vm-2.3.0.json` and the 21 "2.4.1
+  changed this" skip lines of the replay and extension corpora that named `cases-2.4.1.json` or `language-2.4.1/` now
+  name the 2.4.3 files (the `Buffer.byteLength(Symbol.iterator)` note says 2.4.3 changed it again); S9a's "2.4.3 changed
+  this" notes each still differ and point at `psychoscript-0.3.0.json`, which keeps its copies of the 18; S9b's
+  comparator returning `1n` gives 2.4.3's ToNumber TypeError, checked through 2.4.3. `cargo test -p oc-codemode`: 200
+  passed.
