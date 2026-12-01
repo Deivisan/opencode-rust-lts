@@ -240,7 +240,8 @@ async fn full_codemode_end_to_end() {
             assert!(direct.contains(&name), "{name} is not direct: {direct:?}");
         }
         let paths: Vec<String> = listings(&selected.snapshot).into_iter().map(|l| l.path).filter(|p| !p.contains('.')).collect();
-        assert_eq!(paths, ["hold"]);
+        // The media tools are Code Mode tools since 2.4.3 (#66465), with or without the flag.
+        assert_eq!(paths, ["generate_image", "generate_video", "hold"]);
         assert_eq!(
             selected.snapshot.direct_tool("read").unwrap().definition(&DefinitionContext::default()).description,
             oc_tools::tools::read::DESCRIPTION
