@@ -898,7 +898,9 @@ async fn event_feed_sees_session_events() {
     let engine = oc_backend::Engine::new(h.app.clone());
     let ctx = RequestContext::for_test(&h.dir());
     let sub = engine.event_subscribe(&ctx, Default::default()).await.unwrap();
-    let EventSubscription::Stream(mut stream) = sub else { panic!("stream expected") };
+    // 2.4.3: the bus with the stream's own (space) events.
+    let EventSubscription::Extended { bus, .. } = sub else { panic!("extended stream expected") };
+    let EventSubscription::Stream(mut stream) = *bus else { panic!("stream expected") };
     let id = h.session().await;
     use futures::StreamExt;
     let mut types = Vec::new();

@@ -15,6 +15,7 @@ pub mod persistent;
 pub mod plugins;
 pub mod sessions;
 pub mod shells;
+pub mod spaces;
 pub mod stats;
 pub mod store;
 pub mod util;

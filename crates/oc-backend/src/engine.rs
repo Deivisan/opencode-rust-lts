@@ -38,6 +38,8 @@ pub struct Engine {
     pub file_watch: Arc<crate::file_watch::FileWatch>,
     /// The automation service: the runner's, else one that reads every location as having automations off.
     pub automations: Arc<oc_core::automation::Automations>,
+    /// Experimental spaces (`SpaceStore`): their rows in the `space` table and the event streams that follow them.
+    pub spaces: crate::spaces::SpaceStore,
 }
 
 /// `KvStore` over the `kv` table.
@@ -90,6 +92,7 @@ impl Engine {
             file_watch: Arc::new(crate::file_watch::FileWatch::new(app_ref.bus.clone())),
             persistent: tokio::sync::OnceCell::new(),
             persistent_options: Mutex::new(None),
+            spaces: crate::spaces::SpaceStore::new(app_ref.db.clone()),
         });
         engine.install_projector();
         engine.install_reloads();
@@ -122,6 +125,7 @@ impl Engine {
             file_watch: Arc::new(crate::file_watch::FileWatch::new(app_ref.bus.clone())),
             persistent: tokio::sync::OnceCell::new(),
             persistent_options: Mutex::new(None),
+            spaces: crate::spaces::SpaceStore::new(app_ref.db.clone()),
         });
         engine.install_projector();
         engine.install_reloads();

@@ -38,6 +38,7 @@ which.workspace = true
 chrono.workspace = true
 chrono-tz = { version = "0.10", features = ["case-insensitive"] }
 axum.workspace = true
+uuid = { version = "1", features = ["v4"] }
 
 [dev-dependencies]
 tempfile = "3"

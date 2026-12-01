@@ -18,6 +18,20 @@ use crate::sessions::{active_map, session_error};
 use crate::store;
 use crate::util::{conv, defect, defect_chain, from_json};
 
+/// A space named more than once in one sync, subscribe or unsubscribe.
+fn repeated<'a>(spaces: impl Iterator<Item = &'a String>) -> bool {
+    let mut seen = std::collections::HashSet::new();
+    spaces.into_iter().any(|space| !seen.insert(space))
+}
+
+fn repeated_space() -> ApiError {
+    ApiError::invalid_request("Each space may appear only once").with_field("spaces")
+}
+
+fn stream_not_found() -> ApiError {
+    ApiError::invalid_request("No open event stream has this ID").with_kind("stream_not_found").with_field("stream")
+}
+
 /// Not available until oc-core grows the service (documented in README).
 fn unavailable(service: &str) -> ApiError {
     ApiError::service_unavailable(format!("{service} is not available in this server yet"), Some(service.to_string()))
@@ -1408,7 +1422,7 @@ impl Backend for Engine {
 
     // ---- events -------------------------------------------------------------------------------
 
-    async fn event_subscribe(&self, _ctx: &RequestContext, _req: EventSubscribeRequest) -> Result<EventSubscription, ApiError> {
+    async fn event_subscribe(&self, _ctx: &RequestContext, req: EventSubscribeRequest) -> Result<EventSubscription, ApiError> {
         let rx = self.app.bus.subscribe();
         let stream = futures::stream::unfold(rx, |mut rx| async move {
             match rx.recv().await {
@@ -1417,7 +1431,65 @@ impl Backend for Engine {
                 Err(_) => None,
             }
         });
-        Ok(EventSubscription::Stream(stream.boxed()))
+        // 2.4.3: every stream is attached to the space store (`SpaceStore.extension`), so `experimental.space.subscribe`
+        // can send it space changes.
+        let (own, alive) = self.spaces.attach(&req.stream);
+        let own = futures::stream::unfold(own, |mut rx| async move { rx.recv().await.map(|event| (event, rx)) });
+        Ok(EventSubscription::Extended { bus: Box::new(EventSubscription::Stream(stream.boxed())), own: own.boxed(), alive: Box::new(alive) })
+    }
+
+    // ---- experimental spaces (2.4.3 `handlers/space.ts`) --------------------------------------
+
+    async fn experimental_space_write(&self, _ctx: &RequestContext, req: ExperimentalSpaceWriteRequest) -> Result<ExperimentalSpaceWriteResponse, ApiError> {
+        let changes = req.body.changes;
+        let bytes: usize = changes.iter().map(|change| change.value.as_ref().map_or(0, String::len)).sum();
+        if bytes > crate::spaces::MAX_VALUE_BYTES {
+            return Err(ApiError::invalid_request("Values exceed 1 MiB of UTF-8 in total").with_field("changes"));
+        }
+        let changes: Vec<oc_storage::space::Change> = changes
+            .into_iter()
+            .map(|change| oc_storage::space::Change { space: change.space, key: change.key, value: change.value })
+            .collect();
+        let heads = self.spaces.write(&changes).map_err(defect_chain)?;
+        Ok(ExperimentalSpaceWriteResponse {
+            spaces: heads
+                .into_iter()
+                .map(|head| ExperimentalSpaceWriteResponseSpacesItem { space: head.space, revision: head.revision, cursor: head.cursor })
+                .collect(),
+        })
+    }
+
+    async fn experimental_space_sync(&self, _ctx: &RequestContext, req: ExperimentalSpaceSyncRequest) -> Result<ExperimentalSpaceSyncResponse, ApiError> {
+        let spaces: Vec<(String, Option<String>)> = req.body.spaces.into_iter().map(|item| (item.space, item.cursor)).collect();
+        if repeated(spaces.iter().map(|(space, _)| space)) {
+            return Err(repeated_space());
+        }
+        Ok(ExperimentalSpaceSyncResponse { pages: self.spaces.sync(&spaces).map_err(defect_chain)? })
+    }
+
+    async fn experimental_space_subscribe(&self, _ctx: &RequestContext, req: ExperimentalSpaceSubscribeRequest) -> Result<(), ApiError> {
+        let spaces: Vec<(String, String)> = req.body.spaces.into_iter().map(|item| (item.space, item.cursor)).collect();
+        if repeated(spaces.iter().map(|(space, _)| space)) {
+            return Err(repeated_space());
+        }
+        if !self.spaces.subscribe(&req.body.stream, &spaces).map_err(defect_chain)? {
+            return Err(stream_not_found());
+        }
+        Ok(())
+    }
+
+    async fn experimental_space_unsubscribe(&self, _ctx: &RequestContext, req: ExperimentalSpaceUnsubscribeRequest) -> Result<(), ApiError> {
+        if repeated(req.body.spaces.iter()) {
+            return Err(repeated_space());
+        }
+        if !self.spaces.unsubscribe(&req.body.stream, &req.body.spaces) {
+            return Err(stream_not_found());
+        }
+        Ok(())
+    }
+
+    async fn experimental_space_reset(&self, _ctx: &RequestContext, _req: ExperimentalSpaceResetRequest) -> Result<(), ApiError> {
+        self.spaces.reset_epoch().map_err(defect_chain)
     }
 
     // ---- pty / shell / persistent pty (TODO(core)) --------------------------------------------
