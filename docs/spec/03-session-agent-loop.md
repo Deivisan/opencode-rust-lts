@@ -940,6 +940,7 @@ content, **not** the block), then `execution.resume` in background unless `resum
 `Info.default(id)` = name = id, request empty, mode `primary`, hidden false, permissions:
 ```
 [{action:"*",resource:"*",effect:"allow"},
+ {action:"skill",resource:"*@sha256:*",effect:"ask"},   // 2.4.3: versioned (MCP) skills are approved per version
  {action:"read",resource:"*.env",effect:"ask"},
  {action:"read",resource:"*.env.*",effect:"ask"},
  {action:"read",resource:"*.env.example",effect:"allow"}]

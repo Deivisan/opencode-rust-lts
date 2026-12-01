@@ -37,7 +37,7 @@ use crate::location::Location;
 
 /// Built-in (internal) plugin ids in activation order (`core/src/plugin/internal.ts` `pre`, the
 /// provider and web-search plugins, `post`), as `plugin.list` reports them.
-pub const BUILTIN_PLUGINS: [&str; 100] = [
+pub const BUILTIN_PLUGINS: [&str; 103] = [
     "opencode.tool.input.repair",
     "opencode.config.worktree",
     "opencode.config.mcp",
@@ -112,14 +112,17 @@ pub const BUILTIN_PLUGINS: [&str; 100] = [
     "opencode.tool.artifact",
     // 2.3.1: replaces `opencode.tool.schedule`; its tools and `/automation` need automations enabled (top-level `automations`, 2.4.1).
     "opencode.tool.automation",
-    // 2.4.1: machine paths (`machines`), `opencode.session.interrupt` (`full_codemode`) and session search
-    // (`sqlite_fts`); none adds a tool without its flag.
+    // 2.4.3: the `cd` tool (`machines`). 2.4.1: machine paths (`machines`), `opencode.session.interrupt`
+    // (`full_codemode`) and session search (`sqlite_fts`); none adds a tool without its flag.
+    "opencode.tool.cd",
     "opencode.tool.machine",
     "opencode.tool.session-interrupt",
     "opencode.tool.session-search",
     "opencode.tool.shell",
     "opencode.tool.skill",
     "opencode.tool.subagent",
+    // 2.4.3: `agent()` and `llm()` in Code Mode (`codemode_agents`); nothing without its flag.
+    "opencode.tool.codemode-agents",
     "opencode.tool.todo",
     "opencode.tool.webfetch",
     "opencode.tool.websearch",
@@ -141,6 +144,8 @@ pub const BUILTIN_PLUGINS: [&str; 100] = [
     "opencode.config.tool-output",
     "opencode.config.compatibility",
     "opencode.config.skill",
+    // 2.4.3: skills from MCP servers (`mcp_skills`); nothing without its flag.
+    "opencode.mcp.skill",
     "opencode.config.provider",
     // Runs the dynamic npm SDK loader after SDK, instance and external plugins registered their `sdk` hooks (#60380).
     "opencode.provider.dynamic",
@@ -149,7 +154,7 @@ pub const BUILTIN_PLUGINS: [&str; 100] = [
 ];
 
 /// Index of the first `post` internal plugin in [`BUILTIN_PLUGINS`].
-const POST_START: usize = 81;
+const POST_START: usize = 83;
 
 /// The ocd-native internal plugins in upstream order.
 pub fn internal_plugins() -> InternalPlugins {
@@ -3018,6 +3023,21 @@ impl PluginApi for CoreApi {
 #[cfg(test)]
 mod tests {
     use super::{activation_notifications, skill_files_from_json, skill_files_json};
+
+    /// 2.4.3's `internal.ts`: `cd` before `machine`, `codemode-agents` after `subagent` in `pre`, and `opencode.mcp.skill`
+    /// after `opencode.config.skill` in `post`, which starts with `opencode.config.instruction`.
+    #[test]
+    fn the_2_4_3_builtins_in_upstream_order() {
+        let ids = super::internal_plugins();
+        let after = |list: &[String], id: &str| list[list.iter().position(|x| x == id).unwrap() + 1].clone();
+        assert_eq!(ids.pre.last().unwrap(), "opencode.warming");
+        assert_eq!(ids.post.first().unwrap(), "opencode.config.instruction");
+        assert_eq!(after(&ids.pre, "opencode.tool.automation"), "opencode.tool.cd");
+        assert_eq!(after(&ids.pre, "opencode.tool.cd"), "opencode.tool.machine");
+        assert_eq!(after(&ids.pre, "opencode.tool.subagent"), "opencode.tool.codemode-agents");
+        assert_eq!(after(&ids.post, "opencode.config.skill"), "opencode.mcp.skill");
+        assert_eq!(after(&ids.post, "opencode.mcp.skill"), "opencode.config.provider");
+    }
 
     /// The skill domain's files cross the sidecar as `[[id, [[path, text]]]]`; skills without files are left out.
     #[test]

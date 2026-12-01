@@ -60,7 +60,7 @@ async fn todowrite_is_absent_unless_experimental_todo_is_enabled() {
     }
     let ids = oc_core::plugins::internal_plugins();
     let at = ids.pre.iter().position(|id| id == "opencode.tool.todo").expect("opencode.tool.todo is a pre plugin");
-    assert_eq!((ids.pre[at - 1].as_str(), ids.pre[at + 1].as_str()), ("opencode.tool.subagent", "opencode.tool.webfetch"));
+    assert_eq!((ids.pre[at - 1].as_str(), ids.pre[at + 1].as_str()), ("opencode.tool.codemode-agents", "opencode.tool.webfetch"));
 }
 
 struct NoStore;

@@ -67,6 +67,8 @@ impl Agent {
             steps: None,
             permissions: vec![
                 rule("*", "*", Effect::Allow),
+                // 2.4.3: a skill with a version, such as one from an MCP server, is approved per version.
+                rule("skill", "*@sha256:*", Effect::Ask),
                 rule("read", "*.env", Effect::Ask),
                 rule("read", "*.env.*", Effect::Ask),
                 rule("read", "*.env.example", Effect::Allow),

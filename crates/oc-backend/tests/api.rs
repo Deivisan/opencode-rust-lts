@@ -273,6 +273,18 @@ async fn skills_and_commands() {
             "{agent}"
         );
     }
+    // 2.4.3 (#66731): every agent's defaults ask before a versioned skill, such as an MCP skill.
+    let build = agents["data"].as_array().unwrap().iter().find(|a| a["id"] == "build").unwrap();
+    assert_eq!(
+        build["permissions"].as_array().unwrap()[..5],
+        [
+            json!({"action": "*", "resource": "*", "effect": "allow"}),
+            json!({"action": "skill", "resource": "*@sha256:*", "effect": "ask"}),
+            json!({"action": "read", "resource": "*.env", "effect": "ask"}),
+            json!({"action": "read", "resource": "*.env.*", "effect": "ask"}),
+            json!({"action": "read", "resource": "*.env.example", "effect": "allow"}),
+        ]
+    );
     let commands = h.get("/api/command").await.json();
     assert_eq!(commands["data"][0], json!({"name": "init", "description": "guided AGENTS.md setup"}));
     assert_eq!(commands["data"][1]["name"], "review");
