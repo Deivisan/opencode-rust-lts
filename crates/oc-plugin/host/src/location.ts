@@ -12,7 +12,7 @@ import { Tool } from "@opencode/schema/tool"
 import { OpenCodeEvent } from "@opencode/protocol/groups/event"
 import { Cause, Deferred, Effect, Exit, Logger, PubSub, Schema, Scope, Stream } from "effect"
 import { execute as executeTool } from "@upstream-core/tool/runtime"
-import { fromWire, Handles, toWire, type Remote } from "./codec.js"
+import { fromWire, Handles, stub, toWire, type Remote } from "./codec.js"
 import { makeContext } from "./context.js"
 import { decodeTool, SPECS, type Codec, type Domain } from "./domains.js"
 import { log, RemoteError } from "./peer.js"
@@ -56,6 +56,9 @@ type HookEntry = {
 type TransformEntry = { readonly owner: Slot; readonly callback: (editor: unknown) => void }
 
 const decodeEvent = Schema.decodeUnknownEffect(OpenCodeEvent as unknown as Schema.Codec<unknown, unknown>)
+
+/** The Rust function behind `context.tool.call` (`TOOL_CALL_HANDLE` in oc-core's plugins.rs). */
+const TOOL_CALL = "rs:tool-call"
 
 export class LocationRuntime {
   readonly location: unknown
@@ -436,6 +439,11 @@ export class LocationRuntime {
       ...(cancel ? { cancel } : {}),
       // A call from inside Code Mode (2.4.1) decodes its input and encodes its output with `options.codemode`'s schemas.
       ...(context.codemode === true ? { codemode: true } : {}),
+      // `context.tool.call` (2.4.3): Rust runs another tool the request offers as a call nested in this one, with its
+      // checks, hooks and permission rules. It fails with that tool's `Tool.Error`; a decline dies as it would here.
+      tool: {
+        call: (name: string, input: unknown) => stub(TOOL_CALL, this.remote)(context.id, name, input),
+      },
     }
     try {
       const exit = await Effect.runPromiseExit(executeTool(tool, input, toolContext as Tool.Context), { signal })

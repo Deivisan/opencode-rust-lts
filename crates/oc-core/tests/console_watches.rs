@@ -409,6 +409,7 @@ fn context(session: &str) -> ToolContext {
     ToolContext {
         codemode: false,
         parent_call_id: None,
+        calls: None,
         session_id: session.into(),
         message_id: "msg_test".into(),
         call_id: "call_1".into(),

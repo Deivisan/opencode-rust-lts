@@ -1113,3 +1113,136 @@ async fn plugin_oauth_methods_revoke_credentials_on_removal() {
     assert!(!left.to_string().contains("fixture-oauth"), "{left}");
     s.shutdown().await;
 }
+
+/// A tool part's result: its text content read as JSON (the part stores no structured output).
+fn part_output(part: &Value) -> Value {
+    let text = part["state"]["content"][0]["text"].as_str().unwrap_or_default();
+    serde_json::from_str(text).unwrap_or_else(|_| Value::String(text.to_string()))
+}
+
+/// The tool parts of a session's messages, in order.
+fn tool_parts(s: &Setup, session: &str) -> Vec<Value> {
+    s.messages(session)
+        .iter()
+        .flat_map(|m| m["content"].as_array().cloned().unwrap_or_default())
+        .filter(|p| p["type"] == "tool")
+        .collect()
+}
+
+/// opencode 2.4.3 (#66919, `core/test/tool-registry.test.ts`): a tool calls another through `context.tool.call` with
+/// that tool's input checks and `execute` hooks, each nested call under an ID of its own; it reaches the tools the
+/// request offers by registry ID or Code Mode path, and not one the agent's rules deny; a tool inside Code Mode calls
+/// a direct tool.
+#[tokio::test]
+async fn plugin_tools_call_other_tools_through_the_context() {
+    require_bun!();
+    let s = setup_with(
+        json!([fixture("v243-plugin")]),
+        vec![
+            Turn::Tool("outer", json!({ "text": "outer" })),
+            Turn::Text("called"),
+            Turn::Tool("reach", json!({})),
+            Turn::Text("reached"),
+            Turn::Tool("execute", json!({ "code": "return await tools.caller({})" })),
+            Turn::Text("from a program"),
+        ],
+        json!({ "permission": { "secret": "deny" } }),
+    )
+    .await;
+    let session = s.h.session().await;
+    s.run(&session, "call echo").await;
+    let first = &tool_parts(&s, &session)[0];
+    assert_eq!(first["state"]["status"], "completed", "{first}");
+    let output = &part_output(first);
+    assert_eq!(output["result"], json!({ "text": "inner outer" }), "{first}");
+    assert!(output["invalid"].as_str().unwrap().contains("text"), "{first}");
+    assert_eq!(output["missing"], "No tool named \"nope\" is available to this call.");
+    let before = s.h.app.db.kv_get(&kv_key("fixture.v243", "before")).unwrap().expect("hooks recorded");
+    let before = before.as_array().unwrap();
+    assert_eq!(before.iter().map(|e| e["tool"].clone()).collect::<Vec<_>>(), [json!("outer"), json!("echo"), json!("echo")]);
+    // Each nested call gets an ID of its own, and its hook events name the called tool.
+    let ids: std::collections::HashSet<_> = before.iter().map(|e| e["id"].to_string()).collect();
+    assert_eq!(ids.len(), 3, "{before:?}");
+    assert!(before.iter().all(|e| e["info"] == e["tool"]), "{before:?}");
+
+    s.run(&session, "reach").await;
+    let second = &tool_parts(&s, &session)[1];
+    assert_eq!(
+        part_output(second),
+        json!([{ "text": "demo id" }, { "text": "demo path" }, "No tool named \"secret\" is available to this call."]),
+        "{second}"
+    );
+
+    s.run(&session, "program").await;
+    let third = &tool_parts(&s, &session)[2];
+    assert_eq!(third["state"]["status"], "completed", "{third}");
+    assert!(third["state"]["content"].to_string().contains(r#"{\"text\":\"from code mode\"}"#), "{third}");
+    s.shutdown().await;
+}
+
+/// opencode 2.4.3 (#66919, `core/test/permission.test.ts` "shows a call nested two deep on the outermost call's
+/// row"): a permission request of a call nested two deep through `context.tool.call` shows on the call the model
+/// made, and the answer reaches the innermost call.
+#[tokio::test]
+async fn nested_tool_calls_ask_on_the_call_the_model_made() {
+    require_bun!();
+    let s = setup(json!([fixture("v243-plugin")]), vec![Turn::Tool("nest", json!({ "path": "secret.env" })), Turn::Text("read")]).await;
+    std::fs::write(s.h.cwd.join("secret.env"), "SECRET=3\n").unwrap();
+    let session = s.h.session().await;
+    let r = s.h.post(&format!("/api/session/{session}/prompt"), json!({ "text": "read the secret" })).await;
+    assert_eq!(r.status, 200);
+    let request = tokio::time::timeout(Duration::from_secs(60), async {
+        loop {
+            let list = s.h.get(&format!("/api/session/{session}/permission")).await.json();
+            if let Some(request) = list["data"].as_array().and_then(|a| a.first()).cloned() {
+                return request;
+            }
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+    })
+    .await
+    .expect("the read asks");
+    assert_eq!(request["action"], "read", "{request}");
+    // `call_1` is the mock provider's ID for the model's call.
+    assert_eq!(request["source"]["id"], "call_1", "{request}");
+    let id = request["id"].as_str().unwrap();
+    let r = s.h.post(&format!("/api/session/{session}/permission/{id}/reply"), json!({ "decision": "once" })).await;
+    assert_eq!(r.status, 204);
+    tokio::time::timeout(Duration::from_secs(60), s.h.app.coordinator().await_idle(&session)).await.unwrap();
+    let part = &tool_parts(&s, &session)[0];
+    assert_eq!(part["state"]["status"], "completed", "{part}");
+    assert!(part_output(part).as_str().unwrap().contains("SECRET=3"), "{part}");
+    s.shutdown().await;
+}
+
+/// opencode 2.4.3 (`schema/src/agent.ts` `Info.default`, #66731): an agent a plugin adds asks before a versioned skill.
+#[tokio::test]
+async fn plugin_agents_ask_before_a_versioned_skill() {
+    require_bun!();
+    let s = setup(json!([fixture("v243-plugin")]), vec![]).await;
+    let agents = s.h.get("/api/agent").await.json();
+    let helper = agents["data"].as_array().unwrap().iter().find(|a| a["id"] == "helper").cloned().expect("helper agent");
+    assert_eq!(helper["mode"], "subagent");
+    assert!(
+        helper["permissions"].as_array().unwrap().contains(&json!({ "action": "skill", "resource": "*@sha256:*", "effect": "ask" })),
+        "{helper}"
+    );
+    s.shutdown().await;
+}
+
+/// opencode 2.4.3 (`core/test/plugin/automation.test.ts`): a Promise plugin's API call with an aborted signal
+/// rejects before it starts, so the automation is kept (#65980); an automation with an empty target is refused and
+/// not stored; one created for a session runs there.
+#[tokio::test]
+async fn promise_plugin_calls_honour_aborted_signals() {
+    require_bun!();
+    let s = setup(json!([fixture("v243-promise-plugin")]), vec![]).await;
+    let session = s.h.session().await;
+    let r = s.h.post(&format!("/api/session/{session}/command"), json!({ "name": "abort", "text": "" })).await;
+    assert_eq!(r.status, 204, "{:?}", String::from_utf8_lossy(&r.body));
+    let stored = s.h.app.db.kv_get(&kv_key("fixture.v243-promise", "abort")).unwrap().expect("stored by the command");
+    assert_eq!(stored["rejected"], "AbortError", "{stored}");
+    assert!(stored["invalid"].is_string(), "{stored}");
+    assert_eq!(stored["listed"], json!(["kept inbox", "session inbox"]), "{stored}");
+    s.shutdown().await;
+}

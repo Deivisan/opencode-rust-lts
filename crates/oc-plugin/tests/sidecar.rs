@@ -259,7 +259,10 @@ async fn promise_plugin_tool_command_and_hook() {
     let invokes = s.api.invokes.lock().clone();
     assert_eq!(invokes[0].0, "rs:tool.read");
     assert_eq!(invokes[0].1[0], json!({ "path": "/x" }));
-    assert_eq!(invokes[0].1[1], context("call_3"));
+    // The context crosses as JSON: `tool.call` (2.4.3) is a function, so only its empty object is left.
+    let mut crossed = context("call_3");
+    crossed["tool"] = json!({});
+    assert_eq!(invokes[0].1[1], crossed);
 
     // Command transform + execution through its handle.
     let commands = s.host.transform(&s.location, "command", json!({ "commands": [{ "name": "init", "execute": { "$fn": "rs:command.init" } }] })).await.unwrap();
@@ -363,8 +366,9 @@ async fn effect_plugin_transforms_and_hooks() {
     assert_eq!(list[0]["description"], "Build things (from effect plugin)");
     assert_eq!(list[1]["id"], "reviewer");
     assert_eq!(list[1]["mode"], "subagent");
-    // Agent.Info.default permissions for a new agent.
-    assert_eq!(list[1]["permissions"][1], json!({ "action": "read", "resource": "*.env", "effect": "ask" }));
+    // Agent.Info.default permissions for a new agent, with 2.4.3's versioned skill rule.
+    assert_eq!(list[1]["permissions"][1], json!({ "action": "skill", "resource": "*@sha256:*", "effect": "ask" }));
+    assert_eq!(list[1]["permissions"][2], json!({ "action": "read", "resource": "*.env", "effect": "ask" }));
 
     let skills = s.host.transform(&s.location, "skill", json!({ "skills": [] })).await.unwrap();
     assert_eq!(skills["skills"][0]["id"], "fixture-skill");

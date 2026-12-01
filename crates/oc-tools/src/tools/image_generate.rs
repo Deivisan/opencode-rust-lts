@@ -571,6 +571,7 @@ mod tests {
         let ctx = ToolContext {
             codemode: false,
             parent_call_id: None,
+            calls: None,
             session_id: "ses_test".into(),
             message_id: "msg_test".into(),
             call_id: "call_1".into(),

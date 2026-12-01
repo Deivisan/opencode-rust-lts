@@ -68,9 +68,12 @@ pub fn current_unattended() -> Option<Ruleset> {
 static PARENTS: std::sync::LazyLock<Mutex<HashMap<String, String>>> = std::sync::LazyLock::new(Default::default);
 
 /// `Permission.nested`: marks `call` as made by `parent`. It has an ID of its own but no row, so until the guard is
-/// dropped, requests naming it as their source show on `parent`'s row.
+/// dropped, requests naming it as their source show on `parent`'s row, or on the row `parent` shows on when it is
+/// nested itself (2.4.3, #66919: a tool a nested call calls through `context.tool.call`).
 pub fn nested(call: &str, parent: &str) -> Nested {
-    PARENTS.lock().insert(call.to_string(), parent.to_string());
+    let mut parents = PARENTS.lock();
+    let row = parents.get(parent).cloned().unwrap_or_else(|| parent.to_string());
+    parents.insert(call.to_string(), row);
     Nested(call.to_string())
 }
 
@@ -659,6 +662,21 @@ mod tests {
         ask("per_after").await;
         assert_eq!(perms.get("per_nested").unwrap().source, Some(Source { id: "call_parent_64324".into(), ..source.clone() }));
         assert_eq!(perms.get("per_after").unwrap().source, Some(source));
+    }
+
+    // permission.test.ts "shows a call nested two deep on the outermost call's row" (2.4.3, #66919)
+    #[tokio::test]
+    async fn shows_a_call_nested_two_deep_on_the_outermost_calls_row() {
+        let perms = Permissions::new(Arc::new(Ctx::default()));
+        let source = Source { kind: "tool".into(), message_id: "msg_test".into(), id: "call_grandchild_66919".into() };
+        {
+            let _child = nested("call_child_66919", "call_parent_66919");
+            let _grandchild = nested("call_grandchild_66919", "call_child_66919");
+            let mut asked = input("per_deep", "ses_1", "a.txt", false);
+            asked.source = Some(source.clone());
+            perms.ask(asked).await;
+        }
+        assert_eq!(perms.get("per_deep").unwrap().source, Some(Source { id: "call_parent_66919".into(), ..source }));
     }
 
     // permission.test.ts "rejects sibling requests in the same step and leaves another step's request pending" (2.3.1)

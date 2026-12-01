@@ -281,6 +281,10 @@ pub fn tool_handle(id: &str) -> String {
     format!("rs:tool.{id}")
 }
 
+/// The native function behind a plugin tool's `context.tool.call(name, input)` (2.4.3): the helper calls it with the
+/// calling tool's call ID, the name and the input.
+pub const TOOL_CALL_HANDLE: &str = "rs:tool-call";
+
 /// Native function handle of a command.
 pub fn command_handle(name: &str) -> String {
     format!("rs:command.{name}")
@@ -1462,6 +1466,9 @@ impl Plugins {
 
     /// Calls a native (`rs:`) function handle on behalf of a plugin.
     pub async fn invoke_native(&self, location: &LocationRef, handle: &str, args: Vec<Value>) -> Result<Value, ApiError> {
+        if handle == TOOL_CALL_HANDLE {
+            return self.call_tool(args).await;
+        }
         let f = self.natives.lock().get(&location.key()).and_then(|m| m.get(handle).cloned());
         match f {
             Some(f) => f(args).await,
@@ -2082,6 +2089,21 @@ impl Plugins {
             result.strategies.push(strategy);
         }
         result
+    }
+
+    /// `context.tool.call` from a running plugin tool (2.4.3, #66919): `args` are the calling call's ID, the tool's
+    /// name and its input. The call runs nested in the caller's, with the request's checks and hooks; a failure
+    /// crosses as the `Tool.Error` (or decline) a native tool's would.
+    async fn call_tool(&self, args: Vec<Value>) -> Result<Value, ApiError> {
+        let parent = args.first().and_then(Value::as_str).unwrap_or_default().to_string();
+        let name = args.get(1).and_then(Value::as_str).unwrap_or_default().to_string();
+        let input = args.get(2).cloned().unwrap_or(Value::Null);
+        let ctx = self.inflight.lock().get(&parent).cloned().ok_or_else(|| ApiError::new(format!("Tool call context is unavailable: {parent}")))?;
+        let result = match ctx.calls.clone() {
+            Some(calls) => calls.call(&ctx, &name, input).await,
+            None => Err(ToolError::new(format!("No tool named \"{name}\" is available to this call."))),
+        };
+        result.map(|result| result_json(&result)).map_err(native_tool_error)
     }
 
     /// Executes a plugin command handle (`Command.execute`).

@@ -85,6 +85,7 @@ fn context(host: Arc<Host>, progress: Arc<Mutex<Vec<Metadata>>>) -> ToolContext 
     ToolContext {
         codemode: false,
         parent_call_id: None,
+        calls: None,
         session_id: "ses_execute".into(),
         message_id: "msg_execute".into(),
         call_id: "call_execute".into(),

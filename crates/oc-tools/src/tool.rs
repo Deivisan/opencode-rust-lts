@@ -279,7 +279,19 @@ pub struct ToolContext {
     /// model called at the top level. Plugin hooks see it.
     pub codemode: bool,
     /// The `execute` call a program's tool calls run under (`CodeModeTool.Parent`, 2.4.3): none outside a program.
+    /// A call made through [`ToolContext::calls`] runs under the call the transcript shows.
     pub parent_call_id: Option<String>,
+    /// `Tool.Context.tool` (2.4.3, #66919): calls another of the tools the request offers as part of this call. None
+    /// where no request's tools are at hand.
+    pub calls: Option<Arc<dyn ToolCalls>>,
+}
+
+/// `Tool.Calls` (2.4.3): runs another tool the request offers, by registry ID or Code Mode path, as a call nested in
+/// `parent`, with the same input checks, `execute` hooks and permission rules as a call the model makes. Its
+/// permission requests show on the call the model made.
+#[async_trait]
+pub trait ToolCalls: Send + Sync {
+    async fn call(&self, parent: &ToolContext, name: &str, input: Value) -> Result<ToolResult, ToolError>;
 }
 
 impl ToolContext {

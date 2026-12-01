@@ -1594,6 +1594,7 @@ impl Engine {
         let ctx = ToolContext {
             codemode: false,
             parent_call_id: None,
+            calls: None,
             session_id: session.id.clone(),
             message_id: message_id.to_string(),
             call_id: String::new(),
@@ -1609,7 +1610,7 @@ impl Engine {
             config: env.config.clone(),
             host,
         };
-        let hooks: Arc<dyn oc_tools::registry::ExecuteHooks> = Arc::new(CoreHooks {
+        let core_hooks = Arc::new(CoreHooks {
             snapshot: snapshot.clone(),
             repair: self.app.plugins.builtin_enabled(&env.location.key, oc_tools::repair::PLUGIN_ID),
             plan: (agent == "plan").then(|| PlanHooks { dir: crate::agent::plan_dir(&self.app.global.home).display().to_string() }),
@@ -1617,7 +1618,12 @@ impl Engine {
             key: env.location.key.clone(),
             notes: Default::default(),
             in_program: Default::default(),
+            nested: Default::default(),
         });
+        // `tool.call` reaches only the check's tools.
+        let mut ctx = ctx;
+        ctx.calls = Some(Arc::new(NestedCalls { hooks: core_hooks.clone() }));
+        let hooks: Arc<dyn oc_tools::registry::ExecuteHooks> = core_hooks;
         crate::codemode::check(&snapshot, code, bindings, limits, ctx, hooks).await
     }
 }
@@ -1662,6 +1668,7 @@ impl ToolRunner for LocalTools {
         let ctx = ToolContext {
             codemode: false,
             parent_call_id: None,
+            calls: None,
             session_id: self.session.id.clone(),
             message_id: self.message_id.clone(),
             call_id: call.id.clone(),
@@ -1687,8 +1694,12 @@ impl ToolRunner for LocalTools {
             key: self.key.clone(),
             notes: Default::default(),
             in_program: Default::default(),
+            nested: Default::default(),
         });
         let hooks: Arc<dyn oc_tools::registry::ExecuteHooks> = core_hooks.clone();
+        // `tool.call` (2.4.3) reaches every tool this request offers, directly or inside Code Mode.
+        let mut ctx = ctx;
+        ctx.calls = Some(Arc::new(NestedCalls { hooks: core_hooks.clone() }));
         // `Snapshot.execute` (core/src/tool.ts): before hook, availability for this request, then the tool.
         let (mut name, mut input) = (call.name.clone(), call.input);
         let execute_enabled = self.snapshot.execute_enabled;
@@ -1827,6 +1838,9 @@ struct CoreHooks {
     notes: parking_lot::Mutex<HashMap<String, Misplaced>>,
     /// Top-level calls that ran as Code Mode calls.
     in_program: parking_lot::Mutex<std::collections::HashSet<String>>,
+    /// Calls a tool made through `context.tool.call` (2.4.3), running now: their hook events' `info` is the called
+    /// tool's registration wherever the request offers it.
+    nested: parking_lot::Mutex<std::collections::HashSet<String>>,
 }
 
 /// A top-level call to a name that is not one of the request's direct tools but resolves to a registered tool
@@ -1859,14 +1873,80 @@ impl Misplaced {
     }
 }
 
+/// Every tool a request offers, directly or inside Code Mode (`reachable` in upstream's `Tool.snapshot`).
+fn reachable(snapshot: &Snapshot) -> impl Iterator<Item = &(String, Arc<dyn oc_tools::Tool>)> {
+    // Without Code Mode its tools are direct tools already.
+    snapshot.direct.iter().chain(snapshot.codemode.iter().filter(|_| snapshot.execute_enabled))
+}
+
+/// `Tool.Context.tool` (2.4.3, #66919): `calls` in upstream's `Tool` service, over the request's tools and hooks.
+struct NestedCalls {
+    hooks: Arc<CoreHooks>,
+}
+
+/// Keeps a call listed among [`CoreHooks::nested`] while it runs.
+struct NestedCall<'a>(&'a CoreHooks, String);
+
+impl Drop for NestedCall<'_> {
+    fn drop(&mut self) {
+        self.0.nested.lock().remove(&self.1);
+    }
+}
+
+#[async_trait]
+impl oc_tools::ToolCalls for NestedCalls {
+    async fn call(
+        &self,
+        parent: &ToolContext,
+        name: &str,
+        input: serde_json::Value,
+    ) -> Result<oc_tools::ToolResult, oc_tools::ToolError> {
+        let snapshot = &self.hooks.snapshot;
+        // `CodeModeTool.find`: a registry ID, else a Code Mode path.
+        let found = reachable(snapshot)
+            .find(|(id, _)| id == name)
+            .or_else(|| reachable(snapshot).find(|(_, tool)| crate::codemode::qualified_name(tool.as_ref()) == name))
+            .cloned();
+        let Some((id, tool)) = found else {
+            return Err(oc_tools::ToolError::new(format!("No tool named \"{name}\" is available to this call.")));
+        };
+        let mut ctx = parent.clone();
+        ctx.call_id = oc_schema::id::ascending("call");
+        // Its permission requests show on the call the model made.
+        let _nested = crate::permission::nested(&ctx.call_id, &parent.call_id);
+        // The call the transcript shows, which tools such as shell record their work under, as in Code Mode.
+        ctx.parent_call_id = Some(parent.parent_call_id.clone().unwrap_or_else(|| parent.call_id.clone()));
+        // Progress belongs to the outer call, and a stop is its to handle.
+        ctx.progress = Arc::new(|_| {});
+        ctx.stop = oc_tools::Stop::none();
+        self.hooks.nested.lock().insert(ctx.call_id.clone());
+        let _listed = NestedCall(&self.hooks, ctx.call_id.clone());
+        // A plugin may rename the call to another tool the request offers.
+        let (mut hooked, mut input) = (id.clone(), input);
+        oc_tools::registry::ExecuteHooks::before(self.hooks.as_ref(), &mut hooked, &mut input, &ctx).await?;
+        let (name, tool) = if hooked == id {
+            (id, tool)
+        } else {
+            match reachable(snapshot).find(|(id, _)| *id == hooked) {
+                Some((id, tool)) => (id.clone(), tool.clone()),
+                None => return Err(oc_tools::ToolError::new(format!("Tool is not available for this request: {hooked}"))),
+            }
+        };
+        oc_tools::registry::execute_tool(tool.as_ref(), &name, input, ctx, self.hooks.as_ref()).await
+    }
+}
+
 impl CoreHooks {
-    /// The `info` the `tool.execute.*` hooks get (2.4.1): the registration of the tool `name` runs as, a direct tool
-    /// for a top-level call or a Code Mode tool for a program's, or the `execute` tool's; none for an unknown name.
     /// The hook events' `info` (2.4.1): the registration of the tool a call names. A call from inside Code Mode
     /// names a Code Mode tool; a top-level call names `execute` or a direct tool, so a model's top-level call to a
-    /// Code Mode tool has none (upstream `Tool.snapshot`'s `initial`).
-    fn info(&self, name: &str, codemode: bool) -> Option<serde_json::Value> {
-        if codemode {
+    /// Code Mode tool has none (upstream `Tool.snapshot`'s `initial`). A call made through `context.tool.call`
+    /// (2.4.3) names any tool the request offers.
+    fn info(&self, name: &str, ctx: &ToolContext) -> Option<serde_json::Value> {
+        if self.nested.lock().contains(&ctx.call_id) {
+            let (_, tool) = reachable(&self.snapshot).find(|(id, _)| id == name)?;
+            return Some(crate::plugins::tool_json(name, tool.as_ref()));
+        }
+        if ctx.codemode {
             let tool = self.snapshot.codemode_tool(name)?;
             return Some(crate::plugins::tool_json(name, tool.as_ref()));
         }
@@ -1914,7 +1994,7 @@ impl oc_tools::registry::ExecuteHooks for CoreHooks {
             return Ok(());
         }
         let mut event = serde_json::json!({ "tool": tool });
-        if let Some(info) = self.info(tool, ctx.codemode) {
+        if let Some(info) = self.info(tool, ctx) {
             event["info"] = info;
         }
         event["codemode"] = ctx.codemode.into();
@@ -1977,7 +2057,7 @@ impl oc_tools::registry::ExecuteHooks for CoreHooks {
             return;
         }
         let mut event = serde_json::json!({ "tool": tool });
-        if let Some(info) = self.info(tool, ctx.codemode) {
+        if let Some(info) = self.info(tool, ctx) {
             event["info"] = info;
         }
         event["codemode"] = ctx.codemode.into();
