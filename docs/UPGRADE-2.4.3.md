@@ -283,3 +283,29 @@ Filled in as batches land.
   and unknown streams, a restart and a reset), and `api243` (6 of 6), `loop_text_only`, `loop_read_tool`,
   `loop_reasoning`, `loop_inbox`, `session_crud`, `errors_validation` and `errors_auth` identical with the merged
   event stream. Left: nothing in scope.
+- **S8** (done): push notifications for the mobile apps, on in a release build. The nine `/api/experimental/push`
+  routes keep phones (`push:device:<id>`), shared session bells (`push:session:<id>`) and the server-wide pause
+  (`push:settings`) in the `kv` table, with no migration, in 2.4.3's stored shape; expired phones and bells are dropped
+  as they are read, a deleted session's bells are forgotten, and every change publishes the global ephemeral
+  `experimental.push.updated`. A callback URL must be an https `/v2/notify/<base64url token>` URL on
+  `opencode-notify-relay.anomalyco.workers.dev` or `notify.dev.opencode.ai`, written back unchanged by the URL parser
+  (a bare `?` or `#` passes, as in 2.4.3). Registering agrees a key with ring 0.17 (no new crate): a fresh P-256 server
+  key per phone, HKDF-SHA256 salted with the device ID and the info `OpenCode mobile notifications v2`, renewed with
+  the same phone key without a new agreement; boxes are AES-256-GCM with the AAD `<context>:<id>`, base64 of nonce,
+  ciphertext and tag. The sender follows the pause, the phone's bell, the shared bell and the phone's default, records
+  who got each notification (`push:sent:<id>`) before posting so a clear reaches only them (silently, even when
+  paused), tries a failing or silent relay three times a second apart (10 s each, no redirects), drops a phone whose
+  relay answers 404 or 410 unless it registered a new URL since, and cuts the message to 2600 bytes in 2.4.3's order.
+  The watcher, started with the server, sends finished and failed turns of top-level sessions that ran a model step
+  (held while a direct subagent runs, other background work counted, the last 500 characters of text), question forms
+  and permission requests (with resources, save and decisions) under the top-level session, and clears them on a
+  reply, a cancel, the end of the asking session's execution, a new user prompt, a view 5 s after the turn went idle,
+  an archive or a delete; nothing is built while no phone is registered. `Push.DeviceID`'s pattern, which the OpenAPI
+  document leaves out, is checked on the path (the generator knows it). Safety: the relay is a trait (`Relay`) that
+  tests replace with a local mock through code (`PushSender::set_relay`), never a config key, so no test, scratch or
+  side-by-side run posts to a relay. Tests: upstream's list, sender, watcher and route tests ported
+  (`oc-core/tests/push.rs` 25, `oc-backend/tests/push.rs` 4), the Android KAT box matched byte for byte and the
+  agreement checked against the generator (`push::crypto` unit tests). Side by side with the 2.4.3 binary, in
+  scenarios that never trigger a send: the new `push243` group 2 of 2 identical, and `api243`, `space243`,
+  `loop_text_only`, `loop_read_tool`, `session_crud` and `errors_validation` identical. Left: no side-by-side check of
+  sending itself (upstream would post to its relays); upstream's tests stand in.
