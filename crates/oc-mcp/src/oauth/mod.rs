@@ -185,18 +185,20 @@ pub fn discovery_from_credential(credential: &Value) -> Option<Discovery> {
     })
 }
 
-/// `toCredential`.
+/// `toCredential`. `scope` is the scope requested, kept when the token response leaves `scope` out (RFC 6749 §5.1:
+/// then it was granted).
 pub fn to_credential(
     method_id: &str,
     server_url: &str,
     tokens: &Tokens,
     client: Option<&Map<String, Value>>,
     discovery: Option<&Discovery>,
+    scope: Option<&str>,
 ) -> Value {
     let mut metadata = Map::new();
     metadata.insert("serverUrl".into(), json!(server_url));
     metadata.insert("tokenType".into(), json!(tokens.token_type));
-    if let Some(scope) = tokens.scope.as_ref().filter(|s| !s.is_empty()) {
+    if let Some(scope) = tokens.scope.as_deref().or(scope).filter(|s| !s.is_empty()) {
         metadata.insert("scope".into(), json!(scope));
     }
     if let Some(issuer) = tokens.issuer.as_ref().filter(|s| !s.is_empty()) {
@@ -238,9 +240,58 @@ pub fn to_tokens(credential: &Value) -> Tokens {
     }
 }
 
-/// `clientFromCredential`.
+/// A field of what a login stored with its credential (`metadataOf`): one that is corrupt or was stored by an older
+/// version reads as absent, and the others still apply.
+fn stored(credential: &Value, key: &str) -> Option<Value> {
+    credential.get("metadata")?.as_object()?.get(key).cloned()
+}
+
+/// The scope the login was granted or requested (`metadata.scope`).
+pub fn scope_from_credential(credential: &Value) -> Option<String> {
+    stored(credential, "scope")?.as_str().map(String::from)
+}
+
+/// The issuer that issued the credential (`metadata.issuer`).
+pub fn issuer_from_credential(credential: &Value) -> Option<String> {
+    stored(credential, "issuer")?.as_str().map(String::from)
+}
+
+/// `clientFromCredential`: the client the login registered or was given. It needs a string `client_id`; a
+/// `client_secret` must be a string and `redirect_uris` an array of strings when present. Fields beyond these are
+/// kept.
 pub fn client_from_credential(credential: &Value) -> Option<Map<String, Value>> {
-    credential.get("metadata")?.get("client")?.as_object().cloned()
+    let client = stored(credential, "client")?.as_object()?.clone();
+    client.get("client_id")?.as_str()?;
+    if client.get("client_secret").is_some_and(|secret| !secret.is_string()) {
+        return None;
+    }
+    if let Some(uris) = client.get("redirect_uris")
+        && !uris.as_array().is_some_and(|uris| uris.iter().all(Value::is_string))
+    {
+        return None;
+    }
+    Some(client)
+}
+
+/// The redirect URIs a stored client was registered with; `None` for one without (a client ID metadata document).
+fn redirect_uris(client: &Map<String, Value>) -> Option<Vec<&str>> {
+    Some(client.get("redirect_uris")?.as_array()?.iter().filter_map(Value::as_str).collect())
+}
+
+/// `coversRedirects`: a client without registered redirect URIs is not tied to one port.
+pub fn covers_redirects(client: &Map<String, Value>, registered: &[String]) -> bool {
+    redirect_uris(client).is_none_or(|uris| registered.iter().all(|uri| uris.contains(&uri.as_str())))
+}
+
+/// `registeredPort`: the port of the first loopback redirect a stored client was registered with on `path`.
+pub fn registered_port(client: Option<&Map<String, Value>>, path: &str) -> Option<u16> {
+    client
+        .and_then(redirect_uris)
+        .unwrap_or_default()
+        .into_iter()
+        .filter_map(|uri| Url::parse(uri).ok())
+        .find(|url| url.host_str() == Some("127.0.0.1") && url.path() == path && url.port().is_some())
+        .and_then(|url| url.port())
 }
 
 /// The provider's token/client/verifier storage (`McpOAuth.Store`).
@@ -339,7 +390,7 @@ impl Provider {
             Arc::new(Mutex::new(
                 oauth
                     .as_ref()
-                    .and_then(|o| o.redirect_uri.clone())
+                    .and_then(|o| o.redirect().map(String::from))
                     .unwrap_or_else(|| "http://127.0.0.1/callback".to_string()),
             ))
         });
@@ -437,6 +488,14 @@ impl Provider {
                 url.scheme()
             )));
         }
+        // Google issues a refresh token only when asked with its own access_type, not the offline_access scope.
+        let mut url = url;
+        if url.host_str() == Some("accounts.google.com") && !url.query_pairs().any(|(key, _)| key == "access_type") {
+            let pairs: Vec<(String, String)> = url.query_pairs().into_owned().collect();
+            let mut serializer = url::form_urlencoded::Serializer::new(String::new());
+            serializer.extend_pairs(pairs).append_pair("access_type", "offline");
+            url.set_query(Some(&serializer.finish()));
+        }
         (redirect.open)(url);
         Ok(())
     }
@@ -467,18 +526,37 @@ fn select_resource_for(identity: &Url, resource: Option<&str>) -> Result<Url, Mc
     if !discovery::check_resource_allowed(identity, &canonical) {
         return Err(McpError::other(format!("Protected resource {resource} does not cover {identity}")));
     }
-    // The transport dials the configured URL with extra query parameters and some servers echo that back as the
-    // resource. Query is transport detail, not identity: the token stays bound to the configured URL so a later
-    // refresh names the same resource the login did.
-    if canonical.origin() == identity.origin() && canonical.path() == identity.path() {
-        return Ok(identity.clone());
+    Ok(without_dial_params(canonical, identity))
+}
+
+/// `McpTarget.withoutDialParams`: some servers echo the `?codemode=false` a connection dialed with back as their
+/// protected resource. Drops only that parameter, so a refresh names the same resource the login did, and otherwise
+/// keeps the resource the server published.
+pub fn without_dial_params(resource: Url, configured: &Url) -> Url {
+    let mut result = resource;
+    if result.origin() == configured.origin()
+        && result.path() == configured.path()
+        && !configured.query_pairs().any(|(key, _)| key == "codemode")
+    {
+        // `URLSearchParams.delete` writes the whole query again, and an empty one is dropped.
+        let pairs: Vec<(String, String)> =
+            result.query_pairs().filter(|(key, _)| key != "codemode").map(|(k, v)| (k.into_owned(), v.into_owned())).collect();
+        if result.query().is_some() {
+            if pairs.is_empty() {
+                result.set_query(None);
+            } else {
+                let mut serializer = url::form_urlencoded::Serializer::new(String::new());
+                serializer.extend_pairs(pairs);
+                result.set_query(Some(&serializer.finish()));
+            }
+        }
     }
-    Ok(canonical)
+    result
 }
 
 /// `configuredDiscovery`: a configured `auth_server_metadata_url` stands in for RFC 9728 discovery.
 pub async fn configured_discovery(config: &RemoteConfig, fetch: &Fetcher) -> Result<Option<DiscoveryState>, McpError> {
-    let Some(url) = config.oauth_config().and_then(|o| o.auth_server_metadata_url.clone()) else {
+    let Some(url) = config.oauth_config().and_then(|o| o.metadata_url().map(String::from)) else {
         return Ok(None);
     };
     let url = Url::parse(&url).map_err(|_| McpError::other(format!("Invalid URL: {url}")))?;
@@ -1058,7 +1136,7 @@ mod tests {
         let mut client = Map::new();
         client.insert("client_id".into(), json!("cid"));
         let discovery = Discovery { authorization_server: "https://as.test/".into(), resource: "https://x.test/".into() };
-        let value = to_credential("mcp_x", "https://x.test", &tokens, Some(&client), Some(&discovery));
+        let value = to_credential("mcp_x", "https://x.test", &tokens, Some(&client), Some(&discovery), None);
         let keys: Vec<_> = value.as_object().unwrap().keys().cloned().collect();
         assert_eq!(keys, vec!["type", "methodID", "access", "refresh", "expires", "metadata"]);
         let meta_keys: Vec<_> = value["metadata"].as_object().unwrap().keys().cloned().collect();
@@ -1072,11 +1150,60 @@ mod tests {
         assert_eq!(back.refresh_token.as_deref(), Some("r"));
         assert!(back.expires_in.unwrap() >= 3598.0);
         assert_eq!(client_from_credential(&value).unwrap()["client_id"], "cid");
-        let non_expiring = to_credential("m", "u", &Tokens { access_token: "x".into(), token_type: "bearer".into(), ..Default::default() }, None, None);
+        let non_expiring = to_credential("m", "u", &Tokens { access_token: "x".into(), token_type: "bearer".into(), ..Default::default() }, None, None, None);
         assert_eq!(non_expiring["expires"], 0);
         assert_eq!(non_expiring["refresh"], "");
         let t = to_tokens(&non_expiring);
         assert!(t.expires_in.is_none() && t.refresh_token.is_none());
+    }
+
+    /// `McpTarget.withoutDialParams` (#66036): only an echoed `codemode` is dropped; the published resource is kept.
+    #[test]
+    fn keeps_the_published_resource_and_drops_only_an_echoed_codemode() {
+        let u = |s: &str| Url::parse(s).unwrap();
+        let strip = |resource: &str, configured: &str| without_dial_params(u(resource), &u(configured)).to_string();
+        assert_eq!(strip("https://x.test/mcp?codemode=false", "https://x.test/mcp"), "https://x.test/mcp");
+        assert_eq!(strip("https://x.test/mcp?a=1&codemode=false", "https://x.test/mcp"), "https://x.test/mcp?a=1");
+        // A query the configured URL has is not the published resource's.
+        assert_eq!(strip("https://x.test/mcp", "https://x.test/mcp?oauth=initialize"), "https://x.test/mcp");
+        assert_eq!(
+            strip("https://x.test/mcp?codemode=false", "https://x.test/mcp?codemode=false"),
+            "https://x.test/mcp?codemode=false"
+        );
+        assert_eq!(strip("https://x.test/other?codemode=false", "https://x.test/mcp"), "https://x.test/other?codemode=false");
+        let identity = u("https://x.test/mcp?oauth=initialize");
+        assert_eq!(select_resource_for(&identity, Some("https://x.test/mcp")).unwrap().as_str(), "https://x.test/mcp");
+    }
+
+    /// `metadataOf` (#66932): a corrupt field reads as absent, and the others still apply.
+    #[test]
+    fn reads_stored_metadata_leniently() {
+        let credential = |metadata: Value| json!({"metadata": metadata});
+        assert_eq!(client_from_credential(&credential(json!({"client": "corrupt"}))), None);
+        assert_eq!(client_from_credential(&credential(json!({"client": {"client_secret": "s"}}))), None);
+        assert_eq!(client_from_credential(&credential(json!({"client": {"client_id": "a", "client_secret": 1}}))), None);
+        assert_eq!(client_from_credential(&credential(json!({"client": {"client_id": "a", "redirect_uris": "x"}}))), None);
+        let client = client_from_credential(&credential(json!({"client": {"client_id": "a", "issuer": "i"}, "scope": 1})));
+        assert_eq!(client.unwrap()["issuer"], "i");
+        assert_eq!(scope_from_credential(&credential(json!({"scope": 1}))), None);
+        assert_eq!(scope_from_credential(&credential(json!({"scope": "s"}))).as_deref(), Some("s"));
+        assert_eq!(client_from_credential(&json!({"metadata": "corrupt"})), None);
+    }
+
+    /// `coversRedirects` and `registeredPort` (#66636).
+    #[test]
+    fn registered_redirects() {
+        let client = |uris: Value| json!({"client_id": "c", "redirect_uris": uris}).as_object().unwrap().clone();
+        let both = client(json!(["http://127.0.0.1:5000/callback", "http://localhost:5000/callback"]));
+        let registered = vec!["http://127.0.0.1:5000/callback".to_string(), "http://localhost:5000/callback".to_string()];
+        assert!(covers_redirects(&both, &registered));
+        assert!(!covers_redirects(&client(json!(["http://127.0.0.1:5000/callback"])), &registered));
+        // A client without registered redirect URIs (a client ID metadata document) is not tied to one port.
+        assert!(covers_redirects(json!({"client_id": "c"}).as_object().unwrap(), &registered));
+        assert_eq!(registered_port(Some(&both), "/callback"), Some(5000));
+        assert_eq!(registered_port(Some(&both), "/other"), None);
+        assert_eq!(registered_port(Some(&client(json!(["http://localhost:5000/callback"]))), "/callback"), None);
+        assert_eq!(registered_port(None, "/callback"), None);
     }
 
     #[test]

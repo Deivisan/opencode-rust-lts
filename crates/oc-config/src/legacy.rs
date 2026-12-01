@@ -368,7 +368,30 @@ pub fn decode_plugin_spec(value: &Value) -> Option<Value> {
 // MCP (`v1/config/mcp.ts`)
 // ---------------------------------------------------------------------------------------------
 
+/// V1 spelled oauth keys in camelCase, and its schema drops the snake_case ones the current schema and docs use, which
+/// leaves a configured client ID unused. A camelCase key wins when both are given (`camelCaseLegacyOAuth`).
+fn camel_case_legacy_oauth(value: &Value) -> Value {
+    const KEYS: [(&str, &str); 4] = [
+        ("client_id", "clientId"),
+        ("client_secret", "clientSecret"),
+        ("callback_port", "callbackPort"),
+        ("redirect_uri", "redirectUri"),
+    ];
+    let Some(Value::Object(oauth)) = value.as_object().and_then(|o| o.get("oauth")) else { return value.clone() };
+    let renamed: Map<String, Value> = oauth
+        .iter()
+        .map(|(key, field)| match KEYS.iter().find(|(snake, _)| snake == key) {
+            Some((_, camel)) if !oauth.contains_key(*camel) => (camel.to_string(), field.clone()),
+            _ => (key.clone(), field.clone()),
+        })
+        .collect();
+    let mut out = value.as_object().cloned().unwrap_or_default();
+    out.insert("oauth".into(), Value::Object(renamed));
+    Value::Object(out)
+}
+
 pub fn decode_mcp(value: &Value) -> Option<Map<String, Value>> {
+    let value = &camel_case_legacy_oauth(value);
     let o = record(value)?;
     match o.get("type")?.as_str()? {
         "local" => {

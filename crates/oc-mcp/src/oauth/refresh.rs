@@ -21,6 +21,7 @@ use super::discovery::{self, AuthServerMetadata, ResourceMetadata};
 use super::fetch::Fetcher;
 use super::{
     Discovery, McpCredentialStore, client_from_credential, configured_discovery, discovery_from_credential,
+    issuer_from_credential, scope_from_credential,
     select_resource, to_credential, token_request,
 };
 use crate::config::RemoteConfig;
@@ -212,13 +213,13 @@ pub async fn exchange(
         ),
         (None, Some(saved)) => (
             saved.authorization_server.clone(),
-            discovery::discover_authorization_server(fetch, &saved.authorization_server).await.map_err(classify)?,
+            discovery::discover_metadata(fetch, &saved.authorization_server).await.map_err(classify)?,
             None,
         ),
         (None, None) => {
             let server_url =
                 Url::parse(&config.url).map_err(|_| RefreshError::Failed(format!("Invalid URL: {}", config.url)))?;
-            let info = discovery::discover_server_info(fetch, &server_url, resource_metadata_url)
+            let info = discovery::discover(fetch, &server_url, resource_metadata_url)
                 .await
                 .map_err(classify)?;
             (info.authorization_server_url, info.authorization_server_metadata, info.resource_metadata)
@@ -226,8 +227,8 @@ pub async fn exchange(
     };
     let found = metadata.as_ref().map(|m| m.issuer().to_string()).unwrap_or_else(|| authorization_server_url.clone());
     let trim = |s: &str| s.strip_suffix('/').unwrap_or(s).to_string();
-    if let Some(issuer) = current.get("metadata").and_then(|m| m.get("issuer")).and_then(Value::as_str) {
-        if trim(&found) != trim(issuer) {
+    if let Some(issuer) = issuer_from_credential(current) {
+        if trim(&found) != trim(&issuer) {
             return Err(RefreshError::IssuerChanged(format!("issued by {issuer}, but discovery names {found}")));
         }
     }
@@ -238,11 +239,16 @@ pub async fn exchange(
             .to_string(),
     };
     let resource_url = Url::parse(&resource).map_err(|_| RefreshError::Failed(format!("Invalid URL: {resource}")))?;
+    // Some authorization servers (Microsoft Entra ID) refuse a refresh that names no scope.
+    let scope = scope_from_credential(current).or_else(|| oauth.and_then(|o| o.scope.clone()));
     let refresh = current.get("refresh").and_then(Value::as_str).unwrap_or("").to_string();
-    let params = vec![
+    let mut params = vec![
         ("grant_type".to_string(), "refresh_token".to_string()),
         ("refresh_token".to_string(), refresh.clone()),
     ];
+    if let Some(scope) = scope.as_ref().filter(|s| !s.is_empty()) {
+        params.push(("scope".to_string(), scope.clone()));
+    }
     let mut tokens = token_request(fetch, &authorization_server_url, metadata.as_ref(), params, &client, &resource_url)
         .await
         .map_err(classify)?;
@@ -252,5 +258,12 @@ pub async fn exchange(
     tokens.issuer = Some(found);
     let discovery = configured.is_none().then(|| Discovery { authorization_server: authorization_server_url, resource });
     let method_id = current.get("methodID").and_then(Value::as_str).unwrap_or("");
-    Ok(to_credential(method_id, &config.url, &tokens, client_from_credential(current).as_ref(), discovery.as_ref()))
+    Ok(to_credential(
+        method_id,
+        &config.url,
+        &tokens,
+        client_from_credential(current).as_ref(),
+        discovery.as_ref(),
+        scope.as_deref(),
+    ))
 }

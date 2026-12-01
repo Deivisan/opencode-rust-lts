@@ -137,6 +137,43 @@ pub struct OAuthConfig {
     pub auth_server_metadata_url: Option<String>,
 }
 
+impl OAuthConfig {
+    /// The configured `redirect_uri`. An empty value counts as unset, as an unset `{env:VAR}` substitutes one.
+    pub fn redirect(&self) -> Option<&str> {
+        self.redirect_uri.as_deref().filter(|uri| !uri.is_empty())
+    }
+
+    /// The configured `auth_server_metadata_url`; an empty value counts as unset.
+    pub fn metadata_url(&self) -> Option<&str> {
+        self.auth_server_metadata_url.as_deref().filter(|url| !url.is_empty())
+    }
+}
+
+/// `McpTarget.parse`: why a server's config can't be used as written, so it is never connected or offered for sign-in
+/// (`MCP.InvalidConfigError`).
+pub fn invalid_reason(config: &ServerConfig) -> Option<String> {
+    match config {
+        ServerConfig::Local(local) => local.command.is_empty().then(|| "MCP server command is empty".to_string()),
+        ServerConfig::Remote(remote) => {
+            if url::Url::parse(&remote.url).is_err() {
+                return Some(format!("Invalid MCP server URL: {}", remote.url));
+            }
+            let oauth = remote.oauth_config()?;
+            if let Some(redirect) = oauth.redirect()
+                && url::Url::parse(redirect).is_err()
+            {
+                return Some(format!("Invalid MCP OAuth redirect_uri: {redirect}"));
+            }
+            if let Some(metadata) = oauth.metadata_url()
+                && url::Url::parse(metadata).is_err()
+            {
+                return Some(format!("Invalid MCP OAuth auth_server_metadata_url: {metadata}"));
+            }
+            None
+        }
+    }
+}
+
 fn port<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Option<u16>, D::Error> {
     let value = Option::<i64>::deserialize(deserializer)?;
     match value {
@@ -418,17 +455,18 @@ pub fn migrate_v1_server(value: &Value) -> Option<ServerConfig> {
             let oauth = match obj.get("oauth") {
                 Some(Value::Bool(false)) => Some(OAuthSetting::Disabled),
                 Some(Value::Object(o)) => {
-                    let s = |k: &str| o.get(k).and_then(Value::as_str).map(String::from);
+                    // The snake_case keys the current schema uses are read too; a camelCase key wins.
+                    let field = |camel: &str, snake: &str| o.get(camel).or_else(|| o.get(snake));
+                    let s = |camel: &str, snake: &str| field(camel, snake).and_then(Value::as_str).map(String::from);
                     Some(OAuthSetting::Config(OAuthConfig {
-                        client_id: s("clientId"),
-                        client_secret: s("clientSecret"),
-                        scope: s("scope"),
-                        callback_port: o
-                            .get("callbackPort")
+                        client_id: s("clientId", "client_id"),
+                        client_secret: s("clientSecret", "client_secret"),
+                        scope: s("scope", "scope"),
+                        callback_port: field("callbackPort", "callback_port")
                             .and_then(Value::as_i64)
                             .filter(|p| (1..=65535).contains(p))
                             .map(|p| p as u16),
-                        redirect_uri: s("redirectUri"),
+                        redirect_uri: s("redirectUri", "redirect_uri"),
                         auth_server_metadata_url: None,
                     }))
                 }

@@ -903,3 +903,251 @@ async fn saves_no_discovery_when_the_authorization_server_metadata_url_is_config
     let credential = handle.wait().await.unwrap();
     assert!(credential["metadata"].get("discovery").is_none(), "{credential}");
 }
+
+// ---- 2.4.3 (#66636, #66036, #66932) ----------------------------------------------------------------------------
+
+async fn start_with(
+    server_url: &str,
+    oauth_config: Option<OAuthConfig>,
+    credentials: Option<Arc<dyn McpCredentialStore>>,
+) -> (AuthorizeHandle, url::Url) {
+    let handle = oc_mcp::oauth::authorize(oc_mcp::oauth::AuthorizeOptions {
+        name: "test".into(),
+        config: remote_with(server_url, oauth_config.map(OAuthSetting::Config)),
+        integration_id: "mcp_test".into(),
+        method_id: "oauth".into(),
+        credentials,
+    })
+    .await
+    .unwrap();
+    let url = url::Url::parse(&handle.url).unwrap();
+    (handle, url)
+}
+
+fn registrations(server: &Server) -> usize {
+    server.requests.lock().iter().filter(|r| r.method == Method::POST && r.path == "/register").count()
+}
+
+/// A credential store holding one earlier login whose metadata carries `client`.
+async fn earlier_login(url: &str, client: Value) -> Arc<dyn McpCredentialStore> {
+    let store: Arc<dyn McpCredentialStore> = Arc::new(MemoryCredentialStore::default());
+    let value = json!({"type": "oauth", "methodID": "oauth", "access": "a1", "refresh": "r1", "expires": 0,
+                       "metadata": {"serverUrl": url, "tokenType": "Bearer", "client": client}});
+    store.create("mcp_test", "test", value).await.unwrap();
+    store
+}
+
+/// `asks for offline_access without forcing consent, and keeps the scope a token response leaves out (#58319)`.
+#[tokio::test]
+async fn keeps_the_requested_scope_when_the_token_response_leaves_it_out() {
+    let server = authorization_server(json!({"scopes_supported": ["read", "offline_access"]})).await;
+    let (handle, url) =
+        start(&server, Some(OAuthConfig { client_id: Some("client".into()), scope: Some("read".into()), ..Default::default() }))
+            .await;
+    assert_eq!(param(&url, "scope"), "read offline_access");
+    assert!(!url.query_pairs().any(|(k, _)| k == "prompt"));
+    let redirect = format!("{}?code=accepted&state={}", param(&url, "redirect_uri"), param(&url, "state"));
+    reqwest::get(&redirect).await.unwrap();
+    let credential = handle.wait().await.unwrap();
+    assert_eq!(credential["metadata"]["scope"], "read offline_access");
+}
+
+/// `accepts an issuer that adds a trailing slash, and nothing else (#50036)`.
+#[tokio::test]
+async fn accepts_an_issuer_that_adds_a_trailing_slash_and_nothing_else() {
+    let issuer: Arc<Mutex<&'static str>> = Arc::new(Mutex::new("/"));
+    let named = issuer.clone();
+    let server = serve(Arc::new(move |req, origin| match (req.method.as_str(), req.path.as_str()) {
+        (_, "/mcp") => Some(
+            Response::builder()
+                .status(401)
+                .header("www-authenticate", format!(r#"Bearer resource_metadata="{origin}/prm""#))
+                .body(Body::empty())
+                .unwrap(),
+        ),
+        (_, "/prm") => json(200, json!({"resource": format!("{origin}/mcp"), "authorization_servers": [origin]})),
+        (_, "/.well-known/oauth-authorization-server") => {
+            let mut metadata = as_metadata(origin);
+            metadata["issuer"] = json!(format!("{origin}{}", *named.lock()));
+            json(200, metadata)
+        }
+        _ => status(404),
+    }))
+    .await;
+    let client = || Some(OAuthConfig { client_id: Some("client".into()), ..Default::default() });
+    let (_handle, url) = start_with(&server.url("/mcp"), client(), None).await;
+    assert_eq!(url.path(), "/authorize");
+    *issuer.lock() = "/other";
+    let refused = oc_mcp::oauth::authorize(oc_mcp::oauth::AuthorizeOptions {
+        name: "test".into(),
+        config: remote_with(&server.url("/mcp"), client().map(OAuthSetting::Config)),
+        integration_id: "mcp_test".into(),
+        method_id: "oauth".into(),
+        credentials: None,
+    })
+    .await;
+    assert!(refused.err().unwrap().to_string().contains("Issuer mismatch"));
+}
+
+/// `asks Google for offline access so it issues a refresh token (#59820)`.
+#[tokio::test]
+async fn asks_google_for_offline_access_so_it_issues_a_refresh_token() {
+    let server =
+        authorization_server(json!({"authorization_endpoint": "https://accounts.google.com/o/oauth2/v2/auth"})).await;
+    let (_handle, url) = start(&server, Some(OAuthConfig { client_id: Some("client".into()), ..Default::default() })).await;
+    assert_eq!(url.host_str(), Some("accounts.google.com"));
+    assert_eq!(param(&url, "access_type"), "offline");
+}
+
+/// `reuses the client an earlier login registered, ignoring a corrupt one`.
+#[tokio::test]
+async fn reuses_the_client_an_earlier_login_registered_ignoring_a_corrupt_one() {
+    let server = authorization_server(json!({})).await;
+    let url = server.url("/mcp");
+    let store = earlier_login(&url, json!({"client_id": "earlier", "issuer": server.origin})).await;
+    let (_reused, sent) = start_with(&url, None, Some(store)).await;
+    assert_eq!(param(&sent, "client_id"), "earlier");
+    assert_eq!(registrations(&server), 0);
+    let (_registered, sent) = start_with(&url, None, Some(earlier_login(&url, json!("corrupt")).await)).await;
+    assert_eq!(param(&sent, "client_id"), "registered");
+    assert_eq!(registrations(&server), 1);
+    // A client whose fields have the wrong types counts as corrupt too.
+    let wrong = json!({"client_id": "earlier", "redirect_uris": [1]});
+    start_with(&url, None, Some(earlier_login(&url, wrong).await)).await;
+    assert_eq!(registrations(&server), 2);
+}
+
+/// `signs in again on the port a registered client names, or registers again when it is taken (#62331)`.
+#[tokio::test]
+async fn signs_in_again_on_the_port_a_registered_client_names_or_registers_again_when_it_is_taken() {
+    let server = authorization_server(json!({})).await;
+    let url = server.url("/mcp");
+    let port = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
+    let client = json!({
+        "client_id": "registered-before",
+        "redirect_uris": [format!("http://127.0.0.1:{port}/callback"), format!("http://localhost:{port}/callback")],
+    });
+    let redirect_port = |sent: &url::Url| url::Url::parse(&param(sent, "redirect_uri")).unwrap().port().unwrap();
+    {
+        let (handle, sent) = start_with(&url, None, Some(earlier_login(&url, client.clone()).await)).await;
+        assert_eq!(redirect_port(&sent), port);
+        assert_eq!(param(&sent, "client_id"), "registered-before");
+        assert_eq!(registrations(&server), 0);
+        handle.cancel();
+    }
+    // The listener closes on cancel; wait for the port to come free before holding it.
+    let holder = loop {
+        match tokio::net::TcpListener::bind(("127.0.0.1", port)).await {
+            Ok(listener) => break listener,
+            Err(_) => tokio::time::sleep(Duration::from_millis(20)).await,
+        }
+    };
+    let (_handle, sent) = start_with(&url, None, Some(earlier_login(&url, client).await)).await;
+    assert_ne!(redirect_port(&sent), port);
+    assert_eq!(param(&sent, "client_id"), "registered");
+    assert_eq!(registrations(&server), 1);
+    drop(holder);
+}
+
+/// `registers dynamically ...`: a pasted localhost redirect is redeemed with it too (#66932).
+#[tokio::test]
+async fn redeems_a_pasted_code_with_the_localhost_redirect_a_server_sent_the_browser_back_to() {
+    let server = authorization_server(json!({})).await;
+    let (handle, url) = start(&server, None).await;
+    let mut redirect = url::Url::parse(&param(&url, "redirect_uri")).unwrap();
+    redirect.set_host(Some("localhost")).unwrap();
+    redirect.query_pairs_mut().append_pair("code", "accepted").append_pair("state", &param(&url, "state"));
+    handle.submitter().submit(redirect.as_str()).unwrap();
+    handle.wait().await.unwrap();
+    assert_eq!(
+        token_requests(&server)[0]["redirect_uri"],
+        format!("http://localhost:{}/callback", redirect.port().unwrap())
+    );
+}
+
+/// `follows the 401 to the resource metadata, and names the published resource rather than the configured query`
+/// (#66036).
+#[tokio::test]
+async fn a_login_names_the_published_resource_rather_than_the_configured_query() {
+    let server = serve(Arc::new(|req, origin| match (req.method.as_str(), req.path.as_str()) {
+        (_, "/mcp") => Some(
+            Response::builder()
+                .status(401)
+                .header("www-authenticate", format!(r#"Bearer resource_metadata="{origin}/prm""#))
+                .body(Body::empty())
+                .unwrap(),
+        ),
+        (_, "/prm") => json(200, json!({"resource": format!("{origin}/mcp"), "authorization_servers": [format!("{origin}/as")]})),
+        (_, "/.well-known/oauth-authorization-server/as") => json(200, as_metadata(&format!("{origin}/as"))),
+        ("POST", "/as/token") => json(200, json!({"access_token": "a2", "token_type": "Bearer"})),
+        _ => status(404),
+    }))
+    .await;
+    let (handle, url) = start_with(
+        &server.url("/mcp?oauth=initialize"),
+        Some(OAuthConfig { client_id: Some("client".into()), ..Default::default() }),
+        None,
+    )
+    .await;
+    assert_eq!(url.path(), "/as/authorize");
+    let redirect = format!("{}?code=accepted&state={}", param(&url, "redirect_uri"), param(&url, "state"));
+    reqwest::get(&redirect).await.unwrap();
+    let credential = handle.wait().await.unwrap();
+    assert_eq!(param(&url, "resource"), server.url("/mcp"));
+    assert_eq!(token_requests(&server)[0]["resource"], server.url("/mcp"));
+    assert_eq!(
+        credential["metadata"]["discovery"],
+        json!({"authorizationServer": server.url("/as"), "resource": server.url("/mcp")})
+    );
+}
+
+/// `names the published resource on refresh when the configured URL has a query` (#66036).
+#[tokio::test]
+async fn names_the_published_resource_on_refresh_when_the_configured_url_has_a_query() {
+    let server = serve(Arc::new(|req, origin| match (req.method.as_str(), req.path.as_str()) {
+        (_, "/.well-known/oauth-protected-resource") => json(
+            200,
+            json!({"resource": format!("{origin}/mcp{}", if req.query.is_empty() { String::new() } else { format!("?{}", req.query) }), "authorization_servers": [origin]}),
+        ),
+        (_, "/.well-known/oauth-authorization-server") => json(200, as_metadata(origin)),
+        ("POST", "/token") => json(200, json!({"access_token": "next", "token_type": "Bearer"})),
+        _ => status(404),
+    }))
+    .await;
+    let configured = server.url("/mcp?oauth=initialize");
+    let setup = Setup::new(&configured, None, json!({}), Some(remote(&configured))).await;
+    let provider = setup.provider().await;
+    provider.token().await.unwrap();
+    let rm = format!(r#"Bearer resource_metadata="{}/.well-known/oauth-protected-resource""#, server.origin);
+    provider.on_unauthorized(&challenge(&rm)).await.unwrap();
+    assert_eq!(token_requests(&server)[0]["resource"], server.url("/mcp"));
+}
+
+/// `refreshes a token that expires within 30 seconds with the saved discovery and granted scope (#66175)`.
+#[tokio::test]
+async fn sends_the_granted_scope_with_a_refresh() {
+    let (server, discovery) = issuer_server(false).await;
+    let url = server.url("/mcp");
+    let metadata = json!({"discovery": discovery, "scope": "api://app/.default offline_access"});
+    let setup = Setup::new(&url, Some(now() + 10_000), metadata, None).await;
+    assert_eq!(setup.provider().await.token().await.unwrap().as_deref(), Some("a2"));
+    let sent: Vec<(String, String)> =
+        token_requests(&server).iter().map(|f| (f["resource"].clone(), f["scope"].clone())).collect();
+    assert_eq!(sent, [(url, "api://app/.default offline_access".to_string())]);
+    // The token response named no scope, so the one sent is kept.
+    assert_eq!(setup.value().await["metadata"]["scope"], "api://app/.default offline_access");
+}
+
+/// Without a saved scope, a refresh sends the configured one.
+#[tokio::test]
+async fn sends_the_configured_scope_with_a_refresh_when_none_was_saved() {
+    let (server, discovery) = issuer_server(false).await;
+    let url = server.url("/mcp");
+    let config = remote_with(
+        &url,
+        oauth(OAuthConfig { client_id: Some("client".into()), scope: Some("configured".into()), ..Default::default() }),
+    );
+    let setup = Setup::new(&url, Some(now() + 10_000), json!({"discovery": discovery}), Some(config)).await;
+    setup.provider().await.token().await.unwrap();
+    assert_eq!(token_requests(&server)[0]["scope"], "configured");
+}

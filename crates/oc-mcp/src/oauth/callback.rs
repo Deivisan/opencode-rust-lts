@@ -105,8 +105,13 @@ impl Submitter {
             return Err("The URL does not contain an authorization code".into());
         };
         tracing::info!(fields = %state.fields, "mcp oauth redirect pasted");
+        // The host tells which registered redirect the server sent the browser to, as in the callback.
+        let host = url.host_str().map(|host| match url.port() {
+            Some(port) => format!("{host}:{port}"),
+            None => host.to_string(),
+        });
         if let Some(sender) = state.code.lock().take() {
-            let _ = sender.send(Ok(CodeMessage { code, iss: param("iss"), host: None, respond: None }));
+            let _ = sender.send(Ok(CodeMessage { code, iss: param("iss"), host, respond: None }));
         }
         Ok(())
     }
@@ -115,7 +120,7 @@ impl Submitter {
 struct CodeMessage {
     code: String,
     iss: Option<String>,
-    /// The `Host` the browser's redirect reached; absent for a pasted URL.
+    /// The `Host` the browser's redirect reached, or the host of a pasted URL.
     host: Option<String>,
     /// The browser's held callback response; absent for a pasted URL.
     respond: Option<oneshot::Sender<(u16, String)>>,
@@ -187,15 +192,26 @@ async fn handle_callback(State(state): State<Arc<CallbackState>>, uri: Uri, head
     }
 }
 
-/// Binds the loopback callback listener: `callback_port`, else the port pinned by
-/// `redirect_uri`, else ephemeral.
-pub async fn bind_callback(config: &RemoteConfig) -> Result<(tokio::net::TcpListener, u16, String), McpError> {
+/// Binds the loopback callback listener: `callback_port`, else the port pinned by `redirect_uri`, else the port the
+/// earlier login's client was registered with, else ephemeral; a mismatch strands the browser. A reused port another
+/// process holds now falls back to an ephemeral one and a new registration.
+pub async fn bind_callback(
+    config: &RemoteConfig,
+    registered: Option<&serde_json::Map<String, Value>>,
+) -> Result<(tokio::net::TcpListener, u16, String), McpError> {
     let oauth = config.oauth_config();
-    let redirect = oauth.and_then(|o| o.redirect_uri.as_deref()).and_then(|r| Url::parse(r).ok());
+    let redirect = oauth.and_then(|o| o.redirect()).and_then(|r| Url::parse(r).ok());
     let path = redirect.as_ref().map(|r| r.path().to_string()).unwrap_or_else(|| "/callback".to_string());
     let redirect_port = redirect.as_ref().and_then(|r| r.port()).filter(|p| *p != 0);
-    let port = oauth.and_then(|o| o.callback_port).or(redirect_port).unwrap_or(0);
-    let listener = tokio::net::TcpListener::bind(("127.0.0.1", port)).await.map_err(|e| McpError::other(e.to_string()))?;
+    let pinned = oauth.and_then(|o| o.callback_port).or(redirect_port);
+    let reusable = if pinned.is_none() { super::registered_port(registered, &path) } else { None };
+    let listener = match tokio::net::TcpListener::bind(("127.0.0.1", pinned.or(reusable).unwrap_or(0))).await {
+        Ok(listener) => listener,
+        Err(_) if pinned.is_none() && reusable.is_some() => {
+            tokio::net::TcpListener::bind(("127.0.0.1", 0)).await.map_err(|e| McpError::other(e.to_string()))?
+        }
+        Err(error) => return Err(McpError::other(error.to_string())),
+    };
     let port = listener
         .local_addr()
         .map(|a| a.port())
@@ -232,20 +248,21 @@ async fn authorize_inner(input: AuthorizeOptions, fields: String) -> Result<Auth
     tracing::info!(fields = %fields, "mcp oauth authorization started");
     let oauth = input.config.oauth_config().cloned();
     let store = Arc::new(MemoryStore::default());
-    // Reuse the client registered by an earlier login.
-    if let Some(credentials) = &input.credentials {
-        let previous = credentials.list(&input.integration_id).await.map_err(|e| McpError::other(e.to_string()))?.pop();
-        if let Some(previous) = previous.filter(|p| p.value.get("type").and_then(Value::as_str) == Some("oauth")) {
-            if let Some(client) = client_from_credential(&previous.value) {
-                store.save_client_information(client).await?;
-            }
-        }
-    }
+    let registered_client = match &input.credentials {
+        Some(credentials) => credentials
+            .list(&input.integration_id)
+            .await
+            .map_err(|e| McpError::other(e.to_string()))?
+            .pop()
+            .filter(|p| p.value.get("type").and_then(Value::as_str) == Some("oauth"))
+            .and_then(|previous| client_from_credential(&previous.value)),
+        None => None,
+    };
     let mut bytes = [0u8; 32];
     rand::rng().fill_bytes(&mut bytes);
     let state = base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(bytes);
 
-    let (listener, port, redirect_path) = bind_callback(&input.config).await?;
+    let (listener, port, redirect_path) = bind_callback(&input.config, registered_client.as_ref()).await?;
     let cancel = CancellationToken::new();
     let (code_tx, code_rx) = oneshot::channel();
     let callback = Arc::new(CallbackState {
@@ -269,7 +286,7 @@ async fn authorize_inner(input: AuthorizeOptions, fields: String) -> Result<Auth
     let discovered = match configured_discovery(&input.config, &fetch).await? {
         Some(state) => state,
         None => {
-            let info = discovery::discover_server_info(&fetch, &server_url, resource_metadata_url.as_ref()).await?;
+            let info = discovery::discover(&fetch, &server_url, resource_metadata_url.as_ref()).await?;
             DiscoveryState {
                 authorization_server_url: info.authorization_server_url,
                 resource_metadata_url: None,
@@ -279,7 +296,7 @@ async fn authorize_inner(input: AuthorizeOptions, fields: String) -> Result<Auth
         }
     };
     let cimd = oauth.as_ref().and_then(|o| o.client_id.as_ref()).is_none()
-        && oauth.as_ref().and_then(|o| o.redirect_uri.as_ref()).is_none()
+        && oauth.as_ref().and_then(|o| o.redirect()).is_none()
         && discovered.authorization_server_metadata.as_ref().is_some_and(|m| {
             m.client_id_metadata_document_supported()
                 && m.token_endpoint_auth_methods_supported().is_some_and(|l| l.iter().any(|x| x == "none"))
@@ -298,7 +315,7 @@ async fn authorize_inner(input: AuthorizeOptions, fields: String) -> Result<Auth
     let open_fields = fields.clone();
     // Where the login found its authorization server and which resource it named, saved with the credential so a
     // refresh need not discover them. A configured metadata URL is read on every refresh instead.
-    let saved_discovery = match oauth.as_ref().and_then(|o| o.auth_server_metadata_url.as_ref()) {
+    let saved_discovery = match oauth.as_ref().and_then(|o| o.metadata_url()) {
         Some(_) => None,
         None => Some((
             discovered.authorization_server_url.clone(),
@@ -307,11 +324,16 @@ async fn authorize_inner(input: AuthorizeOptions, fields: String) -> Result<Auth
         )),
     };
     let loopback = move |host: &str| format!("http://{host}:{port}{redirect_path}");
-    let configured_redirect = oauth.as_ref().and_then(|o| o.redirect_uri.clone());
+    let configured_redirect = oauth.as_ref().and_then(|o| o.redirect().map(String::from));
     let registered = match &configured_redirect {
         Some(uri) => vec![uri.clone()],
         None => vec![loopback("127.0.0.1"), loopback("localhost")],
     };
+    // Reuse the client registered by an earlier login while it lists this login's redirect URIs; it is discarded if
+    // the issuer changed. Authorization servers match redirect URIs exactly, so a new port needs a new registration.
+    if let Some(client) = registered_client.filter(|client| super::covers_redirects(client, &registered)) {
+        store.save_client_information(client).await?;
+    }
     let redirect_url = Arc::new(Mutex::new(configured_redirect.clone().unwrap_or_else(|| loopback("127.0.0.1"))));
     let provider = Provider::new(
         input.config.clone(),
@@ -334,6 +356,8 @@ async fn authorize_inner(input: AuthorizeOptions, fields: String) -> Result<Auth
     let Some(url) = authorization_url.lock().clone() else {
         return Err(McpError::other(format!("MCP server \"{}\" did not provide an authorization URL", input.name)));
     };
+    // The scope requested, kept when the token response leaves it out.
+    let requested_scope = url.query_pairs().find(|(key, _)| key == "scope").map(|(_, value)| value.into_owned());
 
     let (result_tx, result_rx) = oneshot::channel();
     let name = input.name.clone();
@@ -376,7 +400,14 @@ async fn authorize_inner(input: AuthorizeOptions, fields: String) -> Result<Auth
                         Some((authorization_server, resource)) => Some(Discovery { authorization_server, resource: resource? }),
                         None => None,
                     };
-                    Ok(to_credential(&method_id, &config_url, &tokens, client.as_ref(), discovery.as_ref()))
+                    Ok(to_credential(
+                        &method_id,
+                        &config_url,
+                        &tokens,
+                        client.as_ref(),
+                        discovery.as_ref(),
+                        requested_scope.as_deref(),
+                    ))
                 }
                 .await;
                 let options = CallbackPageOptions::provider(name.clone());

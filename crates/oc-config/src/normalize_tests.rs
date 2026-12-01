@@ -440,6 +440,31 @@ fn legacy_mcp_mapping() {
     );
 }
 
+/// `reads snake_case oauth keys on legacy remote MCP servers (#55335)` (normalization.test.ts).
+#[test]
+fn legacy_mcp_reads_snake_case_oauth_keys() {
+    let oauth = |value: Value| {
+        let (encoded, _) =
+            normalized(json!({ "mcp": { "example": { "type": "remote", "url": "https://example.com/mcp", "oauth": value } } }));
+        encoded["mcp"]["servers"]["example"]["oauth"].clone()
+    };
+    assert_eq!(
+        oauth(json!({
+            "client_id": "client",
+            "client_secret": "secret",
+            "callback_port": 19876,
+            "redirect_uri": "http://127.0.0.1/cb",
+        })),
+        json!({
+            "client_id": "client",
+            "client_secret": "secret",
+            "callback_port": 19876,
+            "redirect_uri": "http://127.0.0.1/cb",
+        })
+    );
+    assert_eq!(oauth(json!({ "clientId": "camel", "client_id": "snake" }))["client_id"], json!("camel"));
+}
+
 #[test]
 fn mcp_timeout_schema_order_and_recovery() {
     let (encoded, d) = normalized(json!({ "mcp": { "timeout": { "execution": 3000, "startup": "invalid", "catalog": 2000 } } }));

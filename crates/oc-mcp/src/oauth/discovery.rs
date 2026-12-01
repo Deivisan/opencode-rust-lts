@@ -283,12 +283,67 @@ pub fn issuers_match(a: &str, b: &str) -> bool {
     a == b || (a.ends_with('/') && &a[..a.len() - 1] == b) || (b.ends_with('/') && &b[..b.len() - 1] == a)
 }
 
+/// An issuer echo that does not match the URL the metadata was discovered at (`IssuerMismatchError`, kind
+/// `metadata`).
+#[derive(Debug, Clone)]
+pub struct IssuerMismatch {
+    pub expected: String,
+    pub received: String,
+}
+
+impl IssuerMismatch {
+    fn error(&self) -> McpError {
+        McpError::other(format!(
+            "Issuer mismatch in authorization server metadata (RFC 8414 §3.3): expected {}, received {}",
+            serde_json::to_string(&self.expected).unwrap(),
+            serde_json::to_string(&self.received).unwrap()
+        ))
+    }
+
+    /// `slashOnly`: RFC 8414 §3.3 compares the issuer with the URL its metadata was discovered at. The SDK forgives
+    /// only the trailing slash URL parsing adds to that URL, not one the authorization server adds to its issuer
+    /// (JumpCloud), so that is forgiven here.
+    fn slash_only(&self) -> bool {
+        let trim = |s: &str| s.strip_suffix('/').unwrap_or(s).to_string();
+        trim(&self.expected) == trim(&self.received)
+    }
+}
+
 /// `discoverAuthorizationServerMetadata`. `authorization_server_url` is the string form the
 /// issuer echo is compared against.
 pub async fn discover_authorization_server(
     fetch: &Fetcher,
     authorization_server_url: &str,
 ) -> Result<Option<AuthServerMetadata>, McpError> {
+    discover_authorization_server_checked(fetch, authorization_server_url, true).await?.map_err(|mismatch| mismatch.error())
+}
+
+/// `discoverMetadata` (`oauth.ts`): [`discover_authorization_server`], forgiving an issuer that differs only by a
+/// trailing slash. Without validation any issuer passes, so the retry holds it to the one the failed check reported.
+pub async fn discover_metadata(
+    fetch: &Fetcher,
+    authorization_server_url: &str,
+) -> Result<Option<AuthServerMetadata>, McpError> {
+    match discover_authorization_server_checked(fetch, authorization_server_url, true).await? {
+        Ok(metadata) => Ok(metadata),
+        Err(mismatch) if mismatch.slash_only() => {
+            let metadata = discover_authorization_server_checked(fetch, authorization_server_url, false)
+                .await?
+                .map_err(|mismatch| mismatch.error())?;
+            match metadata {
+                Some(metadata) if metadata.issuer() == mismatch.received => Ok(Some(metadata)),
+                _ => Err(mismatch.error()),
+            }
+        }
+        Err(mismatch) => Err(mismatch.error()),
+    }
+}
+
+async fn discover_authorization_server_checked(
+    fetch: &Fetcher,
+    authorization_server_url: &str,
+    validate: bool,
+) -> Result<Result<Option<AuthServerMetadata>, IssuerMismatch>, McpError> {
     let parsed = Url::parse(authorization_server_url).map_err(|_| McpError::Network {
         message: format!("Invalid URL: {authorization_server_url}"),
         code: Some("ERR_INVALID_URL".into()),
@@ -317,16 +372,12 @@ pub async fn discover_authorization_server(
             if kind == "oauth" { AuthServerMetadata::parse_oauth(body)? } else { AuthServerMetadata::parse_oidc(body)? };
         let expected = authorization_server_url;
         let issuer = metadata.issuer();
-        if !(issuer == expected || (expected.ends_with('/') && issuer == &expected[..expected.len() - 1])) {
-            return Err(McpError::other(format!(
-                "Issuer mismatch in authorization server metadata (RFC 8414 §3.3): expected {}, received {}",
-                serde_json::to_string(expected).unwrap(),
-                serde_json::to_string(issuer).unwrap()
-            )));
+        if validate && !(issuer == expected || (expected.ends_with('/') && issuer == &expected[..expected.len() - 1])) {
+            return Ok(Err(IssuerMismatch { expected: expected.to_string(), received: issuer.to_string() }));
         }
-        return Ok(Some(metadata));
+        return Ok(Ok(Some(metadata)));
     }
-    Ok(None)
+    Ok(Ok(None))
 }
 
 /// Result of `discoverOAuthServerInfo`.
@@ -344,6 +395,37 @@ pub async fn discover_server_info(
     server_url: &Url,
     resource_metadata_url: Option<&Url>,
 ) -> Result<ServerInfo, McpError> {
+    discover_server_info_checked(fetch, server_url, resource_metadata_url, true).await?.map_err(|mismatch| mismatch.error())
+}
+
+/// `discover` (`oauth.ts`): [`discover_server_info`], forgiving an issuer that differs only by a trailing slash. The
+/// retry discovers again without validation and holds the issuer to the one the failed check reported.
+pub async fn discover(
+    fetch: &Fetcher,
+    server_url: &Url,
+    resource_metadata_url: Option<&Url>,
+) -> Result<ServerInfo, McpError> {
+    match discover_server_info_checked(fetch, server_url, resource_metadata_url, true).await? {
+        Ok(info) => Ok(info),
+        Err(mismatch) if mismatch.slash_only() => {
+            let info = discover_server_info_checked(fetch, server_url, resource_metadata_url, false)
+                .await?
+                .map_err(|mismatch| mismatch.error())?;
+            match &info.authorization_server_metadata {
+                Some(metadata) if metadata.issuer() == mismatch.received => Ok(info),
+                _ => Err(mismatch.error()),
+            }
+        }
+        Err(mismatch) => Err(mismatch.error()),
+    }
+}
+
+async fn discover_server_info_checked(
+    fetch: &Fetcher,
+    server_url: &Url,
+    resource_metadata_url: Option<&Url>,
+    validate: bool,
+) -> Result<Result<ServerInfo, IssuerMismatch>, McpError> {
     let mut authorization_server_url = None;
     let mut resource_metadata = None;
     match discover_protected_resource(fetch, server_url, resource_metadata_url).await {
@@ -356,8 +438,12 @@ pub async fn discover_server_info(
     }
     let authorization_server_url = authorization_server_url
         .unwrap_or_else(|| format!("{}/", server_url.origin().ascii_serialization()));
-    let authorization_server_metadata = discover_authorization_server(fetch, &authorization_server_url).await?;
-    Ok(ServerInfo { authorization_server_url, authorization_server_metadata, resource_metadata })
+    let authorization_server_metadata =
+        match discover_authorization_server_checked(fetch, &authorization_server_url, validate).await? {
+            Ok(metadata) => metadata,
+            Err(mismatch) => return Ok(Err(mismatch)),
+        };
+    Ok(Ok(ServerInfo { authorization_server_url, authorization_server_metadata, resource_metadata }))
 }
 
 #[cfg(test)]
