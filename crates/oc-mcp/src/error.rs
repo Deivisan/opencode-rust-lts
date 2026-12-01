@@ -106,6 +106,10 @@ pub enum McpError {
     /// `MCP server session expired: <server>` (`MCP.SessionExpiredError`).
     #[error("MCP server session expired: {server}")]
     SessionExpired { server: String },
+    /// The server refused a request's credential even after a refresh, or there is none it would take: only a new
+    /// login helps (`MCP.NeedsAuthError`).
+    #[error("{message}")]
+    NeedsAuth { server: String, message: String },
     /// Request aborted by the caller (`AbortError`).
     #[error("{0}")]
     Aborted(String),
@@ -183,6 +187,7 @@ impl McpError {
             Self::OAuth { .. } => "OAuthError",
             Self::Network { .. } => "TypeError",
             Self::SessionExpired { .. } => "MCP.SessionExpiredError",
+            Self::NeedsAuth { .. } => "MCP.NeedsAuthError",
             Self::Aborted(_) => "AbortError",
             Self::Other(_) => "Error",
         }

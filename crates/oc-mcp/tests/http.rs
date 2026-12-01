@@ -37,6 +37,10 @@ struct Fake {
     refresh_delay_ms: u64,
     /// Never answers the `server/discover` probe, like a slow legacy server.
     hang_discover: bool,
+    /// Answers the `server/discover` probe with this HTTP status, like Spring AI's 500 for a method it lacks.
+    discover_status: Option<u16>,
+    /// Offers resources, and answers `resources/templates/list` with a 404 carrying JSON-RPC method-not-found.
+    templates_404: bool,
 }
 
 type Shared = Arc<Mutex<Fake>>;
@@ -58,6 +62,9 @@ async fn mcp_post(State(fake): State<Shared>, uri: Uri, headers: HeaderMap, body
     }
     let mut fake = fake.lock();
     fake.requests.push((uri.to_string(), headers.clone(), message.clone()));
+    if let (Some(status), "server/discover") = (fake.discover_status, method.as_str()) {
+        return Response::builder().status(status).body(Body::from("Missing handler")).unwrap();
+    }
     if let Some(token) = fake.require_token.clone() {
         let auth = headers.get("authorization").and_then(|v| v.to_str().ok()).unwrap_or("");
         if auth != format!("Bearer {token}") {
@@ -80,11 +87,12 @@ async fn mcp_post(State(fake): State<Shared>, uri: Uri, headers: HeaderMap, body
         fake.next_session += 1;
         let session = format!("sess-{}", fake.next_session);
         fake.sessions.push(session.clone());
+        let capabilities = if fake.templates_404 { json!({"tools": {}, "resources": {}}) } else { json!({"tools": {}}) };
         return json_response(
             200,
             json!({"jsonrpc": "2.0", "id": id, "result": {
                 "protocolVersion": "2025-11-25",
-                "capabilities": {"tools": {}},
+                "capabilities": capabilities,
                 "serverInfo": {"name": "fake-http", "version": "1"}
             }}),
             &[("mcp-session-id", session)],
@@ -98,6 +106,14 @@ async fn mcp_post(State(fake): State<Shared>, uri: Uri, headers: HeaderMap, body
         return Response::builder().status(202).body(Body::empty()).unwrap();
     }
     match method.as_str() {
+        "resources/list" if fake.templates_404 => {
+            json_response(200, json!({"jsonrpc": "2.0", "id": id, "result": {"resources": []}}), &[])
+        }
+        "resources/templates/list" if fake.templates_404 => json_response(
+            404,
+            json!({"jsonrpc": "2.0", "id": id, "error": {"code": -32601, "message": "Method not found"}}),
+            &[],
+        ),
         "tools/list" => json_response(
             200,
             json!({"jsonrpc": "2.0", "id": id, "result": {"tools": [{"name": "hello", "inputSchema": {"type": "object"}}]}}),
@@ -331,6 +347,57 @@ async fn http_probe_timeout_falls_back_to_legacy_within_the_startup_timeout() {
     }
     load(&manager, "short", short).await;
     assert_eq!(manager.status("short"), Some(Status::failed("Version negotiation probe timed out after 1000ms")));
+    manager.shutdown().await;
+}
+
+/// #66588: many servers (Spring AI among them) answer the unknown `server/discover` with a 500; an `auto` probe that
+/// gets a 5xx tries the legacy handshake within what is left of the startup timeout.
+#[tokio::test]
+async fn http_probe_answered_with_a_5xx_falls_back_to_legacy() {
+    let (fake, port) = start_fake(|f| f.discover_status = Some(500)).await;
+    let manager = manager(None);
+    load(&manager, "spring", remote(port, Some(OAuthSetting::Disabled))).await;
+    assert_eq!(manager.status("spring"), Some(Status::Connected), "{:?}", manager.servers());
+    let methods: Vec<Value> = fake.lock().requests.iter().map(|r| r.2["method"].clone()).collect();
+    let count = |name: &str| methods.iter().filter(|m| *m == name).count();
+    assert_eq!((count("server/discover"), count("initialize")), (1, 1), "{methods:?}");
+    manager.shutdown().await;
+}
+
+/// #66636: a legacy server that answers a method it lacks with a 404 carrying JSON-RPC method-not-found keeps its
+/// session.
+#[tokio::test]
+async fn http_404_with_method_not_found_keeps_the_session() {
+    let (fake, port) = start_fake(|f| f.templates_404 = true).await;
+    let manager = manager(None);
+    load(&manager, "web", remote(port, Some(OAuthSetting::Disabled))).await;
+    assert_eq!(manager.status("web"), Some(Status::Connected), "{:?}", manager.servers());
+    let catalog = manager.resources("web").await.unwrap();
+    assert!(catalog.templates.is_empty());
+    manager.call_tool("web", "hello", Some(json!({"name": "bob"})), None).await.unwrap();
+    let sessions = { let fake = fake.lock(); (fake.next_session, fake.sessions.len()) };
+    assert_eq!(sessions, (1, 1));
+    manager.shutdown().await;
+}
+
+/// #66636 (#53942): a connected server that refuses a tool call's credential ends in `needs_auth`, and the call fails.
+#[tokio::test]
+async fn http_refused_tool_call_ends_in_needs_auth() {
+    let (fake, port) = start_fake(|_| {}).await;
+    let manager = manager(None);
+    // OAuth is on and there is no credential, so a 401 can only end in a new login.
+    load(&manager, "web", remote(port, None)).await;
+    assert_eq!(manager.status("web"), Some(Status::Connected), "{:?}", manager.servers());
+    fake.lock().require_token = Some("signed-in".into());
+    let error = manager.call_tool("web", "hello", Some(json!({"name": "bob"})), None).await.unwrap_err();
+    assert_eq!(error.to_string(), r#"MCP tool "hello" on server "web" failed: Unauthorized"#);
+    assert_eq!(manager.status("web"), Some(Status::needs_auth("Unauthorized")));
+    assert!(manager.tools().is_empty());
+    // Later calls say so instead of trying the refused credential again.
+    let requests = fake.lock().requests.len();
+    let error = manager.call_tool("web", "hello", None, None).await.unwrap_err();
+    assert_eq!(error.to_string(), r#"MCP server "web" needs authentication: Unauthorized. Sign in from /mcps."#);
+    assert_eq!(fake.lock().requests.len(), requests);
     manager.shutdown().await;
 }
 
@@ -762,5 +829,41 @@ async fn oauth_pasted_redirect_url() {
     let state = auth_url.query_pairs().find(|(k, _)| k == "state").unwrap().1.into_owned();
     handle.submitter().submit(&format!("http://localhost:1/callback?error=access_denied&state={state}")).unwrap();
     assert_eq!(handle.wait().await.unwrap_err(), "access_denied");
+    manager.shutdown().await;
+}
+
+/// `marks an MCP server with an invalid config as failed` (#66931): it is never connected or offered for sign-in, and
+/// an empty `redirect_uri` counts as unset.
+#[tokio::test]
+async fn marks_a_server_with_an_invalid_config_as_failed() {
+    let (_fake, port) = start_fake(|_| {}).await;
+    let manager = manager(None);
+    let config = |value: Value| -> ServerConfig { serde_json::from_value(value).unwrap() };
+    let url = format!("http://127.0.0.1:{port}/mcp");
+    let added = |name: &'static str| {
+        let manager = manager.clone();
+        async move {
+            manager.wait_ready(name).await.unwrap();
+            let info = manager.servers().into_iter().find(|s| s.name == name).unwrap();
+            (info.status, info.integration_id)
+        }
+    };
+    manager.add("broken", config(json!({"type": "remote", "url": "not a url"}))).await;
+    assert_eq!(added("broken").await, (Status::failed("Invalid MCP server URL: not a url"), None));
+    manager.add("empty", config(json!({"type": "local", "command": []}))).await;
+    assert_eq!(added("empty").await, (Status::failed("MCP server command is empty"), None));
+    manager.add("redirect", config(json!({"type": "remote", "url": url, "oauth": {"redirect_uri": "not a url"}}))).await;
+    assert_eq!(added("redirect").await, (Status::failed("Invalid MCP OAuth redirect_uri: not a url"), None));
+    manager
+        .add("metadata", config(json!({"type": "remote", "url": url, "oauth": {"auth_server_metadata_url": "not a url"}})))
+        .await;
+    assert_eq!(added("metadata").await.0, Status::failed("Invalid MCP OAuth auth_server_metadata_url: not a url"));
+    manager.add("unset", config(json!({"type": "remote", "url": url, "oauth": {"redirect_uri": ""}}))).await;
+    let (status, integration) = added("unset").await;
+    assert_eq!(status, Status::Connected);
+    assert!(integration.is_some());
+    // Fixing the config connects it.
+    manager.add("broken", config(json!({"type": "remote", "url": url}))).await;
+    assert_eq!(added("broken").await.0, Status::Connected);
     manager.shutdown().await;
 }

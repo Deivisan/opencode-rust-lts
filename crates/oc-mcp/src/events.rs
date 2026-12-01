@@ -379,11 +379,18 @@ impl EventsState {
 pub struct Events {
     connection: Arc<Connection>,
     state: Arc<EventsState>,
+    /// Ends every stream opened here once cancelled: a Location's claim on a shared connection.
+    released: Option<CancellationToken>,
 }
 
 impl Events {
     pub fn of(connection: &Arc<Connection>) -> Option<Events> {
-        connection.events_state().map(|state| Events { connection: connection.clone(), state })
+        connection.events_state().map(|state| Events { connection: connection.clone(), state, released: None })
+    }
+
+    /// These events, with every stream opened through them ending as soon as `released` is cancelled.
+    pub(crate) fn until(self, released: CancellationToken) -> Events {
+        Events { released: Some(released), ..self }
     }
 
     pub fn connection(&self) -> &Arc<Connection> {
@@ -413,6 +420,16 @@ impl Events {
         let state = self.state.clone();
         let token = cancel.clone();
         tokio::spawn(async move { run_stream(connection, state, input, tx, token).await });
+        if let Some(released) = self.released.clone() {
+            // The stream ends, without an error, as soon as the claim it was opened under is released.
+            let cancel = cancel.clone();
+            tokio::spawn(async move {
+                tokio::select! {
+                    _ = released.cancelled() => cancel.cancel(),
+                    _ = cancel.cancelled() => {}
+                }
+            });
+        }
         EventStream { messages: rx, cancel, done: false }
     }
 }

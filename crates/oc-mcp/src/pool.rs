@@ -54,58 +54,79 @@ fn fingerprint(secret: &str) -> String {
     hex::encode(Sha256::digest(secret.as_bytes()))[..16].to_string()
 }
 
+/// A map of secrets as a fingerprint of its canonical JSON; an empty or missing one is none.
 fn fingerprint_map(map: Option<&indexmap::IndexMap<String, String>>) -> Value {
     match map {
-        None => Value::Null,
-        Some(map) => {
-            let mut entries: Vec<(&String, &String)> = map.iter().collect();
-            entries.sort_by(|a, b| crate::manager::locale_cmp(a.0, b.0));
-            let pairs: Vec<Value> = entries.into_iter().map(|(k, v)| json!([k, v])).collect();
-            json!(fingerprint(&Value::Array(pairs).to_string()))
+        Some(map) if !map.is_empty() => {
+            let object: serde_json::Map<String, Value> = map.iter().map(|(k, v)| (k.clone(), json!(v))).collect();
+            json!(fingerprint(&crate::manager::canonical_json(&Value::Object(object))))
         }
+        _ => Value::Null,
     }
 }
 
 /// `McpPool.key`: everything that could make two connections behave differently, so only identical ones are shared.
-/// The server's name is left out; each Location keeps its own. Secrets appear only as fingerprints.
+/// The server's name is left out; each Location keeps its own. Secrets appear only as fingerprints. Every field is
+/// named, with its default when left out, so equivalent configs written differently share a connection; `disabled`
+/// and `pool` decide whether a connection opens, not how it behaves, so they are left out.
 pub fn key(input: &KeyInput<'_>) -> String {
     let config = input.config;
-    let protocol = config.protocol().map(|p| json!(p.as_str())).unwrap_or(Value::Null);
-    let timeout = config.timeout().map(|t| serde_json::to_value(t).unwrap_or(Value::Null)).unwrap_or(Value::Null);
-    let client_info = input.client_info.map(|c| serde_json::to_value(c).unwrap_or(Value::Null)).unwrap_or(Value::Null);
-    let common = [protocol, timeout, client_info];
-    let mut parts = match config {
+    let timeout = config.timeout();
+    let field = |value: Option<u64>| value.map(|v| json!(v)).unwrap_or(Value::Null);
+    let mut key = json!({
+        "clientInfo": input.client_info.map(|c| serde_json::to_value(c).unwrap_or(Value::Null)).unwrap_or(Value::Null),
+        // MCP Skills are opt-in (`mcp_skills`), and off here.
+        "skills": false,
+        "timeout": {
+            "startup": field(timeout.and_then(|t| t.startup)),
+            "catalog": field(timeout.and_then(|t| t.catalog)),
+            "execution": field(timeout.and_then(|t| t.execution)),
+        },
+        "protocol": config.protocol().unwrap_or(Protocol::Auto).as_str(),
+        "disabled": null,
+        "pool": null,
+    });
+    match config {
         ServerConfig::Remote(remote) => {
             let oauth = match &remote.oauth {
-                None => Value::Null,
                 Some(crate::config::OAuthSetting::Disabled) => json!(false),
-                Some(crate::config::OAuthSetting::Config(oauth)) => {
-                    let mut value = serde_json::to_value(oauth).unwrap_or(Value::Null);
-                    value["client_secret"] = oauth.client_secret.as_deref().map(|s| json!(fingerprint(s))).unwrap_or(Value::Null);
-                    value
+                setting => {
+                    let oauth = match setting {
+                        Some(crate::config::OAuthSetting::Config(oauth)) => Some(oauth),
+                        _ => None,
+                    };
+                    let text = |value: Option<&String>| value.map(|v| json!(v)).unwrap_or(Value::Null);
+                    json!({
+                        "client_id": text(oauth.and_then(|o| o.client_id.as_ref())),
+                        "client_secret": oauth.and_then(|o| o.client_secret.as_deref()).map(|s| json!(fingerprint(s))).unwrap_or(Value::Null),
+                        "scope": text(oauth.and_then(|o| o.scope.as_ref())),
+                        "callback_port": oauth.and_then(|o| o.callback_port).map(|p| json!(p)).unwrap_or(Value::Null),
+                        "redirect_uri": text(oauth.and_then(|o| o.redirect_uri.as_ref())),
+                        "auth_server_metadata_url": text(oauth.and_then(|o| o.auth_server_metadata_url.as_ref())),
+                    })
                 }
             };
-            vec![
-                json!("remote"),
-                json!(remote.url),
-                fingerprint_map(remote.headers.as_ref()),
-                oauth,
-                // A remote server's URL gains ?codemode=false unless Code Mode is off.
-                json!(remote.codemode != Some(false)),
-                input.credential.map(|c| json!(c)).unwrap_or(Value::Null),
-            ]
+            key["type"] = json!("remote");
+            key["credential"] = input.credential.map(|c| json!(c)).unwrap_or(Value::Null);
+            key["url"] = json!(remote.url);
+            key["headers"] = fingerprint_map(remote.headers.as_ref());
+            key["oauth"] = oauth;
+            // A remote server's URL gains ?codemode=false unless Code Mode is off.
+            key["codemode"] = json!(remote.codemode != Some(false));
         }
         // Only Locations on this host share local servers, so the execution plane is always the host.
-        ServerConfig::Local(local) => vec![
-            json!("local"),
-            json!("host"),
-            json!(local.command),
-            input.cwd.map(|c| json!(c.display().to_string())).unwrap_or(Value::Null),
-            fingerprint_map(local.environment.as_ref()),
-        ],
-    };
-    parts.extend(common);
-    Value::Array(parts).to_string()
+        ServerConfig::Local(local) => {
+            key["type"] = json!("local");
+            key["plane"] = json!("host");
+            key["command"] = json!(local.command);
+            // Where the configured `cwd` resolves to, so equal paths written differently still match.
+            key["cwd"] = input.cwd.map(|c| json!(c.display().to_string())).unwrap_or(Value::Null);
+            key["environment"] = fingerprint_map(local.environment.as_ref());
+            // Decides how this Location exposes the tools, not how the connection behaves.
+            key["codemode"] = Value::Null;
+        }
+    }
+    crate::manager::canonical_json(&key)
 }
 
 /// A Location holding a shared connection. The pool reaches Locations only through the holders registered right
@@ -113,7 +134,7 @@ pub fn key(input: &KeyInput<'_>) -> String {
 pub struct Holder {
     auth_provider: AuthProvider,
     elicitation: Arc<dyn ElicitationHandler>,
-    closed: Box<dyn Fn(String) + Send + Sync>,
+    closed: Box<dyn Fn(Status) + Send + Sync>,
     changed: Box<dyn Fn(Kind) + Send + Sync>,
 }
 
@@ -375,13 +396,13 @@ impl LinkEvents for SlotEvents {
 
     async fn settled(&self) {}
 
-    async fn closed(&self, reason: String) {
+    async fn closed(&self, failure: Status) {
         let Some((pool, slot)) = self.parts() else { return };
         pool.detach(&slot.key, &slot);
         let holders: Vec<Arc<Holder>> = std::mem::take(&mut *slot.holders.lock());
         slot.link().stop().await;
         for holder in holders {
-            (holder.closed)(reason.clone());
+            (holder.closed)(failure.clone());
         }
     }
 
@@ -450,7 +471,11 @@ pub struct PoolInput {
 struct PooledState {
     claim: Option<Claim>,
     holder: Option<Arc<Holder>>,
+    /// Cancelled once this claim is released, which ends every event stream opened through it.
+    released: Option<CancellationToken>,
     shared: Option<Arc<Link>>,
+    /// The shared connection's client when this Location joined it.
+    raw: Option<Arc<Connection>>,
     own: Option<Arc<Link>>,
     /// This start's credential selection, which a private connection opens with as well.
     selected: Option<Selection>,
@@ -507,8 +532,31 @@ impl Pooled {
         self.state.lock().own.clone().unwrap_or_else(|| self.configured.clone())
     }
 
+    /// The client this Location reaches the server through: while it shares a connection, the one it joined, for as
+    /// long as that one is live.
     pub fn client(&self) -> Option<Arc<Connection>> {
-        self.live().client()
+        let (shared, raw) = {
+            let state = self.state.lock();
+            (state.shared.clone(), state.raw.clone())
+        };
+        match shared {
+            Some(shared) => shared.client().filter(|client| raw.as_ref().is_some_and(|raw| Arc::ptr_eq(client, raw))),
+            None => self.live().client(),
+        }
+    }
+
+    /// The server's MCP Events. Any event stream opened on a shared connection stops as soon as this Location releases
+    /// its claim, while other Locations keep the connection.
+    pub fn events(&self) -> Option<crate::events::Events> {
+        let released = {
+            let state = self.state.lock();
+            state.released.clone().filter(|_| state.shared.is_some())
+        };
+        let events = self.client().as_ref().and_then(crate::events::Events::of)?;
+        Some(match released {
+            Some(released) => events.until(released),
+            None => events,
+        })
     }
 
     pub fn tools(&self) -> Option<Listed> {
@@ -538,6 +586,10 @@ impl Pooled {
             let mut state = self.state.lock();
             state.holder = None;
             state.shared = None;
+            state.raw = None;
+            if let Some(released) = state.released.take() {
+                released.cancel();
+            }
             state.claim.take()
         };
         if let Some(claim) = claim {
@@ -555,9 +607,9 @@ impl Pooled {
             Holder {
                 auth_provider: selected.auth_provider.clone(),
                 elicitation: self.elicit.clone().unwrap_or_else(|| Arc::new(Cancel)),
-                closed: Box::new(move |reason| {
+                closed: Box::new(move |failure| {
                     if let Some(this) = closer.upgrade() {
-                        this.current(&closed_holder, move |events| Box::pin(async move { events.closed(reason).await }));
+                        this.current(&closed_holder, move |events| Box::pin(async move { events.closed(failure).await }));
                     }
                 }),
                 changed: Box::new(move |kind| {
@@ -579,6 +631,7 @@ impl Pooled {
             let mut state = self.state.lock();
             state.claim = Some(claim);
             state.holder = Some(holder);
+            state.released = Some(CancellationToken::new());
         }
         match slot.outcome().await {
             Outcome::Private => {
@@ -592,7 +645,11 @@ impl Pooled {
                 true
             }
             Outcome::Connected => {
-                self.state.lock().shared = Some(slot.link().clone());
+                {
+                    let mut state = self.state.lock();
+                    state.shared = Some(slot.link().clone());
+                    state.raw = slot.link().client();
+                }
                 events.connected().await;
                 events.settled().await;
                 true
@@ -680,22 +737,22 @@ mod tests {
     /// `keys connections on everything that changes them, and on no secret or name` (mcp.test.ts).
     #[test]
     fn keys_connections_on_everything_that_changes_them_and_on_no_secret_or_name() {
-        let base = remote(json!({"type": "remote", "url": "https://mcp.example.com", "headers": {"authorization": "secret"}}));
-        let local = remote(json!({"type": "local", "command": ["server"], "environment": {"TOKEN": "secret"}}));
+        let base = remote(json!({"type": "remote", "url": "https://mcp.example.com", "headers": {"authorization": "hunter2"}}));
+        let local = remote(json!({"type": "local", "command": ["server"], "environment": {"TOKEN": "hunter2"}}));
         let key_of = |config: &ServerConfig, credential: Option<&str>| {
             key(&KeyInput { config, cwd: None, credential, client_info: None })
         };
         let local_key = |config: &ServerConfig, cwd: &str, client: Option<&ClientInfo>| {
             key(&KeyInput { config, cwd: Some(std::path::Path::new(cwd)), credential: None, client_info: client })
         };
-        assert!(!key_of(&base, None).contains("secret"));
-        assert!(!local_key(&local, "/a", None).contains("secret"));
+        assert!(!key_of(&base, None).contains("hunter2"));
+        assert!(!local_key(&local, "/a", None).contains("hunter2"));
         assert_ne!(key_of(&base, Some("cred_a")), key_of(&base, Some("cred_b")));
         let other = remote(json!({"type": "remote", "url": "https://mcp.example.com", "headers": {"authorization": "other"}}));
         assert_ne!(key_of(&other, None), key_of(&base, None));
-        let raw = remote(json!({"type": "remote", "url": "https://mcp.example.com", "headers": {"authorization": "secret"}, "codemode": false}));
+        let raw = remote(json!({"type": "remote", "url": "https://mcp.example.com", "headers": {"authorization": "hunter2"}, "codemode": false}));
         assert_ne!(key_of(&raw, None), key_of(&base, None));
-        let enabled = remote(json!({"type": "remote", "url": "https://mcp.example.com", "headers": {"authorization": "secret"}, "disabled": false}));
+        let enabled = remote(json!({"type": "remote", "url": "https://mcp.example.com", "headers": {"authorization": "hunter2"}, "disabled": false}));
         assert_eq!(key_of(&enabled, None), key_of(&base, None));
         assert_ne!(local_key(&local, "/a", None), local_key(&local, "/b", None));
         let env = remote(json!({"type": "local", "command": ["server"], "environment": {"TOKEN": "other"}}));
@@ -704,8 +761,42 @@ mod tests {
         assert_ne!(local_key(&local, "/a", Some(&client)), local_key(&local, "/a", None));
     }
 
-    /// Every connection negotiates `auto` unless configured otherwise; only a `legacy` one is never pooled. The key
-    /// reads the configured protocol as written.
+    /// `keys equivalent configs alike` (#66914): config files give every server a timeout, and leaving an option out
+    /// means its default.
+    #[test]
+    fn keys_equivalent_configs_alike() {
+        let remote_key = |extra: Value| {
+            let mut config = json!({"type": "remote", "url": "https://mcp.example.com"});
+            for (k, v) in extra.as_object().cloned().unwrap_or_default() {
+                config[k] = v;
+            }
+            key(&KeyInput { config: &remote(config), cwd: None, credential: None, client_info: None })
+        };
+        let local_key = |extra: Value, client: Option<&ClientInfo>| {
+            let mut config = json!({"type": "local", "command": ["server"]});
+            for (k, v) in extra.as_object().cloned().unwrap_or_default() {
+                config[k] = v;
+            }
+            key(&KeyInput { config: &remote(config), cwd: Some(std::path::Path::new("/a")), credential: None, client_info: client })
+        };
+        assert_eq!(
+            remote_key(json!({"timeout": {}, "protocol": "auto", "oauth": {}, "headers": {}, "codemode": true})),
+            remote_key(json!({}))
+        );
+        assert_eq!(
+            remote_key(json!({"timeout": {"startup": 1, "catalog": 2}, "oauth": {"scope": "a", "client_id": "b"}})),
+            remote_key(json!({"timeout": {"catalog": 2, "startup": 1}, "oauth": {"client_id": "b", "scope": "a"}}))
+        );
+        assert_ne!(remote_key(json!({"oauth": false})), remote_key(json!({})));
+        assert_eq!(remote_key(json!({"disabled": true, "pool": true})), remote_key(json!({})));
+        assert_eq!(local_key(json!({"environment": {}, "timeout": {}, "protocol": "auto"}), None), local_key(json!({}), None));
+        assert_eq!(local_key(json!({"codemode": false}), None), local_key(json!({}), None));
+        let client = ClientInfo { name: "a".into(), version: "1".into() };
+        assert_eq!(local_key(json!({}), Some(&client)), local_key(json!({}), Some(&client)));
+        assert_ne!(local_key(json!({"timeout": {"startup": 1}}), None), local_key(json!({}), None));
+    }
+
+    /// Every connection negotiates `auto` unless configured otherwise; only a `legacy` one is never pooled.
     #[test]
     fn pools_every_protocol_but_legacy() {
         let unset = remote(json!({"type": "remote", "url": "https://x", "pool": true}));
@@ -715,7 +806,8 @@ mod tests {
         assert!(!pooled(&legacy));
         let auto = remote(json!({"type": "remote", "url": "https://x", "pool": true, "protocol": "auto"}));
         let key_of = |config: &ServerConfig| key(&KeyInput { config, cwd: None, credential: None, client_info: None });
-        assert_ne!(key_of(&auto), key_of(&unset));
+        // An unset protocol is `auto`, so both share a connection (#66914).
+        assert_eq!(key_of(&auto), key_of(&unset));
         let plain = remote(json!({"type": "remote", "url": "https://x"}));
         assert!(!pooled(&plain));
     }

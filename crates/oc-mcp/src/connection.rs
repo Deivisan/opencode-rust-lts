@@ -260,8 +260,17 @@ fn map_failure(
     error: McpError,
 ) -> McpError {
     // A tool call that relists first can fail with the list's already mapped expiry.
-    if matches!(error, McpError::SessionExpired { .. }) {
+    if matches!(error, McpError::SessionExpired { .. } | McpError::NeedsAuth { .. }) {
         return error;
+    }
+    // The server refused the credential even after a refresh, or there is none it would take: only a new login helps.
+    // A 403 for more scope is left to fail the one request: servers ask for it per tool, and a new login asks for the
+    // scope of the first challenge, so ending the connection would only take the server's other tools down with it.
+    if matches!(
+        error,
+        McpError::Unauthorized(_) | McpError::Http { code: SdkErrorCode::ClientHttpAuthentication, .. }
+    ) {
+        return McpError::NeedsAuth { server: server.to_string(), message: error.describe() };
     }
     let status = error.http_status();
     let Some(status) = status else { return McpError::other(explain(&error, last_error)) };
@@ -272,7 +281,9 @@ fn map_failure(
         McpError::Http { text, .. } => text.clone().unwrap_or_default(),
         _ => String::new(),
     };
-    let expired = status == 404 || (status == 400 && text.contains("Bad Request: Server not initialized"));
+    // Some servers answer a method they don't implement with a 404 that carries a JSON-RPC method-not-found error.
+    let expired = (status == 404 && !method_not_found(&text))
+        || (status == 400 && text.contains("Bad Request: Server not initialized"));
     if !expired {
         return McpError::other(explain(&error, last_error));
     }
@@ -289,6 +300,14 @@ fn map_failure(
         callback();
     }
     McpError::SessionExpired { server: server.to_string() }
+}
+
+/// `decodeMethodNotFound`: a body of `{"error": {"code": -32601, ...}, ...}`.
+fn method_not_found(body: &str) -> bool {
+    serde_json::from_str::<Value>(body)
+        .ok()
+        .and_then(|value| value.get("error")?.get("code")?.as_f64())
+        .is_some_and(|code| code == crate::error::codes::METHOD_NOT_FOUND as f64)
 }
 
 /// The execution timeout of an attached client's tool calls (`ATTACHED_EXECUTION_TIMEOUT`).
@@ -409,15 +428,20 @@ impl Connection {
                         initialize(options, transport, rx, last_error, protocol, startup).await
                     }
                 };
-                // Over HTTP an unanswered auto probe looks like an outage, but slow legacy servers may still
-                // initialize within what is left of the startup timeout.
+                // Over HTTP an unanswered auto probe looks like an outage and a 5xx answer like a failed connect, but
+                // slow legacy servers may still initialize within what is left of the startup timeout, and many
+                // (Spring AI among them) answer the unknown server/discover with a 500.
                 let negotiate = |url: Url| {
                     let open = &open;
                     async move {
                         match open(url.clone(), protocol, startup).await {
                             Err(error)
                                 if protocol == Protocol::Auto
-                                    && error.sdk_code() == Some(SdkErrorCode::RequestTimeout) =>
+                                    && (error.sdk_code() == Some(SdkErrorCode::RequestTimeout)
+                                        || matches!(
+                                            error,
+                                            McpError::Http { code: SdkErrorCode::EraNegotiationFailed, .. }
+                                        )) =>
                             {
                                 let now = Instant::now();
                                 if now < deadline { open(url, Protocol::Legacy, deadline - now).await } else { Err(error) }

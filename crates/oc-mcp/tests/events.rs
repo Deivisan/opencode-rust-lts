@@ -548,3 +548,75 @@ async fn follow_yields_positions_skips_replayed_events_and_refuses_an_oversized_
     open.aborted().await;
     assert!(matches!(location.manager.follow("nope", "job.finished", None, None), Err(SubscribeError::NotFound(_))));
 }
+
+/// `resumes an ended subscription from its cursor unless subscribed again from now` (#66923).
+#[tokio::test]
+async fn resumes_an_ended_subscription_from_its_cursor_unless_subscribed_again_from_now() {
+    let server = modern::serve_http(Options { events: true, ..Default::default() }).await;
+    let mut location = location(&server, Some("2026-07-28")).await;
+    let terminated = json!({"error": {"code": -32024, "message": "Revoked"}});
+    let ended = |s: &Option<Subscription>| s.as_ref().is_some_and(|s| matches!(s.status, SubscriptionStatus::Ended { .. }));
+    location.manager.subscribe_events("resources", "job.finished", None, None).await.unwrap();
+    let first = server.next_stream().await;
+    first.notify("active", json!({"cursor": "c1", "truncated": false, "heartbeatMs": 30_000}));
+    first.notify("event", event("e1", Some("c2")));
+    location.until(|l| l.delivered().len(), |n| *n == 1).await;
+    first.notify("terminated", terminated.clone());
+    location.until(|l| l.only(), ended).await;
+
+    location.manager.subscribe_events("resources", "job.finished", None, None).await.unwrap();
+    let resumed = server.next_stream().await;
+    assert_eq!(resumed.params["cursor"], "c2");
+    resumed.notify("terminated", terminated);
+    location.until(|l| l.only(), ended).await;
+
+    // Starting over from now forgets the events delivered before, so a server replaying one delivers it again.
+    location.manager.subscribe_events("resources", "job.finished", None, Some(None)).await.unwrap();
+    let fresh = server.next_stream().await;
+    assert_eq!(fresh.params["cursor"], Value::Null);
+    fresh.notify("active", json!({"cursor": "c1", "truncated": false, "heartbeatMs": 30_000}));
+    fresh.notify("event", event("e1", Some("c2")));
+    let delivered = location.until(|l| l.delivered(), |d| d.len() == 2).await;
+    assert_eq!([&delivered[0]["eventId"], &delivered[1]["eventId"]], [&json!("e1"), &json!("e1")]);
+}
+
+/// `keeps following events while a reconnect tears the old connection down` (#66923): a server whose connection is
+/// being replaced reports `pending`, not a stale `connected`, and its subscription keeps following.
+#[tokio::test]
+async fn reports_pending_and_keeps_following_while_a_reconnect_tears_the_old_connection_down() {
+    let server = modern::serve_http(Options { events: true, ..Default::default() }).await;
+    let manager = McpManager::new(ManagerOptions {
+        directory: std::env::temp_dir(),
+        client_info: ClientInfo { name: "opencode".into(), version: "test".into() },
+        credentials: None,
+        elicitation: None,
+        pool: None,
+    });
+    let armed = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let during: Arc<Mutex<Vec<Status>>> = Arc::default();
+    let (weak, seen, flag) = (Arc::new(Mutex::new(None::<McpManager>)), during.clone(), armed.clone());
+    let reader = weak.clone();
+    manager.on_event(Arc::new(move |event: &McpEvent| {
+        // The old connection's teardown announces its emptied tool list.
+        if matches!(event, McpEvent::ToolsChanged { .. }) && flag.swap(false, std::sync::atomic::Ordering::SeqCst) {
+            if let Some(status) = reader.lock().as_ref().and_then(|m| m.status("resources")) {
+                seen.lock().push(status);
+            }
+        }
+    }));
+    *weak.lock() = Some(manager.clone());
+    let config: ServerConfig = serde_json::from_value(json!({"type": "remote", "url": server.url, "oauth": false})).unwrap();
+    manager.set_servers(IndexMap::from([("resources".to_string(), config)])).await;
+    manager.wait_ready("resources").await.unwrap();
+    manager.subscribe_events("resources", "job.finished", None, None).await.unwrap();
+    let first = server.next_stream().await;
+    first.notify("active", json!({"cursor": null, "heartbeatMs": 30_000}));
+    armed.store(true, std::sync::atomic::Ordering::SeqCst);
+    manager.connect("resources").await.unwrap();
+    assert_eq!(*during.lock(), [Status::Pending]);
+    assert_eq!(manager.status("resources"), Some(Status::Connected));
+    // Following waits for the server to come back instead of ending.
+    server.next_stream().await;
+    assert!(!matches!(manager.event_subscriptions()[0].status, SubscriptionStatus::Ended { .. }));
+    *weak.lock() = None;
+}

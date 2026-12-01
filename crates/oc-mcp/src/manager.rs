@@ -171,7 +171,7 @@ pub struct Subscription {
 type Followed = Arc<Mutex<(Subscription, EventPosition)>>;
 
 /// `canonicalJson`: object keys sorted by UTF-16 code units, everything else as `JSON.stringify`.
-fn canonical_json(value: &Value) -> String {
+pub(crate) fn canonical_json(value: &Value) -> String {
     match value {
         Value::Array(items) => format!("[{}]", items.iter().map(canonical_json).collect::<Vec<_>>().join(",")),
         Value::Object(map) => {
@@ -248,16 +248,36 @@ impl Attempt {
     }
 }
 
-#[derive(Default)]
-struct EntryState {
-    status: Option<Status>,
-    attempt: Option<Attempt>,
+/// Where a server stands apart from its connection (`Phase`). Only the connection says whether it is connected.
+enum Phase {
+    /// An attempt is in flight.
+    Starting(Attempt),
+    /// Nothing in flight and nothing wrong: connected while the connection is live, between connections otherwise.
+    Idle,
+    Disabled,
+    /// `failed` or `needs_auth`.
+    Failed(Status),
 }
 
-/// A server's connection: its own, or a pooled one (`McpConnection.Connection`).
+/// A change of [`Phase`] (`Transition`).
+enum Transition {
+    Connecting(Attempt),
+    /// The attempt ended without anything wrong: it connected, was interrupted, or its server went away.
+    Settled,
+    Disabled,
+    Failed(Status),
+}
+
+struct EntryState {
+    phase: Phase,
+}
+
+/// A server's connection: its own, a pooled one (`McpConnection.Connection`), or none for a config that can't be
+/// used as written (`McpConnection.invalid`): every attempt fails with the reason, and nothing ever connects.
 enum Conn {
     Direct(Arc<Link>),
     Pooled(Arc<Pooled>),
+    Invalid { reason: String, events: Arc<dyn LinkEvents> },
 }
 
 impl Conn {
@@ -265,6 +285,16 @@ impl Conn {
         match self {
             Conn::Direct(link) => link.client(),
             Conn::Pooled(pooled) => pooled.client(),
+            Conn::Invalid { .. } => None,
+        }
+    }
+
+    /// The connection's MCP Events, when it offers them; through a shared connection they end with this Location's
+    /// claim.
+    fn events(&self) -> Option<crate::events::Events> {
+        match self {
+            Conn::Pooled(pooled) => pooled.events(),
+            other => other.client().as_ref().and_then(crate::events::Events::of),
         }
     }
 
@@ -272,6 +302,7 @@ impl Conn {
         match self {
             Conn::Direct(link) => link.tools(),
             Conn::Pooled(pooled) => pooled.tools(),
+            Conn::Invalid { .. } => None,
         }
     }
 
@@ -279,6 +310,7 @@ impl Conn {
         match self {
             Conn::Direct(link) => link.prompts(),
             Conn::Pooled(pooled) => pooled.prompts(),
+            Conn::Invalid { .. } => None,
         }
     }
 
@@ -286,6 +318,11 @@ impl Conn {
         match self {
             Conn::Direct(link) => link.start(),
             Conn::Pooled(pooled) => pooled.start(),
+            Conn::Invalid { reason, events } => Box::pin(async move {
+                events.connecting().await;
+                events.failed(Status::failed(reason.clone()), false).await;
+                events.settled().await;
+            }),
         }
     }
 
@@ -293,6 +330,7 @@ impl Conn {
         match self {
             Conn::Direct(link) => link.stop(),
             Conn::Pooled(pooled) => pooled.stop(),
+            Conn::Invalid { .. } => Box::pin(async {}),
         }
     }
 
@@ -306,6 +344,7 @@ impl Conn {
         match self {
             Conn::Direct(link) => link.recovering(client, |c| run(c, None)).await,
             Conn::Pooled(pooled) => pooled.recovering(client, run).await,
+            Conn::Invalid { .. } => run(client, None).await,
         }
     }
 }
@@ -313,6 +352,8 @@ impl Conn {
 struct Entry {
     config: ServerConfig,
     integration_id: Option<String>,
+    /// Why the config can't be used as written (`MCP.InvalidConfigError`).
+    invalid: Option<String>,
     state: Mutex<EntryState>,
     startup: watch::Sender<bool>,
     conn: OnceLock<Conn>,
@@ -322,14 +363,19 @@ struct Entry {
 
 impl Entry {
     fn new(name: &str, config: ServerConfig, started: tokio::time::Instant) -> Arc<Self> {
+        // Only a remote server whose config parsed can sign in.
+        let invalid = crate::config::invalid_reason(&config);
         let integration_id = match &config {
-            ServerConfig::Remote(remote) if !remote.oauth_disabled() => Some(oauth::integration_id(name, &remote.url)),
+            ServerConfig::Remote(remote) if !remote.oauth_disabled() && invalid.is_none() => {
+                Some(oauth::integration_id(name, &remote.url))
+            }
             _ => None,
         };
         Arc::new(Self {
             config,
             integration_id,
-            state: Mutex::new(EntryState { status: Some(Status::Pending), attempt: Some(Attempt::new(started)) }),
+            invalid,
+            state: Mutex::new(EntryState { phase: Phase::Starting(Attempt::new(started)) }),
             startup: watch::channel(false).0,
             conn: OnceLock::new(),
             announced: AtomicBool::new(false),
@@ -340,29 +386,52 @@ impl Entry {
         self.conn.get().expect("entry connection")
     }
 
-    /// `connecting`: a server still pending from creation keeps the window that started with its entry.
-    fn connecting(&self) {
+    /// `advance`: every phase change goes through here. Leaving an attempt opens its latch, so no one waits out its
+    /// startup window for nothing.
+    fn advance(&self, transition: Transition) {
         let mut state = self.state.lock();
-        if state.attempt.is_none() || state.status != Some(Status::Pending) {
-            state.attempt = Some(Attempt::new(tokio::time::Instant::now()));
-        }
-        state.status = Some(Status::Pending);
-    }
-
-    /// `settled`: the attempt ended, however it ended.
-    fn settled(&self) {
-        if let Some(attempt) = self.state.lock().attempt.take() {
+        let next = match transition {
+            // A server still starting keeps the startup window it began with.
+            Transition::Connecting(attempt) => match state.phase {
+                Phase::Starting(_) => return,
+                _ => Phase::Starting(attempt),
+            },
+            Transition::Settled => match state.phase {
+                Phase::Starting(_) => Phase::Idle,
+                _ => return,
+            },
+            Transition::Disabled => Phase::Disabled,
+            Transition::Failed(failure) => Phase::Failed(failure),
+        };
+        if let Phase::Starting(attempt) = std::mem::replace(&mut state.phase, next) {
             attempt.settled.send_replace(true);
         }
-        self.open_startup();
     }
 
+    fn starting(&self) -> bool {
+        matches!(self.state.lock().phase, Phase::Starting(_))
+    }
+
+    fn disabled(&self) -> bool {
+        matches!(self.state.lock().phase, Phase::Disabled)
+    }
+
+    /// `status`: connected only while idle with a live connection.
     fn status(&self) -> Status {
-        self.state.lock().status.clone().unwrap_or(Status::Pending)
+        let idle = matches!(self.state.lock().phase, Phase::Idle);
+        if idle && self.connection().is_some() {
+            return Status::Connected;
+        }
+        self.offline()
     }
 
-    fn set_status(&self, status: Status) {
-        self.state.lock().status = Some(status);
+    /// `offline`: what a server reports while it has no live connection.
+    fn offline(&self) -> Status {
+        match &self.state.lock().phase {
+            Phase::Starting(_) | Phase::Idle => Status::Pending,
+            Phase::Disabled => Status::Disabled,
+            Phase::Failed(failure) => failure.clone(),
+        }
     }
 
     fn connection(&self) -> Option<Arc<Connection>> {
@@ -408,7 +477,8 @@ impl EntryEvents {
 impl LinkEvents for EntryEvents {
     async fn connecting(&self) {
         let Some((manager, entry)) = self.parts() else { return };
-        entry.connecting();
+        // A server still pending from creation keeps the window that started with its entry.
+        entry.advance(Transition::Connecting(Attempt::new(tokio::time::Instant::now())));
         // Announce the handshake so connect() and credential reconnects don't show a stale disabled/failed status for
         // the duration of the connection attempt. The initial reconcile announced the first one already.
         if entry.announced.swap(false, Ordering::SeqCst) {
@@ -419,7 +489,7 @@ impl LinkEvents for EntryEvents {
 
     async fn connected(&self) {
         let Some((manager, entry)) = self.parts() else { return };
-        entry.set_status(Status::Connected);
+        entry.advance(Transition::Settled);
         let tools = entry.conn.get().and_then(Conn::tools).map(|t| t.len()).unwrap_or_default();
         tracing::info!(server = %self.name, tools, "mcp connected");
         // Announce every list a consumer may read, since each reads them only on these events. A connection another
@@ -435,19 +505,21 @@ impl LinkEvents for EntryEvents {
     async fn failed(&self, failure: Status, _answered: bool) {
         let Some((manager, entry)) = self.parts() else { return };
         tracing::warn!(server = %self.name, status = ?failure, "mcp connect failed");
-        entry.set_status(failure);
+        entry.advance(Transition::Failed(failure));
         manager.publish(McpEvent::StatusChanged { server: self.name.clone() });
     }
 
+    /// An attempt interrupted before it reported an outcome stays pending, but no longer holds anyone up.
     async fn settled(&self) {
         if let Some(entry) = self.entry.upgrade() {
-            entry.settled();
+            entry.advance(Transition::Settled);
+            entry.open_startup();
         }
     }
 
-    async fn closed(&self, reason: String) {
+    async fn closed(&self, failure: Status) {
         let Some((manager, entry)) = self.parts() else { return };
-        entry.set_status(Status::Failed { error: reason });
+        entry.advance(Transition::Failed(failure));
         entry.conn().stop().await;
         manager.publish(McpEvent::StatusChanged { server: self.name.clone() });
     }
@@ -706,7 +778,7 @@ impl McpManager {
             let mut starting = Vec::new();
             for (name, entry) in entries {
                 if entry.config.disabled() {
-                    entry.set_status(Status::Disabled);
+                    entry.advance(Transition::Disabled);
                     entry.open_startup();
                     self.publish(McpEvent::StatusChanged { server: name });
                     continue;
@@ -716,7 +788,6 @@ impl McpManager {
             // Upstream forks each startup, and the forked fibers announce `pending` before the State
             // notification that started them returns; announcing here keeps that order.
             for (name, entry) in &starting {
-                entry.set_status(Status::Pending);
                 entry.announced.store(true, Ordering::SeqCst);
                 self.publish(McpEvent::StatusChanged { server: name.clone() });
             }
@@ -725,7 +796,7 @@ impl McpManager {
                 tokio::spawn(async move {
                     let _guard = this.inner.locks.lock(&name).await;
                     // connect() or disconnect() may have settled the server while this startup waited to run.
-                    if entry.status() != Status::Pending {
+                    if !entry.starting() {
                         entry.announced.store(false, Ordering::SeqCst);
                         entry.open_startup();
                         return;
@@ -757,24 +828,32 @@ impl McpManager {
         *self.inner.applied.lock() = Some(servers);
     }
 
+    /// `disposeServer`.
+    async fn dispose_server(entry: &Entry) {
+        entry.advance(Transition::Settled);
+        entry.conn().stop().await;
+    }
+
     async fn replace_server(&self, name: &str, config: ServerConfig) {
         if let Some(previous) = self.entry(name) {
-            previous.conn().stop().await;
+            Self::dispose_server(&previous).await;
         }
         let entry = self.make_entry(name, config, tokio::time::Instant::now());
         self.inner.entries.lock().insert(name.to_string(), entry.clone());
         if entry.config.disabled() {
-            entry.set_status(Status::Disabled);
+            entry.advance(Transition::Disabled);
             self.publish(McpEvent::StatusChanged { server: name.to_string() });
         } else {
             entry.conn().start().await;
         }
+        // Settle startup however the replacement ended, so readers cannot hang.
+        entry.advance(Transition::Settled);
         entry.open_startup();
     }
 
     async fn remove_server(&self, name: &str) {
         let Some(entry) = self.entry(name) else { return };
-        entry.conn().stop().await;
+        Self::dispose_server(&entry).await;
         // Credentials are keyed by name + URL and intentionally survive removal.
         self.inner.entries.lock().shift_remove(name);
         self.publish(McpEvent::StatusChanged { server: name.to_string() });
@@ -835,6 +914,10 @@ impl McpManager {
             fork: Arc::new(Callbacks(Arc::downgrade(&self.inner))),
             events: Arc::new(EntryEvents { manager: Arc::downgrade(&self.inner), name: name.to_string(), entry: weak_entry }),
         };
+        if let Some(reason) = entry.invalid.clone() {
+            let _ = entry.conn.set(Conn::Invalid { reason, events: link.events.clone() });
+            return entry;
+        }
         let conn = match options.pool.clone().filter(|_| pool::pooled(&entry.config)) {
             None => Conn::Direct(Link::new(link)),
             Some(pool) => {
@@ -924,10 +1007,7 @@ impl McpManager {
             .values()
             .filter_map(|entry| {
                 let state = entry.state.lock();
-                if state.status != Some(Status::Pending) {
-                    return None;
-                }
-                let attempt = state.attempt.as_ref()?;
+                let Phase::Starting(attempt) = &state.phase else { return None };
                 let deadline = attempt.started + STARTUP_GRACE;
                 (deadline > now).then(|| (attempt.settled.subscribe(), deadline))
             })
@@ -987,7 +1067,7 @@ impl McpManager {
             let _guard = this.inner.locks.lock(&server).await;
             let entry = this.require(&server)?;
             entry.conn().stop().await;
-            entry.set_status(Status::Disabled);
+            entry.advance(Transition::Disabled);
             this.publish(McpEvent::StatusChanged { server });
             Ok(())
         })
@@ -1069,7 +1149,7 @@ impl McpManager {
             return Err(ManagerError::ToolCall {
                 server: server.to_string(),
                 tool: name.to_string(),
-                message: unavailable_message(server, &entry.status()),
+                message: unavailable_message(server, &entry.offline()),
             });
         };
         let result = entry
@@ -1114,7 +1194,7 @@ impl McpManager {
         prompts
     }
 
-    /// `prompts/get`; `Ok(None)` without a client or on any error.
+    /// `prompts/get`; `Ok(None)` without a client. A failed request fails with its message.
     pub async fn prompt(
         &self,
         server: &str,
@@ -1130,8 +1210,9 @@ impl McpManager {
                 let args = args.clone();
                 async move { c.prompt_for(name, args.as_ref(), elicitation).await }
             })
-            .await;
-        let Ok(Value::Object(raw)) = result else { return Ok(None) };
+            .await
+            .map_err(|error| ManagerError::Other(error.to_string()))?;
+        let Value::Object(raw) = result else { return Ok(None) };
         Ok(Some(PromptResult {
             server: server.to_string(),
             name: name.to_string(),
@@ -1249,20 +1330,20 @@ impl McpManager {
     pub async fn events(&self, server: &str) -> Result<Option<crate::events::Events>, ManagerError> {
         let entry = self.require(server)?;
         entry.await_startup().await;
-        Ok(entry.connection().as_ref().and_then(crate::events::Events::of))
+        Ok(entry.conn.get().and_then(Conn::events))
     }
 
     /// What `follow` opens each time: the events of `server` while it is connected (`Mcp.follow`'s `open`). Fails
     /// with [`FollowError::Unavailable`] when following can't go on, and with `Ok(Err)` to retry later.
     fn follow_events(&self, server: &str) -> Result<Result<crate::events::Events, String>, FollowError> {
         let unavailable = |message: &str| FollowError::Unavailable { server: server.to_string(), message: message.into() };
-        let Some(entry) = self.entry(server).filter(|entry| entry.status() != Status::Disabled) else {
+        let Some(entry) = self.entry(server).filter(|entry| !entry.disabled()) else {
             return Err(unavailable("The MCP server was removed or disabled."));
         };
-        if entry.status() != Status::Connected {
+        if entry.connection().is_none() {
             return Ok(Err(format!("MCP server {server} is not connected")));
         }
-        match entry.connection().as_ref().and_then(crate::events::Events::of) {
+        match entry.conn().events() {
             Some(events) => Ok(Ok(events)),
             None => Err(unavailable("The MCP server offers no events.")),
         }
@@ -1394,13 +1475,14 @@ impl McpManager {
     /// Experimental: follows an event type of a server, publishing each event as `experimental.mcp.event` and
     /// resuming from the last cursor after a reconnect or a broken stream. Its status changes publish
     /// `experimental.mcp.subscription.changed`. Subscribing again to the same server, name and arguments returns the
-    /// existing subscription. An ended one stays until unsubscribed. `cursor`: where to start; `None` starts from now.
+    /// existing subscription. An ended one stays until unsubscribed. `cursor`: where to start; `Some(None)` starts from
+    /// now, and `None` resumes an ended subscription or starts from now.
     pub async fn subscribe_events(
         &self,
         server: &str,
         name: &str,
         arguments: Option<Value>,
-        cursor: Option<String>,
+        cursor: Option<Option<String>>,
     ) -> Result<Subscription, SubscribeError> {
         if self.entry(server).is_none() {
             return Err(SubscribeError::NotFound(server.to_string()));
@@ -1416,9 +1498,10 @@ impl McpManager {
             {
                 return Ok(existing.clone());
             }
-            let position = EventPosition {
-                cursor: cursor.or_else(|| existing.as_ref().and_then(|(_, p)| p.cursor.clone())),
-                seen: existing.map(|(_, p)| p.seen).unwrap_or_default(),
+            // Only a resumed subscription keeps the event IDs it delivered; one given a cursor starts over from it.
+            let position = match cursor {
+                None => existing.map(|(_, position)| position).unwrap_or_default(),
+                Some(cursor) => EventPosition { cursor, seen: Vec::new() },
             };
             let view = Subscription {
                 id: id.clone(),
@@ -1601,7 +1684,7 @@ impl McpManager {
         let Some(name) = name else { return };
         let _guard = self.inner.locks.lock(&name).await;
         let Some(entry) = self.entry(&name) else { return };
-        if entry.integration_id.as_deref() != Some(integration_id) || entry.status() == Status::Disabled {
+        if entry.integration_id.as_deref() != Some(integration_id) || entry.disabled() {
             return;
         }
         entry.conn().stop().await;

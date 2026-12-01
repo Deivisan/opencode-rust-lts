@@ -43,8 +43,9 @@ pub trait LinkEvents: Send + Sync {
     async fn failed(&self, failure: Status, answered: bool);
     /// The attempt ended, however it ended.
     async fn settled(&self);
-    /// The live connection closed on its own. Runs under the lock; the owner decides how to stop.
-    async fn closed(&self, reason: String);
+    /// The live connection ended on its own: it closed (`failed`), or the server refused its credential
+    /// (`needs_auth`). Runs under the lock; the owner decides how to stop.
+    async fn closed(&self, failure: Status);
     /// A catalog changed: the server said so, or the connection was torn down and every catalog emptied.
     async fn changed(&self, kind: Kind);
     /// Shared connections only: the server negotiated an older protocol than 2026-07-28, so the attempt closed right
@@ -174,16 +175,24 @@ impl Link {
         }));
     }
 
+    /// Replaces a catalog listed by `client`, unless another connection has replaced it since (`update`).
+    fn update(&self, client: &Arc<Connection>, apply: impl FnOnce(&mut State)) {
+        let mut state = self.state.lock();
+        if state.client.as_ref().is_some_and(|c| Arc::ptr_eq(c, client)) {
+            apply(&mut state);
+        }
+    }
+
     async fn refresh_tools(&self, client: &Arc<Connection>) -> Result<(), McpError> {
         let tools = client.tools().await?;
-        self.state.lock().tools = Some(Arc::new(tools));
+        self.update(client, |state| state.tools = Some(Arc::new(tools)));
         Ok(())
     }
 
     /// A failed refresh keeps the previous prompts and publishes nothing.
     async fn refresh_prompts(&self, client: &Arc<Connection>) {
         let Ok(prompts) = client.prompts().await else { return };
-        self.state.lock().prompts = Some(Arc::new(prompts));
+        self.update(client, |state| state.prompts = Some(Arc::new(prompts)));
         self.input.events.changed(Kind::Prompts).await;
     }
 
@@ -199,18 +208,42 @@ impl Link {
         self.start().await;
     }
 
+    /// A request the server refused for authorization ends the connection in `needs_auth`, as a refused connect does,
+    /// so the status says so and later calls stop refreshing a token the server will not take.
+    async fn refused(&self, client: &Arc<Connection>, message: String) {
+        let _guard = self.input.lock.lock().await;
+        if self.is_live(client) {
+            self.input.events.closed(Status::NeedsAuth { error: message }).await;
+        }
+    }
+
+    /// Runs `run` against `target`, ending the connection when the server refuses the request's credential.
+    async fn attempt_on<T, F, Fut>(&self, target: Arc<Connection>, run: &F) -> Result<T, McpError>
+    where
+        F: Fn(Arc<Connection>) -> Fut,
+        Fut: std::future::Future<Output = Result<T, McpError>>,
+    {
+        let result = run(target.clone()).await;
+        if let Err(McpError::NeedsAuth { message, .. }) = &result {
+            self.refused(&target, message.clone()).await;
+        }
+        result
+    }
+
     /// Runs a request against `client` and, if that request observed a session expiry, reconnects and runs it once
-    /// more against the replacement. Any other failure passes through.
+    /// more against the replacement. A request the server refused for authorization ends the connection; any other
+    /// failure passes through.
     pub async fn recovering<T, F, Fut>(&self, client: Arc<Connection>, run: F) -> Result<T, McpError>
     where
         F: Fn(Arc<Connection>) -> Fut,
         Fut: std::future::Future<Output = Result<T, McpError>>,
     {
-        match run(client.clone()).await {
+        match self.attempt_on(client.clone(), &run).await {
             Err(error @ McpError::SessionExpired { .. }) => {
                 self.recover(&client).await;
+                // A retry after reconnecting runs on the new client, so a refusal there must end that one.
                 match self.client() {
-                    Some(next) => run(next).await,
+                    Some(next) => self.attempt_on(next, &run).await,
                     None => Err(error),
                 }
             }
@@ -223,7 +256,9 @@ impl Link {
         let target = Arc::downgrade(client);
         client.on_close(move |reason| {
             let (Some(this), Some(client)) = (weak.upgrade(), target.upgrade()) else { return };
-            this.when_live(&client, move |this, _| Box::pin(async move { this.input.events.closed(reason).await }));
+            this.when_live(&client, move |this, _| {
+                Box::pin(async move { this.input.events.closed(Status::Failed { error: reason }).await })
+            });
         });
         // Background refreshes (list-changed) can observe the expiry too; they do not retry, so reconnect here for
         // them. Foreground calls reconnect through `recovering`.
@@ -307,7 +342,10 @@ impl Link {
                 Ok(tools) => Ok((client, Some(tools))),
                 Err(error) => {
                     client.close().await;
-                    Err(ConnectError::connect(&input.name, error.to_string()))
+                    Err(match error {
+                        McpError::NeedsAuth { message, .. } => ConnectError::NeedsAuth { server: input.name.clone(), message },
+                        error => ConnectError::connect(&input.name, error.to_string()),
+                    })
                 }
             }
         }
