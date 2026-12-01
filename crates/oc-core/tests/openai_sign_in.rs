@@ -282,7 +282,8 @@ async fn api_keys_keep_the_full_catalog_and_retries_but_drop_the_openai_output_l
     assert_eq!(settings["transport"], "websocket");
     assert!(settings.get("encoding").is_none());
     assert_eq!(settings["baseURL"], "https://api.openai.com/v1");
-    assert!(catalog.model("openai", "gpt-4.1").unwrap().enabled);
+    // 2.4.3's catalog marks gpt-4.1 deprecated, so an older model still listed stands in.
+    assert!(catalog.model("openai", "gpt-5.4").unwrap().enabled);
     assert!(!catalog.model("openai", "gpt-5.5").unwrap().cost.is_empty());
     assert_eq!(catalog.model("openai", "gpt-6.1-sol").unwrap().limit.input, Some(922_000));
 
@@ -320,7 +321,8 @@ async fn known_openai_responses_models_default_to_low_text_verbosity() {
         let body = oc_ai::testing::compile_body(&req).await.unwrap();
         assert_eq!(body["text"]["verbosity"], "low", "{kind:?}");
     }
-    for (provider, model) in [("openai", "gpt-4.1"), ("openai", "gpt-5.5"), ("mock", "m1")] {
+    // gpt-5-search-api stands in for gpt-4.1, deprecated in 2.4.3's catalog.
+    for (provider, model) in [("openai", "gpt-5-search-api"), ("openai", "gpt-5.5"), ("mock", "m1")] {
         let req = request(&env, &config, provider, model, Kind::Primary).await;
         assert!(req.provider_options.as_ref().is_none_or(|o| !o.contains_key("textVerbosity")), "{provider}/{model}");
     }
@@ -381,7 +383,7 @@ async fn moves_only_token_sharing_credentials_to_the_new_method_id_and_caches_th
 #[test]
 fn registers_the_context_caps_plugin_after_the_openai_plugin() {
     let ids = oc_core::plugins::BUILTIN_PLUGINS;
-    assert_eq!(ids.len(), 103);
+    assert_eq!(ids.len(), 102);
     let openai = ids.iter().position(|id| *id == "opencode.provider.openai").unwrap();
     assert_eq!(ids[openai + 1], "opencode.provider.openai-context-caps");
     assert!(ids.iter().position(|id| *id == "opencode.provider.chatgpt").unwrap() < openai);
