@@ -417,6 +417,9 @@ pub struct Plugins {
     /// Decoded catalog transform results per (location, domain): (revision, input hash, value).
     catalog_cache: Mutex<HashMap<(String, String), (u64, u64, CatalogValue)>>,
     watched: Mutex<HashSet<PathBuf>>,
+    /// Configured local plugin targets watched as trees (`watchConfiguredSources`), each folder below them except
+    /// `FSUtil.ignoreGlobs`' (2.4.3, #66471).
+    trees: Mutex<HashSet<PathBuf>>,
     /// Bumped whenever cached plugin `provider`/`model`/`integration` results are dropped (a
     /// reload, new registrations, a (re)activation): part of [`Plugins::catalog_state`].
     catalog_epoch: std::sync::atomic::AtomicU64,
@@ -475,6 +478,7 @@ impl Plugins {
             websearch_by_key: Mutex::new(HashMap::new()),
             catalog_cache: Mutex::new(HashMap::new()),
             watched: Mutex::new(HashSet::new()),
+            trees: Mutex::new(HashSet::new()),
             catalog_epoch: std::sync::atomic::AtomicU64::new(0),
             published: Mutex::new(HashMap::new()),
             projector: RwLock::new(None),
@@ -838,6 +842,45 @@ impl Plugins {
         if oc_config::discovery::filewatcher_disabled() || !self.watched.lock().insert(file.clone()) {
             return;
         }
+        self.watch_path(&file);
+    }
+
+    /// `watchConfiguredSources`: a configured local plugin outside the config roots is watched where it lives, a
+    /// folder with every folder below it except dependency and VCS folders (`ignore: FSUtil.ignoreGlobs`, 2.4.3
+    /// #66471), so `bun install` or a commit there doesn't reload plugins. Watches start on first sighting and stay.
+    fn watch_configured(&self, target: &Path) {
+        if oc_config::discovery::filewatcher_disabled() || !self.trees.lock().insert(target.to_path_buf()) {
+            return;
+        }
+        if target.is_dir() {
+            self.watch_folders(target);
+        } else {
+            self.watch_path(target);
+        }
+    }
+
+    /// Watches `folder` and the folders below it that no ignored folder holds.
+    fn watch_folders(&self, folder: &Path) {
+        let mut pending = vec![folder.to_path_buf()];
+        while let Some(next) = pending.pop() {
+            self.watch_path(&next);
+            let Ok(entries) = std::fs::read_dir(&next) else { continue };
+            for entry in entries.flatten() {
+                let name = entry.file_name();
+                let ignored = name.to_str().is_some_and(|n| oc_config::discovery::IGNORED_DIRECTORIES.contains(&n));
+                if !ignored && entry.file_type().is_ok_and(|t| t.is_dir()) {
+                    pending.push(entry.path());
+                }
+            }
+        }
+    }
+
+    /// Whether a change at `path` comes from a watched tree, outside its ignored folders.
+    fn in_tree(&self, path: &Path) -> bool {
+        self.trees.lock().iter().any(|root| in_tree(root, path))
+    }
+
+    fn watch_path(&self, file: &Path) {
         let mut watcher = self.watcher.lock();
         if watcher.is_none() {
             let weak = self.me.clone();
@@ -874,22 +917,28 @@ impl Plugins {
         }
         if let Some(w) = watcher.as_mut() {
             use notify::Watcher;
-            if let Err(error) = w.watch(&file, notify::RecursiveMode::NonRecursive) {
+            if let Err(error) = w.watch(file, notify::RecursiveMode::NonRecursive) {
                 tracing::debug!(%error, file = %file.display(), "cannot watch plugin file");
             }
         }
     }
 
     async fn files_changed(&self, files: &[PathBuf]) {
-        let targets: Vec<Arc<Location>> = {
+        // A folder created in a watched tree is watched too.
+        for file in files.iter().filter(|f| f.is_dir() && self.in_tree(f)) {
+            self.watch_folders(file);
+        }
+        // Changes a module the plugin loaded did not make count only outside the ignored folders of a configured
+        // target (2.4.3, #66471).
+        let counted: Vec<&PathBuf> = {
             let watched = self.watched.lock();
+            files.iter().filter(|f| watched.contains(*f) || self.in_tree(f)).collect()
+        };
+        let targets: Vec<Arc<Location>> = {
             let locations = self.locations.lock();
             locations
                 .values()
-                .filter(|s| {
-                    files.iter().any(|f| watched.contains(f) && s.locals.iter().any(|l| f.starts_with(l) || f == l))
-                        || files.iter().any(|f| s.locals.iter().any(|l| f.starts_with(l)))
-                })
+                .filter(|s| counted.iter().any(|f| s.locals.iter().any(|l| f.starts_with(l) || *f == l)))
                 .filter_map(|s| s.location.clone())
                 .collect()
         };
@@ -1019,6 +1068,10 @@ impl Plugins {
                     _ => None,
                 })
                 .collect();
+        }
+        let locals = self.locations.lock().get(&key).map(|s| s.locals.clone()).unwrap_or_default();
+        for target in &locals {
+            self.watch_configured(target);
         }
         let browser = self.browser_generation(&key);
         let warming = self.generation_through(&key, crate::warming::PLUGIN_ID);
@@ -3070,5 +3123,32 @@ mod tests {
         assert_eq!(order, ["skill", "provider", "model", "websearch", "integration", "command", "agent", "reference"]);
         let order: Vec<&str> = activation_notifications(false, false).collect();
         assert_eq!(order, ["skill", "websearch", "integration", "command", "agent", "reference"]);
+    }
+}
+
+/// Whether `path` is `root` or below it outside the folders `FSUtil.ignoreGlobs` names (`node_modules`, `.git`, ...).
+fn in_tree(root: &Path, path: &Path) -> bool {
+    path.strip_prefix(root).is_ok_and(|rel| {
+        !rel.components().any(|c| c.as_os_str().to_str().is_some_and(|n| oc_config::discovery::IGNORED_DIRECTORIES.contains(&n)))
+    })
+}
+
+#[cfg(test)]
+mod tree_tests {
+    use super::in_tree;
+    use std::path::Path;
+
+    // 2.4.3 (#66471): a configured plugin folder's watch ignores its dependency and VCS folders.
+    #[test]
+    fn a_configured_plugin_folder_ignores_dependency_and_vcs_folders() {
+        let root = Path::new("/p/tree");
+        for counted in ["/p/tree", "/p/tree/server.ts", "/p/tree/lib/a.ts", "/p/tree/gitx/a"] {
+            assert!(in_tree(root, Path::new(counted)), "{counted}");
+        }
+        for ignored in ["/p/tree/node_modules", "/p/tree/node_modules/x/index.js", "/p/tree/.git/HEAD", "/p/tree/lib/__pycache__/a", "/p/tree/.venv/x", "/p/other/a.ts"] {
+            assert!(!in_tree(root, Path::new(ignored)), "{ignored}");
+        }
+        // The root itself may sit inside an ignored folder.
+        assert!(in_tree(Path::new("/p/node_modules/pkg"), Path::new("/p/node_modules/pkg/index.ts")));
     }
 }

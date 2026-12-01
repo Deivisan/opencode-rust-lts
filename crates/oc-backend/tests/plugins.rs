@@ -770,6 +770,42 @@ async fn local_plugin_hot_reload() {
     s.shutdown().await;
 }
 
+/// A configured local plugin folder is watched where it lives (`watchConfiguredSources`, 2.4.3 #66471 keeps its
+/// `node_modules` and `.git` out): a `server.ts` added beside its `index.ts`, which no loaded module reads, reloads it
+/// with the new entry point. The ignored folders are checked in `oc-core`'s `plugins` unit tests.
+#[tokio::test]
+async fn configured_plugin_folders_are_watched() {
+    require_bun!();
+    if oc_config::discovery::filewatcher_disabled() {
+        eprintln!("skipping: file watching is disabled");
+        return;
+    }
+    let source = |name: &str| {
+        format!(
+            "import {{ Plugin }} from \"@opencode/plugin\"\nexport default Plugin.define({{ id: \"fixture.tree\", setup: async (ctx) => {{ await ctx.command.transform((e) => {{ e.add({{ name: \"{name}\", execute: async () => {{}} }}) }}) }} }})\n"
+        )
+    };
+    let dir = tempfile::tempdir().unwrap();
+    let plugin = oc_util::fs::canonicalize(dir.path()).unwrap().join("tree");
+    std::fs::create_dir_all(plugin.join("node_modules")).unwrap();
+    std::fs::write(plugin.join("index.ts"), source("before")).unwrap();
+    let s = setup(json!([plugin.display().to_string()]), vec![]).await;
+    let names = |v: Value| v["data"].as_array().unwrap().iter().map(|c| c["name"].as_str().unwrap().to_string()).collect::<Vec<_>>();
+    assert!(names(s.h.get("/api/command").await.json()).contains(&"before".to_string()));
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    std::fs::write(plugin.join("server.ts"), source("after")).unwrap();
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(15);
+    loop {
+        let list = names(s.h.get("/api/command").await.json());
+        if list.contains(&"after".to_string()) && !list.contains(&"before".to_string()) {
+            break;
+        }
+        assert!(tokio::time::Instant::now() < deadline, "plugin was not reloaded: {list:?}");
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    s.shutdown().await;
+}
+
 #[tokio::test]
 async fn vcs_and_worktree_transforms() {
     require_bun!();
