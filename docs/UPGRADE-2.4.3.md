@@ -76,3 +76,17 @@ waits until upstream ships a worker.
 ## Checks
 
 Filled in as batches land.
+
+- **S0** (done): the flag registry follows 2.4.3 (`codemode_agents`, `mcp_skills`, `compaction_jobs`,
+  `browser_stream_tunnel` accepted and off, none ported; `opencode_api` still never on) and `GET
+  /api/experimental/flag` reports `full_codemode`. The `space` migration applies (65 migrations; the schema matches
+  a 2.1.4 database the 2.4.3 binary migrated). The OpenAPI document is regenerated (195 operations, 561 schemas):
+  skill files, `SkillLoadError`, the shell start 503, `server.connected`'s stream ID, the browser tunnel route and
+  RPC calls as a release build answers them, and prompt, command, skill and shell unarchiving a session. Every agent
+  asks before a versioned skill, `plugin.list` names the three new built-ins, session metadata hides the cwd key,
+  and `ocd machine list` prints statuses. Side by side with the 2.4.3 binary: the new `api243` group 4 of 6
+  identical, the machine commands 13 of 13 apart from ocd's version warning, `session_crud` and four config and flag
+  scenarios identical. Left to later batches: the push and space routes answer `500` (S7, S8);
+  `opencode.prompt.kimi` is still listed (S3); agents a plugin adds lack the new skill rule until the plugin helper
+  is rebuilt (S10); the other differences seen (Plan instructions, skill texts, Code Mode text and media tools,
+  `lineCount`, CLI wording) belong to S1, S2, S3 and S5.

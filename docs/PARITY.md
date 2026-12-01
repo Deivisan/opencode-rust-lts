@@ -21,7 +21,7 @@ export PATH=$HOME/.cargo/bin:$PATH
 cargo build -p ocd                          # debug build is enough
 python3 scripts/parity.py --list            # scenarios and groups
 python3 scripts/parity.py -q                # everything (about 25 minutes with a debug build)
-python3 scripts/parity.py --group session   # one group: loop session permission form readonly errors cli plugin websocket stop todo wire22 goal background tools22 hg browser shell225 api225 session225 claude automation image artifact media api227 wire227 tools227 mcp227 run227 acp local api230 freeform230 auth230 subagent tls230 codemode231 api231 providers231 daemon231 partrows mcpopt231 mcp241 warming231 console231 clientmcp231 fcm231 claude241
+python3 scripts/parity.py --group session   # one group: loop session permission form readonly errors cli plugin websocket stop todo wire22 goal background tools22 hg browser shell225 api225 session225 claude automation image artifact media api227 wire227 tools227 mcp227 run227 acp local api230 freeform230 auth230 subagent tls230 codemode231 api231 providers231 daemon231 partrows mcpopt231 mcp241 warming231 console231 clientmcp231 fcm231 claude241 api243
 python3 scripts/parity.py 'loop_*' cli_run  # by name or glob
 ```
 
@@ -113,7 +113,7 @@ find VM differences: the VM's standard library is partly program code, so some e
 imports changed. ocd follows them (`crates/oc-codemode/tests/upstream_2_3_0.rs`) except the VM's lazy check of an
 iterator's `next`.
 
-## Scenarios (288)
+## Scenarios (321)
 
 | group | scenarios |
 |---|---|
@@ -144,6 +144,7 @@ iterator's `next`.
 | image | image generation and decisions over HTTP (with the one-shot retry), the image tool by default, edits, model choice, turned off, failures, restart recovery, the plugin API, background jobs at the idle boundary |
 | claude241 | 2.4.1's local agent CLI provider changes (`scripts/parity/claude241.py`, on the `claude` group's stand-in, every config folder under the isolated HOME): `claude_config_dir`, a provider `configDir: "~/.claude-work"` (the login check and chats in that folder, the transcript written there) and a model's own logged-out folder (the chat fails before any prompt with the command that logs in to it; the provider's status stays); `claude_config_dir_default`, `configDir: "~/.claude"` run without naming it; `claude_accounts`, a two-folder list: a plan-limit refusal retried unseen on the next folder, the next turn staying there, a turn refused on both showing one error with the reset time, then a web search on the folder chats used last; `claude_session_deleted`, the CLI process stopping when its session is deleted; `claude_renamed_models`, a model listed under a new ID keeping the one it was offered under and the IDs no longer listed `deprecated`; `claude_websearch`, the web search provider listed only once connected, a query's one-off CLI (spawn arguments, environment, `initialize` and prompt) and its results with the summary on the first link, a refusal and a reply without a search failing, and no default provider |
 | video | 2.4.1 video generation (`scripts/parity/video.py`, an xAI video model on the mock): `POST /generate/video` at the base config (the submit body, typed errors for unknown and chat models and unknown jobs), the server polling the job and storing the video as a `blob_` blob, `GET /generate/video/{id}` and `/blob/{id}`; the `generate_video` tool offered with a video model, its background job saving the file and the `<background-result kind="video">` notice resuming the session; `experimental.video_generate: false` |
+| api243 | 2.4.3 foundation (`scripts/parity/api243.py`): the OpenAPI document (operation and schema lists), `GET /api/experimental/flag` and the four new flag keys, skill files (bodies, dot segments, unsafe, missing and undecodable paths), the browser stream tunnel route with no tickets (credentials, upgrades, origins), `server.connected`'s stream ID, the default agent rules, the built-in plugin ids, and the routes that bring an archived session back |
 | artifact | `experimental.artifacts`: the HTTP routes and `view`, location resolution, the tools directly and through Code Mode, a plugin provider and its failures |
 | media | `experimental.media_blob`: images stored from a prompt and from the read tool, reads with and without the media capability, the media route, fork, import, cancel, revert and delete, a fork from a location without the flag |
 
@@ -748,6 +749,7 @@ classified below; none is an unexplained behavioral difference.
 | `pair --yes` parses but has nothing to accept | ocd has no OpenTunnel, so `pair --remote` stops before upstream's consent prompt |
 | `POST /api/debug/heap-dump` writes a V8 heap snapshot upstream; ocd answers `500 UnknownError` ("Failed to write heap snapshot: ocd has no JavaScript heap, …"), after the same `400` for a relative directory | no JavaScript heap in ocd |
 | Upstream 500s on bad input reproduced on purpose (relative directories, `NaN` stats range) | deterministic upstream behavior kept |
+| `/openapi.json` component schemas: a binary builds its document at runtime (2.4.3: 575 schemas, some names hashed or suffixed `_1`); ocd serves the published `packages/protocol/openapi.json` (561). The 195 operations are the same | the published document is what clients are generated from |
 
 ### Inherent races and upstream quirks (not fixed, worked around in the harness)
 
