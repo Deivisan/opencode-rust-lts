@@ -51,16 +51,6 @@ pub fn mcp_command_name(server: &str, prompt: &str) -> String {
     format!("{}:{}", sanitize(server), sanitize(prompt))
 }
 
-/// `promptMessageText`: string content or `{type:"text", text}`.
-pub fn prompt_message_text(content: &Value) -> String {
-    match content {
-        Value::String(s) => s.clone(),
-        Value::Object(o) if o.get("type").and_then(Value::as_str) == Some("text") => {
-            o.get("text").and_then(Value::as_str).unwrap_or_default().to_string()
-        }
-        _ => String::new(),
-    }
-}
 
 /// Commands registered at a location: built-ins, MCP prompts, then configuration (later names
 /// replace earlier). Without plugin transforms; see `Engine::commands`.

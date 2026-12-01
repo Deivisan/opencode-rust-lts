@@ -53,22 +53,53 @@ pub fn parse_prompt_arguments(input: &str) -> Vec<String> {
     ARGS.find_iter(input).map(|m| QUOTE_TRIM.replace_all(m.as_str(), "").into_owned()).collect()
 }
 
-/// Maps positional arguments onto `prompt.arguments` by name; missing ones become `""`.
+/// Maps positional arguments onto `prompt.arguments` by name. Optional arguments the user left out are omitted, not
+/// sent as empty strings.
 pub fn prompt_arguments(declared: &[crate::types::PromptArgument], input: &str) -> indexmap::IndexMap<String, String> {
     let args = parse_prompt_arguments(input);
     declared
         .iter()
         .enumerate()
-        .map(|(index, argument)| (argument.name.clone(), args.get(index).cloned().unwrap_or_default()))
+        .filter_map(|(index, argument)| args.get(index).map(|value| (argument.name.clone(), value.clone())))
         .collect()
 }
 
-/// `promptMessageText`.
+/// The declared required arguments `input` leaves out, and the usage line that names every argument:
+/// `/<command> needs a, b. Usage: /<command> <a> <b> [c]`. `None` when nothing required is missing.
+pub fn missing_prompt_arguments(command: &str, declared: &[crate::types::PromptArgument], input: &str) -> Option<String> {
+    let args = parse_prompt_arguments(input);
+    let missing: Vec<&str> = declared
+        .iter()
+        .enumerate()
+        .filter(|(index, argument)| argument.required == Some(true) && args.get(*index).is_none())
+        .map(|(_, argument)| argument.name.as_str())
+        .collect();
+    if missing.is_empty() {
+        return None;
+    }
+    let usage: Vec<String> = declared
+        .iter()
+        .map(|argument| match argument.required {
+            Some(true) => format!("<{}>", argument.name),
+            _ => format!("[{}]", argument.name),
+        })
+        .collect();
+    Some(format!("/{command} needs {}. Usage: /{command} {}", missing.join(", "), usage.join(" ")))
+}
+
+/// `MCP prompt <server>:<name> failed: <message>`.
+pub fn prompt_failed(server: &str, name: &str, message: &str) -> String {
+    format!("MCP prompt {server}:{name} failed: {message}")
+}
+
+/// `promptMessageText`: a text part's text, or an embedded text resource's; binary resources and media have no text
+/// to send.
 pub fn prompt_message_text(content: &Value) -> String {
-    match content {
-        Value::String(s) => s.clone(),
-        Value::Object(o) if o.get("type").and_then(Value::as_str) == Some("text") => {
-            o.get("text").and_then(Value::as_str).unwrap_or("").to_string()
+    let Value::Object(o) = content else { return String::new() };
+    match o.get("type").and_then(Value::as_str) {
+        Some("text") => o.get("text").and_then(Value::as_str).unwrap_or("").to_string(),
+        Some("resource") => {
+            o.get("resource").and_then(|r| r.get("text")).and_then(Value::as_str).unwrap_or("").to_string()
         }
         _ => String::new(),
     }
@@ -307,7 +338,35 @@ mod tests {
         ];
         let mapped = prompt_arguments(&declared, "x");
         assert_eq!(mapped.get("a").unwrap(), "x");
-        assert_eq!(mapped.get("b").unwrap(), "");
+        // Optional arguments the user left out are omitted (#66636).
+        assert_eq!(mapped.get("b"), None);
+    }
+
+    /// `sends an MCP prompt's embedded text and explains missing or rejected arguments (#55181, #52446)`.
+    #[test]
+    fn prompt_usage_and_embedded_text() {
+        let declared = vec![
+            crate::types::PromptArgument { name: "topic".into(), description: None, required: Some(true) },
+            crate::types::PromptArgument { name: "depth".into(), description: None, required: None },
+        ];
+        assert_eq!(
+            missing_prompt_arguments("docs:explain", &declared, "").as_deref(),
+            Some("/docs:explain needs topic. Usage: /docs:explain <topic> [depth]")
+        );
+        assert_eq!(missing_prompt_arguments("docs:explain", &declared, "files"), None);
+        assert_eq!(prompt_failed("docs", "explain", "Invalid topic"), "MCP prompt docs:explain failed: Invalid topic");
+        let result = PromptResult {
+            server: "docs".into(),
+            name: "explain".into(),
+            description: None,
+            messages: vec![
+                json!({"role": "user", "content": {"type": "text", "text": "Explain this file:"}}),
+                json!({"role": "user", "content": {"type": "resource", "resource": {"uri": "docs://guide", "mimeType": "text/plain", "text": "the guide"}}}),
+                json!({"role": "user", "content": {"type": "resource", "resource": {"uri": "docs://logo", "blob": "aGVsbG8="}}}),
+            ],
+            raw: Default::default(),
+        };
+        assert_eq!(prompt_result_text(&result), "Explain this file:\nthe guide");
     }
 
     #[test]

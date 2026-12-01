@@ -998,26 +998,23 @@ impl Engine {
                 crate::catalog::append(&crate::catalog::PROMPT_REVIEW.replace("${path}", &project_dir), &body.text)
             }
             crate::catalog::CommandDef::Mcp(prompt) => {
-                let args = oc_config::template::parse_arguments(&body.text);
-                let map: indexmap::IndexMap<String, String> = prompt
-                    .arguments
-                    .iter()
-                    .enumerate()
-                    .map(|(i, a)| (a.name.clone(), args.get(i).cloned().unwrap_or_default()))
-                    .collect();
+                let command = crate::catalog::mcp_command_name(&prompt.server, &prompt.name);
+                if let Some(usage) = oc_mcp::naming::missing_prompt_arguments(&command, &prompt.arguments, &body.text) {
+                    return Err(failed(usage));
+                }
+                // Optional arguments the user left out are omitted, not sent as empty strings.
+                let map = oc_mcp::naming::prompt_arguments(&prompt.arguments, &body.text);
                 let manager = self.mcp(&loc).await.ok_or_else(|| failed("MCP is not available".into()))?;
-                let result = manager.prompt(&prompt.server, &prompt.name, Some(map)).await.map_err(|e| failed(e.to_string()))?;
+                let result = manager.prompt(&prompt.server, &prompt.name, Some(map)).await.map_err(|e| match e {
+                    oc_mcp::ManagerError::Other(message) => {
+                        failed(oc_mcp::naming::prompt_failed(&prompt.server, &prompt.name, &message))
+                    }
+                    e => failed(e.to_string()),
+                })?;
                 let Some(result) = result else {
                     return Err(failed(format!("MCP prompt not found: {}:{}", prompt.server, prompt.name)));
                 };
-                result
-                    .messages
-                    .iter()
-                    .map(|m| crate::catalog::prompt_message_text(m.get("content").unwrap_or(&Value::Null)))
-                    .collect::<Vec<_>>()
-                    .join("\n")
-                    .trim()
-                    .to_string()
+                oc_mcp::naming::prompt_result_text(&result)
             }
             crate::catalog::CommandDef::Config(command) => {
                 let agent = command.agent.clone();

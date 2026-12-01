@@ -1050,6 +1050,11 @@ async fn transfer_generate_and_mcp_without_runner() {
     let r = h.post("/api/experimental/mcp/x/connect", json!({})).await;
     assert_eq!(r.status, 404);
     assert_eq!(r.json(), json!({"_tag":"McpServerNotFoundError","server":"x","message":"MCP server not found: x"}));
+    // `routes MCP server names longer than 100 characters to their handler (#53401)` (2.4.3).
+    let long = format!("t3-code-{}", "a".repeat(150));
+    let r = h.req("DELETE", &format!("/api/experimental/mcp/{long}"), None).await;
+    assert_eq!(r.status, 404);
+    assert!(String::from_utf8_lossy(&r.body).contains(&long));
 }
 
 #[tokio::test]
