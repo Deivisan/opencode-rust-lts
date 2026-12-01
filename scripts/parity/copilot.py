@@ -161,7 +161,9 @@ def converse(ctx, models):
         if i:
             ctx.call(f"session.model.{model}", "POST", f"/api/session/{sid}/model",
                      {"model": {"providerID": "github-copilot", "id": model}})
-        ctx.prompt(sid, "read hello" if i == 0 else f"prompt {i + 1}", timeout=90)
+        # Without a model sync the first turn waits out the retries against the unreachable Copilot host, which takes
+        # close to 90 s in a debug build.
+        ctx.prompt(sid, "read hello" if i == 0 else f"prompt {i + 1}", timeout=180)
     ctx.call("messages", "GET", f"/api/session/{sid}/message")
     _, info = ctx.call("session", "GET", f"/api/session/{sid}", record=False)
     ctx.rec("session.title", ((info or {}).get("data") or {}).get("title"))

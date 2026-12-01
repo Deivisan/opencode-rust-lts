@@ -167,8 +167,10 @@ impl App {
         let updates = bus.clone();
         let sessions = db.clone();
         jobs.on_updated(Arc::new(move |listed, located| {
-            // Published where the change happened: the job's session's location, or none for a global request.
-            let location = located
+            // Published where the change happened: the job's session's location, or none for a global request. A
+            // subagent's job runs in the global context (`SubagentJob.start`), so 2.4.3 publishes its updates with
+            // no location.
+            let location = (located && listed.kind() != "subagent")
                 .then(|| sessions.session_get(listed.session_id()).ok().flatten())
                 .flatten()
                 .map(|s| oc_schema::types::LocationRef { directory: s.location.directory, workspace_id: s.location.workspace_id });
