@@ -77,6 +77,17 @@ impl AcpError {
         }
         Self::internal(safe, Value::Object(data))
     }
+    /// A session error's provider `status` and `retryAfterMs`, when it has them (2.4.3, #65520).
+    fn with_retry_hints(mut self, error: &Value) -> Self {
+        for key in ["status", "retryAfterMs"] {
+            if let Some(n) = error.get(key).filter(|v| v.is_number())
+                && let Some(data) = self.data.as_object_mut()
+            {
+                data.insert(key.into(), n.clone());
+            }
+        }
+        self
+    }
     fn auth_required() -> Self {
         AcpError { code: -32000, message: "Authentication required: provider authentication required".into(), data: json!({}) }
     }
@@ -113,6 +124,11 @@ fn classify(e: ClientError) -> AcpError {
             AcpError::invalid_request(body.get("message").and_then(Value::as_str).unwrap_or(""), body.get("field").and_then(Value::as_str))
         }
         Some("InvalidCursorError") => AcpError::invalid_request(body.get("message").and_then(Value::as_str).unwrap_or(""), Some("cursor")),
+        Some("CommandNotFoundError") => AcpError::invalid_request(body.get("message").and_then(Value::as_str).unwrap_or(""), Some("prompt")),
+        // The message is the command's own, such as its usage, so the client shows it instead of a generic failure.
+        Some("CommandExecutionError") => {
+            AcpError::service_failure(body.get("message").and_then(Value::as_str).unwrap_or(""), Some("command"), Some("CommandExecutionError"))
+        }
         _ => AcpError::defect(),
     }
 }
@@ -230,6 +246,20 @@ fn directory_rules(dirs: &[String]) -> Vec<Value> {
     rules
 }
 
+/// `mcpConfig(server)`: an ACP MCP server as the config core adds.
+fn mcp_config(server: &Value) -> Value {
+    let pairs = |k: &str, kk: &str| -> Map<String, Value> {
+        server.get(k).and_then(Value::as_array).map(|a| a.iter().map(|e| (s(e, "name").to_string(), e.get(kk).cloned().unwrap_or(Value::Null))).collect()).unwrap_or_default()
+    };
+    if server.get("type").is_some() {
+        json!({"type": "remote", "url": server.get("url"), "headers": pairs("headers", "value"), "oauth": false})
+    } else {
+        let mut cmd = vec![server.get("command").cloned().unwrap_or(Value::Null)];
+        cmd.extend(server.get("args").and_then(Value::as_array).cloned().unwrap_or_default());
+        json!({"type": "local", "command": cmd, "environment": pairs("env", "value")})
+    }
+}
+
 fn listed_directories(session: &Value) -> Vec<String> {
     session
         .pointer(&format!("/metadata/{}", DIRECTORIES_KEY.replace('/', "~1")))
@@ -242,13 +272,17 @@ fn listed_directories(session: &Value) -> Vec<String> {
 // ---------------------------------------------------------------------------------------------
 // catalog & config options (`acp/catalog.ts`, `acp/config-option.ts`)
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq)]
 struct Catalog {
     models: Vec<Value>,
     default_model: Value,
     modes: Vec<Value>,
     default_mode: String,
     commands: Vec<Value>,
+    /// Skills whose ID no command or built-in command already claims (2.4.3).
+    skills: Vec<Value>,
+    /// Provider ID → display name, for the model option names (2.4.3).
+    provider_names: HashMap<String, String>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -291,7 +325,10 @@ fn config_options(catalog: &Catalog, sel: &Selection) -> Value {
     let mut options = vec![json!({
         "id": "model", "name": "Model", "category": "model", "type": "select",
         "currentValue": format!("{}/{}", s(&model, "providerID"), s(&model, "id")),
-        "options": models.iter().map(|m| json!({"value": format!("{}/{}", s(m, "providerID"), s(m, "id")), "name": format!("{}/{}", s(m, "providerID"), s(m, "name"))})).collect::<Vec<_>>(),
+        "options": models.iter().map(|m| {
+            let provider = catalog.provider_names.get(s(m, "providerID")).map(String::as_str).unwrap_or(s(m, "providerID"));
+            json!({"value": format!("{}/{}", s(m, "providerID"), s(m, "id")), "name": format!("{provider} / {}", s(m, "name"))})
+        }).collect::<Vec<_>>(),
     })];
     if let Some(current) = find_model(catalog, s(&model, "providerID"), s(&model, "id")) {
         let variants = variant_ids(current);
@@ -322,12 +359,50 @@ fn config_options(catalog: &Catalog, sel: &Selection) -> Value {
 fn available_commands(catalog: &Catalog) -> Value {
     let mut list: Vec<Value> = catalog.commands.iter().map(|c| json!({"name": c.get("name"), "description": c.get("description").and_then(Value::as_str).unwrap_or("")})).collect();
     list.push(json!({"name": "compact", "description": "Compact the session"}));
+    list.extend(catalog.skills.iter().map(|k| json!({"name": k.get("id"), "description": k.get("description").and_then(Value::as_str).unwrap_or("")})));
     Value::Array(list)
 }
 
+#[derive(Clone, Debug, PartialEq)]
 enum Change {
     Model(Value),
     Mode(String),
+}
+
+impl Change {
+    fn same_kind(&self, other: &Change) -> bool {
+        matches!((self, other), (Change::Model(_), Change::Model(_)) | (Change::Mode(_), Change::Mode(_)))
+    }
+    /// `sameChange`
+    fn same(&self, other: &Change) -> bool {
+        self.same_kind(other) && other.held_by(&self.apply_to(&Selection::default()))
+    }
+    /// `holds(selection, change)`: the selection has this value already. Core treats a missing variant as the default
+    /// one.
+    fn held_by(&self, sel: &Selection) -> bool {
+        match self {
+            Change::Model(m) => sel.model.as_ref().is_some_and(|c| {
+                let variant = |v: &Value| v.get("variant").and_then(Value::as_str).unwrap_or("default").to_string();
+                c.get("providerID") == m.get("providerID") && c.get("id") == m.get("id") && variant(c) == variant(m)
+            }),
+            Change::Mode(mode) => sel.mode.as_deref() == Some(mode.as_str()),
+        }
+    }
+    fn apply_to(&self, sel: &Selection) -> Selection {
+        let mut next = sel.clone();
+        match self {
+            Change::Model(m) => next.model = Some(m.clone()),
+            Change::Mode(mode) => next.mode = Some(mode.clone()),
+        }
+        next
+    }
+    /// `field(selection, change)` merged into `into`: the value `from` has for the setting this change switches.
+    fn restore(&self, into: &mut Selection, from: &Selection) {
+        match self {
+            Change::Model(_) => into.model = from.model.clone(),
+            Change::Mode(_) => into.mode = from.mode.clone(),
+        }
+    }
 }
 
 fn resolve_change(catalog: &Catalog, sel: &Selection, config: &str, value: &str) -> R<Change> {
@@ -644,21 +719,83 @@ fn patch_previews(input: &Value, cwd: &str) -> Option<Vec<Value>> {
 // ---------------------------------------------------------------------------------------------
 // prompt content (`acp/content.ts`, `acp/prompt.ts`)
 
+/// `path.basename` (POSIX): the last segment, trailing slashes ignored.
+fn basename(p: &str) -> &str {
+    let trimmed = p.trim_end_matches('/');
+    trimmed.rsplit('/').next().unwrap_or("")
+}
+
+/// `decodeURIComponent`, or the text unchanged where it throws (a malformed escape or invalid UTF-8).
+fn decode_component(text: &str) -> String {
+    oc_core::browser::preview::decode_uri_component(text).unwrap_or_else(|| text.to_string())
+}
+
+/// `filenameFromUri`: Zed's `path` query is already decoded; a URL path is not (2.4.3).
 fn filename_from_uri(uri: &str) -> Option<String> {
     if uri.is_empty() || uri.starts_with("data:") {
         return None;
     }
-    let base = |p: &str| p.rsplit('/').next().filter(|b| !b.is_empty()).map(String::from);
+    let some = |b: String| (!b.is_empty()).then_some(b);
     match url::Url::parse(uri) {
         Ok(u) => {
-            if let Some((_, p)) = u.query_pairs().find(|(k, _)| k == "path") {
-                return base(&p);
+            let zed = (u.scheme() == "zed").then(|| u.query_pairs().find(|(k, _)| k == "path").map(|(_, p)| p.into_owned())).flatten().filter(|p| !p.is_empty());
+            match zed {
+                Some(p) => some(basename(&p).to_string()),
+                None => some(decode_component(basename(u.path()))),
             }
-            base(&percent_encoding::percent_decode_str(u.path()).decode_utf8_lossy())
         }
-        Err(_) => base(uri),
+        Err(_) => some(basename(uri).to_string()),
     }
 }
+
+/// `Bun.file(name).type` without its parameters: mime-db's type for the extension, with Bun's own table where it
+/// differs, else `application/octet-stream`.
+fn bun_file_type(name: &str) -> String {
+    let base = basename(name);
+    let ext = base.rfind('.').filter(|&i| i > 0).map(|i| base[i + 1..].to_ascii_lowercase()).filter(|e| !e.is_empty());
+    let Some(ext) = ext else { return "application/octet-stream".into() };
+    if let Ok(i) = BUN_MIME_OVERRIDES.binary_search_by(|(k, _)| (*k).cmp(ext.as_str())) {
+        return BUN_MIME_OVERRIDES[i].1.into();
+    }
+    oc_tools::mime::lookup_str(&format!("file.{ext}")).unwrap_or("application/octet-stream").to_string()
+}
+
+/// Extensions whose type in Bun 1.4's table differs from mime-db's (or that mime-db lacks), sorted.
+const BUN_MIME_OVERRIDES: &[(&str, &str)] = &[
+    ("210", "application/octet-stream"), ("aac", "audio/x-aac"), ("ac", "application/vnd.nokia.n-gage.ac+xml"),
+    ("adts", "application/octet-stream"), ("aml", "application/octet-stream"), ("amlx", "application/octet-stream"),
+    ("appinstaller", "application/octet-stream"), ("appx", "application/octet-stream"), ("appxbundle", "application/octet-stream"),
+    ("asc", "application/pgp-signature"), ("bary", "application/octet-stream"), ("bdo", "application/octet-stream"),
+    ("bdoc", "application/x-bdoc"), ("blend", "application/octet-stream"), ("bmp", "image/x-ms-bmp"),
+    ("brush", "application/octet-stream"), ("brushset", "application/octet-stream"), ("btf", "application/octet-stream"),
+    ("cjs", "text/javascript"), ("cld", "application/octet-stream"), ("cts", "text/javascript"), ("cwl", "application/octet-stream"),
+    ("dcm", "application/octet-stream"), ("dcmp", "application/octet-stream"), ("dib", "application/octet-stream"),
+    ("disposition-notification", "application/octet-stream"), ("dng", "application/octet-stream"), ("dpx", "application/octet-stream"),
+    ("drm", "application/octet-stream"), ("env", "application/octet-stream"), ("exe", "application/x-msdownload"),
+    ("fbx", "application/octet-stream"), ("fdf", "application/vnd.fdf"), ("gdraw", "application/octet-stream"),
+    ("gform", "application/octet-stream"), ("ggs", "application/octet-stream"), ("gjam", "application/octet-stream"),
+    ("gmap", "application/octet-stream"), ("go", "application/octet-stream"), ("gscript", "application/octet-stream"),
+    ("gsite", "application/octet-stream"), ("ico", "image/x-icon"), ("ipynb", "application/octet-stream"),
+    ("jaii", "application/octet-stream"), ("jais", "application/octet-stream"), ("jfif", "application/octet-stream"),
+    ("jpgm", "video/jpm"), ("jpm", "video/jpm"), ("jsx", "text/javascript"), ("jt", "application/octet-stream"),
+    ("jxl", "application/octet-stream"), ("key", "application/x-iwork-keynote-sffkey"), ("lock", "application/octet-stream"),
+    ("lottie", "application/octet-stream"), ("m2t", "application/octet-stream"), ("m2ts", "application/octet-stream"),
+    ("m4a", "audio/x-m4a"), ("m4b", "application/octet-stream"), ("mht", "application/octet-stream"),
+    ("mhtml", "application/octet-stream"), ("mpp", "application/vnd.ms-project"), ("msix", "application/octet-stream"),
+    ("msixbundle", "application/octet-stream"), ("mts", "text/javascript"), ("n-gage", "application/octet-stream"),
+    ("numbers", "application/x-iwork-numbers-sffnumbers"), ("one", "application/octet-stream"), ("onea", "application/octet-stream"),
+    ("org", "text/x-org"), ("p21", "application/octet-stream"), ("pages", "application/x-iwork-pages-sffpages"), ("pcx", "image/x-pcx"),
+    ("pdb", "application/x-pilot"), ("py", "application/octet-stream"), ("pyo", "application/octet-stream"),
+    ("pyox", "application/octet-stream"), ("ra", "audio/x-realaudio"), ("rar", "application/x-rar-compressed"), ("rtf", "text/rtf"),
+    ("sfd-hdstx", "application/octet-stream"), ("sql", "application/x-sql"), ("step", "application/octet-stream"),
+    ("stp", "application/octet-stream"), ("stpnc", "application/octet-stream"), ("svelte", "application/octet-stream"),
+    ("ts", "text/javascript"), ("tsx", "text/javascript"), ("uo", "application/octet-stream"), ("usda", "application/octet-stream"),
+    ("vbox-extpack", "application/octet-stream"), ("vdx", "application/octet-stream"), ("vsdx", "application/octet-stream"),
+    ("vtx", "application/octet-stream"), ("vue", "application/octet-stream"), ("wav", "audio/x-wav"), ("wgsl", "application/octet-stream"),
+    ("wmz", "application/x-msmetafile"), ("x3dv", "model/x3d+vrml"), ("xdcf", "application/octet-stream"),
+    ("xfdf", "application/vnd.adobe.xfdf"), ("xhtm", "application/octet-stream"), ("xsf", "application/octet-stream"),
+    ("xsl", "application/xslt+xml"), ("zig", "application/octet-stream"),
+];
 
 /// Converted ACP prompt part: `(text, synthetic, ignored)` or a file `(url, filename, mime)`.
 #[derive(Debug, Clone)]
@@ -669,16 +806,17 @@ enum Part {
 
 fn resource_link_to_part(uri: &str, name: Option<&str>, mime: Option<&str>) -> Part {
     let mime = mime.unwrap_or("text/plain").to_string();
-    if uri.starts_with("file://") {
+    let parsed = url::Url::parse(uri).ok();
+    // `file:/path` and `file:///path` name the same file; the parsed URL spells both as the latter (2.4.3).
+    if let Some(u) = parsed.as_ref().filter(|u| u.scheme() == "file") {
         let filename = name.filter(|n| !n.is_empty()).map(String::from).or_else(|| filename_from_uri(uri)).unwrap_or_else(|| "file".into());
-        return Part::File { url: uri.into(), filename, mime };
+        return Part::File { url: u.to_string(), filename, mime };
     }
-    if uri.starts_with("zed://")
-        && let Ok(u) = url::Url::parse(uri)
-        && let Some((_, path)) = u.query_pairs().find(|(k, _)| k == "path")
+    if let Some(u) = parsed.as_ref().filter(|u| u.scheme() == "zed")
+        && let Some((_, path)) = u.query_pairs().find(|(k, _)| k == "path").filter(|(_, p)| !p.is_empty())
     {
         let file_url = url::Url::from_file_path(path.as_ref()).map(|u| u.to_string()).unwrap_or_else(|_| format!("file://{path}"));
-        let filename = name.filter(|n| !n.is_empty()).map(String::from).or_else(|| path.rsplit('/').next().map(String::from)).unwrap_or_else(|| "file".into());
+        let filename = name.filter(|n| !n.is_empty()).map(String::from).or_else(|| Some(basename(&path).to_string()).filter(|b| !b.is_empty())).unwrap_or_else(|| "file".into());
         return Part::File { url: file_url, filename, mime };
     }
     Part::Text { text: match name { Some(n) if !n.is_empty() => format!("[{n}]({uri})"), _ => uri.to_string() }, synthetic: false, ignored: false }
@@ -728,9 +866,12 @@ fn prompt_parts(blocks: &[Value]) -> Vec<Part> {
                         _ => uri.to_string(),
                     };
                     parts.push(Part::Text { text: format!("[{label}]\n{text}"), synthetic: false, ignored: false });
-                } else if let (Some(blob), Some(mime)) = (r.get("blob").and_then(Value::as_str), r.get("mimeType").and_then(Value::as_str)) {
+                } else if let Some(blob) = r.get("blob").and_then(Value::as_str) {
+                    let filename = filename_from_uri(uri).unwrap_or_else(|| "file".into());
+                    // ACP makes `mimeType` optional, so infer it from the name rather than dropping the bytes (2.4.3).
+                    let mime = r.get("mimeType").and_then(Value::as_str).filter(|m| !m.is_empty()).map(String::from).unwrap_or_else(|| bun_file_type(&filename));
                     let url = if uri.starts_with("data:") { uri.to_string() } else { format!("data:{mime};base64,{blob}") };
-                    parts.push(Part::File { url, filename: filename_from_uri(uri).unwrap_or_else(|| "file".into()), mime: mime.into() });
+                    parts.push(Part::File { url, filename, mime });
                 }
             }
             _ => {}
@@ -747,6 +888,23 @@ struct Prepared {
     start_compaction: bool,
     start_id: String,
     command: Option<Value>,
+    /// A `/skill` prompt sends its text with the skill attached, as an `@skill` mention does elsewhere (2.4.3).
+    skills: Vec<Value>,
+}
+
+impl Prepared {
+    /// The `session.prompt` body for this prompt.
+    fn prompt_body(&self, resume: Option<bool>) -> Value {
+        let mut body = json!({"id": self.start_id, "text": self.text, "files": self.files});
+        if !self.skills.is_empty() {
+            body["skills"] = json!(self.skills);
+        }
+        body["delivery"] = json!("steer");
+        if let Some(resume) = resume {
+            body["resume"] = json!(resume);
+        }
+        body
+    }
 }
 
 fn prepare(catalog: &Catalog, blocks: &[Value]) -> R<Prepared> {
@@ -777,7 +935,8 @@ fn prepare(catalog: &Catalog, blocks: &[Value]) -> R<Prepared> {
     });
     let start_compaction = slash.as_ref().is_some_and(|(n, _)| n == "compact");
     let command = slash.as_ref().and_then(|(n, _)| catalog.commands.iter().find(|c| s(c, "name") == n).cloned());
-    Ok(Prepared { text, files, synthetic, slash, start_compaction, start_id: oc_schema::id::message(), command })
+    let skills = catalog.skills.iter().filter(|k| slash.as_ref().is_some_and(|(n, _)| s(k, "id") == n)).map(|k| json!({"id": k.get("id")})).collect();
+    Ok(Prepared { text, files, synthetic, slash, start_compaction, start_id: oc_schema::id::message(), command, skills })
 }
 
 /// `partsToContentChunks` for replayed user files.
@@ -825,9 +984,44 @@ fn parse_caps(c: Option<&Value>) -> Caps {
 struct Attached {
     cwd: String,
     selection: Selection,
+    /// The selection the server last reported, which a switch to the same value leaves alone without an echo (2.4.3).
+    confirmed: Selection,
+    /// This adapter's switches whose echo has not arrived, oldest first, each with an identity for its rollback.
+    pending: Vec<(u64, Change)>,
     /// The attachment's scope (`sessions.ts` `Entry.scope`): set when the session is detached or attached again,
     /// which stops whatever was forked into it (background following of child sessions).
     scope: Arc<watch::Sender<bool>>,
+}
+
+impl Attached {
+    /// `echoed`: the server reported a selection. Echoes arrive in switch order, so a matched echo also settles this
+    /// adapter's earlier switches of the same kind, and while one of them is in flight it, not the echo, decides the
+    /// selection (2.4.3). Whether the echo changes the selection (another client's switch).
+    fn echoed(&mut self, change: &Change) -> bool {
+        self.confirmed = change.apply_to(&self.confirmed);
+        let index = self.pending.iter().position(|(_, c)| c.same(change));
+        if let Some(index) = index {
+            let mut position = 0;
+            self.pending.retain(|(_, c)| {
+                let settled = position <= index && c.same_kind(change);
+                position += 1;
+                !settled
+            });
+        }
+        index.is_none() && !self.pending.iter().any(|(_, c)| c.same_kind(change))
+    }
+
+    /// A switch failed: forget it and restore the newest switch of its kind still in flight, else the confirmed value.
+    fn failed(&mut self, switch: u64, change: &Change) {
+        self.pending.retain(|(n, _)| *n != switch);
+        match self.pending.iter().rev().find(|(_, c)| c.same_kind(change)).map(|(_, c)| c.clone()) {
+            Some(latest) => self.selection = latest.apply_to(&self.selection),
+            None => {
+                let confirmed = self.confirmed.clone();
+                change.restore(&mut self.selection, &confirmed);
+            }
+        }
+    }
 }
 
 struct TurnCtl {
@@ -841,7 +1035,10 @@ struct Agent {
     caps: Mutex<Caps>,
     catalogs: tokio::sync::Mutex<HashMap<String, Catalog>>,
     sessions: Mutex<HashMap<String, Attached>>,
-    mcp: Mutex<HashMap<String, HashMap<String, Value>>>,
+    /// Per session: the MCP servers it was given and those added to its Location (`McpState`); a Location shutdown
+    /// drops the added ones, so the next prompt adds them again (2.4.3).
+    mcp: Mutex<HashMap<String, McpState>>,
+    next_switch: AtomicI64,
     turns: Mutex<HashMap<String, Arc<TurnCtl>>>,
     prompt_requests: Mutex<HashMap<String, String>>,
     /// Sessions `session/new` created that were not prompted yet: clients often open a session and close it
@@ -854,6 +1051,12 @@ struct Agent {
     responded: Mutex<HashMap<String, watch::Sender<bool>>>,
 }
 
+#[derive(Default)]
+struct McpState {
+    servers: Vec<(String, Value)>,
+    registered: HashMap<String, Value>,
+}
+
 struct Background {
     scope: Arc<watch::Sender<bool>>,
     state: Arc<Mutex<TurnState>>,
@@ -864,11 +1067,13 @@ impl Agent {
     async fn read_catalog(&self, cwd: &str) -> R<Catalog> {
         let dir = cwd.to_string();
         let c = &self.client;
-        let (models, default, agents, commands) = tokio::join!(
+        let (models, default, agents, commands, skills, providers) = tokio::join!(
             c.call("model.list", Req::new().location(&dir)),
             c.call("model.default", Req::new().location(&dir)),
             c.call("agent.list", Req::new().location(&dir)),
             c.call("command.list", Req::new().location(&dir)),
+            c.call("skill.list", Req::new().location(&dir)),
+            c.call("provider.list", Req::new().location(&dir)),
         );
         let load = |r: Result<Value, ClientError>| -> R<Vec<Value>> {
             match r {
@@ -885,7 +1090,7 @@ impl Agent {
         };
         let not_ready = |what: &str| AcpError::service_failure(if what == "models" { "No models are available" } else { "No primary agents are available" }, None, Some("CatalogNotReady"));
         let chosen = match default {
-            Some(d) => find_model(&Catalog { models: models.clone(), default_model: Value::Null, modes: vec![], default_mode: String::new(), commands: vec![] }, s(&d, "providerID"), s(&d, "id")).cloned().ok_or_else(|| not_ready("models"))?,
+            Some(d) => find_model(&Catalog { models: models.clone(), ..Default::default() }, s(&d, "providerID"), s(&d, "id")).cloned().ok_or_else(|| not_ready("models"))?,
             None => models.first().cloned().ok_or_else(|| not_ready("models"))?,
         };
         let mut default_model = json!({"providerID": chosen.get("providerID"), "id": chosen.get("id")});
@@ -896,8 +1101,10 @@ impl Agent {
         let first = agents.first().ok_or_else(|| not_ready("agents"))?;
         let default_mode = s(first, "id").to_string();
         let modes = agents.iter().map(|a| json!({"id": a.get("id"), "name": a.get("name"), "description": a.get("description")})).collect();
-        let commands = load(commands)?.into_iter().filter(|c| s(c, "name") != "compact").collect();
-        Ok(Catalog { models, default_model, modes, default_mode, commands })
+        let commands: Vec<Value> = load(commands)?.into_iter().filter(|c| s(c, "name") != "compact").collect();
+        let skills = load(skills)?.into_iter().filter(|k| s(k, "id") != "compact" && !commands.iter().any(|c| s(c, "name") == s(k, "id"))).collect();
+        let provider_names = load(providers)?.iter().map(|p| (s(p, "id").to_string(), s(p, "name").to_string())).collect();
+        Ok(Catalog { models, default_model, modes, default_mode, commands, skills, provider_names })
     }
 
     async fn load_catalog(&self, cwd: &str) -> R<Catalog> {
@@ -941,10 +1148,17 @@ impl Agent {
             return Err(AcpError::invalid_request("Invalid session ID", Some("sessionID")));
         }
         let session = self.client.call("session.get", Req::new().path("sessionID", id)).await.map_err(classify)?.get("data").cloned().unwrap_or(Value::Null);
-        if fs_resolve(cwd) != fs_resolve(s(session.get("location").unwrap_or(&Value::Null), "directory")) {
-            return Err(AcpError::invalid_params(format!("session {id} does not belong to cwd: {cwd}"), json!({"sessionId": id, "cwd": cwd})));
+        let directory = s(session.get("location").unwrap_or(&Value::Null), "directory").to_string();
+        if fs_resolve(cwd) == fs_resolve(&directory) {
+            return Ok(session);
         }
-        Ok(session)
+        // A session moved into a worktree keeps the client's original cwd, which names the same project (2.4.3).
+        let location = self.client.call("location.get", Req::new().location(cwd)).await.map_err(classify)?;
+        let project = location.pointer("/project/id").and_then(Value::as_str).unwrap_or("");
+        if !project.is_empty() && project != "global" && project == s(&session, "projectID") {
+            return Ok(session);
+        }
+        Err(AcpError::invalid_params(format!("session {id} does not belong to cwd: {cwd}"), json!({"sessionId": id, "cwd": cwd, "directory": directory})))
     }
 
     async fn activate(&self, session: &Value, dirs: &[String]) -> R<()> {
@@ -980,31 +1194,45 @@ impl Agent {
         Ok(list)
     }
 
+    /// `registerMcp`: remembers the servers and adds every one not added to the session's Location yet.
     async fn register_mcp(&self, id: &str, cwd: &str, servers: &[Value]) -> R<()> {
-        for server in servers {
-            let name = s(server, "name").to_string();
-            let pairs = |k: &str, kk: &str| -> Map<String, Value> {
-                server.get(k).and_then(Value::as_array).map(|a| a.iter().map(|e| (s(e, "name").to_string(), e.get(kk).cloned().unwrap_or(Value::Null))).collect()).unwrap_or_default()
-            };
-            let config = if server.get("type").is_some() {
-                json!({"type": "remote", "url": server.get("url"), "headers": pairs("headers", "value"), "oauth": false})
-            } else {
-                let mut cmd = vec![server.get("command").cloned().unwrap_or(Value::Null)];
-                cmd.extend(server.get("args").and_then(Value::as_array).cloned().unwrap_or_default());
-                json!({"type": "local", "command": cmd, "environment": pairs("env", "value")})
-            };
-            if self.mcp.lock().get(id).and_then(|m| m.get(&name)) == Some(&config) {
-                continue;
+        let all = {
+            let mut mcp = self.mcp.lock();
+            let state = mcp.entry(id.to_string()).or_default();
+            for server in servers {
+                let (name, config) = (s(server, "name").to_string(), mcp_config(server));
+                match state.servers.iter_mut().find(|(n, _)| *n == name) {
+                    Some(entry) => entry.1 = config,
+                    None => state.servers.push((name, config)),
+                }
             }
-            self.mcp.lock().entry(id.to_string()).or_default().insert(name.clone(), config.clone());
+            state.servers.clone()
+        };
+        for (name, config) in all {
+            {
+                let mut mcp = self.mcp.lock();
+                let state = mcp.entry(id.to_string()).or_default();
+                if state.registered.get(&name) == Some(&config) {
+                    continue;
+                }
+                state.registered.insert(name.clone(), config.clone());
+            }
             if let Err(e) = self.client.call("experimental.mcp.add", Req::new().path("server", &name).location(cwd).body(json!({"config": config}))).await {
                 if let Some(m) = self.mcp.lock().get_mut(id) {
-                    m.remove(&name);
+                    m.registered.remove(&name);
                 }
                 return Err(classify(e));
             }
         }
         Ok(())
+    }
+
+    /// `restoreMcp`: adds the session's MCP servers again after its Location was shut down, which drops them.
+    async fn restore_mcp(&self, id: &str, cwd: &str) -> R<()> {
+        if !self.mcp.lock().contains_key(id) {
+            return Ok(());
+        }
+        self.register_mcp(id, cwd, &[]).await
     }
 
     async fn attach(&self, session: &Value, cwd: &str, servers: &[Value]) -> R<(String, Value, Catalog)> {
@@ -1016,7 +1244,8 @@ impl Agent {
         };
         let options = config_options(&catalog, &selection);
         // Swap synchronously so concurrent attaches of one ID cannot both keep a scope.
-        let replaced = self.sessions.lock().insert(id.clone(), Attached { cwd: cwd.to_string(), selection, scope: Arc::new(watch::channel(false).0) });
+        let attached = Attached { cwd: cwd.to_string(), confirmed: selection.clone(), selection, pending: vec![], scope: Arc::new(watch::channel(false).0) };
+        let replaced = self.sessions.lock().insert(id.clone(), attached);
         if let Some(old) = replaced {
             let _ = old.scope.send(true);
         }
@@ -1040,6 +1269,19 @@ impl Agent {
         self.mcp.lock().remove(id);
     }
 
+    /// `location.shutdown` drops the MCP servers added to the Location, so they are added again before the next
+    /// prompt (2.4.3).
+    fn location_shutdown(&self, directory: Option<&str>) {
+        let target = directory.map(fs_resolve);
+        let ids: Vec<String> = self.sessions.lock().iter().filter(|(_, a)| target.as_ref().is_none_or(|t| fs_resolve(&a.cwd) == *t)).map(|(id, _)| id.clone()).collect();
+        let mut mcp = self.mcp.lock();
+        for id in ids {
+            if let Some(state) = mcp.get_mut(&id) {
+                state.registered.clear();
+            }
+        }
+    }
+
     fn selection(&self, id: &str) -> R<(String, Selection)> {
         self.sessions.lock().get(id).map(|a| (a.cwd.clone(), a.selection.clone())).ok_or_else(|| AcpError::session_not_found(id))
     }
@@ -1054,19 +1296,31 @@ impl Agent {
             Err(e) if e.reloadable() => attempt(&self.reload(&cwd).await?).await?,
             other => other?,
         };
-        match change {
-            Change::Model(m) => {
-                if let Some(a) = self.sessions.lock().get_mut(id) {
-                    a.selection.model = Some(m.clone());
+        // Update the selection before switching so the echoed event is a no-op, and restore it if the switch fails. The
+        // server publishes nothing for a switch to its current value, so only a real change waits for an echo (2.4.3).
+        let switch = self.next_switch.fetch_add(1, Ordering::SeqCst) as u64;
+        let scope = {
+            let mut sessions = self.sessions.lock();
+            sessions.get_mut(id).map(|a| {
+                if !change.held_by(&a.confirmed) {
+                    a.pending.push((switch, change.clone()));
                 }
-                self.client.call("session.switchModel", Req::new().path("sessionID", id).body(json!({"model": m}))).await.map_err(classify)?;
+                a.selection = change.apply_to(&a.selection);
+                a.scope.clone()
+            })
+        };
+        let result = match &change {
+            Change::Model(m) => self.client.call("session.switchModel", Req::new().path("sessionID", id).body(json!({"model": m}))).await,
+            Change::Mode(mode) => self.client.call("session.switchAgent", Req::new().path("sessionID", id).body(json!({"agent": mode}))).await,
+        };
+        if let Err(e) = result {
+            let mut sessions = self.sessions.lock();
+            if let (Some(a), Some(scope)) = (sessions.get_mut(id), scope)
+                && Arc::ptr_eq(&a.scope, &scope)
+            {
+                a.failed(switch, &change);
             }
-            Change::Mode(mode) => {
-                if let Some(a) = self.sessions.lock().get_mut(id) {
-                    a.selection.mode = Some(mode.clone());
-                }
-                self.client.call("session.switchAgent", Req::new().path("sessionID", id).body(json!({"agent": mode}))).await.map_err(classify)?;
-            }
+            return Err(classify(e));
         }
         Ok(())
     }
@@ -1182,32 +1436,13 @@ impl Agent {
                     req = req.query("cursor", json!(c));
                 }
                 let page = self.client.call("session.list", req).await.map_err(classify)?;
-                let iso = |ms: i64| chrono::DateTime::from_timestamp_millis(ms).map(|d| d.format("%Y-%m-%dT%H:%M:%S%.3fZ").to_string()).unwrap_or_default();
                 let sessions: Vec<Value> = page
                     .get("data")
                     .and_then(Value::as_array)
                     .cloned()
                     .unwrap_or_default()
                     .iter()
-                    .map(|session| {
-                        let mut o = Map::new();
-                        o.insert("sessionId".into(), session["id"].clone());
-                        o.insert("cwd".into(), session.pointer("/location/directory").cloned().unwrap_or(Value::Null));
-                        let dirs = listed_directories(session);
-                        if !dirs.is_empty() {
-                            o.insert("additionalDirectories".into(), json!(dirs));
-                        }
-                        let title = session.get("title").and_then(Value::as_str).map(String::from).unwrap_or_else(|| {
-                            format!(
-                                "{} session - {}",
-                                if session.get("parentID").is_some_and(|p| !p.is_null()) { "Child" } else { "New" },
-                                iso(session.pointer("/time/created").and_then(Value::as_i64).unwrap_or(0))
-                            )
-                        });
-                        o.insert("title".into(), json!(title));
-                        o.insert("updatedAt".into(), json!(iso(session.pointer("/time/updated").and_then(Value::as_i64).unwrap_or(0))));
-                        Value::Object(o)
-                    })
+                    .map(listed_session)
                     .collect();
                 let mut out = json!({"sessions": sessions});
                 if let Some(n) = page.pointer("/cursor/next").and_then(Value::as_str) {
@@ -1317,14 +1552,7 @@ impl Agent {
                 .map_err(classify)?;
         }
         // Without resume, a session that went idle after the check keeps the steer queued instead of starting a turn.
-        c.call(
-            "session.prompt",
-            Req::new()
-                .path("sessionID", id)
-                .body(json!({"id": prepared.start_id, "text": prepared.text, "files": prepared.files, "delivery": "steer", "resume": false})),
-        )
-        .await
-        .map_err(classify)?;
+        c.call("session.prompt", Req::new().path("sessionID", id).body(prepared.prompt_body(Some(false)))).await.map_err(classify)?;
         Ok(json!({"outcome": "injected"}))
     }
 
@@ -1354,6 +1582,36 @@ impl Agent {
             }
         }
     }
+}
+
+/// A `session/list` entry.
+fn listed_session(session: &Value) -> Value {
+    let iso = |ms: i64| chrono::DateTime::from_timestamp_millis(ms).map(|d| d.format("%Y-%m-%dT%H:%M:%S%.3fZ").to_string()).unwrap_or_default();
+    let mut o = Map::new();
+    o.insert("sessionId".into(), session["id"].clone());
+    o.insert("cwd".into(), session.pointer("/location/directory").cloned().unwrap_or(Value::Null));
+    let dirs = listed_directories(session);
+    if !dirs.is_empty() {
+        o.insert("additionalDirectories".into(), json!(dirs));
+    }
+    let title = session.get("title").and_then(Value::as_str).map(String::from).unwrap_or_else(|| {
+        format!(
+            "{} session - {}",
+            if session.get("parentID").is_some_and(|p| !p.is_null()) { "Child" } else { "New" },
+            iso(session.pointer("/time/created").and_then(Value::as_i64).unwrap_or(0))
+        )
+    });
+    o.insert("title".into(), json!(title));
+    o.insert("updatedAt".into(), json!(iso(session.pointer("/time/updated").and_then(Value::as_i64).unwrap_or(0))));
+    // Subagent sessions name their parent (2.4.3).
+    if let Some(parent) = session.get("parentID").filter(|p| p.as_str().is_some_and(|p| !p.is_empty())) {
+        let mut child = json!({"id": session["id"], "parentID": parent});
+        if let Some(title) = session.get("title").and_then(Value::as_str).filter(|t| !t.is_empty()) {
+            child["title"] = json!(title);
+        }
+        o.insert("_meta".into(), json!({"opencode/child-session": child}));
+    }
+    Value::Object(o)
 }
 
 static AFTER: std::sync::LazyLock<Mutex<HashMap<String, (String, Catalog)>>> = std::sync::LazyLock::new(Default::default);
@@ -1944,6 +2202,7 @@ impl Agent {
         mut cancelled: watch::Receiver<bool>,
         responded: watch::Receiver<bool>,
     ) -> R<Value> {
+        self.restore_mcp(id, cwd).await?;
         let catalog = self.catalog(cwd).await?;
         let prepared = prepare(&catalog, &blocks)?;
         let caps = *self.caps.lock();
@@ -1988,9 +2247,7 @@ impl Agent {
             let _ = worker.await;
             return Ok(json!({"stopReason": "end_turn", "_meta": {}}));
         } else {
-            c.call("session.prompt", Req::new().path("sessionID", id).body(json!({"id": prepared.start_id, "text": prepared.text, "files": prepared.files, "delivery": "steer"})))
-                .await
-                .map_err(classify)?;
+            c.call("session.prompt", Req::new().path("sessionID", id).body(prepared.prompt_body(None))).await.map_err(classify)?;
         }
         let emit = |outs: Vec<Out>, st_asks: &AskShared| self.emit(&ctx, outs, &ask_tx, st_asks);
         let mut interrupted = false;
@@ -2044,7 +2301,7 @@ impl Agent {
             }
             if ty != "aborted" && ty != "provider.content-filter" {
                 let msg = s(&error, "message");
-                return Err(AcpError::service_failure(if msg.is_empty() { "OpenCode prompt failed" } else { msg }, Some("session"), Some(ty)));
+                return Err(AcpError::service_failure(if msg.is_empty() { "OpenCode prompt failed" } else { msg }, Some("session"), Some(ty)).with_retry_hints(&error));
             }
         }
         // usage update
@@ -2055,10 +2312,13 @@ impl Agent {
             if used > 0
                 && let Some(size) = size
             {
-                match self.client.call("session.get", Req::new().path("sessionID", id)).await {
-                    Ok(v) => {
-                        let cost = v.pointer("/data/cost").cloned().unwrap_or(json!(0));
-                        self.conn.update(id, json!({"sessionUpdate": "usage_update", "used": used, "size": size as i64, "cost": {"amount": cost, "currency": "USD"}}));
+                let (info, subagents) = tokio::join!(self.client.call("session.get", Req::new().path("sessionID", id)), subagent_cost(&self.client, id.to_string()));
+                match info.and_then(|v| Ok((v, subagents?))) {
+                    Ok((v, subagents)) => {
+                        // Subagents record their spend on their own sessions; the session's cost includes them, as the TUI's
+                        // does (2.4.3).
+                        let cost = v.pointer("/data/cost").and_then(Value::as_f64).unwrap_or(0.0) + subagents;
+                        self.conn.update(id, json!({"sessionUpdate": "usage_update", "used": used, "size": size as i64, "cost": {"amount": js_number(cost), "currency": "USD"}}));
                     }
                     Err(e) => tracing::warn!(cause = %e, "ACP usage update failed"),
                 }
@@ -2314,6 +2574,34 @@ impl Agent {
     }
 }
 
+/// `subagentCost`: the cost of a session's subagent sessions, theirs included, page by page.
+fn subagent_cost(client: &Client, id: String) -> std::pin::Pin<Box<dyn std::future::Future<Output = Result<f64, ClientError>> + Send + '_>> {
+    Box::pin(async move {
+        let mut total = 0.0;
+        let mut cursor: Option<String> = None;
+        loop {
+            let req = match &cursor {
+                Some(c) => Req::new().query("cursor", json!(c)).query("limit", json!(100)),
+                None => Req::new().query("parentID", json!(id)).query("limit", json!(100)),
+            };
+            let page = client.call("session.list", req).await?;
+            for child in page.get("data").and_then(Value::as_array).cloned().unwrap_or_default() {
+                let nested = subagent_cost(client, s(&child, "id").to_string()).await?;
+                total += child.get("cost").and_then(Value::as_f64).unwrap_or(0.0) + nested;
+            }
+            match page.pointer("/cursor/next").and_then(Value::as_str) {
+                Some(next) => cursor = Some(next.to_string()),
+                None => return Ok(total),
+            }
+        }
+    })
+}
+
+/// A number as JavaScript prints it: an integral value without a fraction.
+fn js_number(n: f64) -> Value {
+    if n.fract() == 0.0 && n.abs() <= 9_007_199_254_740_991.0 { json!(n as i64) } else { json!(n) }
+}
+
 async fn cancel_form(client: &Client, form: &Value, unshown_question: bool) {
     let mut req = Req::new().path("sessionID", s(form, "sessionID")).path("formID", s(form, "id"));
     if unshown_question {
@@ -2404,16 +2692,11 @@ fn form_schema(form: &Value, caps: Caps) -> Option<Value> {
     if kind != "question" && kind != "websearch.provider" {
         return None;
     }
-    let fields = form.get("fields").and_then(Value::as_array).cloned().unwrap_or_default();
-    let credential = regex::Regex::new(r"(?i)password|passphrase|secret|token|api[_ -]?key|credential|private[_ -]?key").unwrap();
+    let fields: Vec<Value> = form.get("fields").and_then(Value::as_array).cloned().unwrap_or_default().iter().map(elicited).collect();
+    if fields.iter().any(collects_secret) {
+        return None;
+    }
     for f in &fields {
-        let mut texts = vec![s(f, "key").to_string(), s(f, "title").to_string(), s(f, "description").to_string()];
-        if matches!(s(f, "type"), "string" | "multiselect") {
-            texts.extend(f.get("options").and_then(Value::as_array).cloned().unwrap_or_default().iter().map(|o| s(o, "label").to_string()));
-        }
-        if texts.iter().any(|t| !t.is_empty() && credential.is_match(t)) {
-            return None;
-        }
         if s(f, "type") == "external" || f.get("when").and_then(Value::as_array).is_some_and(|w| !w.is_empty()) {
             return None;
         }
@@ -2516,6 +2799,42 @@ fn form_schema(form: &Value, caps: Caps) -> Option<Value> {
     Some(json!({"type": "object", "properties": properties, "required": visible.iter().filter(|f| f.get("required") == Some(&json!(true))).map(|f| f.get("key")).collect::<Vec<_>>()}))
 }
 
+/// `credentialLike(field)`: the key, title, description or an option label reads like a secret.
+fn credential_like(f: &Value) -> bool {
+    static CREDENTIAL: std::sync::LazyLock<regex::Regex> =
+        std::sync::LazyLock::new(|| regex::Regex::new(r"(?i)password|passphrase|secret|token|api[_ -]?key|credential|private[_ -]?key").unwrap());
+    let mut texts = vec![f.get("key"), f.get("title"), f.get("description")];
+    let options = f.get("options").and_then(Value::as_array);
+    if matches!(s(f, "type"), "string" | "multiselect") {
+        texts.extend(options.into_iter().flatten().map(|o| o.get("label")));
+    }
+    texts.into_iter().flatten().filter_map(Value::as_str).any(|t| CREDENTIAL.is_match(t))
+}
+
+/// `isSelect(field)`: a string or multiselect field with options.
+fn is_select(f: &Value) -> bool {
+    matches!(s(f, "type"), "string" | "multiselect") && (s(f, "type") == "multiselect" || f.get("options").is_some())
+}
+
+/// `elicited(field)`: a choice can't carry a secret, so a choice worded like one is still asked, without its typed
+/// answer (2.4.3).
+fn elicited(f: &Value) -> Value {
+    if !is_select(f) || f.get("custom") != Some(&json!(true)) || !credential_like(f) {
+        return f.clone();
+    }
+    let mut f = f.clone();
+    f["custom"] = json!(false);
+    f
+}
+
+/// `collectsSecret(field)`
+fn collects_secret(f: &Value) -> bool {
+    if s(f, "type") == "boolean" || (is_select(f) && f.get("custom") != Some(&json!(true))) {
+        return false;
+    }
+    credential_like(f)
+}
+
 fn reorder_type(v: Value) -> Value {
     let Value::Object(mut o) = v else { return v };
     let mut out = Map::new();
@@ -2530,7 +2849,7 @@ fn reorder_type(v: Value) -> Value {
 fn form_answer(form: &Value, content: &Value) -> Option<Value> {
     let content = content.as_object()?;
     let mut out = Map::new();
-    for f in form.get("fields").and_then(Value::as_array).cloned().unwrap_or_default() {
+    for f in form.get("fields").and_then(Value::as_array).cloned().unwrap_or_default().iter().map(elicited) {
         let key = s(&f, "key").to_string();
         let value = if s(&f, "type") != "external" && f.get("hidden") == Some(&json!(true)) {
             f.get("default").cloned()
@@ -2570,15 +2889,19 @@ async fn watch_events(agent: Arc<Agent>) {
         match ty.as_str() {
             "session.model.selected" | "session.agent.selected" => {
                 let sid = s(&data, "sessionID").to_string();
+                let change = if ty == "session.model.selected" {
+                    Change::Model(data.get("model").cloned().unwrap_or(Value::Null))
+                } else {
+                    Change::Mode(s(&data, "agent").to_string())
+                };
                 let before = {
                     let mut sessions = agent.sessions.lock();
                     let Some(a) = sessions.get_mut(&sid) else { continue };
-                    let before = (a.cwd.clone(), a.selection.clone());
-                    if ty == "session.model.selected" {
-                        a.selection.model = data.get("model").cloned();
-                    } else {
-                        a.selection.mode = data.get("agent").and_then(Value::as_str).map(String::from);
+                    if !a.echoed(&change) {
+                        continue;
                     }
+                    let before = (a.cwd.clone(), a.selection.clone());
+                    a.selection = change.apply_to(&a.selection);
                     (before, a.selection.clone())
                 };
                 let ((cwd, old), new) = before;
@@ -2589,7 +2912,14 @@ async fn watch_events(agent: Arc<Agent>) {
                     }
                 }
             }
-            "model.updated" | "agent.updated" | "command.updated" => {
+            "session.renamed" => {
+                let sid = s(&data, "sessionID");
+                if agent.sessions.lock().contains_key(sid) {
+                    agent.conn.update(sid, json!({"sessionUpdate": "session_info_update", "title": data.get("title")}));
+                }
+            }
+            "location.shutdown" => agent.location_shutdown(event.pointer("/location/directory").and_then(Value::as_str)),
+            "model.updated" | "agent.updated" | "command.updated" | "skill.updated" | "provider.updated" => {
                 let dir = event.pointer("/location/directory").and_then(Value::as_str).map(fs_resolve);
                 let attached: Vec<(String, String, Selection)> = agent.sessions.lock().iter().map(|(id, a)| (id.clone(), a.cwd.clone(), a.selection.clone())).collect();
                 let cwds: HashSet<String> = attached.iter().map(|(_, c, _)| c.clone()).filter(|c| dir.as_ref().is_none_or(|d| fs_resolve(c) == *d)).collect();
@@ -2634,6 +2964,7 @@ pub async fn run(global: &Global, input: &Input) -> anyhow::Result<i32> {
         catalogs: tokio::sync::Mutex::new(HashMap::new()),
         sessions: Mutex::new(HashMap::new()),
         mcp: Mutex::new(HashMap::new()),
+        next_switch: AtomicI64::new(0),
         turns: Mutex::new(HashMap::new()),
         prompt_requests: Mutex::new(HashMap::new()),
         unprompted: Mutex::new(HashSet::new()),
@@ -2777,6 +3108,7 @@ mod tests {
             modes: vec![json!({"id": "build", "name": "Build", "description": ""}), json!({"id": "plan", "name": "Plan", "description": "Plans"})],
             default_mode: "build".into(),
             commands: vec![json!({"name": "review"})],
+            ..Default::default()
         }
     }
 
@@ -3299,5 +3631,254 @@ mod tests {
         assert!(form_schema(&form, Caps::default()).is_none());
         let a = form_answer(&form, &json!({"q0": "Bun", "q1": ["Fast"], "q1_custom": "Small"})).unwrap();
         assert_eq!(a, json!({"q0": "Bun", "q1": ["Fast", "Small"]}));
+    }
+
+    // 2.4.3 (`config-option.test.ts`, #64785)
+    #[test]
+    fn labels_models_with_their_providers_display_name_or_its_id() {
+        let c = Catalog { provider_names: HashMap::from([("a".to_string(), "Provider A".to_string())]), ..catalog() };
+        let opts = config_options(&c, &Selection::default());
+        assert_eq!(opts[0]["options"], json!([{"value": "a/m1", "name": "Provider A / One"}, {"value": "b/m2", "name": "b / Two"}]));
+    }
+
+    // 2.4.3 (`prompt.test.ts`, #60434)
+    #[test]
+    fn offers_skills_as_commands_and_attaches_the_skill_a_prompt_names() {
+        let c = Catalog { skills: vec![json!({"id": "aws", "name": "aws", "description": "AWS observability"}), json!({"id": "notes", "name": "notes"})], ..catalog() };
+        assert_eq!(
+            available_commands(&c),
+            json!([
+                {"name": "review", "description": ""},
+                {"name": "compact", "description": "Compact the session"},
+                {"name": "aws", "description": "AWS observability"},
+                {"name": "notes", "description": ""},
+            ])
+        );
+        let p = prepare(&c, &[json!({"type": "text", "text": "/aws check the logs"})]).ok().unwrap();
+        assert!(p.command.is_none());
+        assert_eq!(p.skills, vec![json!({"id": "aws"})]);
+        let body = p.prompt_body(None);
+        assert_eq!(body["text"], "/aws check the logs");
+        assert_eq!(body["skills"], json!([{"id": "aws"}]));
+        assert_eq!(body.as_object().unwrap().keys().collect::<Vec<_>>(), ["id", "text", "files", "skills", "delivery"]);
+        let p = prepare(&c, &[json!({"type": "text", "text": "aws /notes"})]).ok().unwrap();
+        assert!(p.skills.is_empty());
+        assert!(p.prompt_body(Some(false)).get("skills").is_none());
+        assert_eq!(p.prompt_body(Some(false))["resume"], false);
+    }
+
+    // 2.4.3 (`prompt.test.ts`, #65715): a slash command's own failure message; an unknown command is the prompt's fault.
+    #[test]
+    fn maps_command_errors() {
+        let e = classify(ClientError::Declared {
+            status: 500,
+            body: json!({"_tag": "CommandExecutionError", "command": "review", "message": "Usage: /review <target>"}),
+        });
+        assert_eq!((e.code, e.message.as_str(), &e.data), (-32603, "Internal error: Usage: /review <target>", &json!({"service": "command", "errorName": "CommandExecutionError"})));
+        let e = classify(ClientError::Declared { status: 404, body: json!({"_tag": "CommandNotFoundError", "command": "nope", "message": "Command not found: nope"}) });
+        assert_eq!((e.code, e.message.as_str(), &e.data), (-32602, "Invalid params: Command not found: nope", &json!({"field": "prompt"})));
+    }
+
+    // 2.4.3 (`prompt.test.ts`, #65520)
+    #[test]
+    fn service_failures_carry_the_providers_status_and_retry_delay() {
+        let error = json!({"type": "provider.rate-limit", "message": "Rate limit reached", "status": 429, "retryAfterMs": 60000});
+        let e = AcpError::service_failure("Rate limit reached", Some("session"), Some("provider.rate-limit")).with_retry_hints(&error);
+        assert_eq!(e.message, "Internal error: Rate limit reached");
+        assert_eq!(serde_json::to_string(&e.data).unwrap(), r#"{"service":"session","errorName":"provider.rate-limit","status":429,"retryAfterMs":60000}"#);
+        let e = AcpError::service_failure("Overloaded", Some("session"), Some("provider.unavailable")).with_retry_hints(&json!({"type": "provider.unavailable", "status": 503}));
+        assert_eq!(e.data, json!({"service": "session", "errorName": "provider.unavailable", "status": 503}));
+    }
+
+    // 2.4.3 (`content.test.ts`, #64687)
+    #[test]
+    fn attaches_an_embedded_blob_without_a_mime_type_inferring_it_from_the_name() {
+        let parts = prompt_parts(&[
+            json!({"type": "resource", "resource": {"uri": "mcp://context/report.pdf", "blob": "JVBERi0xLjQK"}}),
+            json!({"type": "resource", "resource": {"uri": "mcp://context/blob", "blob": "AAAA"}}),
+        ]);
+        let files: Vec<_> = parts.iter().map(|p| match p {
+            Part::File { url, filename, mime } => (url.as_str(), filename.as_str(), mime.as_str()),
+            _ => panic!("expected a file"),
+        }).collect();
+        assert_eq!(files, [("data:application/pdf;base64,JVBERi0xLjQK", "report.pdf", "application/pdf"), ("data:application/octet-stream;base64,AAAA", "blob", "application/octet-stream")]);
+        // Bun's table where it differs from mime-db, without parameters.
+        assert_eq!(bun_file_type("a.ts"), "text/javascript");
+        assert_eq!(bun_file_type("A.PDF"), "application/pdf");
+        assert_eq!(bun_file_type("a.txt"), "text/plain");
+        assert_eq!(bun_file_type("json"), "application/octet-stream");
+        assert_eq!(bun_file_type(".bashrc"), "application/octet-stream");
+        assert!(BUN_MIME_OVERRIDES.windows(2).all(|w| w[0].0 < w[1].0));
+    }
+
+    // 2.4.3 (`content.test.ts`, #60298)
+    #[test]
+    fn attaches_local_resource_links_under_every_file_uri_spelling() {
+        for uri in ["file:/tmp/a.txt", "file:///tmp/a.txt"] {
+            let Part::File { url, filename, mime } = resource_link_to_part(uri, Some("a.txt"), Some("text/plain")) else { panic!("expected a file") };
+            assert_eq!((url.as_str(), filename.as_str(), mime.as_str()), ("file:///tmp/a.txt", "a.txt", "text/plain"));
+        }
+    }
+
+    // 2.4.3 (`content.test.ts`, #59792)
+    #[test]
+    fn decodes_attachment_names_once() {
+        let parts = prompt_parts(&[
+            json!({"type": "image", "data": "", "mimeType": "image/png", "uri": "file:///tmp/photo%201.png"}),
+            json!({"type": "resource", "resource": {"uri": "file:///tmp/caf%C3%A9%20%231.bin", "mimeType": "application/octet-stream", "blob": "AAAA"}}),
+            json!({"type": "image", "data": "", "mimeType": "image/png", "uri": "zed:///agent/file?path=%2Ftmp%2Fodd%2520name.png"}),
+        ]);
+        let names: Vec<_> = parts.iter().map(|p| if let Part::File { filename, .. } = p { filename.as_str() } else { "" }).collect();
+        assert_eq!(names, ["photo 1.png", "café #1.bin", "odd%20name.png"]);
+        // A malformed escape keeps the name as it is; a non-Zed URL's `path` query is not a name.
+        assert_eq!(filename_from_uri("https://x/a%zz.txt").as_deref(), Some("a%zz.txt"));
+        assert_eq!(filename_from_uri("https://x/dir/report.pdf?path=/other.txt").as_deref(), Some("report.pdf"));
+        assert_eq!(filename_from_uri("https://x/dir/").as_deref(), Some("dir"));
+        let chunk = file_chunk("data:image/png;base64,AAAA", Some("photo 1.png"), "image/png").unwrap();
+        assert_eq!(chunk["uri"], json!(url::Url::from_file_path(std::env::current_dir().unwrap().join("photo 1.png")).unwrap().to_string()));
+        assert!(chunk["uri"].as_str().unwrap().ends_with("/photo%201.png"));
+    }
+
+    // 2.4.3 (`elicitation.test.ts`, #61283)
+    #[test]
+    fn asks_a_choice_worded_like_a_credential_without_its_typed_answer() {
+        let caps = Caps { form_elicitation: true, ..Default::default() };
+        let form = |fields: Value| json!({"id": "f", "sessionID": "ses_1", "title": "Q", "metadata": {"kind": "question"}, "fields": fields});
+        let choice = |custom: bool| {
+            form(json!([
+                {"key": "q0", "title": "Token", "description": "Which API token should I use?", "type": "string",
+                 "options": [{"value": "alpha", "label": "Alpha"}, {"value": "beta", "label": "Beta"}], "custom": custom},
+                {"key": "q1", "title": "Rotate secrets?", "type": "boolean"},
+            ]))
+        };
+        let expected = json!({"type": "object", "properties": {
+            "q0": {"type": "string", "title": "Token", "description": "Which API token should I use?", "oneOf": [{"const": "alpha", "title": "Alpha"}, {"const": "beta", "title": "Beta"}]},
+            "q1": {"type": "boolean", "title": "Rotate secrets?"},
+        }, "required": []});
+        assert_eq!(form_schema(&choice(true), caps), Some(expected.clone()));
+        assert_eq!(form_schema(&choice(false), caps), Some(expected));
+        // The typed answer of such a choice is not taken either.
+        assert_eq!(form_answer(&choice(true), &json!({"q0": "alpha", "q0_custom": "my-token", "q1": true})), Some(json!({"q0": "alpha", "q1": true})));
+        let runtime = form(json!([{"key": "q0", "title": "Runtime", "type": "string", "options": [{"value": "bun", "label": "Bun"}], "custom": true}]));
+        assert!(form_schema(&runtime, caps).unwrap()["properties"].get("q0_custom").is_some());
+        for fields in [
+            json!([{"key": "q0", "title": "GitHub token", "type": "string"}]),
+            json!([{"key": "q0", "title": "Password", "type": "string", "hidden": true, "default": ""}]),
+            json!([{"key": "q0", "title": "Setup", "description": "Paste your API key", "type": "string"}]),
+            json!([{"key": "q0", "title": "Token count", "type": "integer"}]),
+        ] {
+            assert_eq!(form_schema(&form(fields), caps), None);
+        }
+        // A choice whose option reads like a credential is asked now.
+        assert!(form_schema(&form(json!([{"key": "q0", "title": "Setup", "type": "string", "options": [{"value": "a", "label": "Use my access token"}]}])), caps).is_some());
+    }
+
+    fn attached() -> Attached {
+        Attached { cwd: "/w".into(), selection: Selection::default(), confirmed: Selection::default(), pending: vec![], scope: Arc::new(watch::channel(false).0) }
+    }
+
+    fn model(id: &str, variant: Option<&str>) -> Change {
+        let mut m = json!({"providerID": "test", "id": id});
+        if let Some(v) = variant {
+            m["variant"] = json!(v);
+        }
+        Change::Model(m)
+    }
+
+    // 2.4.3 (`catalog.test.ts`, #60316): a late echo of an earlier switch leaves the newest selection alone, and
+    // another client's switch still reaches this one once its own switches are echoed.
+    #[test]
+    fn answers_with_the_newest_selection_when_an_earlier_switchs_echo_lands_late() {
+        let mut a = attached();
+        for (n, change) in [(1, model("second-model", None)), (2, model("test-model", None))] {
+            a.pending.push((n, change.clone()));
+            a.selection = change.apply_to(&a.selection);
+        }
+        assert!(!a.echoed(&model("second-model", None)));
+        assert_eq!(a.selection.model, Some(json!({"providerID": "test", "id": "test-model"})));
+        let high = model("test-model", Some("high"));
+        assert!(!high.held_by(&a.confirmed));
+        a.pending.push((3, high.clone()));
+        a.selection = high.apply_to(&a.selection);
+        assert!(!a.echoed(&model("test-model", None)));
+        assert!(!a.echoed(&high));
+        assert!(a.pending.is_empty());
+        assert!(a.echoed(&model("second-model", None)));
+        // A missing variant is the default one; a mode echo leaves a pending model switch alone.
+        assert!(model("m", None).held_by(&model("m", Some("default")).apply_to(&Selection::default())));
+        a.pending.push((4, model("x", None)));
+        assert!(a.echoed(&Change::Mode("plan".into())));
+        assert!(!a.echoed(&model("y", None)));
+    }
+
+    // 2.4.3 (`catalog.test.ts`, #59789): a failed switch restores the selection.
+    #[test]
+    fn keeps_the_previous_selection_when_a_model_or_agent_switch_fails() {
+        let mut a = attached();
+        a.confirmed = Selection { model: Some(json!({"providerID": "test", "id": "test-model"})), mode: Some("build".into()) };
+        a.selection = a.confirmed.clone();
+        let high = model("test-model", Some("high"));
+        a.pending.push((1, high.clone()));
+        a.selection = high.apply_to(&a.selection);
+        let second = model("second-model", None);
+        a.pending.push((2, second.clone()));
+        a.selection = second.apply_to(&a.selection);
+        a.failed(2, &second);
+        assert_eq!(a.selection.model, Some(json!({"providerID": "test", "id": "test-model", "variant": "high"})));
+        let plan = Change::Mode("plan".into());
+        a.selection = plan.apply_to(&a.selection);
+        a.failed(3, &plan);
+        assert_eq!(a.selection.mode.as_deref(), Some("build"));
+        a.pending.clear();
+        a.failed(5, &high);
+        assert_eq!(a.selection.model, Some(json!({"providerID": "test", "id": "test-model"})));
+    }
+
+    // 2.4.3 (`session.test.ts`, #59406)
+    #[test]
+    fn links_subagent_sessions_to_their_parent_in_session_list() {
+        let session = |id: &str, parent: Option<&str>| {
+            let mut s = json!({"id": id, "title": format!("Session {id}"), "location": {"directory": "/workspace"}, "time": {"created": 0, "updated": 1}});
+            if let Some(p) = parent {
+                s["parentID"] = json!(p);
+            }
+            s
+        };
+        assert_eq!(listed_session(&session("ses_root", None)).get("_meta"), None);
+        assert_eq!(
+            listed_session(&session("ses_child", Some("ses_root")))["_meta"],
+            json!({"opencode/child-session": {"id": "ses_child", "parentID": "ses_root", "title": "Session ses_child"}})
+        );
+    }
+
+    // 2.4.3 (`prompt.test.ts`, #65616): the cost of a session's subagents, theirs included, page by page.
+    #[tokio::test]
+    async fn sums_the_cost_of_subagent_sessions() {
+        use axum::{Router, extract::Query, routing::get};
+        let sessions = [("ses_child", "ses_root", 100.0), ("ses_grandchild", "ses_child", 0.5), ("ses_second", "ses_root", 0.25), ("ses_other", "ses_none", 1000.0)];
+        let app = Router::new().route(
+            "/api/session",
+            get(move |Query(q): Query<HashMap<String, String>>| async move {
+                // One child per page, the cursor naming the parent and the position.
+                let (parent, skip) = match q.get("cursor") {
+                    Some(c) => {
+                        let (p, n) = c.split_once(':').unwrap();
+                        (p.to_string(), n.parse::<usize>().unwrap())
+                    }
+                    None => (q.get("parentID").cloned().unwrap_or_default(), 0),
+                };
+                let children: Vec<_> = sessions.iter().filter(|(_, p, _)| *p == parent).collect();
+                let data: Vec<Value> = children.iter().skip(skip).take(1).map(|(id, _, cost)| json!({"id": id, "cost": cost})).collect();
+                let next = (skip + 1 < children.len()).then(|| format!("{parent}:{}", skip + 1));
+                axum::Json(json!({"data": data, "cursor": {"next": next}}))
+            }),
+        );
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let url = format!("http://{}", listener.local_addr().unwrap());
+        tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+        let client = Client::new(&crate::client::Endpoint { url, password: None });
+        assert_eq!(subagent_cost(&client, "ses_root".into()).await.unwrap(), 100.75);
+        assert_eq!(js_number(4.0 + 100.75), json!(104.75));
+        assert_eq!(js_number(4.0), json!(4));
     }
 }
