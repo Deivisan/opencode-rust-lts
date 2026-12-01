@@ -329,3 +329,29 @@ Filled in as batches land.
   them, five spread programs join `psychoscript-0.3.0.json` and its two Buffer gap notes are gone, and one
   `vm-2.3.0.json` case (a comparator returning `1n`) carries a "2.4.3 has BigInt" gap note. Left for S9c:
   `BigInt.prototype.toLocaleString` with locales and options (it formats en-US, as `Number`'s does today).
+- **S9c** (done): `Number.prototype.toLocaleString` and `BigInt.prototype.toLocaleString` take locales and options and
+  format as Bun's `Intl.NumberFormat` (`stdlib::number_format`), and `Array.prototype.toLocaleString` hands each element
+  the locales and options; `null` locales or options give `TypeError: Cannot convert undefined or null to object.`
+  0.3.0 gives programs no `Intl` global (its `stdlib/locale.js` only calls the host's), so none is added. Followed:
+  JavaScriptCore's option order and messages (`currency must be a string`, `roundingIncrement must be one of 1, 2, 5,
+  …`, `Computed minimumFractionDigits is larger than maximumFractionDigits`, a symbol or BigInt option refused), ICU's
+  rounding (the nine `roundingMode`s, `roundingIncrement`, `roundingPriority`, `trailingZeroDisplay`, compact's
+  two-significant-digit default, a double's shortest digits as JavaScript picks them, and ICU's quick approximation of
+  a double where it divides by an increment other than 1 or 5), standard, scientific, engineering and compact notation
+  (carrying into the next power, `mille` for an exact French 1000), the five sign displays, `useGrouping` with each
+  style's grouping (en-IN's accounting groups by three), percent, currency (symbol, narrow symbol, code and name;
+  accounting; ICU's currency spacing; each currency's digits, in standard notation only) and unit styles (the 45
+  sanctioned units and their `-per-` compounds), CLDR's plural rules as ICU applies them (a compact pattern by the
+  compacted number, a long name by the whole number, scientific names with the exponent as operand `e`, `many` tried
+  first, the integer part as a double), and numbering systems (`-u-nu-` or `numberingSystem`). The data
+  (`stdlib/intl_number_data.rs`, 0.9 MB) is generated from Bun 1.4.4 by `tests/recorder/intl-number-data.ts` for the
+  20 locales dates have, and another locale formats as the nearest of them, as dates do (`zh-Hant` now resolves to
+  `zh-TW` for both). 650 programs (about 73,000 calls; 100 of the programs are seeded random option sets) are recorded
+  through 2.4.3's Code Mode (`psychoscript-0.3.0-number-format.json`): 638 identical, and the 12 that format a locale
+  without data (`de-AT`, `de-CH`, `fr-CH`, `it-CH`, `pt-PT`, `es-AR`, `es-419`, `zh-HK`, `en-ZA`, `ar-EG`, `hi-IN`,
+  `tr-TR`) carry a gap note. A further 900 random programs (108,000 calls) recorded the same way while porting all
+  matched and are not kept. `cargo test -p oc-codemode`: 200 passed. A compound unit is its numerator's pattern
+  wrapped in its denominator's text, with Bun's own patterns kept where that differs (599 across the 20 locales).
+  Approximate: locales outside the 20, and numbering systems: `arab` and `arabext` have their own symbols and affixes,
+  the others change only the digits and keep the locale's symbols, which matched for the ones recorded (`thai`, `deva`,
+  `beng`, `hanidec`, `fullwide`, `mathbold`, `tamldec`) but is not checked for every system.
