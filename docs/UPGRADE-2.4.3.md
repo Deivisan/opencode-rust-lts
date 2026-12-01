@@ -241,3 +241,23 @@ Filled in as batches land.
   skill-aware `instructions` are not ported; upstream's "stops waiting for a server whose registration failed" has no
   counterpart (ocd's registration can't fail); a shared connection's client is hidden from a Location once the slot
   reconnects under it, as upstream does, which only a session expiry on a shared connection (never modern) could cause.
+- **S6** (done): ACP model options are named `<provider name> / <model name>` (the provider list joins the catalog);
+  skills that no command or `compact` claims are offered as slash commands and a `/skill` prompt (turn or steer)
+  sends `skills: [{id}]`; `skill.updated` and `provider.updated` reload the catalog. `session.renamed` is pushed as
+  `session_info_update`, `session/list` gives subagent sessions `_meta["opencode/child-session"]`, and a session
+  loads when the cwd's project (`location.get`, not `global`) is the session's, the refusal's data naming its
+  `directory`. A `location.shutdown` forgets which MCP servers were added there, so the next prompt adds the
+  session's servers again. Model and mode switches are tracked until their echo: a late echo of this client's
+  earlier switch is ignored, another client's still updates the options, and a failed switch restores the newest
+  switch in flight or the confirmed value. `CommandNotFoundError` is invalid params (`field: prompt`),
+  `CommandExecutionError` a service failure with the command's message, and session failures carry the provider's
+  `status` and `retryAfterMs`. The usage cost adds every subagent session's cost, recursively and page by page. An
+  embedded blob without `mimeType` takes Bun's type for its name (mime-db with Bun 1.4's 104 differences, else
+  `application/octet-stream`), `file:/path` links become `file:///path`, a URL's last path segment is
+  percent-decoded once (Zed's `path` query as it is), and a choice field worded like a credential is asked without
+  its custom answer. The patch tool's add preview already kept its text as written (S1). Upstream's new ACP tests
+  are ported as unit tests (`acp::tests`, 12; the late-echo, failed-switch and cost tests on the state they act
+  on) and in `tests/acp.rs` (option names, skills among the commands, the directory in the refusal). Side by side
+  with the 2.4.3 binary: the `acp` group with the three new `acp243` scenarios (a failing `/goal` among them) is 7
+  of 7 identical. Left: no side-by-side check of the switch echo tracking or the MCP re-add after a Location shutdown
+  (a client can't make a switch fail or a Location shut down); their unit tests stand in.
