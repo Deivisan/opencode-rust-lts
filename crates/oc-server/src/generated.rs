@@ -18926,7 +18926,7 @@ pub(crate) async fn dispatch(
         }
         Op::ExperimentalPushDeviceRegister => {
             let req = ExperimentalPushDeviceRegisterRequest {
-                device_id: call.path_str("deviceID", None)?,
+                device_id: call.path_str("deviceID", Some("^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"))?,
                 body: call.json_body_for("experimental.push.device.register")?,
             };
             let out = backend.experimental_push_device_register(&call.ctx, req).await?;
@@ -18934,7 +18934,7 @@ pub(crate) async fn dispatch(
         }
         Op::ExperimentalPushDeviceRemove => {
             let req = ExperimentalPushDeviceRemoveRequest {
-                device_id: call.path_str("deviceID", None)?,
+                device_id: call.path_str("deviceID", Some("^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"))?,
             };
             let out = backend.experimental_push_device_remove(&call.ctx, req).await?;
             let () = out;
@@ -18942,7 +18942,7 @@ pub(crate) async fn dispatch(
         }
         Op::ExperimentalPushDeviceUpdate => {
             let req = ExperimentalPushDeviceUpdateRequest {
-                device_id: call.path_str("deviceID", None)?,
+                device_id: call.path_str("deviceID", Some("^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"))?,
                 body: call.json_body_for("experimental.push.device.update")?,
             };
             let out = backend.experimental_push_device_update(&call.ctx, req).await?;
@@ -18950,7 +18950,7 @@ pub(crate) async fn dispatch(
         }
         Op::ExperimentalPushDeviceSessionSet => {
             let req = ExperimentalPushDeviceSessionSetRequest {
-                device_id: call.path_str("deviceID", None)?,
+                device_id: call.path_str("deviceID", Some("^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"))?,
                 session_id: call.path_str("sessionID", Some("^ses"))?,
                 body: call.json_body_for("experimental.push.device.session.set")?,
             };
@@ -18959,7 +18959,7 @@ pub(crate) async fn dispatch(
         }
         Op::ExperimentalPushDeviceSessionRemove => {
             let req = ExperimentalPushDeviceSessionRemoveRequest {
-                device_id: call.path_str("deviceID", None)?,
+                device_id: call.path_str("deviceID", Some("^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"))?,
                 session_id: call.path_str("sessionID", Some("^ses"))?,
             };
             let out = backend.experimental_push_device_session_remove(&call.ctx, req).await?;

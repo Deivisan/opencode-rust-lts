@@ -32,6 +32,27 @@ fn stream_not_found() -> ApiError {
     ApiError::invalid_request("No open event stream has this ID").with_kind("stream_not_found").with_field("stream")
 }
 
+/// `PushList` errors as the push routes answer them: `400 InvalidRequestError` with the reason, or
+/// `404 PushDeviceNotFoundError`.
+fn push_error(error: oc_core::push::list::ListError) -> ApiError {
+    use oc_core::push::list::ListError;
+    let message = error.to_string();
+    match error {
+        ListError::Invalid(reason) => ApiError::invalid_request(reason),
+        ListError::NotFound(id) => ApiError::typed(PushDeviceNotFoundErrorEncoded { tag: LitPushDeviceNotFoundError, device_id: id, message }),
+    }
+}
+
+impl Engine {
+    /// A subagent's notifications follow its top-level session's bell, so a bell on the subagent would do nothing.
+    fn reject_subagent_bell(&self, session_id: &str) -> Result<(), ApiError> {
+        if self.app.sessions.get(session_id).ok().is_some_and(|session| session.parent_id.is_some()) {
+            return Err(ApiError::invalid_request("Set the bell on the top-level session, not on a subagent"));
+        }
+        Ok(())
+    }
+}
+
 /// Not available until oc-core grows the service (documented in README).
 fn unavailable(service: &str) -> ApiError {
     ApiError::service_unavailable(format!("{service} is not available in this server yet"), Some(service.to_string()))
@@ -1490,6 +1511,52 @@ impl Backend for Engine {
 
     async fn experimental_space_reset(&self, _ctx: &RequestContext, _req: ExperimentalSpaceResetRequest) -> Result<(), ApiError> {
         self.spaces.reset_epoch().map_err(defect_chain)
+    }
+
+    // ---- experimental push (2.4.3 `handlers/push.ts`) ----------------------------------------
+
+    async fn experimental_push_get(&self, _ctx: &RequestContext, _req: ExperimentalPushGetRequest) -> Result<PushInfo, ApiError> {
+        conv(self.push.list.info().map_err(defect_chain)?)
+    }
+
+    async fn experimental_push_device_register(&self, _ctx: &RequestContext, req: ExperimentalPushDeviceRegisterRequest) -> Result<PushRegistered, ApiError> {
+        let input: oc_core::push::list::Register = conv(req.body)?;
+        let public_key = self.push.list.register(&req.device_id, &input).map_err(defect_chain)?.map_err(push_error)?;
+        Ok(PushRegistered { public_key })
+    }
+
+    async fn experimental_push_device_remove(&self, _ctx: &RequestContext, req: ExperimentalPushDeviceRemoveRequest) -> Result<(), ApiError> {
+        self.push.list.remove(&req.device_id).map_err(defect_chain)
+    }
+
+    async fn experimental_push_device_update(&self, _ctx: &RequestContext, req: ExperimentalPushDeviceUpdateRequest) -> Result<PushDevice, ApiError> {
+        let patch: oc_core::push::list::DevicePatch = conv(req.body)?;
+        conv(self.push.list.update(&req.device_id, &patch).map_err(defect_chain)?.map_err(push_error)?)
+    }
+
+    async fn experimental_push_device_session_set(&self, _ctx: &RequestContext, req: ExperimentalPushDeviceSessionSetRequest) -> Result<PushBell, ApiError> {
+        self.reject_subagent_bell(&req.session_id)?;
+        let bell: oc_core::push::list::Bell = conv(req.body)?;
+        conv(self.push.list.set_device_bell(&req.device_id, &req.session_id, &bell).map_err(defect_chain)?.map_err(push_error)?)
+    }
+
+    async fn experimental_push_device_session_remove(&self, _ctx: &RequestContext, req: ExperimentalPushDeviceSessionRemoveRequest) -> Result<(), ApiError> {
+        self.push.list.remove_device_bell(&req.device_id, &req.session_id).map_err(defect_chain)?.map_err(push_error)
+    }
+
+    async fn experimental_push_session_set(&self, _ctx: &RequestContext, req: ExperimentalPushSessionSetRequest) -> Result<PushBell, ApiError> {
+        self.reject_subagent_bell(&req.session_id)?;
+        let bell: oc_core::push::list::Bell = conv(req.body)?;
+        conv(self.push.list.set_session_bell(&req.session_id, &bell).map_err(defect_chain)?.map_err(push_error)?)
+    }
+
+    async fn experimental_push_session_remove(&self, _ctx: &RequestContext, req: ExperimentalPushSessionRemoveRequest) -> Result<(), ApiError> {
+        self.push.list.remove_session_bell(&req.session_id).map_err(defect_chain)
+    }
+
+    async fn experimental_push_settings_set(&self, _ctx: &RequestContext, req: ExperimentalPushSettingsSetRequest) -> Result<PushSettings, ApiError> {
+        let settings: oc_core::push::list::Settings = conv(req.body)?;
+        conv(self.push.list.set_settings(&settings).map_err(defect_chain)?.map_err(push_error)?)
     }
 
     // ---- pty / shell / persistent pty (TODO(core)) --------------------------------------------

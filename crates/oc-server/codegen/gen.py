@@ -35,6 +35,12 @@ from collections import OrderedDict
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
+# String patterns the server checks that the document leaves out (`Schema.isPattern` with a full regular expression
+# exports no `pattern`): `Push.DeviceID` (2.4.3 schema/push.ts), a lowercase canonical UUID.
+UNEXPORTED_PATTERNS = {
+    "Push.DeviceID": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+}
+
 SPEC_PATH = sys.argv[1] if len(sys.argv) > 1 else os.path.join(ROOT, "assets", "openapi.json")
 OUT_PATH = sys.argv[2] if len(sys.argv) > 2 else os.path.join(HERE, "..", "src", "generated.rs")
 
@@ -772,6 +778,8 @@ for info in op_infos:
         if "$ref" in inner:
             resolved = SCHEMAS[ref_name(inner["$ref"])]
         pattern = resolved.get("pattern") if isinstance(resolved, dict) else None
+        if pattern is None and "$ref" in inner:
+            pattern = UNEXPORTED_PATTERNS.get(ref_name(inner["$ref"]))
         num = QUERY_NUMERIC.get((oid, name))
         if loc == "path":
             ty, _ = g.rtype(inner, P + pascal(name))

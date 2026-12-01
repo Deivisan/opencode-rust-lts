@@ -40,6 +40,8 @@ pub struct Engine {
     pub automations: Arc<oc_core::automation::Automations>,
     /// Experimental spaces (`SpaceStore`): their rows in the `space` table and the event streams that follow them.
     pub spaces: crate::spaces::SpaceStore,
+    /// Push notifications for the mobile apps: the phones, the relay sender and the bus watcher.
+    pub push: Arc<oc_core::push::Push>,
 }
 
 /// `KvStore` over the `kv` table.
@@ -93,6 +95,7 @@ impl Engine {
             persistent: tokio::sync::OnceCell::new(),
             persistent_options: Mutex::new(None),
             spaces: crate::spaces::SpaceStore::new(app_ref.db.clone()),
+            push: oc_core::push::Push::for_app(&app_ref),
         });
         engine.install_projector();
         engine.install_reloads();
@@ -100,6 +103,7 @@ impl Engine {
         engine.install_credential_observer();
         engine.install_wellknown();
         engine.install_session_mover();
+        engine.push.watch(&engine.app);
         engine
     }
 
@@ -126,6 +130,7 @@ impl Engine {
             persistent: tokio::sync::OnceCell::new(),
             persistent_options: Mutex::new(None),
             spaces: crate::spaces::SpaceStore::new(app_ref.db.clone()),
+            push: oc_core::push::Push::for_app(&app_ref),
         });
         engine.install_projector();
         engine.install_reloads();
@@ -133,6 +138,7 @@ impl Engine {
         engine.install_credential_observer();
         engine.install_wellknown();
         engine.install_session_mover();
+        engine.push.watch(&engine.app);
         engine
     }
 
