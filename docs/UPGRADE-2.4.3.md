@@ -182,3 +182,31 @@ Filled in as batches land.
   and a stand-in test only: their endpoints are fixed HTTPS hosts or need a stand-in change); a plugin tool call that
   names a Code Mode tool directly with raw text prints `Arguments provided: {}` where 2.4.3 prints the raw `input`
   (seen in a draft of `providers243_freeform_options`; input repair, S1/S10).
+- **S2** (done): Code Mode's `execute` description says each call is a fresh program; a script stopped by a failing
+  call names it (`Failed call: <tool>(<input>)`, the input cut at 300 characters) and counts the calls that completed;
+  progress rows keep 16,000 characters of each input string (200 once a script's rows hold a million); `fetch` refuses
+  an object body before anything else (and, like Bun 1.4.4, sends a string body without a content type), saves the
+  site on "Allow always", and checks a valid `opencode:///api/...` URL as the `opencode api <method> <path>` shell
+  command (saved as `opencode *`) before the release refusal. `generate_image` and `generate_video` are Code Mode
+  tools whose output is the start notice. The memoized reference check and the new search, signature and catalog
+  update tests are ported. Automations record a failed code run (an error, an invalid result, a failed send) as
+  `failed` and move on (an event watch past its event, also after an unexpected failure), skip a run whose program
+  names an unavailable tool (`skipped: <path> unavailable`), and still pause on an unreachable target or a missing
+  folder; the tools check the project before the directory's config, and `CodeActionInput` has 2.4.3's text. A shell
+  command's metadata names its call (`callID`, a program's `execute` call inside Code Mode), and a configured local
+  plugin folder is watched where it lives without its `node_modules`, `.git` and other ignored folders. #65981 needs
+  nothing: a Promise plugin's input is decoded against the endpoint before the service, as ocd's helper does. The fetch
+  recording is redone on 2.4.3 with 26 programs on request bodies (`fetch-2.4.3.json`, 103); no other recorded Code
+  Mode fixture depends on the `execute` text or the catalog. Side by side with the 2.4.3 binary (103 scenarios in the
+  loop, tools, permission, readonly, Code Mode, session225/243, automation, image, video, mcp241, artifact and
+  mcpopt231 groups, the differing ones rerun alone): **96 of 103 identical**, among them every `loop_*`,
+  `tools227_*`, `permission_always`, `tools22_repair_disabled` and `readonly_instructions` scenario the earlier
+  batches saw differ in the catalog, and on top of S3 the `freeform*`, `wire22_*`, `wire241_*` and
+  `providers231_reasoning_replay` scenarios (22 of 22). Left: the known shell job event order (`loop_shell_tool`,
+  `tools227_shell`, `tools22_repair_builtin`, `session225_tool_misses`), `loop_tool_error` and `readonly_fs` as
+  before, and `video_tool_generate`, whose only difference is an ephemeral progress update the debug build sends
+  because the call took over 100 ms. The image and video scenarios call the tools through `execute` now (the video one
+  names its model, since 2.4.3's catalog lists an OpenCode video model first), `automation_checks` pauses the
+  invalid-result automation once it failed, and `automation_shell` waits for its third command. Left opt-in: with
+  `full_codemode`, automation code's shell calls still move to the background at their timeout instead of failing
+  (`context.automation`), and `codemode_agents`; the language corpora are S9's.

@@ -129,7 +129,9 @@ def video_tool_generate(ctx):
     sid = open_session(ctx, [
         # A Code Mode tool since 2.4.3 (#66465): the model calls it through `execute`.
         {"tools": [{"name": "execute", "args": {"code": f"return await tools.{TOOL}(" + json.dumps(
-            {"prompt": "a red balloon", "duration": 2, "aspect": "16:9", "path": "balloon.mp4"}) + ")"}}]},
+            # The model is named: 2.4.3's catalog lists an OpenCode video model, which sorts first.
+            {"prompt": "a red balloon", "duration": 2, "aspect": "16:9", "path": "balloon.mp4",
+             "model": "vids/director"}) + ")"}}]},
         {"text": "Started the video."},
         {"match": 'kind=\\"video\\"', "text": "Your video is ready."},
     ])

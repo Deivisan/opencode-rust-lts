@@ -457,11 +457,14 @@ def automation_shell(ctx):
     _, ok = create(ctx, "ok", {"sessionID": sid, "name": "ok", "trigger": soon, "action": {"type": "shell", "command": "echo automation-output"}})
     _, bad = create(ctx, "bad", {"sessionID": sid, "name": "bad", "trigger": soon, "action": {"type": "shell", "command": "echo failing; exit 7"}})
     create(ctx, "asks", {"sessionID": sid, "name": "asks", "trigger": soon, "action": {"type": "shell", "command": "rm -rf build"}})
-    create(ctx, "outside", {"sessionID": sid, "name": "outside", "trigger": soon, "action": {"type": "shell", "command": "cd ..; ls"}})
+    _, outside = create(ctx, "outside", {"sessionID": sid, "name": "outside", "trigger": soon, "action": {"type": "shell", "command": "cd ..; ls"}})
     for label, created in [("ok", ok), ("bad", bad)]:
         aid = created_id(created)
         if aid:
             wait_status(ctx, aid, lambda i: "lastOutput" in i and i.get("status") == "done")
             ctx.call(f"get.{label}", "GET", f"/api/experimental/automation/{aid}")
+    # The list shows the third command's result too: wait for it rather than race it.
+    if created_id(outside):
+        wait_status(ctx, created_id(outside), lambda i: "lastOutput" in i and i.get("status") == "done")
     automations(ctx, "list", f"?sessionID={sid}")
     ctx.call("messages", "GET", f"/api/session/{sid}/message")
