@@ -61,21 +61,23 @@ pub(crate) async fn collect_bounded(
 }
 
 /// `WebSearchMcp.parseResponse`: the body is a JSON-RPC response either directly or in an SSE
-/// `data: ` line. A payload that does not start with `{` is skipped; one that does must decode
-/// to `{result}` (validated by `decode`) or the call fails. `Ok(None)` when nothing matched.
+/// `data: ` line. A server may send notifications and requests ahead of the response on the same stream, so only a
+/// message with an `id` and no `method` answers the call: its `error` fails the call with the error's message, and its
+/// `result` must pass `decode`. Anything else is skipped. `Ok(None)` when nothing matched.
 pub fn parse_response<T>(body: &str, decode: impl Fn(&Value) -> Result<T, String>) -> Result<Option<T>, String> {
     let parse = |payload: &str| -> Result<Option<T>, String> {
         let trimmed = payload.trim();
         if !trimmed.starts_with('{') {
             return Ok(None);
         }
-        let value: Value = serde_json::from_str(trimmed).map_err(|e| format!("SyntaxError: {e}"))?;
-        let Some(object) = value.as_object() else {
-            return Err("Expected object".into());
-        };
-        let Some(result) = object.get("result") else {
-            return Err("[\"result\"]\n  Missing key".into());
-        };
+        let Ok(Value::Object(message)) = serde_json::from_str::<Value>(trimmed) else { return Ok(None) };
+        if !message.contains_key("id") || message.contains_key("method") {
+            return Ok(None);
+        }
+        if let Some(Value::Object(error)) = message.get("error") {
+            return Err(error.get("message").and_then(Value::as_str).unwrap_or("MCP request failed").to_string());
+        }
+        let Some(result) = message.get("result") else { return Ok(None) };
         decode(result).map(Some)
     };
     let trimmed = body.trim();
@@ -130,12 +132,48 @@ pub(crate) async fn mcp_call<T>(
             url,
         )
         .await?;
-        parse_response(&String::from_utf8_lossy(&bytes), decode).map_err(ProviderError::new)
+        let text = String::from_utf8_lossy(&bytes);
+        // MCP servers report tool failures, such as an exhausted keyless quota, as a 200 response with `isError`.
+        if let Some(texts) = parse_response(&text, tool_status).map_err(ProviderError::new)?.flatten() {
+            let message = texts.join("\n");
+            return Err(ProviderError::tool(if message.is_empty() { format!("{tool} returned an error") } else { message }));
+        }
+        parse_response(&text, decode).map_err(ProviderError::new)
     };
     match tokio::time::timeout(TIMEOUT, run).await {
         Ok(result) => result,
         Err(_) => Err(ProviderError::new(format!("{tool} request timed out"))),
     }
+}
+
+/// `ToolStatus` (`{isError?: boolean, content?: Array<{text?: string}>}`): the non-empty texts of a failed call, `None`
+/// for one that didn't fail.
+fn tool_status(result: &Value) -> Result<Option<Vec<String>>, String> {
+    let object = result.as_object().ok_or("Expected object")?;
+    let failed = match object.get("isError") {
+        None => false,
+        Some(Value::Bool(failed)) => *failed,
+        Some(_) => return Err("[\"isError\"]\n  Expected boolean".into()),
+    };
+    let mut texts = vec![];
+    match object.get("content") {
+        None => {}
+        Some(Value::Array(items)) => {
+            for item in items {
+                match item.as_object().ok_or("[\"content\"]\n  Expected object")?.get("text") {
+                    None => {}
+                    Some(Value::String(text)) => {
+                        if !text.is_empty() {
+                            texts.push(text.clone());
+                        }
+                    }
+                    Some(_) => return Err("[\"text\"]\n  Expected string".into()),
+                }
+            }
+        }
+        Some(_) => return Err("[\"content\"]\n  Expected array".into()),
+    }
+    Ok(failed.then_some(texts))
 }
 
 /// Validate `{content: Array<{type:"text", text: string}>}` and return the first non-empty text.

@@ -564,14 +564,32 @@ fn exa_parses_blocks() {
 #[test]
 fn mcp_parse_response_variants() {
     let decode = |v: &Value| Ok::<_, String>(v.clone());
-    assert_eq!(parse_response(r#"{"result":{"a":1}}"#, decode).unwrap(), Some(serde_json::json!({"a":1})));
+    assert_eq!(parse_response(r#"{"id":1,"result":{"a":1}}"#, decode).unwrap(), Some(serde_json::json!({"a":1})));
     let sse = "event: message\ndata: {\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"b\":2}}\n\n";
     assert_eq!(parse_response(sse, decode).unwrap(), Some(serde_json::json!({"b":2})));
     assert_eq!(parse_response("event: ping\n\n", decode).unwrap(), None);
     assert_eq!(parse_response("", decode).unwrap(), None);
-    assert!(parse_response(r#"{"jsonrpc":"2.0","error":{}}"#, decode).is_err());
-    assert!(parse_response("{not json", decode).is_err());
-    assert!(parse_response("data: {\"error\":1}", decode).is_err());
+    // 2.4.3: only a message with an id and no method answers the call; its error fails it.
+    assert_eq!(parse_response(r#"{"result":{"a":1}}"#, decode).unwrap(), None);
+    assert_eq!(parse_response("{not json", decode).unwrap(), None);
+    assert_eq!(parse_response("data: {\"error\":1}", decode).unwrap(), None);
+    assert_eq!(parse_response(r#"{"jsonrpc":"2.0","id":1,"error":{}}"#, decode).unwrap_err(), "MCP request failed");
+    assert_eq!(parse_response(r#"{"jsonrpc":"2.0","id":1}"#, decode).unwrap(), None);
+}
+
+/// websearch.test.ts "skips notifications and requests sent ahead of the response (#61887)".
+#[test]
+fn mcp_parse_response_skips_notifications_and_requests() {
+    let decode = |v: &Value| v.get("value").and_then(Value::as_str).map(String::from).ok_or_else(|| "[\"value\"]\n  Missing key".to_string());
+    let events = |messages: &[Value]| messages.iter().map(|m| format!("event: message\ndata: {m}\n\n")).collect::<String>();
+    let body = events(&[
+        serde_json::json!({"jsonrpc": "2.0", "method": "notifications/message", "params": {"level": "info", "data": "searching"}}),
+        serde_json::json!({"jsonrpc": "2.0", "id": 7, "method": "ping"}),
+        serde_json::json!({"jsonrpc": "2.0", "id": 1, "result": {"value": "found"}}),
+    ]);
+    assert_eq!(parse_response(&body, decode).unwrap(), Some("found".to_string()));
+    let failed = events(&[serde_json::json!({"jsonrpc": "2.0", "id": 1, "error": {"code": -32000, "message": "quota exceeded"}})]);
+    assert_eq!(parse_response(&failed, decode).unwrap_err(), "quota exceeded");
 }
 
 #[test]
@@ -907,6 +925,66 @@ async fn every_provider_reports_rate_limits_as_http_status() {
         assert_eq!(error.retry_after.as_deref(), Some("7"));
         assert!(error.message.starts_with("StatusCode: non 2xx status code (429 POST "));
     }
+}
+
+/// websearch.test.ts "reports MCP tool errors from <provider> instead of empty results" (2.4.3).
+#[tokio::test]
+async fn mcp_providers_report_tool_errors_instead_of_empty_results() {
+    let message = "You've hit the free MCP rate limit.";
+    let body = format!(
+        "event: message\ndata: {}\n\n",
+        serde_json::json!({"jsonrpc": "2.0", "id": 1, "result": {"isError": true, "content": [{"type": "text", "text": message}]}})
+    );
+    let server = mock(200, body, "mcp-session-id: ses_tinyfish\r\n").await;
+    let store: Arc<dyn WebSearchStore> = Arc::new(FakeStore::default());
+    let client = reqwest::Client::new();
+    let providers: Vec<Arc<dyn SearchProvider>> = vec![
+        Arc::new(ExaProvider::new(client.clone(), store.clone()).with_endpoint(server.url.clone())),
+        Arc::new(ParallelProvider::new(client.clone(), store.clone(), ua()).with_endpoint(server.url.clone())),
+        Arc::new(FirecrawlProvider::new(client.clone(), store.clone(), ua()).with_endpoint(server.url.clone())),
+        Arc::new(TinyFishProvider::new(client.clone(), store.clone(), ua()).with_endpoint(server.url.clone())),
+    ];
+    for provider in providers {
+        let error = provider.execute("limited").await.unwrap_err();
+        assert_eq!((error.tool, error.message.as_str(), error.status), (true, message, None), "{}", provider.info().id);
+    }
+    // Without text, the error names the tool.
+    let server = mock(200, serde_json::json!({"jsonrpc": "2.0", "id": 1, "result": {"isError": true}}).to_string(), "").await;
+    let provider = ExaProvider::new(reqwest::Client::new(), Arc::new(FakeStore::default())).with_endpoint(server.url.clone());
+    assert_eq!(provider.execute("q").await.unwrap_err(), ProviderError::tool("web_search_exa returned an error"));
+}
+
+/// websearch.ts `failoverUntil` (2.4.3): a random search also fails over on a provider-reported error and on a used-up
+/// quota (402, 432), each for 15 minutes; an auth failure stays visible.
+#[tokio::test]
+async fn fails_over_on_used_up_quotas_and_provider_errors_for_fifteen_minutes() {
+    for cause in [ProviderError::tool("You've hit the free MCP rate limit."), http_error(402, None), http_error(432, None)] {
+        let h = Harness::new();
+        let exa = h.register("exa");
+        let parallel = h.register("parallel");
+        h.service.set_config_selection(Some(Selection::Random));
+        let first = h.id("first").await;
+        let (out, rep) = if first == "exa" { (exa, parallel) } else { (parallel, exa) };
+        out.fail(Some(cause.clone()));
+        assert_eq!(h.id("fails over").await, rep.id, "{cause:?}");
+        out.fail(None);
+        rep.fail(Some(http_error(401, None)));
+        // The failed provider sits out 15 minutes; the auth failure isn't retried elsewhere.
+        assert!(matches!(h.q("auth").await, Err(WebSearchError::Request { provider_id, .. }) if provider_id == rep.id));
+        h.advance(QUOTA_COOLDOWN - 1.0);
+        rep.fail(Some(limited()));
+        assert!(matches!(h.q("cooling").await, Err(WebSearchError::Request { .. })));
+        assert_eq!(out.calls().len(), 2, "{cause:?}");
+        h.advance(1.0);
+        assert_eq!(h.id("recovered").await, out.id);
+    }
+    // Not with a fixed provider.
+    let h = Harness::new();
+    let exa = h.register("exa");
+    h.register("parallel");
+    h.service.select(Selection::Provider("exa".into())).await;
+    exa.fail(Some(http_error(402, None)));
+    assert!(matches!(h.q("fixed").await, Err(WebSearchError::Request { provider_id, .. }) if provider_id == "exa"));
 }
 
 #[tokio::test]

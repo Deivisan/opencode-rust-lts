@@ -179,6 +179,7 @@ impl Tool for WebSearchTool {
             Ok(response) => response,
             Err(WebSearchError::Request { provider_id, error }) => {
                 let message = match error.status {
+                    _ if error.tool => format!("Web search failed: {}", error.message),
                     None => fallback,
                     Some(429) => "Web search rate limited (HTTP 429)".into(),
                     Some(401) => "Web search authentication failed (HTTP 401)".into(),

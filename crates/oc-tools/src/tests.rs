@@ -1063,6 +1063,29 @@ async fn registry_snapshot_and_execute() {
     assert!(!disabled.execute_enabled);
 }
 
+/// tool-websearch.test.ts "reports the provider message for MCP tool errors" (2.4.3).
+#[tokio::test]
+async fn websearch_reports_the_provider_message_for_mcp_tool_errors() {
+    struct Failing;
+    #[async_trait]
+    impl crate::websearch::SearchProvider for Failing {
+        fn info(&self) -> crate::websearch::ProviderInfo {
+            crate::websearch::ProviderInfo { id: "exa".into(), name: "Exa".into() }
+        }
+        async fn execute(&self, _query: &str) -> Result<Vec<crate::websearch::SearchResult>, crate::websearch::ProviderError> {
+            Err(crate::websearch::ProviderError::tool("You've hit the free MCP rate limit."))
+        }
+    }
+    let dir = tempfile::tempdir().unwrap();
+    let websearch = Arc::new(crate::websearch::WebSearch::new(Arc::new(NullStore), reqwest::Client::new()));
+    websearch.add_provider(Arc::new(Failing));
+    websearch.set_config_selection(Some(crate::websearch::Selection::Provider("exa".into())));
+    let tool = tools::websearch::WebSearchTool::new(websearch);
+    let err = run(&tool, json!({"query": "effect"}), context(dir.path(), Arc::new(MockHost::default()))).await.unwrap_err();
+    assert_eq!(err.message, "Web search failed: You've hit the free MCP rate limit.");
+    assert_eq!(err.metadata.map(Value::Object), Some(json!({"provider": "exa"})));
+}
+
 struct NullStore;
 
 #[async_trait]

@@ -136,11 +136,14 @@ pub struct ProviderError {
     pub message: String,
     pub status: Option<u16>,
     pub retry_after: Option<String>,
+    /// An MCP server reported the search tool failed (`WebSearchMcp.ToolError`): a 200 response with `isError`, such
+    /// as an exhausted keyless quota.
+    pub tool: bool,
 }
 
 impl ProviderError {
     pub fn new(message: impl Into<String>) -> Self {
-        ProviderError { message: message.into(), status: None, retry_after: None }
+        ProviderError { message: message.into(), status: None, retry_after: None, tool: false }
     }
 
     pub fn status(status: u16, method: &str, url: &str, retry_after: Option<String>) -> Self {
@@ -148,7 +151,13 @@ impl ProviderError {
             message: format!("StatusCode: non 2xx status code ({status} {method} {url})"),
             status: Some(status),
             retry_after,
+            tool: false,
         }
+    }
+
+    /// `WebSearchMcp.ToolError`.
+    pub fn tool(message: impl Into<String>) -> Self {
+        ProviderError { tool: true, ..ProviderError::new(message) }
     }
 }
 
@@ -505,14 +514,11 @@ impl WebSearch {
                 match provider.execute(query).await {
                     Ok(results) => return Ok(Response { provider_id: info.id, results }),
                     Err(cause) => {
-                        let status = cause.status;
-                        let retry_after = cause.retry_after.clone();
-                        let error = WebSearchError::Request { provider_id: info.id.clone(), error: cause };
-                        if !random || status != Some(429) {
-                            return Err(error);
-                        }
                         let now = self.now();
-                        let next = Cooldown { until: now + cooldown_millis(retry_after.as_deref(), now), error };
+                        let until = if random { failover_until(&cause, now) } else { None };
+                        let error = WebSearchError::Request { provider_id: info.id.clone(), error: cause };
+                        let Some(until) = until else { return Err(error) };
+                        let next = Cooldown { until, error };
                         self.cooldowns.lock().insert(info.id.clone(), next.clone());
                         cooldown = Some(next);
                     }
@@ -525,6 +531,22 @@ impl WebSearch {
                 }
             }
         }
+    }
+}
+
+/// How long a provider whose quota is used up, or that reported an error, sits out (`QUOTA_COOLDOWN`).
+pub const QUOTA_COOLDOWN: f64 = 15.0 * 60_000.0;
+
+/// `failoverUntil(cause, now)`: rate limits, used-up quotas and provider-reported errors all move a random search to
+/// another provider, which the session then keeps; auth failures (401/403) stay visible instead.
+pub fn failover_until(cause: &ProviderError, now: f64) -> Option<f64> {
+    if cause.tool {
+        return Some(now + QUOTA_COOLDOWN);
+    }
+    match cause.status? {
+        429 => Some(now + cooldown_millis(cause.retry_after.as_deref(), now)),
+        402 | 432 => Some(now + QUOTA_COOLDOWN),
+        _ => None,
     }
 }
 
