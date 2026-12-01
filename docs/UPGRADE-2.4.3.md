@@ -106,3 +106,23 @@ Filled in as batches land.
   expectations hold 2.4.3's result (each checked through 2.4.3). `cargo test -p oc-codemode`: 188 passed. Left: BigInt
   (S9b), `Number`/`Array` `toLocaleString` with locales and options and `Intl.NumberFormat` (S9c), and re-recording
   `language-2.4.3`/`cases-2.4.3` after S2.
+- **S1** (done): Plan mode is the plan agent's `instructions` (a `core/agent` source placed last: the system prompt
+  of a session that starts in plan, one update when a session switches to or from it, nothing when it switches away
+  and back), with no reminder messages. Permissions follow 2.4.3's policy: a tool is hidden only when every resource
+  of it is denied, saved approvals settle only asks, unattended work needs an explicit allow after a plugin turned
+  an allow into an ask, overridden shell denies no longer block unanalyzable commands, "Allow always" on a webfetch,
+  image or video URL saves its site, and a Windows machine's file rules ignore case. `read` returns whole lines (a
+  line over 50 KB alone, as a 2,000-character excerpt; a Code Mode read fails) without `lineCount`; grep shows a
+  window around the first match, notes hidden matches and stops at `tool_output.max_bytes`; patch `+` lines are whole
+  lines; input repair keeps extra keys when a required one is missing; PDFs are found after text; a shell named the
+  Windows way is read as one on any OS. Title regeneration names the current title, moving a session moves its
+  subagents (and `~\` expands on Windows), checkpoints list their stored subagents and background jobs (not in a
+  fork), unborn git and hg repositories get directory project IDs, branch lists keep `/HEAD` names and drop symbolic
+  refs, a Markdown agent's `name` names it, and the opencode and report skills are 2.4.3's (with the log directory).
+  Side by side with the 2.4.3 binary, the new `session243` group is 4 of 4 identical; `hg_empty`, `hg_nested`,
+  `readonly_vcs` and `session_switch` are identical; `tools227_read`, `tools227_webfetch`, `tools227_session_move`,
+  `loop_patch`, `loop_parallel_tools`, `permission_always`, `tools22_repair_disabled` and `readonly_instructions`
+  differ only in the Code Mode catalog (`generate_image`, `generate_video`) and automation text (S2), and
+  `readonly_server` in the model catalog (S3). Left: a shell job's `callID` and the automation shell timeout (#27,
+  with S2's automations), the Console poll and plugin watch (#29, #30), and `Permission.nested` mapping a call nested
+  two deep to the outermost (with `context.tool.call`, S10).
