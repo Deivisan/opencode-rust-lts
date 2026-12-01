@@ -21,7 +21,7 @@ export PATH=$HOME/.cargo/bin:$PATH
 cargo build -p ocd                          # debug build is enough
 python3 scripts/parity.py --list            # scenarios and groups
 python3 scripts/parity.py -q                # everything (about 25 minutes with a debug build)
-python3 scripts/parity.py --group session   # one group: loop session permission form readonly errors cli plugin websocket stop todo wire22 goal background tools22 hg browser shell225 api225 session225 claude automation image artifact media api227 wire227 tools227 mcp227 run227 acp local api230 freeform230 auth230 subagent tls230 codemode231 api231 providers231 daemon231 partrows mcpopt231 mcp241 warming231 console231 clientmcp231 fcm231 claude241 api243 session243
+python3 scripts/parity.py --group session   # one group: loop session permission form readonly errors cli plugin websocket stop todo wire22 goal background tools22 hg browser shell225 api225 session225 claude automation image artifact media api227 wire227 tools227 mcp227 run227 acp local api230 freeform230 auth230 subagent tls230 codemode231 api231 providers231 daemon231 partrows mcpopt231 mcp241 warming231 console231 clientmcp231 fcm231 claude241 api243 session243 cli243
 python3 scripts/parity.py 'loop_*' cli_run  # by name or glob
 ```
 
@@ -113,7 +113,7 @@ find VM differences: the VM's standard library is partly program code, so some e
 imports changed. ocd follows them (`crates/oc-codemode/tests/upstream_2_3_0.rs`) except the VM's lazy check of an
 iterator's `next`.
 
-## Scenarios (321)
+## Scenarios (323)
 
 | group | scenarios |
 |---|---|
@@ -146,6 +146,7 @@ iterator's `next`.
 | video | 2.4.1 video generation (`scripts/parity/video.py`, an xAI video model on the mock): `POST /generate/video` at the base config (the submit body, typed errors for unknown and chat models and unknown jobs), the server polling the job and storing the video as a `blob_` blob, `GET /generate/video/{id}` and `/blob/{id}`; the `generate_video` tool offered with a video model, its background job saving the file and the `<background-result kind="video">` notice resuming the session; `experimental.video_generate: false` |
 | api243 | 2.4.3 foundation (`scripts/parity/api243.py`): the OpenAPI document (operation and schema lists), `GET /api/experimental/flag` and the four new flag keys, skill files (bodies, dot segments, unsafe, missing and undecodable paths), the browser stream tunnel route with no tickets (credentials, upgrades, origins), `server.connected`'s stream ID, the default agent rules, the built-in plugin ids, and the routes that bring an archived session back |
 | session243 | 2.4.3 session and tools (`scripts/parity/session243.py`): Plan mode as agent instructions (a session started in plan, switching to and from it, switching away and back, the agent list's `instructions`), `read`'s whole lines and oversized-line excerpt, grep's match window and note, a patch's final empty `+` line, "Allow always" on a webfetch saving the site, a Markdown agent's `name`, an unborn git repository's project ID and branch lists with `/HEAD` names and symbolic refs |
+| cli243 | 2.4.3 CLI (`scripts/parity/cli243.py`): an invalid `service.json` (bad JSON, a wrong type, every issue at once, a remote without a route, a legacy boolean `remote` with a bad port, not an object) refused by `service get/set/unset`, `serve --service` on a free port and `models`, and left as it was, while `service status`, `service stop` and `debug heap-dump` read only the registration file; a legacy `remote: false` still repaired; `run` in the process's directory with `PWD` naming another one (the project's config and a relative `--file` found, a file beside `PWD` not) |
 | artifact | `experimental.artifacts`: the HTTP routes and `view`, location resolution, the tools directly and through Code Mode, a plugin provider and its failures |
 | media | `experimental.media_blob`: images stored from a prompt and from the read tool, reads with and without the media capability, the media route, fork, import, cancel, revert and delete, a fork from a location without the flag |
 
@@ -175,6 +176,11 @@ iterator's `next`.
 | fcm231 | 2.3.1 opt-in `full_codemode` (`scripts/parity/fullcodemode231.py`): with `experimental.full_codemode` the tool definitions and Code Mode catalog the model sees (shell, read, edit, write, patch and websearch in Code Mode, the first five pinned; grep, glob and webfetch gone), two parallel `tools.shell` calls, a read, a write and an edit through Code Mode, a `background` input (ignored), Node's `path` (both flavours, `node:path`, `require("path")`); `OPENCODE_FLAGS=full_codemode`; `experimental.all_flags` leaving the tools direct and programs without `path`; a script still running after 10 s returning its receipt, listed as a running `codemode` job, and its `<codemode>` result waking the session; a session-wide background request moving a script at once (only the parts are recorded: where the request's own notice lands relative to the receipt is a race) |
 
 ## Results
+
+**2.4.3 TUI and CLI (batch S5; debug build, 2026-12-01):** against the official 2.4.3 binary, the new `cli243` group
+is 2 of 2 identical (Bun's stack frames under the refused config are scrubbed; ocd prints the error without them),
+`cli_run` and `cli_run_last_step` are identical, `cli_help` differs only in the known rename, version and `upgrade`
+lines, and `cli_inventory` only in a free model the 2.4.3 catalog lists (S3).
 
 **Run after porting 2.4.1's browser plugin (debug build, 2026-11-29):** the scenarios this port touches rerun against
 the local v2.4.1 build: the nine it left (`browser_tools`, `browser_tool_errors`, `browser_disconnected`,

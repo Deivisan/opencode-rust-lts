@@ -126,3 +126,31 @@ Filled in as batches land.
   `readonly_server` in the model catalog (S3). Left: a shell job's `callID` and the automation shell timeout (#27,
   with S2's automations), the Console poll and plugin watch (#29, #30), and `Permission.nested` mapping a call nested
   two deep to the outermost (with `context.tool.call`, S10).
+- **S5** (done): text selections take the new `background.selection`/`text.selection` theme tokens (the focused
+  primary action by default, opaque in every built-in theme) instead of inverted cells, and Markdown tables draw their
+  grid in `border.base`. Interrupting a run before it answered with text or a tool call (empty draft, nothing
+  pending) waits, stages the revert with `files: false`, commits it and puts the prompt back in the composer.
+  `--prompt` fills the session `--session`/`--continue` opens, or else Home, and is submitted once everything it
+  needs has loaded (ocd never submitted it before; 2.4.1 already did). The smaller fixes of #66795, #66813 and #66841:
+  the shown permission stays until answered, a hidden agent reports as current (and cycling from it starts at the
+  first), stash keeps shell mode, an unmatched leader sequence types nothing, Down walks a multi-line prompt first,
+  `HC_TERMINAL_ID`, an empty theme name, the migration badge's 30 retries, Message Actions searched in the title row,
+  the goal dialog scrolling, the integration order, the post-connect model picker listing the integration's
+  providers under its name, the session list spinner's colour, "Jump to latest" after content shrinks, user-message
+  URLs as links, a catalog update without a location, `session.find` as a keybind name (Find itself opt-in), and
+  `none` inside a keybind array. A transcript re-read keeps the loaded history (bridge pages of 20/40/140, unsettled
+  kept messages read again, a stale older page dropped) and mini's replay pages past bookkeeping rows. CLI: an
+  invalid `service.json` is `ServiceConfig.InvalidError` (exit 1, Effect Schema's issues) and is never written over,
+  `service status`/`stop` and `debug heap-dump` read only the registration file, and `run` uses the process's
+  directory. OpenTUI 0.9.4 → 0.9.9 (read from 2.4.3's `node_modules`): besides selection colours it adds task
+  markers (defaults unchanged), `boxSizing` and `flexBasis` percentages (unused by the TUI), batched Markdown
+  refreshes and a resize check on resume (ratatui resizes on every draw), so nothing else changes on screen. Side by
+  side with the 2.4.3 binary: the new `cli243` group 2 of 2 identical (Bun's stack frames scrubbed), `cli_run` and
+  `cli_run_last_step` identical, `cli_help` only the known rename and `upgrade` differences, `cli_inventory` only
+  `opencode/seaglass-alpha-free` missing from the catalog (S3); pty captures (new designs) give the same text and
+  colours for a table (`#484848` borders), a user-message link (`#fab283`, underlined), a selection (`#ffffff` on
+  `#23344b`), Message Actions with "Search actions", and `--prompt` submitted at start. Left: a selection still spans
+  every row between its ends where OpenTUI keeps it inside the renderable it started in, long words wrap by cells
+  where OpenTUI also breaks after `/` (R9), ocd writes no OSC 8 hyperlinks, and the opt-in Find in session and speed
+  fixes.
+
