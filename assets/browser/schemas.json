@@ -6251,6 +6251,87 @@
     }
    }
   },
+  "tunnel.ticket": {
+   "type": "object",
+   "properties": {
+    "sessionID": {
+     "$ref": "#/$defs/Session.ID"
+    },
+    "connectionID": {
+     "type": "string"
+    },
+    "protocol": {
+     "type": "number",
+     "enum": [
+      1
+     ]
+    }
+   },
+   "required": [
+    "sessionID",
+    "connectionID",
+    "protocol"
+   ],
+   "additionalProperties": true,
+   "$defs": {
+    "Session.ID": {
+     "type": "string",
+     "pattern": "^ses"
+    }
+   }
+  },
+  "tunnel.grant": {
+   "type": "object",
+   "properties": {
+    "sessionID": {
+     "$ref": "#/$defs/Session.ID"
+    },
+    "connectionID": {
+     "type": "string"
+    },
+    "target": {
+     "type": "object",
+     "properties": {
+      "host": {
+       "type": "string",
+       "minLength": 1,
+       "maxLength": 253,
+       "pattern": "^[a-zA-Z0-9._:%-]+$"
+      },
+      "port": {
+       "type": "integer",
+       "minimum": 1,
+       "maximum": 65535
+      }
+     },
+     "required": [
+      "host",
+      "port"
+     ],
+     "additionalProperties": true
+    },
+    "ports": {
+     "type": "array",
+     "items": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 65535
+     }
+    }
+   },
+   "required": [
+    "sessionID",
+    "connectionID",
+    "target"
+   ],
+   "additionalProperties": true,
+   "$defs": {
+    "Session.ID": {
+     "type": "string",
+     "pattern": "^ses"
+    }
+   }
+  },
   "tunnel.open": {
    "type": "object",
    "properties": {

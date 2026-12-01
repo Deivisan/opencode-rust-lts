@@ -701,3 +701,48 @@ async fn tunnels_relay_loopback_bytes_until_the_attachment_ends() {
     assert_eq!(status, 400);
     assert_eq!(body["message"], "Browser attachment is unavailable; its network connections were closed.");
 }
+
+/// 2.4.3 (`connection.test.ts` "changing the experiment only changes new attachments"): with `browser_stream_tunnel`
+/// off, as in a release build, `tunnel.ticket` and `tunnel.grant` answer that the stream tunnel is disabled once the
+/// attachment is live, the legacy tunnel still opens, and a closed attachment refuses them like the other tunnel calls.
+/// The `attached` control carries no `capabilities` (`attach` checks that).
+#[tokio::test]
+async fn the_stream_tunnel_is_disabled_without_its_flag() {
+    let h = harness();
+    let session = h.session().await;
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let off = json!({ "sessionID": session, "connectionID": "off" });
+    let with = |extra: Value| {
+        let mut input = off.clone();
+        input.as_object_mut().unwrap().extend(extra.as_object().unwrap().clone());
+        input
+    };
+    let target = json!({ "host": "127.0.0.1", "port": port });
+    let unattached = "Browser attachment is unavailable; its network connections were closed.";
+    let (status, body) = rpc(&h.router, &h.dir(), "tunnel.ticket", with(json!({ "protocol": 1 }))).await;
+    assert_eq!((status, body["message"].clone()), (400, json!(unattached)));
+
+    let attached = attach(&h, &session, "off").await;
+    let disabled = |body: &Value| assert_eq!(body["message"], "Browser stream tunnel is disabled.", "{body}");
+    let (status, body) = rpc(&h.router, &h.dir(), "tunnel.ticket", with(json!({ "protocol": 1 }))).await;
+    assert_eq!(status, 400);
+    disabled(&body);
+    let (status, body) = rpc(&h.router, &h.dir(), "tunnel.grant", with(json!({ "target": target, "ports": [port] }))).await;
+    assert_eq!(status, 400);
+    disabled(&body);
+    // The ticket's protocol is the literal 1.
+    let (status, body) = rpc(&h.router, &h.dir(), "tunnel.ticket", with(json!({ "protocol": 2 }))).await;
+    assert_eq!(status, 400);
+    assert_ne!(body["message"], "Browser stream tunnel is disabled.");
+    let (status, opened) = rpc(&h.router, &h.dir(), "tunnel.open", with(json!({ "target": target }))).await;
+    assert_eq!(status, 200, "{opened}");
+    let tunnel = opened["output"].as_str().unwrap().to_string();
+    assert_eq!(rpc(&h.router, &h.dir(), "tunnel.close", with(json!({ "tunnelID": tunnel }))).await, (200, json!({})));
+
+    attached.abort();
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    let (status, body) = rpc(&h.router, &h.dir(), "tunnel.grant", with(json!({ "target": target }))).await;
+    assert_eq!((status, body["message"].clone()), (400, json!(unattached)));
+    drop(listener);
+}

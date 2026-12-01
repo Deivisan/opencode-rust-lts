@@ -534,6 +534,15 @@ impl Browsers {
                 self.step(instance, &mut machine, Event::RequestSettled { session, connection, request, outcome });
                 Ok(Value::Null)
             }
+            // 2.4.3: the binary stream tunnel's ticket and egress grant. Streaming is chosen when an attachment starts,
+            // and only with `browser_stream_tunnel`, which a release build leaves off: past the live-attachment check
+            // both answer that the tunnel is disabled, and the legacy per-chunk tunnel below stays as it was.
+            "tunnel.ticket" | "tunnel.grant" => {
+                machine::select_attachment(&instance.machine.lock(), &session, &connection)
+                    .and_then(|attempt| instance.attachments.lock().get(&attempt).cloned())
+                    .ok_or_else(|| RpcFailure::unavailable("Browser attachment is unavailable; its network connections were closed."))?;
+                Err(RpcFailure::unavailable("Browser stream tunnel is disabled."))
+            }
             "tunnel.open" | "tunnel.read" | "tunnel.write" | "tunnel.close" => {
                 let handle = machine::select_attachment(&instance.machine.lock(), &session, &connection)
                     .and_then(|attempt| instance.attachments.lock().get(&attempt).cloned())
