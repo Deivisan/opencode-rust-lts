@@ -114,6 +114,7 @@ fn context(dir: &Path, host: Arc<MockHost>) -> ToolContext {
     global.home = dir.join(".home");
     ToolContext {
         codemode: false,
+        parent_call_id: None,
         session_id: "ses_test".into(),
         message_id: "msg_test".into(),
         call_id: "call_1".into(),
@@ -807,6 +808,8 @@ async fn shell_tool_stopped_by_the_user() {
         }
         tokio::time::sleep(std::time::Duration::from_millis(10)).await;
     };
+    // The command names the call that started it (2.4.3, #66402); a program's would name its `execute` call.
+    assert_eq!(info.metadata.get("callID"), Some(&json!(ctx.call_id)));
     assert!(stop.trigger(), "the shell tool listens for its stop");
     let error = call.await.unwrap().unwrap_err();
     let notice = format!("[full output saved to {}]\n\nCommand interrupted by the user (shell ID: {}).", info.file, info.id);

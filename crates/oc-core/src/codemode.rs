@@ -472,6 +472,7 @@ impl Host for ExecuteHost {
         // Its own ID, so plugin hooks and traces can tell the program's calls apart. It has no row, so until the
         // program ends its permission requests show on the execute call's (#64324).
         ctx.call_id = oc_schema::id::ascending("call");
+        ctx.parent_call_id = Some(self.ctx.call_id.clone());
         self.nested.lock().unwrap().push(crate::permission::nested(&ctx.call_id, &self.ctx.call_id));
         // Progress replaces the execute call's own, so an inner tool's updates would hide the call rows (#60480).
         ctx.progress = Arc::new(|_| {});

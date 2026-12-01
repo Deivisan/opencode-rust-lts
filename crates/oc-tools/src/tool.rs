@@ -278,6 +278,8 @@ pub struct ToolContext {
     /// The call runs inside Code Mode (`Tool.Context.codemode`, 2.4.1): a program's call, or a Code Mode tool the
     /// model called at the top level. Plugin hooks see it.
     pub codemode: bool,
+    /// The `execute` call a program's tool calls run under (`CodeModeTool.Parent`, 2.4.3): none outside a program.
+    pub parent_call_id: Option<String>,
 }
 
 impl ToolContext {

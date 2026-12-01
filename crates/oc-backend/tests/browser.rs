@@ -147,6 +147,7 @@ impl ToolHost for Host {
 fn context_with(h: &Harness, session: &str, host: Arc<Host>) -> ToolContext {
     ToolContext {
         codemode: false,
+        parent_call_id: None,
         session_id: session.into(),
         message_id: "msg_test".into(),
         call_id: "call_execute".into(),

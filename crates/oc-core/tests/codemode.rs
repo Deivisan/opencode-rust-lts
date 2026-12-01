@@ -86,6 +86,7 @@ fn context(progress: Arc<Mutex<Vec<Metadata>>>) -> ToolContext {
     let dir = std::env::temp_dir();
     ToolContext {
         codemode: false,
+        parent_call_id: None,
         session_id: "ses_test".into(),
         message_id: "msg_test".into(),
         call_id: "call_execute".into(),

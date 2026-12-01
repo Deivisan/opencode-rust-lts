@@ -514,7 +514,15 @@ impl Tool for ShellTool {
         };
         let info = self
             .service
-            .create(&invocation, meta(vec![("sessionID", json!(ctx.session_id))]), &placement)
+            // The call in the transcript that started the command, so clients can tell whose it is (2.4.3, #66402).
+            .create(
+                &invocation,
+                meta(vec![
+                    ("sessionID", json!(ctx.session_id)),
+                    ("callID", json!(ctx.parent_call_id.as_deref().unwrap_or(&ctx.call_id))),
+                ]),
+                &placement,
+            )
             .await
             .map_err(|m| ToolError::with_cause(leaf.clone(), ErrorCause::Error(m)))?;
         ctx.progress(meta(vec![("shellID", json!(info.id))]));

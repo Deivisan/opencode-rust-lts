@@ -132,6 +132,7 @@ impl H {
         let tool = self.tool().await.expect("the list tool");
         let ctx = ToolContext {
             codemode: false,
+            parent_call_id: None,
             session_id: session.into(),
             message_id: "msg_tool".into(),
             call_id: "call_list".into(),

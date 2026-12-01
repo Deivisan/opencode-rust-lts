@@ -408,6 +408,7 @@ fn context(session: &str) -> ToolContext {
     let dir = std::env::temp_dir();
     ToolContext {
         codemode: false,
+        parent_call_id: None,
         session_id: session.into(),
         message_id: "msg_test".into(),
         call_id: "call_1".into(),

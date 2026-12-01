@@ -1593,6 +1593,7 @@ impl Engine {
         });
         let ctx = ToolContext {
             codemode: false,
+            parent_call_id: None,
             session_id: session.id.clone(),
             message_id: message_id.to_string(),
             call_id: String::new(),
@@ -1660,6 +1661,7 @@ impl ToolRunner for LocalTools {
         let host = self.host(None);
         let ctx = ToolContext {
             codemode: false,
+            parent_call_id: None,
             session_id: self.session.id.clone(),
             message_id: self.message_id.clone(),
             call_id: call.id.clone(),

@@ -420,6 +420,7 @@ mod tests {
         global.home = dir.path().join(".home");
         let ctx = ToolContext {
             codemode: false,
+            parent_call_id: None,
             session_id: "ses_test".into(),
             message_id: "msg_test".into(),
             call_id: "call_1".into(),

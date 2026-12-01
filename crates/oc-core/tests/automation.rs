@@ -1584,6 +1584,7 @@ fn tool_context(h: &H, session: &str, call: &str) -> ToolContext {
     let dir = h.root.join("enabled");
     ToolContext {
         codemode: false,
+        parent_call_id: None,
         session_id: session.into(),
         message_id: "msg_tool".into(),
         call_id: call.into(),
