@@ -679,8 +679,9 @@ fn slice_value(text: &JsStr, range: Option<(usize, usize)>) -> Value {
 }
 
 /// The `groups` object of a match (named groups only), keyed in first-appearance order.
-fn groups_object(rt: &Rt, c: &Compiled, text: &JsStr, m: &RawMatch, range_value: &dyn Fn(Option<(usize, usize)>) -> Value) -> Obj {
-    let groups = Obj::ordinary(&rt.builtins.object);
+/// A match's named groups: a null-prototype object since 2.4.3, as in JS.
+fn groups_object(_rt: &Rt, c: &Compiled, text: &JsStr, m: &RawMatch, range_value: &dyn Fn(Option<(usize, usize)>) -> Value) -> Obj {
+    let groups = Obj::new(None, crate::object::ObjKind::Ordinary);
     for name in c.unique_names() {
         let range = c
             .names
@@ -694,8 +695,8 @@ fn groups_object(rt: &Rt, c: &Compiled, text: &JsStr, m: &RawMatch, range_value:
     groups
 }
 
-/// The array `exec` and `match` return: captures plus `index`, `input`, `groups` (named groups only), and
-/// `indices` (`d` flag).
+/// The array `exec` and `match` return: captures plus `index`, `input`, `groups` (always since 2.4.3: undefined
+/// without named groups), and `indices` (`d` flag).
 pub fn match_to_value(rt: &Rt, rx: &RegExpData, text: &JsStr, m: &RawMatch) -> Obj {
     let c = &rx.compiled;
     let mut items = vec![Value::String(text.slice(m.start, m.end))];
@@ -703,10 +704,11 @@ pub fn match_to_value(rt: &Rt, rx: &RegExpData, text: &JsStr, m: &RawMatch) -> O
     let result = Obj::array(&rt.builtins.array, items);
     define_data(&result, "index", Value::Number(m.start as f64));
     define_data(&result, "input", Value::String(text.clone()));
-    if c.has_named_groups() {
-        let groups = groups_object(rt, c, text, m, &|r| slice_value(text, r));
-        define_data(&result, "groups", Value::Object(groups));
-    }
+    let groups = match c.has_named_groups() {
+        true => Value::Object(groups_object(rt, c, text, m, &|r| slice_value(text, r))),
+        false => Value::Undefined,
+    };
+    define_data(&result, "groups", groups);
     if c.flags.has_indices {
         let pair = |r: Option<(usize, usize)>| match r {
             Some((s, e)) => Value::Object(Obj::array(
@@ -1077,6 +1079,10 @@ fn this_regexp(this: &Value, name: &str) -> JsResult<Obj> {
     receiver(this, &format!("RegExp.prototype.{name}"), |o| matches!(o.kind(), ObjKind::RegExp(_)))
 }
 
+fn is_regexp_prototype(this: &Value) -> bool {
+    matches!((this, crate::interp::current_rt()), (Value::Object(o), Some(rt)) if Obj::ptr_eq(o, &rt.builtins.regexp))
+}
+
 fn regexp_of(o: &Obj) -> &RegExpData {
     regexp_data(o).expect("RegExp receiver")
 }
@@ -1091,7 +1097,16 @@ pub fn regexp_global(rt: &Rt) -> Value {
         "RegExp",
         2,
         NativeFn {
-            call: Rc::new(|rt, _, _, args| NResult::Ready(construct_regexp(&args, &rt.builtins.regexp).map(Value::Object))),
+            // 2.4.3: `RegExp(re)` without new is `re` itself when it is a plain RegExp and no flags are given.
+            call: Rc::new(|rt, _, _, args| match (arg(&args, 0), arg(&args, 1)) {
+                (Value::Object(re), Value::Undefined)
+                    if matches!(re.kind(), ObjKind::RegExp(_))
+                        && re.proto().is_some_and(|p| Obj::ptr_eq(&p, &rt.builtins.regexp)) =>
+                {
+                    NResult::ok(Value::Object(re))
+                }
+                _ => NResult::Ready(construct_regexp(&args, &rt.builtins.regexp).map(Value::Object)),
+            }),
             construct: Some(Rc::new(|rt, _, args, new_target| {
                 let proto = prototype_from(&new_target, &rt.builtins.regexp);
                 NResult::Ready(construct_regexp(&args, &proto).map(Value::Object))
@@ -1111,13 +1126,24 @@ pub fn regexp_global(rt: &Rt) -> Value {
     define_accessor(
         &proto,
         "source",
-        Some(Rc::new(|this: &Value| Ok(Value::String(regexp_of(&this_regexp(this, "source")?).source_js())))),
+        Some(Rc::new(|this: &Value| {
+            // 2.4.3: RegExp.prototype reads as the empty pattern with no flags set.
+            if is_regexp_prototype(this) {
+                return Ok(Value::str("(?:)"));
+            }
+            Ok(Value::String(regexp_of(&this_regexp(this, "source")?).source_js()))
+        })),
         None,
     );
     define_accessor(
         &proto,
         "flags",
-        Some(Rc::new(|this: &Value| Ok(Value::str(&regexp_of(&this_regexp(this, "flags")?).flags)))),
+        Some(Rc::new(|this: &Value| {
+            if is_regexp_prototype(this) {
+                return Ok(Value::str(""));
+            }
+            Ok(Value::str(&regexp_of(&this_regexp(this, "flags")?).flags))
+        })),
         None,
     );
     // The RegExp holds the only lastIndex, so exec/test and the String methods share one counter.
@@ -1135,7 +1161,12 @@ pub fn regexp_global(rt: &Rt) -> Value {
         define_accessor(
             &proto,
             name,
-            Some(Rc::new(move |this: &Value| Ok(Value::Bool(regexp_of(&this_regexp(this, name)?).flag_set().get(name))))),
+            Some(Rc::new(move |this: &Value| {
+                if is_regexp_prototype(this) {
+                    return Ok(Value::Undefined);
+                }
+                Ok(Value::Bool(regexp_of(&this_regexp(this, name)?).flag_set().get(name)))
+            })),
             None,
         );
     }
@@ -1164,6 +1195,7 @@ pub fn regexp_global(rt: &Rt) -> Value {
             run("exec"),
             run("test"),
             method("toString", 0, |_, _, this, _| match this_regexp(&this, "toString") {
+                _ if is_regexp_prototype(&this) => NResult::ok(Value::str("/(?:)/")),
                 Ok(o) => NResult::ok(regexp_of(&o).display_js()),
                 Err(e) => NResult::err(e),
             }),

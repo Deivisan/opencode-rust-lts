@@ -134,21 +134,43 @@ impl fmt::Debug for JsStr {
     }
 }
 
-/// The only symbols a program can hold.
+/// The only symbols a program can hold: the well-known symbols psychoscript 0.3.0 provides (2.4.3).
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 pub enum Sym {
     Iterator,
     AsyncIterator,
+    ToPrimitive,
+    ToStringTag,
 }
 
 impl Sym {
-    /// `String(symbol)`: upstream's well-known symbols are its own (`Symbol("psychoscript.iterator")`, ... since
-    /// 2.4.1 runs the language as the `psychoscript` package; `codemode.*` before).
+    /// Every well-known symbol, in the order `Symbol`'s properties list them.
+    pub const ALL: [Sym; 4] = [Sym::AsyncIterator, Sym::Iterator, Sym::ToPrimitive, Sym::ToStringTag];
+
+    /// `symbol.description`: `Symbol.iterator`, ... (psychoscript 0.3.0; `psychoscript.iterator` in 2.4.1 and
+    /// `codemode.iterator` before).
+    pub fn label(self) -> &'static str {
+        match self {
+            Sym::Iterator => "Symbol.iterator",
+            Sym::AsyncIterator => "Symbol.asyncIterator",
+            Sym::ToPrimitive => "Symbol.toPrimitive",
+            Sym::ToStringTag => "Symbol.toStringTag",
+        }
+    }
+
+    /// `String(symbol)`.
     pub fn description(self) -> &'static str {
         match self {
-            Sym::Iterator => "Symbol(psychoscript.iterator)",
-            Sym::AsyncIterator => "Symbol(psychoscript.async-iterator)",
+            Sym::Iterator => "Symbol(Symbol.iterator)",
+            Sym::AsyncIterator => "Symbol(Symbol.asyncIterator)",
+            Sym::ToPrimitive => "Symbol(Symbol.toPrimitive)",
+            Sym::ToStringTag => "Symbol(Symbol.toStringTag)",
         }
+    }
+
+    /// The property of `Symbol` that holds it.
+    pub fn property(self) -> &'static str {
+        &self.label()["Symbol.".len()..]
     }
 }
 

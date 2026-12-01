@@ -107,7 +107,7 @@ upstream 2.2.2 (legacy interpreter) and upstream 2.3.0, where the bytecode VM is
 1 843 recorded programs and 3 339 of the 3 340 sampled test262 files give the identical `Result`; the rest are the
 two permanent divergences of the 2.2 corpus (`crates/oc-codemode/tests/fixtures/replay-skips-2.3.0.txt`). 2.3.0's
 BM25 `search` ranking and namespace-call suggestions are also checked on a generated 400-tool catalog
-(`crates/oc-codemode/tests/search_ranking.rs`, 272 programs). Streaming `fetch` responses are checked against upstream core 2.3.0's `execute` outputs on 46 programs read from a local server (`crates/oc-codemode/tests/fetch_stream.rs`). No recorded program differs because of the engine change.
+(`crates/oc-codemode/tests/search_ranking.rs`, 272 programs). Streaming `fetch` responses are checked against upstream core 2.4.3's `execute` outputs on 77 programs read from a local server (`crates/oc-codemode/tests/fetch_stream.rs`). No recorded program differs because of the engine change. 2.4.3's language package, psychoscript 0.3.0, ships no tests, so 429 programs written for it are recorded through 2.4.3's Code Mode (`crates/oc-codemode/tests/psychoscript_0_3_0.rs`); the older recordings whose result 0.3.0 changed are listed in the skip lists or carry a `gap` note.
 Probing past upstream's tests (the `tests/stdlib_*.rs` cases and targeted programs, run through 2.2.7 and 2.3.0) did
 find VM differences: the VM's standard library is partly program code, so some error texts, coercions and nested
 imports changed. ocd follows them (`crates/oc-codemode/tests/upstream_2_3_0.rs`) except the VM's lazy check of an

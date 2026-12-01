@@ -268,8 +268,8 @@ const MATH_CASES: &[(&str, &str)] = &[
       "#, r#"{"ok":true,"value":[true,true,true,true],"toolCalls":[]}"#),
     (r#"const n = Math.random(); return typeof n === "number" && n >= 0 && n < 1"#, r#"{"ok":true,"value":true,"toolCalls":[]}"#),
     (r#"return [Object.is(Math.max, Math.max), Object.is(Math.max, Math.min)]"#, r#"{"ok":true,"value":[true,false],"toolCalls":[]}"#),
-    (r#"try { Object.fromEntries(new Set([Math.max])); return false } catch { return true }"#, r#"{"ok":true,"value":true,"toolCalls":[]}"#),
-    (r#"try { Object.fromEntries(new Map([["fn", Math.max]])); return false } catch { return true }"#, r#"{"ok":true,"value":true,"toolCalls":[]}"#),
+    (r#"try { Object.fromEntries(new Set([Math.max])); return false } catch { return true }"#, r#"{"ok":true,"value":false,"toolCalls":[]}"#),
+    (r#"try { Object.fromEntries(new Map([["fn", Math.max]])); return false } catch { return true }"#, r#"{"ok":true,"value":false,"toolCalls":[]}"#),
     (r#"
       return [
         Math.acos(0.5), Math.acosh(2), Math.asin(0.5), Math.asinh(2), Math.atan(1), Math.atan2(1, 2), Math.atanh(0.5),
@@ -310,7 +310,7 @@ const it = { [Symbol.iterator]() { let i = 0; return { next() { i++; return i < 
 try { Math.sumPrecise(it) } catch (e) { return [e.message, closed] }"#, r#"{"ok":true,"value":["Math.sumPrecise expects an iterable of numbers.",true],"toolCalls":[]}"#),
     (r#"function* gen() { yield 1; yield 2.5 }
 return Math.sumPrecise(gen())"#, r#"{"ok":true,"value":3.5,"toolCalls":[]}"#),
-    (r#"return [Math.foo, typeof Math.nothing, Math.toString(), "PI" in Math]"#, r#"{"ok":true,"value":[null,"undefined","[object Object]",true],"toolCalls":[]}"#),
+    (r#"return [Math.foo, typeof Math.nothing, Math.toString(), "PI" in Math]"#, r#"{"ok":true,"value":[null,"undefined","[object Math]",true],"toolCalls":[]}"#),
 ];
 
 /// Fuzz samples: number formatting, the libm-backed functions, hypot/pow/atan2, and sumPrecise over small and large (> 1000 element) arrays.

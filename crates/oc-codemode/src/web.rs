@@ -1,9 +1,10 @@
 //! The `fetch` extension (core's `codemode/fetch.ts`): a host-provided outbound HTTP capability with a 30 s timeout.
 //! Since 2.3.0 (#63436) the response streams like Bun's (`Extension.StreamingResponse`, converted by the VM's
-//! `runtime/extensions.ts`): `{ url, status, statusText, ok, headers, redirected, body, bodyUsed, text(), json(),
-//! bytes(), arrayBuffer() }`, where `headers` is a real `Headers`, `body` is `null` (HEAD, 204, 205, 304) or a stream
-//! (`locked`, `cancel()`, `getReader()` → `{ read, cancel, releaseLock }`, `for await`), and the whole-body readers
-//! consume it once. The host may check each request first (core asserts the `webfetch`
+//! `runtime/extensions.ts`): `{ type, url, status, statusText, ok, headers, redirected, body, bodyUsed, text(), json(),
+//! bytes(), arrayBuffer(), clone() }`, where `headers` is a real `Headers`, `body` is `null` (HEAD, 204, 205, 304) or a
+//! stream (`locked`, `cancel()`, `getReader()` → `{ read, cancel, releaseLock, closed }`, `for await`), and the
+//! whole-body readers consume it once. Since 2.4.3 `blob()`, `formData()` and the body's `tee`, `pipeTo` and
+//! `pipeThrough` are refused, as psychoscript 0.3.0 refuses them. The host may check each request first (core asserts the `webfetch`
 //! permission); a rejection rejects the program's promise and nothing is sent. URLs with credentials are refused, the
 //! `#fragment` is dropped before any check, and redirects are followed here (up to 20, one 30 s deadline for the whole
 //! chain) so the host can check each target against the same rules (#60502, #61701, #62373).
@@ -377,6 +378,27 @@ impl Body {
         *self.stream.lock().await = None;
     }
 
+    /// `clone()`: this body and a new one each get every chunk still to come (2.4.3). A body that is used or locked
+    /// can't be cloned.
+    fn tee(&self) -> Result<Arc<Body>, HostValue> {
+        {
+            let state = self.state();
+            if state.used || state.lock.is_some() {
+                return Err(type_error("Body is disturbed or locked"));
+            }
+        }
+        let Ok(mut stream) = self.stream.try_lock() else { return Err(type_error("Body is disturbed or locked")) };
+        let Some(source) = stream.take() else {
+            return Ok(Body::new(futures::stream::empty().boxed()));
+        };
+        let tee = Arc::new(Tee {
+            source: tokio::sync::Mutex::new(Some(source)),
+            queues: std::sync::Mutex::new([Some(Default::default()), Some(Default::default())]),
+        });
+        *stream = Some(Tee::branch(&tee, 0));
+        Ok(Body::new(Tee::branch(&tee, 1)))
+    }
+
     /// The whole body, once (`text`, `json`, `bytes`, `arrayBuffer`).
     async fn consume(&self) -> Result<Vec<u8>, HostValue> {
         {
@@ -392,6 +414,75 @@ impl Body {
             out.extend_from_slice(&chunk);
         }
         Ok(out)
+    }
+}
+
+type Chunk = Result<Vec<u8>, String>;
+
+/// One body read by two: each branch takes the next chunk from its own queue, or from the source, queueing a copy for
+/// the other branch while that one is still open. The source is dropped (so cancelled) once both branches are.
+struct Tee {
+    source: tokio::sync::Mutex<Option<BodyStream>>,
+    /// `None` once that branch is dropped.
+    queues: std::sync::Mutex<[Option<std::collections::VecDeque<Chunk>>; 2]>,
+}
+
+/// A branch's hold on the tee: dropping the branch drops its queue, and the source with the last one.
+struct Branch {
+    tee: Arc<Tee>,
+    side: usize,
+}
+
+impl Drop for Branch {
+    fn drop(&mut self) {
+        let mut queues = self.tee.queues.lock().unwrap_or_else(|e| e.into_inner());
+        queues[self.side] = None;
+        if queues.iter().all(Option::is_none)
+            && let Ok(mut source) = self.tee.source.try_lock()
+        {
+            source.take();
+        }
+    }
+}
+
+impl Tee {
+    fn pop(&self, side: usize) -> Option<Chunk> {
+        self.queues.lock().unwrap_or_else(|e| e.into_inner())[side].as_mut().and_then(|q| q.pop_front())
+    }
+
+    fn branch(tee: &Arc<Tee>, side: usize) -> BodyStream {
+        let hold = Branch { tee: tee.clone(), side };
+        futures::stream::unfold(hold, |hold| async move {
+            if let Some(chunk) = hold.tee.pop(hold.side) {
+                return Some((chunk, hold));
+            }
+            let next = {
+                let mut source = hold.tee.source.lock().await;
+                // The other branch may have read past this one while this one waited.
+                if let Some(chunk) = hold.tee.pop(hold.side) {
+                    Some(chunk)
+                } else {
+                    match source.as_mut() {
+                        None => None,
+                        Some(stream) => match stream.next().await {
+                            None => {
+                                *source = None;
+                                None
+                            }
+                            Some(chunk) => {
+                                let mut queues = hold.tee.queues.lock().unwrap_or_else(|e| e.into_inner());
+                                if let Some(other) = queues[1 - hold.side].as_mut() {
+                                    other.push_back(chunk.clone());
+                                }
+                                Some(chunk)
+                            }
+                        },
+                    }
+                }
+            };
+            next.map(|chunk| (chunk, hold))
+        })
+        .boxed()
     }
 }
 
@@ -442,12 +533,16 @@ fn stream_value(body: &Arc<Body>) -> HostValue {
             }))
         })
     };
+    // Since 2.4.3 made by the runtime itself, so the reader can hold `closed`: named, without a declared length.
     let get_reader = {
         let body = body.clone();
-        host_fn("", 1, move |args| {
+        host_fn("getReader", 0, move |args| {
             let mode = args.first().and_then(|options| options.field("mode"));
             if mode.is_some_and(|mode| !matches!(mode, HostValue::Undefined)) {
                 return HostCall::Ready(Err(type_error("Only the default stream reader is supported.")));
+            }
+            if body.state().lock.is_some() {
+                return HostCall::Ready(Err(type_error("ReadableStream is locked.")));
             }
             HostCall::Ready(body.acquire().map(|reader| reader_value(&body, reader)))
         })
@@ -460,38 +555,106 @@ fn stream_value(body: &Arc<Body>) -> HostValue {
         (HostKey::String("locked".into()), locked),
         (HostKey::String("cancel".into()), HostProperty::Value(cancel)),
         (HostKey::String("getReader".into()), HostProperty::Value(get_reader)),
+        (HostKey::String("tee".into()), HostProperty::Value(unsupported("ReadableStream.tee()", false))),
+        (HostKey::String("pipeThrough".into()), HostProperty::Value(unsupported("ReadableStream.pipeThrough()", false))),
+        (HostKey::String("pipeTo".into()), HostProperty::Value(unsupported("ReadableStream.pipeTo()", true))),
         (HostKey::AsyncIterator, HostProperty::Value(iterator)),
     ])
 }
 
-/// A default reader: `{ read, cancel, releaseLock }`.
+/// What needs a Blob, FormData or WritableStream, none of which the runtime has (2.4.3): a TypeError, thrown or as
+/// the rejection of the promise an async one returns.
+fn unsupported(name: &'static str, asynchronous: bool) -> HostValue {
+    let error = move || {
+        type_error(&format!("{name} is not supported in this runtime; read the body with bytes(), text() or arrayBuffer()."))
+    };
+    if asynchronous {
+        host_fn_async("", 0, move |_| {
+            let error = error();
+            HostCall::Pending(Box::pin(async move { Err(error) }))
+        })
+    } else {
+        host_fn("", 0, move |_| HostCall::Ready(Err(error())))
+    }
+}
+
+/// How a reader's `closed` settles: `Ok` when the body ends or the reader cancels it, `Err` when the lock is
+/// released first.
+type Closed = tokio::sync::watch::Sender<Option<Result<(), HostValue>>>;
+
+fn settle_closed(closed: &Closed, outcome: Result<(), HostValue>) {
+    closed.send_if_modified(|state| {
+        if state.is_some() {
+            return false;
+        }
+        *state = Some(outcome);
+        true
+    });
+}
+
+/// A default reader: `{ read, cancel, releaseLock }`, and a `closed` promise (2.4.3).
 fn reader_value(body: &Arc<Body>, reader: u64) -> HostValue {
+    let (closed, _) = tokio::sync::watch::channel(None);
+    let closed = Arc::new(closed);
     let read = {
-        let body = body.clone();
+        let (body, closed) = (body.clone(), closed.clone());
         host_fn_async("read", 0, move |_| {
-            let body = body.clone();
-            HostCall::Pending(Box::pin(async move { body.read(reader).await }))
+            let (body, closed) = (body.clone(), closed.clone());
+            HostCall::Pending(Box::pin(async move {
+                let result = body.read(reader).await;
+                match &result {
+                    Ok(HostValue::Object(fields)) if matches!(fields[1].1, HostValue::Bool(true)) => {
+                        settle_closed(&closed, Ok(()))
+                    }
+                    Err(error) if body.attached(reader).is_ok() => settle_closed(&closed, Err(error.clone())),
+                    _ => {}
+                }
+                result
+            }))
         })
     };
     let cancel = {
-        let body = body.clone();
+        let (body, closed) = (body.clone(), closed.clone());
         host_fn_async("cancel", 1, move |_| {
-            let body = body.clone();
+            let (body, closed) = (body.clone(), closed.clone());
             HostCall::Pending(Box::pin(async move {
                 body.attached(reader)?;
                 body.cancel().await;
+                settle_closed(&closed, Ok(()));
                 Ok(HostValue::Undefined)
             }))
         })
     };
     let release = {
-        let body = body.clone();
+        let (body, closed) = (body.clone(), closed.clone());
         host_fn("releaseLock", 0, move |_| {
+            if body.attached(reader).is_ok() {
+                settle_closed(&closed, Err(type_error("Invalid state: Reader released")));
+            }
             body.release(reader);
             HostCall::Ready(Ok(HostValue::Undefined))
         })
     };
-    HostValue::Object(vec![("read".into(), read), ("cancel".into(), cancel), ("releaseLock".into(), release)])
+    let watch = {
+        let closed = closed.clone();
+        HostProperty::Promise(Arc::new(move || {
+            let mut changes = closed.subscribe();
+            Box::pin(async move {
+                let settled = changes.wait_for(Option::is_some).await;
+                match settled.as_deref() {
+                    Ok(Some(Err(error))) => Err(error.clone()),
+                    _ => Ok(HostValue::Undefined),
+                }
+            })
+        }))
+    };
+    let key = |k: &str| HostKey::String(k.into());
+    HostValue::Live(vec![
+        (key("read"), HostProperty::Value(read)),
+        (key("cancel"), HostProperty::Value(cancel)),
+        (key("releaseLock"), HostProperty::Value(release)),
+        (key("closed"), watch),
+    ])
 }
 
 /// `body.values()` as `{ next, return }`: the lock is released at the end, and `return` cancels the body.
@@ -530,11 +693,32 @@ fn iterator_value(body: &Arc<Body>, reader: u64) -> HostValue {
     HostValue::Object(vec![("next".into(), next), ("return".into(), finish)])
 }
 
+/// What a response is, apart from its body: what `clone()` copies.
+struct Meta {
+    url: String,
+    status: u16,
+    status_text: String,
+    redirected: bool,
+    headers: Vec<(String, String)>,
+    /// Bun gives no body for a HEAD request or a null-body status.
+    null_body: bool,
+}
+
 fn response_value(response: HttpStreamingResponse, method: &str) -> HostValue {
     let status = response.status;
-    // Bun gives no body for a HEAD request or a null-body status.
-    let null_body = method.eq_ignore_ascii_case("HEAD") || matches!(status, 101 | 103 | 204 | 205 | 304);
-    let body = Body::new(response.body);
+    let meta = Arc::new(Meta {
+        url: response.url,
+        status,
+        status_text: response.status_text,
+        redirected: response.redirected,
+        headers: response.headers.into_iter().map(|(k, v)| (k.to_lowercase(), v)).collect(),
+        null_body: method.eq_ignore_ascii_case("HEAD") || matches!(status, 101 | 103 | 204 | 205 | 304),
+    });
+    live_response(meta, Body::new(response.body))
+}
+
+fn live_response(meta: Arc<Meta>, body: Arc<Body>) -> HostValue {
+    let null_body = meta.null_body;
     let whole = |kind: Whole| {
         let body = body.clone();
         host_fn_async("", 0, move |_| {
@@ -549,15 +733,21 @@ fn response_value(response: HttpStreamingResponse, method: &str) -> HostValue {
         let body = body.clone();
         HostProperty::Getter(Arc::new(move || HostValue::Bool(!null_body && body.state().used)))
     };
+    let clone = {
+        let (meta, body) = (meta.clone(), body.clone());
+        host_fn("", 0, move |_| HostCall::Ready(body.tee().map(|other| live_response(meta.clone(), other))))
+    };
     let value = |v: HostValue| HostProperty::Value(v);
     let key = |k: &str| HostKey::String(k.into());
     HostValue::Live(vec![
-        (key("url"), value(HostValue::String(response.url))),
-        (key("status"), value(HostValue::Number(status as f64))),
-        (key("statusText"), value(HostValue::String(response.status_text))),
-        (key("ok"), value(HostValue::Bool((200..300).contains(&status)))),
-        (key("headers"), value(HostValue::Headers(response.headers.into_iter().map(|(k, v)| (k.to_lowercase(), v)).collect()))),
-        (key("redirected"), value(HostValue::Bool(response.redirected))),
+        // Bun's fetch responses are all of type "default" (2.4.3).
+        (key("type"), value(HostValue::String("default".into()))),
+        (key("url"), value(HostValue::String(meta.url.clone()))),
+        (key("status"), value(HostValue::Number(meta.status as f64))),
+        (key("statusText"), value(HostValue::String(meta.status_text.clone()))),
+        (key("ok"), value(HostValue::Bool((200..300).contains(&meta.status)))),
+        (key("headers"), value(HostValue::Headers(meta.headers.clone()))),
+        (key("redirected"), value(HostValue::Bool(meta.redirected))),
         (key("body"), value(if null_body { HostValue::Null } else { stream_value(&body) })),
         (key("bodyUsed"), used),
         (key("text"), value(whole(Whole::Text))),
@@ -565,6 +755,9 @@ fn response_value(response: HttpStreamingResponse, method: &str) -> HostValue {
         (key("bytes"), value(whole(Whole::Bytes))),
         // `arrayBuffer()` crosses as a `Uint8Array`.
         (key("arrayBuffer"), value(whole(Whole::Bytes))),
+        (key("blob"), value(unsupported("Response.blob()", true))),
+        (key("formData"), value(unsupported("Response.formData()", true))),
+        (key("clone"), value(clone)),
     ])
 }
 

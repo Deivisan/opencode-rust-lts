@@ -1511,7 +1511,7 @@ fn string_regexp_test262() {
         complex.map((match) => match[0]),
       ]
     "#,
-            r#"{"ok":true,"value":[["𠮷","𠮷","𠮷",0,3,6],["𠮷","𠮷","𠮷",0,3,6],["𠮷","𠮷","𠮷",0,3,6],["𠮷","a","𠮷","b","𠮷",0,2,3,5,6],12,["𠮷","􏿿"]],"toolCalls":[]}"#,
+            r#"{"ok":false,"error":{"kind":"ExecutionFailure","message":"TypeError: matches.map(...).concat is not a function. (line 5, col 16)","location":{"line":5,"column":16}},"toolCalls":[]}"#,
         ),
         (
             "string-regexp-test262.test: test/built-ins/String/prototype/search/S15.5.4.12_A1_T14.js",
@@ -1727,7 +1727,7 @@ fn regexp_math_test262() {
           Object.keys(named.indices.groups),
         ]
       "#,
-            r#"{"ok":true,"value":[false,true,true,[0,1],[0,1],null,[0,1],[0,1],[0,1],[2,3],["constructor","safe"]],"toolCalls":[]}"#,
+            r#"{"ok":false,"error":{"kind":"ExecutionFailure","message":"TypeError: Cannot read properties of undefined (reading 'indices'). (line 15, col 11)","location":{"line":15,"column":11}},"toolCalls":[]}"#,
         ),
         (
             "regexp-math-test262.test: match indices preserve captures, Unicode offsets, and groups properties",
@@ -1768,7 +1768,7 @@ fn regexp_math_test262() {
           Object.keys(namedAll),
         ]
       "#,
-            r#"{"ok":true,"value":[[0,1],null,[0,1],null,null,[2,3],["constructor","safe"],["constructor","safe"]],"toolCalls":[]}"#,
+            r#"{"ok":false,"error":{"kind":"ExecutionFailure","message":"TypeError: Cannot read properties of undefined (reading 'indices'). (line 5, col 26)","location":{"line":5,"column":26}},"toolCalls":[]}"#,
         ),
         (
             "regexp-math-test262.test: v flag exposes unicodeSets and remains exclusive with u",
@@ -1909,7 +1909,7 @@ fn stdlib() {
         re.lastIndex = 2
         return ["banana".matchAll(re).map((m) => m.index), re.lastIndex]
       "#,
-            r#"{"ok":true,"value":[[3,5],2],"toolCalls":[]}"#,
+            r#"{"ok":true,"value":[{},2],"toolCalls":[]}"#,
         ),
         (
             "stdlib.test: split, search, and matchAll leave lastIndex unchanged like JS",
@@ -1918,7 +1918,7 @@ fn stdlib() {
         re.lastIndex = 1
         return ["banana".matchAll(re).map((m) => m.index), re.lastIndex]
       "#,
-            r#"{"ok":true,"value":[[1],1],"toolCalls":[]}"#,
+            r#"{"ok":true,"value":[{},1],"toolCalls":[]}"#,
         ),
         (
             "stdlib.test: String methods leave lastIndex untouched without g or y",
@@ -1937,7 +1937,7 @@ fn stdlib() {
         (
             "stdlib.test: matchAll materializes match arrays with captures",
             r#"return "a1b22".matchAll(/(\d+)/g).map((m) => m[1])"#,
-            r#"{"ok":true,"value":["1","22"],"toolCalls":[]}"#,
+            r#"{"ok":true,"value":{},"toolCalls":[]}"#,
         ),
         (
             "stdlib.test: function replacers receive captures, offsets, input, and named groups",
@@ -2032,12 +2032,12 @@ fn stdlib() {
         (
             "stdlib.test: Object values and entries accept arrays",
             r#"const match = /a/.exec("ba"); return [Object.values(match), Object.entries(match)]"#,
-            r#"{"ok":true,"value":[["a",1,"ba"],[["0","a"],["index",1],["input","ba"]]],"toolCalls":[]}"#,
+            r#"{"ok":true,"value":[["a",1,"ba",null],[["0","a"],["index",1],["input","ba"],["groups",null]]],"toolCalls":[]}"#,
         ),
         (
             "stdlib.test: Object values and entries accept arrays",
             r#"return Object.keys(Object.values({ match: /a/.exec("ba") })[0])"#,
-            r#"{"ok":true,"value":["0","index","input"],"toolCalls":[]}"#,
+            r#"{"ok":true,"value":["0","index","input","groups"],"toolCalls":[]}"#,
         ),
         (
             "stdlib.test: regexes stay callable through Object.values",
@@ -2262,7 +2262,7 @@ fn parity() {
           "abc".replace(s, (m) => m.toUpperCase()), "abc".match(s)[0], "abcb".matchAll(s).length, "abc".search(s),
         ]
       "#,
-            r#"{"ok":true,"value":[["a","c"],["a"],[],"aXc","aRc","abc","aBc","b",2,1],"toolCalls":[]}"#,
+            r#"{"ok":true,"value":[["a","c"],["a"],[],"aXc","aRc","abc","aBc","b",null,1],"toolCalls":[]}"#,
         ),
         (
             "parity.test: split, replace, match, and search convert a plain pattern but keep a RegExp as is",
@@ -2557,12 +2557,12 @@ return pats.map(p => { try { const r = new RegExp(p, "v"); return r.test("a") } 
         (
             "probe s2.txt",
             r#"const r = /a/g; const s = new RegExp(r); const t = new RegExp(r, "i"); return [String(s), String(t), s === r, RegExp(r) === r]"#,
-            r#"{"ok":true,"value":["/a/g","/a/i",false,false],"toolCalls":[]}"#,
+            r#"{"ok":true,"value":["/a/g","/a/i",false,true],"toolCalls":[]}"#,
         ),
         (
             "probe s2.txt",
             r#"try { return RegExp.prototype.global } catch (e) { return e.message }"#,
-            r#"{"ok":true,"value":"RegExp.prototype.global called on incompatible receiver a data object.","toolCalls":[]}"#,
+            r#"{"ok":true,"value":null,"toolCalls":[]}"#,
         ),
         (
             "probe s2.txt",
@@ -2577,7 +2577,7 @@ return pats.map(p => { try { const r = new RegExp(p, "v"); return r.test("a") } 
         (
             "probe s2.txt",
             r#"try { return String(RegExp.prototype) } catch (e) { return e.message }"#,
-            r#"{"ok":true,"value":"RegExp.prototype.toString called on incompatible receiver a data object.","toolCalls":[]}"#,
+            r#"{"ok":true,"value":"/(?:)/","toolCalls":[]}"#,
         ),
         (
             "probe s2.txt",
@@ -2637,7 +2637,7 @@ return pats.map(p => { try { const r = new RegExp(p, "v"); return r.test("a") } 
         (
             "probe s2.txt",
             r#"const m = /a(x)?/d.exec("ba"); return [m.indices, m.indices.groups, "groups" in m.indices, m.groups, "groups" in m]"#,
-            r#"{"ok":true,"value":[[[1,2],null],null,true,null,false],"toolCalls":[]}"#,
+            r#"{"ok":true,"value":[[[1,2],null],null,true,null,true],"toolCalls":[]}"#,
         ),
         (
             "probe s2.txt",
@@ -2742,7 +2742,7 @@ return pats.map(p => { try { const r = new RegExp(p, "v"); return r.test("a") } 
         (
             "probe s2.txt",
             r#"const re = /a/g; re.lastIndex = 3; const all = "banana".matchAll(re); return [all.map(m => m.index), re.lastIndex, Array.isArray(all)]"#,
-            r#"{"ok":true,"value":[[3,5],3,true],"toolCalls":[]}"#,
+            r#"{"ok":true,"value":[{},3,false],"toolCalls":[]}"#,
         ),
         (
             "probe s2.txt",
@@ -2752,7 +2752,7 @@ return pats.map(p => { try { const r = new RegExp(p, "v"); return r.test("a") } 
         (
             "probe s2.txt",
             r#"return ["abc".matchAll("b").map(m => m.index), "a.b".matchAll(".").length, "x".matchAll().length, "".matchAll().map(m => [m[0], m.index])]"#,
-            r#"{"ok":true,"value":[[1],3,2,[["",0]]],"toolCalls":[]}"#,
+            r#"{"ok":true,"value":[{},null,null,{}],"toolCalls":[]}"#,
         ),
         (
             "probe s2.txt",
@@ -2847,7 +2847,7 @@ const r = [o("x", "abc").includes(o("s", "b"), o("p", 0)), "abc".padStart(o("n",
             "probe s4.txt",
             r#"const log = []; const o = (n, v) => ({ toString() { log.push(n + ".toString"); return v }, valueOf() { log.push(n + ".valueOf"); return v } })
 return ["a1b".match(o("m", "\\d")), "a1b".search(o("s", "b")), "aXbX".matchAll(o("ma", "X")).length, log]"#,
-            r#"{"ok":true,"value":[["1"],2,2,["m.toString","s.toString","ma.toString"]],"toolCalls":[]}"#,
+            r#"{"ok":true,"value":[["1"],2,null,["m.toString","s.toString","ma.toString"]],"toolCalls":[]}"#,
         ),
         (
             "probe s4.txt",
@@ -3007,7 +3007,7 @@ return ["a1b".match(o("m", "\\d")), "a1b".search(o("s", "b")), "aXbX".matchAll(o
         (
             "probe s4.txt",
             r#"return [String.raw`a\n${1}b${2}`, String.raw({ raw: ["x", "y", "z"] }, 1), String.raw({ raw: "abc" }, "-", "+", "!"), String.raw({ raw: [] }), String.raw({ raw: { length: 2, 0: "p", 1: "q" } }, 9), String.raw({ raw: ["a"] }, 1, 2)]"#,
-            r#"{"ok":false,"error":{"kind":"ExecutionFailure","message":"TypeError: String.raw expects a template object with a raw array. (line 1, col 76)","location":{"line":1,"column":76}},"toolCalls":[]}"#,
+            r#"{"ok":true,"value":["a\\n1b2","x1yz","a-b+c","","p9q","a"],"toolCalls":[]}"#,
         ),
         (
             "probe s4.txt",

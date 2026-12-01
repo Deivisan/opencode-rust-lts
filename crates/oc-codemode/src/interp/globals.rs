@@ -305,25 +305,53 @@ fn function_global(rt: &Rt) -> Value {
     ))
 }
 
+// psychoscript 0.3.0 (2.4.3): the four well-known symbols, and `Symbol.prototype` with `toString`, `valueOf`,
+// `description`, `[Symbol.toPrimitive]` and `[Symbol.toStringTag]`.
 fn symbol_global(rt: &Rt) -> Value {
-    let symbol = native(
-        &rt.builtins.function,
+    let b = &rt.builtins;
+    let symbol = constructor(
+        &b.function,
+        &b.symbol,
         "Symbol",
         0,
         NativeFn {
             call: Rc::new(|_, _, _, _| {
                 NResult::err(type_error(
-                    "Symbol is not callable; only Symbol.asyncIterator and Symbol.iterator are available.",
+                    "Symbol is not callable; only Symbol.asyncIterator, Symbol.iterator, Symbol.toPrimitive and Symbol.toStringTag are available.",
                 ))
             }),
             construct: None,
             callback: false,
         },
     );
-    constants(
-        &symbol,
-        vec![("asyncIterator", Value::Symbol(Sym::AsyncIterator)), ("iterator", Value::Symbol(Sym::Iterator))],
+    constants(&symbol, Sym::ALL.iter().map(|s| (s.property(), Value::Symbol(*s))).collect());
+    fn this_symbol(this: &Value, name: &str) -> JsResult<Sym> {
+        match this {
+            Value::Symbol(s) => Ok(*s),
+            _ => Err(type_error(format!("Symbol.prototype.{name} requires that 'this' be a Symbol."))),
+        }
+    }
+    methods(
+        &b.function,
+        &b.symbol,
+        vec![
+            method("toString", 0, |_, _, this, _| {
+                NResult::Ready(this_symbol(&this, "toString").map(|s| Value::str(s.description())))
+            }),
+            method("valueOf", 0, |_, _, this, _| NResult::Ready(this_symbol(&this, "valueOf").map(Value::Symbol))),
+        ],
     );
+    crate::object::define_accessor(
+        &b.symbol,
+        "description",
+        Some(Rc::new(|this: &Value| this_symbol(this, "description").map(|s| Value::str(s.label())))),
+        None,
+    );
+    let to_primitive = fn_(&b.function, "[Symbol.toPrimitive]", 1, |_, _, this, _| {
+        NResult::Ready(this_symbol(&this, "[Symbol.toPrimitive]").map(Value::Symbol))
+    });
+    define(&b.symbol, Sym::ToPrimitive, Value::Object(to_primitive), crate::object::READONLY);
+    define(&b.symbol, Sym::ToStringTag, Value::str("Symbol"), crate::object::READONLY);
     Value::Object(symbol)
 }
 
@@ -394,7 +422,8 @@ fn search_global(rt: &Rt) -> Value {
                 NResult::future(async move { crate::tool_runtime::run_search(&rt, args, site).await })
             }),
             construct: None,
-            callback: false,
+            // A host function, which callback sites admit (2.4.3 shows it: `new Promise(search)`).
+            callback: true,
         },
     ))
 }
@@ -464,8 +493,20 @@ pub fn globals(rt: &Rt) -> Vec<(&'static str, Value)> {
                 None => Value::Undefined,
             },
         };
+        // The intrinsics JS gives a `Symbol.toStringTag`, which psychoscript 0.3.0 reports without one (2.4.3).
+        let tag = match name {
+            "Math" => Some("Math"),
+            "JSON" => Some("JSON"),
+            "crypto" => Some("Crypto"),
+            _ => None,
+        };
+        if let (Some(tag), Value::Object(o)) = (tag, &value) {
+            rt.tags.borrow_mut().push((o.clone(), tag, true));
+        }
         out.push((name, value));
     }
+    let b = &rt.builtins;
+    rt.tags.borrow_mut().extend([(b.text_encoder.clone(), "TextEncoder", true), (b.text_decoder.clone(), "TextDecoder", true)]);
     out
 }
 

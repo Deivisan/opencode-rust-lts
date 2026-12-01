@@ -99,13 +99,16 @@ fn invoke_static(rt: &Rt, site: Site, name: &'static str, args: Vec<Value>) -> N
         })),
         "try" => {
             let f = arg(&args, 0);
-            if f.js_typeof() != "function" {
-                return NResult::err(type_error(format!("Promise.try expects a function, received {}.", describe_value(&f))));
-            }
             let made = match capability(rt, node) {
                 Ok(m) => m,
                 Err(e) => return NResult::err(e),
             };
+            // 2.4.3: a non-function rejects the returned promise rather than throwing.
+            if f.js_typeof() != "function" {
+                let message = format!("Promise.try expects a function, received {}.", describe_value(&f));
+                made.reject(rt, super::errors::locate(type_error(message), node));
+                return NResult::ok(Value::Object(made.promise));
+            }
             let rt = rt.clone();
             NResult::future(async move {
                 let rest = args.get(1..).map(|s| s.to_vec()).unwrap_or_default();
@@ -344,7 +347,13 @@ fn chain_finally(rt: &Rt, source: &Obj, cleanup: Option<Value>, site: Option<Loc
 }
 
 fn construct_promise(rt: &Rt, site: Site, executor: Value) -> NResult {
-    if !matches!(&executor, Value::Object(o) if o.closure().is_some()) {
+    // 2.4.3: any callable a callback may be (bound and native functions too).
+    if !super::callback::is_supported_callback(&executor) {
+        if executor.js_typeof() == "function" {
+            return NResult::err(type_error(
+                "new Promise(...) cannot use this callable as an executor; wrap it in an arrow function, e.g. (resolve, reject) => fn(resolve, reject).",
+            ));
+        }
         return NResult::err(type_error(
             "new Promise(...) expects an executor function (e.g. new Promise((resolve, reject) => { ... })).",
         ));

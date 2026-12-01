@@ -871,7 +871,9 @@ fn string_match_all(rt: &Rt, value: &JsStr, pattern: &Value) -> JsResult<Value> 
         matches.push(Value::Object(match_to_value(rt, matcher, value, &m)));
         Ok(())
     })?;
-    Ok(Value::Object(Obj::array(&rt.builtins.array, matches)))
+    // 2.4.3: an iterator over the matches (an array iterator, found all at once), not an array.
+    let all = Obj::array(&rt.builtins.array, matches);
+    Ok(crate::interp::iteration::iterator_object(rt, crate::interp::iteration::ArrayCursor::new(rt, all, crate::interp::iteration::Mode::Values)))
 }
 
 /// One match a replacer function is called for.
@@ -1090,6 +1092,13 @@ fn string_raw(rt: &Rt, site: Site, args: Vec<Value>) -> NResult {
     let raw = match arg(&args, 0) {
         Value::Object(template) => tri!(get(&template, &PropKey::str("raw"))),
         _ => Value::Undefined,
+    };
+    // 2.4.3: a string `raw` is read like other array-likes, by code unit.
+    let raw = match raw {
+        Value::String(text) => {
+            Value::Object(Obj::array(&rt.builtins.array, (0..text.len()).map(|i| Value::String(text.slice(i, i + 1))).collect()))
+        }
+        other => other,
     };
     let Value::Object(raw) = raw else {
         return NResult::err(type_error("String.raw expects a template object with a raw array."));

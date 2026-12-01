@@ -150,6 +150,9 @@ pub enum HostKey {
 pub enum HostProperty {
     Value(HostValue),
     Getter(Arc<dyn Fn() -> HostValue + Send + Sync>),
+    /// A promise made on the first read (from this host work) and the same one on every later read: a reader's
+    /// `closed` (2.4.3).
+    Promise(Arc<dyn Fn() -> BoxFuture<'static, Result<HostValue, HostValue>> + Send + Sync>),
 }
 
 impl fmt::Debug for HostValue {
@@ -180,6 +183,7 @@ impl fmt::Debug for HostValue {
                     let value = match p {
                         HostProperty::Value(v) => format!("{v:?}"),
                         HostProperty::Getter(_) => "<getter>".to_string(),
+                        HostProperty::Promise(_) => "<promise>".to_string(),
                     };
                     (k, value)
                 }))

@@ -90,3 +90,19 @@ Filled in as batches land.
   `opencode.prompt.kimi` is still listed (S3); agents a plugin adds lack the new skill rule until the plugin helper
   is rebuilt (S10); the other differences seen (Plan instructions, skill texts, Code Mode text and media tools,
   `lineCount`, CLI wording) belong to S1, S2, S3 and S5.
+- **S9a** (done): the Code Mode language follows psychoscript 0.3.0 apart from BigInt and locale-aware number
+  formatting: `Symbol.toPrimitive` and `Symbol.toStringTag` (with `Symbol.prototype`, `Symbol(Symbol.iterator)`,
+  `Object.getOwnPropertySymbols` and the `[object Math]`-style tags), the new `console` methods and nested
+  `undefined`, `matchAll` as an iterator, match `groups`, `RegExp(re)` and the `RegExp.prototype` getters, a string
+  `String.raw` template, the `Object` changes, `Promise.try` and any callable executor, `Array.fromAsync`, the
+  reviver's `{ source }`, the `Uint8Array`, `TextEncoder` and `Buffer` additions, a `fetch` response's `type`,
+  `clone()` and reader `closed` with the refused `blob()`, `formData()`, `tee`, `pipeTo` and `pipeThrough`, and the
+  supported-syntax text. 0.3.0 ships no tests, so 429 programs (the changed 2.4.1 ones among them) are recorded
+  through 2.4.3's Code Mode (`psychoscript-0.3.0.json`; two, on `Buffer.prototype`'s BigInt methods, noted as gaps for
+  S9b), and the fetch recording is redone on 2.4.3 with 23 more programs (`fetch-2.4.3.json`, 77). Older recordings:
+  the reworded summary and symbol names are compared through `common::reworded`; 18 records of
+  `cases-2.4.1.json`/`language-2.4.1` (`language-skips-2.4.3.txt`) and 48 of the three replay corpora are skipped as
+  "2.4.3 changed this", 8 `cases-2.3.1.json`/`vm-2.3.0.json` cases carry a gap note, and 31 hand-written `stdlib_*`
+  expectations hold 2.4.3's result (each checked through 2.4.3). `cargo test -p oc-codemode`: 188 passed. Left: BigInt
+  (S9b), `Number`/`Array` `toLocaleString` with locales and options and `Intl.NumberFormat` (S9c), and re-recording
+  `language-2.4.3`/`cases-2.4.3` after S2.

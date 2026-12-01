@@ -126,6 +126,23 @@ pub async fn to_primitive(rt: &Rt, value: &Value, hint: Hint, site: Site) -> JsR
     if o.is_opaque() {
         return Ok(value.clone());
     }
+    // A `[Symbol.toPrimitive]` method comes first (2.4.3, psychoscript 0.3.0).
+    let exotic = get(o, &PropKey::Sym(crate::value::Sym::ToPrimitive))?;
+    if !exotic.is_nullish() {
+        if super::typeof_value(&exotic) != "function" {
+            return Err(type_error("Symbol.toPrimitive must be a function."));
+        }
+        let hint = match hint {
+            Hint::Number => "number",
+            Hint::String => "string",
+            Hint::Default => "default",
+        };
+        let result = super::eval::call_value(rt, &exotic, value.clone(), vec![Value::str(hint)], site).await?;
+        if !is_primitive(&result) {
+            return Err(type_error("Cannot convert object to primitive value."));
+        }
+        return Ok(result);
+    }
     let as_string = hint == Hint::String || (hint == Hint::Default && matches!(o.kind(), ObjKind::Date(_)));
     let order = if as_string { ["toString", "valueOf"] } else { ["valueOf", "toString"] };
     for name in order {

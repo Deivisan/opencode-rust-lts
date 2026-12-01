@@ -718,7 +718,8 @@
     }
    ],
    "toolCalls": []
-  }
+  },
+  "gap": "2.4.3 changed this: Object.fromEntries takes entries holding functions (psychoscript-0.3.0.json)"
  },
  {
   "code": "const t = (f) => { try { return f() } catch (e) { return e.name + \": \" + e.message } }\nreturn [t(() => Math.sumPrecise([1, 2, 0.1])), t(() => Math.sumPrecise([])), t(() => Math.sumPrecise(\"12\")), t(() => Math.sumPrecise(new Set([1e308, 1e308, -1e308])))]",
@@ -780,7 +781,8 @@
     ]
    ],
    "toolCalls": []
-  }
+  },
+  "gap": "2.4.3 changed this: Uint8Array.from takes array-likes (psychoscript-0.3.0.json)"
  },
  {
   "code": "const t = (f) => { try { return f() } catch (e) { return e.name + \": \" + e.message } }\nreturn [t(() => [...new Headers([[\"a\", \"1\"], [\"b\", 2]])]), t(() => new Headers([5])), t(() => new Headers([[\"a\"]])), t(() => new Headers([[\"a\", \"1\", \"2\"]])), t(() => [...new URLSearchParams([[\"a\", 1], [\"b\", { toString() { return \"x\" } }]])]), t(() => new URLSearchParams([5])), t(() => [...new URLSearchParams(new Map([[\"k\", \"v\"]]))])]",
@@ -1225,7 +1227,8 @@
     }
    },
    "toolCalls": []
-  }
+  },
+  "gap": "2.4.3 changed this: symbols have Symbol.prototype and are named Symbol(Symbol.iterator) (psychoscript-0.3.0.json)"
  },
  {
   "code": "const o = { [Symbol.iterator]: 1, [Symbol.asyncIterator]: 2 }; return [Object.keys(o), JSON.stringify(Object.groupBy([1], () => Symbol.asyncIterator))]\n",

@@ -52,6 +52,8 @@ pub struct Builtins {
     pub string: Obj,
     pub number: Obj,
     pub boolean: Obj,
+    /// `Symbol.prototype` (2.4.3).
+    pub symbol: Obj,
     pub date: Obj,
     pub regexp: Obj,
     pub map: Obj,
@@ -108,6 +110,7 @@ impl Builtins {
             string: plain(),
             number: plain(),
             boolean: plain(),
+            symbol: plain(),
             date: plain(),
             regexp: plain(),
             map: plain(),
@@ -143,6 +146,7 @@ impl Builtins {
             Value::String(_) => Some(&self.string),
             Value::Number(_) => Some(&self.number),
             Value::Bool(_) => Some(&self.boolean),
+            Value::Symbol(_) => Some(&self.symbol),
             _ => None,
         }
     }
@@ -285,6 +289,11 @@ pub struct Interp {
     /// The host function behind each program function made for a function inside a host result, by the program
     /// function's address (held, so the address stays its own), so passing it back hands the host its own function.
     pub hosted: RefCell<HashMap<usize, (Obj, Arc<dyn crate::host::HostFunction>)>>,
+    /// The tags `Object.prototype.toString` reports for intrinsics JS gives a `Symbol.toStringTag` (2.4.3): the
+    /// object, its tag, and whether objects inheriting from it report it too.
+    pub tags: RefCell<Vec<(Obj, &'static str, bool)>>,
+    /// What `console.count`, `group` and `time` remember between calls (2.4.3).
+    pub console: RefCell<crate::stdlib::console::ConsoleState>,
 }
 
 pub type Rt = Rc<Interp>;

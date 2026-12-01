@@ -1127,7 +1127,7 @@ pub fn parse(units: &[u16]) -> f64 {
 // ---------------------------------------------------------------------------------------------------------------
 // Construction and the built-in.
 
-fn now() -> f64 {
+pub(crate) fn now() -> f64 {
     let since = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH);
     match since {
         Ok(d) => d.as_millis() as f64,

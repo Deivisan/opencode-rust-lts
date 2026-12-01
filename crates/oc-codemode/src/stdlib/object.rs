@@ -5,11 +5,12 @@ use std::rc::Rc;
 
 use crate::ast::Loc;
 use crate::interp::callback::invoke;
+use crate::interp::coerce::{with_primitives, Hint};
 use crate::interp::coerce::coerce_to_string;
 use crate::interp::errors::{invalid_data, locate, type_error, JsResult, Thrown};
 use crate::interp::function::{arg, constructor, method, methods, receiver, NResult, NativeFn};
 use crate::interp::iteration::{self, preserve_consumer_error};
-use crate::interp::references::{contains_opaque_reference, reject_circular_insertion_seen};
+use crate::interp::references::reject_circular_insertion_seen;
 use crate::interp::{describe_value, Rt};
 use crate::object::{
     define_own_property, Descriptor, define, define_data, entries, get_own, has_own, has_prototype, keys, own, own_keys, set, Obj,
@@ -30,7 +31,8 @@ pub fn enumerable_source(rt: &Rt, label: &str, value: &Value, node: Option<Loc>)
         Value::Tool(_) => Err(at(invalid_data(format!(
             "{label} cannot read tools: it is a namespace of host functions, not plain data. Use Object.keys(tools) for its names."
         )))),
-        Value::String(s) => Ok(Obj::array(&rt.builtins.array, iteration::string_code_points(s))),
+        // A string's own keys are its UTF-16 code unit indices (2.4.3).
+        Value::String(s) => Ok(Obj::array(&rt.builtins.array, (0..s.len()).map(|i| Value::String(s.slice(i, i + 1))).collect())),
         Value::Object(o) => Ok(o.clone()),
         _ => Ok(Obj::ordinary(&rt.builtins.object)),
     }
@@ -66,16 +68,71 @@ pub fn object_assign(rt: &Rt, args: &[Value]) -> JsResult<Value> {
     Ok(target)
 }
 
-fn class_tag(value: &Value) -> &'static str {
+/// The tag `Object.prototype.toString` reports for a value without a `Symbol.toStringTag` of its own (2.4.3): the tag
+/// of an intrinsic JS gives one (`Math`, `JSON`, `Crypto`, `TextEncoder`, `TextDecoder`, also for objects inheriting
+/// from them), `AsyncFunction`, `GeneratorFunction` or `AsyncGeneratorFunction` for such a program function, or the
+/// built-in kind.
+pub fn class_tag(rt: &Rt, value: &Value) -> &'static str {
     match value {
         Value::Null => "Null",
         Value::Undefined => "Undefined",
-        Value::Object(o) => o.tag(),
+        Value::Object(o) => inherited_tag(rt, o).or_else(|| function_tag(o)).unwrap_or_else(|| helper_tag(rt, o)),
         Value::String(_) => "String",
         Value::Number(_) => "Number",
         Value::Bool(_) => "Boolean",
-        _ => "Object",
+        Value::Symbol(_) => "Symbol",
+        Value::Tool(_) => "Object",
     }
+}
+
+fn inherited_tag(rt: &Rt, value: &Obj) -> Option<&'static str> {
+    let tags = rt.tags.borrow();
+    if let Some((_, tag, _)) = tags.iter().find(|(o, _, _)| Obj::ptr_eq(o, value)) {
+        return Some(tag);
+    }
+    let mut current = value.proto();
+    while let Some(o) = current {
+        if let Some((_, tag, _)) = tags.iter().find(|(t, _, inherited)| *inherited && Obj::ptr_eq(t, &o)) {
+            return Some(tag);
+        }
+        current = o.proto();
+    }
+    None
+}
+
+/// An iterator helper (`map`, `filter`, `Iterator.from` of a non-Iterator, ...) is a prelude generator upstream.
+fn helper_tag(rt: &Rt, value: &Obj) -> &'static str {
+    match value.kind() {
+        ObjKind::Iterator(_) if value.proto().is_some_and(|p| Obj::ptr_eq(&p, &rt.builtins.iterator_helper)) => "Generator",
+        _ => value.tag(),
+    }
+}
+
+fn function_tag(value: &Obj) -> Option<&'static str> {
+    let f = &value.closure()?.func;
+    match (f.is_async, f.is_generator) {
+        (true, true) => Some("AsyncGeneratorFunction"),
+        (false, true) => Some("GeneratorFunction"),
+        (true, false) => Some("AsyncFunction"),
+        (false, false) => None,
+    }
+}
+
+/// `Object.prototype.toString`: the receiver's `Symbol.toStringTag` when it is a string (read through getters, from
+/// a primitive's prototype for a primitive), otherwise its class tag.
+fn object_to_string(rt: &Rt, this: &Value) -> JsResult<Value> {
+    let target = match this {
+        Value::Object(o) => Some(o.clone()),
+        other => rt.builtins.primitive_prototype(other).cloned(),
+    };
+    let tag = match target {
+        Some(t) => crate::object::get_with_receiver(&t, &PropKey::Sym(Sym::ToStringTag), this)?,
+        None => Value::Undefined,
+    };
+    Ok(match tag {
+        Value::String(s) => Value::str(&format!("[object {}]", s.to_rust())),
+        _ => Value::str(&format!("[object {}]", class_tag(rt, this))),
+    })
 }
 
 fn property_key(value: &Value) -> PropKey {
@@ -138,17 +195,23 @@ async fn object_from_entries(rt: Rt, source: Value, site: crate::interp::Site) -
         if step.done {
             return Ok(Value::Object(out));
         }
-        let result = (|| -> JsResult<()> {
+        let result = async {
+            // Entries may hold functions and tool references (2.4.3); a promise is read like any program read, and
+            // the key is `String(entry[0])`, through the program's `toString`.
             let Value::Object(entry) = &step.value else {
                 return Err(type_error("Object.fromEntries expects [key, value] entry objects."));
             };
-            if contains_opaque_reference(&step.value) {
-                return Err(type_error("Object.fromEntries expects [key, value] entry objects."));
+            if entry.is_promise() && !crate::object::has(entry, &PropKey::str("0")) {
+                return Err(invalid_data(
+                    "This value is an un-awaited Promise; await it first - e.g. `const result = await load(...)`.",
+                ));
             }
-            let key = coerce_to_string(&get_own(entry, &PropKey::str("0"))?);
+            let key = get_own(entry, &PropKey::str("0"))?;
+            let key = crate::interp::coerce::to_primitive_string(&rt, &key, site).await?;
             define_data(&out, key, get_own(entry, &PropKey::str("1"))?);
             Ok(())
-        })();
+        }
+        .await;
         preserve_consumer_error(&cursor, result).await?;
     }
 }
@@ -368,11 +431,15 @@ pub fn object_global(rt: &Rt) -> Value {
                     Ok(Value::Object(Obj::array(&rt.builtins.array, list)))
                 })())
             }),
-            method("hasOwn", 2, |rt, _, _, args| {
-                NResult::Ready(
-                    enumerable_source(rt, "Object.hasOwn(...)", &arg(&args, 0), None)
-                        .map(|o| Value::Bool(has_own(&o, &property_key(&arg(&args, 1))))),
-                )
+            method("hasOwn", 2, |rt, site, _, args| {
+                let source = match enumerable_source(rt, "Object.hasOwn(...)", &arg(&args, 0), None) {
+                    Ok(o) => o,
+                    Err(e) => return NResult::err(e),
+                };
+                // The key through the program's `toString` (2.4.3).
+                with_primitives(rt, site, vec![Hint::String], vec![arg(&args, 1)], move |keys| {
+                    Ok(Value::Bool(has_own(&source, &property_key(&keys[0]))))
+                })
             }),
             method("is", 2, |_, _, _, args| NResult::ok(arg(&args, 0).same_value(&arg(&args, 1)))),
             method("assign", 2, |rt, _, _, args| NResult::Ready(object_assign(rt, &args))),
@@ -486,6 +553,18 @@ pub fn object_global(rt: &Rt) -> Value {
                     Ok(Value::Object(Obj::array(&rt.builtins.array, names)))
                 })())
             }),
+            // 2.4.3: an object's own symbol keys, enumerable or not.
+            method("getOwnPropertySymbols", 1, |rt, _, _, args| {
+                let value = arg(&args, 0);
+                if let Err(e) = require_object_coercible(&value, "getOwnPropertySymbols") {
+                    return NResult::err(e);
+                }
+                let symbols: Vec<Value> = match &value {
+                    Value::Object(o) => own_keys(o).into_iter().filter(|k| matches!(k, PropKey::Sym(_))).map(|k| k.to_value()).collect(),
+                    _ => Vec::new(),
+                };
+                NResult::ok(Value::Object(Obj::array(&rt.builtins.array, symbols)))
+            }),
         ],
     );
     define(&object, "groupBy", super::collections::group_by(rt, "Object"), HIDDEN);
@@ -493,11 +572,17 @@ pub fn object_global(rt: &Rt) -> Value {
         &b.function,
         &b.object,
         vec![
-            method("hasOwnProperty", 1, |_, _, this, args| {
-                NResult::Ready(
-                    receiver(&this, "Object.prototype.hasOwnProperty", |_| true)
-                        .map(|o| Value::Bool(has_own(&o, &property_key(&arg(&args, 0))))),
-                )
+            // 2.4.3: primitive receivers have their own keys too, and the key goes through the program's `toString`
+            // before the receiver is checked.
+            method("hasOwnProperty", 1, |rt, site, this, args| {
+                with_primitives(rt, site, vec![Hint::String], vec![arg(&args, 0)], move |keys| {
+                    let key = property_key(&keys[0]);
+                    require_object_coercible(&this, "prototype.hasOwnProperty")?;
+                    Ok(Value::Bool(match &this {
+                        Value::Object(o) => has_own(o, &key),
+                        other => primitive_slot(other, &key).is_some(),
+                    }))
+                })
             }),
             method("isPrototypeOf", 1, |_, _, this, args| {
                 NResult::Ready(
@@ -505,12 +590,18 @@ pub fn object_global(rt: &Rt) -> Value {
                         .map(|o| Value::Bool(has_prototype(&arg(&args, 0), &o))),
                 )
             }),
-            method("propertyIsEnumerable", 1, |_, _, this, args| {
-                NResult::Ready(receiver(&this, "Object.prototype.propertyIsEnumerable", |_| true).map(|o| {
-                    Value::Bool(own(&o, &property_key(&arg(&args, 0))).map(|s| s.enumerable()).unwrap_or(false))
-                }))
+            method("propertyIsEnumerable", 1, |rt, site, this, args| {
+                with_primitives(rt, site, vec![Hint::String], vec![arg(&args, 0)], move |keys| {
+                    let key = property_key(&keys[0]);
+                    require_object_coercible(&this, "prototype.propertyIsEnumerable")?;
+                    let slot = match &this {
+                        Value::Object(o) => own(o, &key),
+                        other => primitive_slot(other, &key),
+                    };
+                    Ok(Value::Bool(slot.is_some_and(|s| s.enumerable())))
+                })
             }),
-            method("toString", 0, |_, _, this, _| NResult::ok(format!("[object {}]", class_tag(&this)))),
+            method("toString", 0, |rt, _, this, _| NResult::Ready(object_to_string(rt, &this))),
             method("toLocaleString", 0, |rt, site, this, _| {
                 let rt = rt.clone();
                 NResult::future(async move {
@@ -528,5 +619,4 @@ pub fn object_global(rt: &Rt) -> Value {
     Value::Object(object)
 }
 
-#[allow(dead_code)]
-fn _sym(_: Sym, _: JsStr) {}
+

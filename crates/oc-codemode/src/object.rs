@@ -647,9 +647,10 @@ pub fn has_prototype(value: &Value, proto: &Obj) -> bool {
 
 /// Why [[Set]] refused: an accessor with only a getter, or a read-only property.
 pub fn failed_assignment(receiver: &Value, key: &PropKey) -> crate::interp::errors::Thrown {
+    // A primitive receiver's write is refused as read-only, whatever its prototype holds (psychoscript).
     let target = match receiver {
         Value::Object(o) => Some(o.clone()),
-        other => crate::interp::current_rt().and_then(|rt| rt.builtins.primitive_prototype(other).cloned()),
+        _ => None,
     };
     if let Some(Slot::Accessor { .. }) = target.and_then(|t| lookup(&t, key)) {
         return type_error(format!(
@@ -920,7 +921,7 @@ fn companion(
     let (g, st, call) = make();
     let label = match key {
         PropKey::Str(s) => s.to_rust(),
-        PropKey::Sym(sym) => format!("[{}]", sym.description().trim_start_matches("Symbol(").trim_end_matches(')')),
+        PropKey::Sym(sym) => format!("[{}]", sym.label()),
     };
     let name = format!("{} {label}", if getter { "get" } else { "set" });
     let f = crate::interp::function::native(

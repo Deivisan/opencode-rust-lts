@@ -341,6 +341,8 @@ impl CodeMode {
             modules: RefCell::new(HashMap::new()),
             namespaces: RefCell::new(HashMap::new()),
             hosted: RefCell::new(HashMap::new()),
+            tags: RefCell::new(Vec::new()),
+            console: RefCell::new(Default::default()),
         });
         set_rt(Some(rt.clone()));
         let logs = |rt: &Rc<Interp>| {

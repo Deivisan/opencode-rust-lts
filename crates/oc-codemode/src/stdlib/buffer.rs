@@ -467,8 +467,8 @@ fn read_le(chunk: &[u8], signed: bool, float: bool) -> f64 {
 /// `readUIntLE`/`readUIntBE`/`readIntLE`/`readIntBE(offset, byteLength)`.
 fn read_variable(name: &str, bytes: &[u8], args: &[Arg]) -> JsResult<Value> {
     let (little, signed) = match name {
-        "readUIntLE" => (true, false),
-        "readUIntBE" => (false, false),
+        "readUIntLE" | "readUintLE" => (true, false),
+        "readUIntBE" | "readUintBE" => (false, false),
         "readIntLE" => (true, true),
         "readIntBE" => (false, true),
         _ => unreachable!("{name}"),
@@ -573,8 +573,8 @@ fn to_bits(v: f64) -> u64 {
 /// `writeUIntLE`/`writeUIntBE`/`writeIntLE`/`writeIntBE(value, offset, byteLength)`.
 fn write_variable(name: &str, buf: &BytesData, args: &[Arg]) -> JsResult<Value> {
     let (little, signed) = match name {
-        "writeUIntLE" => (true, false),
-        "writeUIntBE" => (false, false),
+        "writeUIntLE" | "writeUintLE" => (true, false),
+        "writeUIntBE" | "writeUintBE" => (false, false),
         "writeIntLE" => (true, true),
         "writeIntBE" => (false, true),
         _ => unreachable!("{name}"),
@@ -1042,11 +1042,11 @@ fn host_method(name: &str, buf: &BytesData, args: &[Arg]) -> JsResult<Out> {
 const NUMERIC: &[&str] = &[
     "readUInt8", "readUint8", "readInt8", "readUInt16LE", "readUint16LE", "readUInt16BE", "readUint16BE", "readInt16LE",
     "readInt16BE", "readUInt32LE", "readUint32LE", "readUInt32BE", "readUint32BE", "readInt32LE", "readInt32BE",
-    "readFloatLE", "readFloatBE", "readDoubleLE", "readDoubleBE", "readUIntLE", "readUIntBE", "readIntLE", "readIntBE",
+    "readFloatLE", "readFloatBE", "readDoubleLE", "readDoubleBE", "readUIntLE", "readUintLE", "readUIntBE", "readUintBE", "readIntLE", "readIntBE",
     "writeUInt8", "writeUint8", "writeInt8", "writeUInt16LE", "writeUint16LE", "writeUInt16BE", "writeUint16BE",
     "writeInt16LE", "writeInt16BE", "writeUInt32LE", "writeUint32LE", "writeUInt32BE", "writeUint32BE", "writeInt32LE",
-    "writeInt32BE", "writeFloatLE", "writeFloatBE", "writeDoubleLE", "writeDoubleBE", "writeUIntLE", "writeUIntBE",
-    "writeIntLE", "writeIntBE", "swap16", "swap32", "swap64",
+    "writeInt32BE", "writeFloatLE", "writeFloatBE", "writeDoubleLE", "writeDoubleBE", "writeUIntLE", "writeUintLE", "writeUIntBE",
+    "writeUintBE", "writeIntLE", "writeIntBE", "swap16", "swap32", "swap64",
 ];
 
 // --- The global ---
@@ -1065,25 +1065,15 @@ fn self_bytes(this: &Value, name: &str) -> JsResult<BytesData> {
     receiver(this, &format!("Buffer.prototype.{name}"), |o| o.bytes().is_some()).map(|o| o.bytes().unwrap().clone())
 }
 
-fn bytes_from(value: &Value, second: &Value, third: &Value) -> JsResult<Vec<u8>> {
+fn bytes_from(value: &Value, second: &Value, _third: &Value) -> JsResult<Vec<u8>> {
     if let Value::String(s) = value {
         let enc = encoding(second)?.unwrap_or(Encoding::Utf8);
         return Ok(encode(s.units(), enc));
     }
     if let Value::Object(o) = value {
+        // 2.4.3: as in Node, the offset and length apply only to an ArrayBuffer, so bytes are copied whole.
         if let Some(b) = o.bytes() {
-            let bytes = b.to_vec();
-            let len = bytes.len() as f64;
-            let offset = if second.is_undefined() { 0.0 } else { num(second)? };
-            let end = if third.is_undefined() { None } else { Some(offset + num(third)?) };
-            // TypedArray.prototype.slice(offset, end).
-            let relative = |n: f64| {
-                let n = if n.is_nan() { 0.0 } else { n.trunc() };
-                if n < 0.0 { (len + n).max(0.0) } else { n.min(len) }
-            };
-            let start = relative(offset) as usize;
-            let stop = end.map(relative).unwrap_or(len) as usize;
-            return Ok(if start < stop { bytes[start..stop].to_vec() } else { Vec::new() });
+            return Ok(b.to_vec());
         }
         if let ObjKind::Array(_) = o.kind() {
             return o.array_values().iter().map(|v| num(v).map(to_uint8)).collect();
@@ -1113,6 +1103,22 @@ fn bytes_from(value: &Value, second: &Value, third: &Value) -> JsResult<Vec<u8>>
         ),
         Some("ERR_INVALID_ARG_TYPE"),
     ))
+}
+
+/// `Buffer.copyBytesFrom(view, offset, length)`: Node's checks on the offset and length, then a copy of that part.
+fn copy_bytes_from(bytes: &[u8], offset: &Value, length: &Value) -> JsResult<Vec<u8>> {
+    let check = |value: &Value, name: &str| -> JsResult<Option<usize>> {
+        if value.is_undefined() {
+            return Ok(None);
+        }
+        integer_arg(&argument(value), name, 0.0, 9007199254740991.0).map(|n| Some(n as usize))
+    };
+    let start = check(offset, "offset")?.unwrap_or(0).min(bytes.len());
+    let end = match check(length, "length")? {
+        Some(n) => start.saturating_add(n).min(bytes.len()),
+        None => bytes.len(),
+    };
+    Ok(bytes[start..end].to_vec())
 }
 
 /// Upstream's `coerceToNumber`, which throws for a symbol (the host's `Number(symbol)`).
@@ -1174,11 +1180,31 @@ pub fn buffer_global(rt: &Rt) -> Value {
             callback: true,
         },
     );
-    define(&ctor, "BYTES_PER_ELEMENT", Value::Number(1.0), crate::object::FROZEN);
+    // 2.4.3: Buffer's statics inherit Uint8Array's (`fromHex`, `fromBase64`, `BYTES_PER_ELEMENT`).
+    if let Ok(Value::Object(uint8_array)) = get_str(&rt.builtins.uint8_array, "constructor") {
+        ctor.set_proto(Some(uint8_array));
+    }
     methods(
         &fp,
         &ctor,
         vec![
+            method("of", 0, |rt, _, _, args| {
+                NResult::ok(buffer_value(rt, args.iter().map(|v| to_uint8(coerce_to_number(v))).collect()))
+            }),
+            method("copyBytesFrom", 3, |rt, _, _, args| {
+                let view = arg(&args, 0);
+                let bytes = match &view {
+                    Value::Object(o) if o.bytes().is_some() => o.bytes().unwrap().to_vec(),
+                    other => {
+                        return NResult::err(fail(
+                            ErrorType::TypeError,
+                            format!("The \"view\" argument must be an instance of TypedArray. Received {}", describe_value(other)),
+                            Some("ERR_INVALID_ARG_TYPE"),
+                        ));
+                    }
+                };
+                result(copy_bytes_from(&bytes, &arg(&args, 1), &arg(&args, 2)).map(|b| buffer_value(rt, b)))
+            }),
             method("from", 3, |rt, _, _, args| {
                 result(bytes_from(&arg(&args, 0), &arg(&args, 1), &arg(&args, 2)).map(|b| buffer_value(rt, b)))
             }),
@@ -1216,7 +1242,9 @@ pub fn buffer_global(rt: &Rt) -> Value {
                     return NResult::ok(Value::Number(b.length as f64));
                 }
                 let text = coerce_to_string(&arg(&args, 0));
-                result(encoding(&arg(&args, 1)).map(|enc| byte_length(text.units(), enc.unwrap_or(Encoding::Utf8)) as f64))
+                // 2.4.3: an unknown or empty encoding counts as UTF-8, as Node and Bun count it.
+                let enc = if is_encoding(&arg(&args, 1)) { encoding(&arg(&args, 1)).ok().flatten() } else { None };
+                NResult::ok(Value::Number(byte_length(text.units(), enc.unwrap_or(Encoding::Utf8)) as f64))
             }),
             method("concat", 2, |rt, _, _, args| {
                 let made = (|| -> JsResult<Value> {

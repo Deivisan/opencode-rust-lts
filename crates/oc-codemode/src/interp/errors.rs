@@ -205,8 +205,8 @@ pub fn host_error(error_type: ErrorType, message: impl Into<String>) -> Thrown {
     pending(error_type, message.into(), None, DiagnosticKind::ExecutionFailure)
 }
 
-/// Orient the agent rather than enumerate JavaScript; interpreter-support.md is the full matrix (psychoscript 0.2.1's text).
-pub const SUPPORTED_SYNTAX_MESSAGE: &str = "This is a restricted JavaScript-like language. Supported: plain and async functions, data literals, destructuring, standard control flow, await and Promise, and built-ins such as Array, Object, Math, JSON, Date, RegExp, Map, Set, and URL. Unsupported: private class members, BigInt, and custom Symbols.";
+/// Orient the agent rather than enumerate JavaScript; interpreter-support.md is the full matrix (psychoscript 0.3.0's text, which no longer lists BigInt).
+pub const SUPPORTED_SYNTAX_MESSAGE: &str = "This is a restricted JavaScript-like language. Supported: plain and async functions, data literals, destructuring, standard control flow, await and Promise, and built-ins such as Array, Object, Math, JSON, Date, RegExp, Map, Set, and URL. Unsupported: private class members and custom Symbols.";
 
 /// The features with a message of their own (2.4.1, #64965).
 fn unsupported_feature_message(kind: &str) -> Option<&'static str> {

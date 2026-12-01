@@ -354,11 +354,11 @@ const CASES: &[(&str, &str)] = &[
     ),
     (
         r#"try { Object.fromEntries(new Set([Math.max])); return false } catch { return true }"#,
-        r#"{"ok":true,"value":true,"toolCalls":[]}"#,
+        r#"{"ok":true,"value":false,"toolCalls":[]}"#,
     ),
     (
         r#"try { Object.fromEntries(new Map([["fn", Math.max]])); return false } catch { return true }"#,
-        r#"{"ok":true,"value":true,"toolCalls":[]}"#,
+        r#"{"ok":true,"value":false,"toolCalls":[]}"#,
     ),
     (
         r#"return !new Map()"#,

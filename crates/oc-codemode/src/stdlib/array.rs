@@ -269,6 +269,84 @@ fn construct_array(args: Vec<Value>, into: &Obj) -> JsResult<Value> {
     Ok(Value::Object(Obj::array_holes(into, vec![None; n as usize])))
 }
 
+/// A property of any value, read through a primitive's prototype (`items.length`, `items[0]`).
+fn read_property(rt: &Rt, value: &Value, key: &PropKey) -> JsResult<Value> {
+    match value {
+        Value::Object(o) => get(o, key),
+        Value::String(s) if matches!(key, PropKey::Str(k) if k.eq_str("length")) => Ok(Value::Number(s.len() as f64)),
+        Value::String(s) if matches!(key, PropKey::Str(k) if crate::object::parse_array_index(k).is_some_and(|i| i < s.len())) => {
+            let i = crate::object::parse_array_index(key.as_str().unwrap()).unwrap_or(0);
+            Ok(Value::String(s.slice(i, i + 1)))
+        }
+        other => match rt.builtins.primitive_prototype(other) {
+            Some(p) => crate::object::get_with_receiver(p, key, other),
+            None => Ok(Value::Undefined),
+        },
+    }
+}
+
+/// `Array.fromAsync(items, mapper, thisArg)` (2.4.3): each value of an async iterable, an iterable or an array-like
+/// is awaited, then mapped, and the mapped value awaited.
+async fn array_from_async(rt: &Rt, args: Vec<Value>, site: Site) -> JsResult<Value> {
+    let (items, mapper, this_arg) = (arg(&args, 0), arg(&args, 1), arg(&args, 2));
+    let apply = if mapper.is_undefined() { None } else { Some(apply_collection_callback(&mapper, "Array.fromAsync")?) };
+    if items.is_nullish() {
+        return Err(type_error("Array.fromAsync expects an iterable or array-like value."));
+    }
+    let map = |item: Value, index: usize| {
+        let apply = &apply;
+        let this_arg = this_arg.clone();
+        async move {
+            match apply {
+                None => Ok(item),
+                Some(apply) => {
+                    let mapped = apply(rt, vec![item, Value::Number(index as f64)], this_arg, site).await?;
+                    crate::interp::runner::await_value(rt, mapped, None).await
+                }
+            }
+        }
+    };
+    let mut result: Vec<Value> = Vec::new();
+    let builtin = iteration::builtin_cursor(rt, &items);
+    let custom = if builtin.is_none() { iteration::custom_iterator(rt, &items, None, true, site).await? } else { None };
+    if builtin.is_some() || custom.is_some() {
+        // `for await (const item of items)`: a synchronous iterator through CreateAsyncFromSyncIterator.
+        let iterator = match custom {
+            Some(c) if c.asynchronous => c,
+            other => iteration::async_from_sync(rt, builtin, other, None),
+        };
+        loop {
+            let step = iteration::next_iterator_result(rt, &iterator, None, site).await?;
+            if step.done {
+                break;
+            }
+            rt.interrupt.check()?;
+            match map(step.value, result.len()).await {
+                Ok(value) => {
+                    check_array_length((result.len() + 1) as f64)?;
+                    result.push(value);
+                }
+                Err(e) => {
+                    let _ = iteration::close_iterator(rt, &iterator, None, site).await;
+                    return Err(e);
+                }
+            }
+        }
+        return Ok(Value::Object(Obj::array(&rt.builtins.array, result)));
+    }
+    let length = read_property(rt, &items, &PropKey::str("length"))?;
+    let length = crate::interp::coerce::to_primitive_number(rt, &length, site).await?;
+    let length = if length.is_nan() { 0.0 } else { length.trunc().clamp(0.0, 9007199254740991.0) };
+    check_array_length(length)?;
+    for index in 0..length as usize {
+        rt.interrupt.check()?;
+        let item = read_property(rt, &items, &PropKey::Str(index_key(index)))?;
+        let item = crate::interp::runner::await_value(rt, item, None).await?;
+        result.push(map(item, index).await?);
+    }
+    Ok(Value::Object(Obj::array(&rt.builtins.array, result)))
+}
+
 pub fn array_global(rt: &Rt) -> Value {
     let b = &rt.builtins;
     let proto = b.array.clone();
@@ -300,8 +378,26 @@ pub fn array_global(rt: &Rt) -> Value {
                 };
                 NResult::future(array_from(rt.clone(), args, apply, site))
             }),
+            // 2.4.3: like psychoscript's prelude `async function`, the body runs now until it first awaits.
+            method("fromAsync", 1, |rt, site, _, args| {
+                let made = tri!(crate::interp::promises::capability(rt, None));
+                let promise = made.promise.clone();
+                let task_rt = rt.clone();
+                let task = async move {
+                    let completion = array_from_async(&task_rt, args, site)
+                        .await
+                        .map_err(|e| crate::interp::errors::locate(e, site.node));
+                    made.settle_with(&task_rt, completion);
+                };
+                rt.runner.spawn_async(Box::pin(task), &promise);
+                NResult::ok(Value::Object(promise))
+            }),
         ],
     );
+    // A prelude `async function` upstream, so `Object.prototype.toString` reports it as one.
+    if let Ok(Value::Object(from_async)) = get_str(&array, "fromAsync") {
+        rt.tags.borrow_mut().push((from_async, "AsyncFunction", false));
+    }
 
     let mut table: Vec<Method> = vec![
         method("join", 1, |rt, site, this, args| {
@@ -332,25 +428,21 @@ pub fn array_global(rt: &Rt) -> Value {
                 Ok(Value::String(JsStr::from_units(out)))
             })
         }),
+        // 2.4.3: the receiver's own `join`, whatever the receiver; `[object Tag]` when it has none.
         method("toString", 0, |rt, site, this, _| {
-            let target = tri!(this_array(&this, "toString"));
-            let values: Vec<Value> = items_of(&target)
-                .into_iter()
-                .map(|item| match item {
-                    None | Some(Value::Undefined) | Some(Value::Null) => Value::String(JsStr::empty()),
-                    Some(v) => v,
-                })
-                .collect();
-            with_primitives(rt, site, vec![Hint::String], values, |primitives| {
-                let mut out: Vec<u16> = Vec::new();
-                for (i, item) in primitives.iter().enumerate() {
-                    if i > 0 {
-                        out.push(b',' as u16);
-                    }
-                    out.extend_from_slice(coerce_to_string(item).units());
-                }
-                Ok(Value::String(JsStr::from_units(out)))
-            })
+            let target = match &this {
+                Value::Object(o) => o.clone(),
+                other => match rt.builtins.primitive_prototype(other) {
+                    Some(p) => p.clone(),
+                    None => return NResult::err(type_error("Array.prototype.toString called on null or undefined.")),
+                },
+            };
+            let join = tri!(get(&target, &PropKey::str("join")));
+            if crate::interp::typeof_value(&join) != "function" {
+                return NResult::ok(Value::str(&format!("[object {}]", super::object::class_tag(rt, &this))));
+            }
+            let join = tri!(crate::interp::callback::apply_collection_callback(&join, "Array.prototype.toString"));
+            NResult::future(join(rt, Vec::new(), this, site))
         }),
         method("includes", 1, |_, _, this, args| {
             let target = tri!(this_array(&this, "includes"));

@@ -120,28 +120,33 @@ pub fn json_eq(a: &Json, b: &Json) -> bool {
         (Json::Object(x), Json::Object(y)) => {
             x.len() == y.len()
                 && x.iter().zip(y.iter()).all(|((k1, v1), (k2, v2))| {
-                    (k1 == k2 || reworded_2_4_1(k1) == reworded_2_4_1(k2)) && json_eq(v1, v2)
+                    (k1 == k2 || reworded(k1) == reworded(k2)) && json_eq(v1, v2)
                 })
         }
-        (Json::String(x), Json::String(y)) => x == y || reworded_2_4_1(x) == reworded_2_4_1(y),
+        (Json::String(x), Json::String(y)) => x == y || reworded(x) == reworded(y),
         _ => a == b,
     }
 }
 
-/// The texts 2.4.1 reworded when it moved the language to the `psychoscript` package, as they read in recordings of
-/// earlier versions: the supported-syntax summary, `new.target is not supported.` for a `MetaProperty`, the well-known
-/// symbols' names, and the three import errors (#64587). Older corpora are compared as if recorded with these texts; everything else they hold must still match.
-pub fn reworded_2_4_1(text: &str) -> String {
-    const SUMMARY: &str = "Unsupported: private class members, BigInt, and custom Symbols.";
+/// The texts 2.4.1 reworded when it moved the language to the `psychoscript` package, and the ones 2.4.3 reworded with
+/// psychoscript 0.3.0, as they read in recordings of earlier versions: the supported-syntax summary (0.3.0 drops
+/// BigInt from it), `new.target is not supported.` for a `MetaProperty`, the well-known symbols' names
+/// (`Symbol(Symbol.iterator)` since 0.3.0), and the three import errors (#64587). Older corpora are compared as if
+/// recorded with these texts; everything else they hold must still match.
+pub fn reworded(text: &str) -> String {
+    const SUMMARY: &str = "Unsupported: private class members and custom Symbols.";
     let mut text = text
+        .replace("Unsupported: private class members, BigInt, and custom Symbols.", SUMMARY)
         .replace("Unsupported: classes, getters/setters, BigInt, and custom Symbols. Use plain functions and data objects instead.", SUMMARY)
         .replace("Unsupported: classes, BigInt, and custom Symbols. Use plain functions and data objects instead.", SUMMARY)
         .replace(
             &format!("Syntax 'MetaProperty' is not supported. {}", oc_codemode::interp::errors::SUPPORTED_SYNTAX_MESSAGE),
             "new.target is not supported.",
         )
-        .replace("Symbol(codemode.iterator)", "Symbol(psychoscript.iterator)")
-        .replace("Symbol(codemode.async-iterator)", "Symbol(psychoscript.async-iterator)");
+        .replace("Symbol(codemode.iterator)", "Symbol(Symbol.iterator)")
+        .replace("Symbol(codemode.async-iterator)", "Symbol(Symbol.asyncIterator)")
+        .replace("Symbol(psychoscript.iterator)", "Symbol(Symbol.iterator)")
+        .replace("Symbol(psychoscript.async-iterator)", "Symbol(Symbol.asyncIterator)");
     const OLD: &str = "\": it isn't available here, where packages and files can't be loaded.";
     while let Some(at) = text.find(OLD) {
         let Some(open) = text[..at].rfind("Cannot import \"") else { break };

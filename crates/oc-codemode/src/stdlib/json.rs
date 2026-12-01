@@ -294,47 +294,177 @@ pub fn parse_json(text: &JsStr) -> Result<Parsed, String> {
     Ok(value)
 }
 
+/// Where each value of a parsed JSON text came from: a primitive's source text, or a container's parts (duplicate keys
+/// resolved as the parse resolves them).
+enum Source {
+    Primitive(JsStr),
+    List(Vec<Source>),
+    Fields(Vec<(JsStr, Source)>),
+}
+
+/// The sources of an already validated JSON text.
+fn sources(p: &mut Parser) -> PResult<Source> {
+    p.ws();
+    match p.peek() {
+        Some(0x5B) => {
+            p.i += 1;
+            let mut items = Vec::new();
+            p.ws();
+            if p.peek() == Some(0x5D) {
+                p.i += 1;
+                return Ok(Source::List(items));
+            }
+            loop {
+                items.push(sources(p)?);
+                p.ws();
+                let more = p.peek() == Some(0x2C);
+                p.i += 1;
+                if !more {
+                    return Ok(Source::List(items));
+                }
+            }
+        }
+        Some(0x7B) => {
+            p.i += 1;
+            let mut fields: Vec<(JsStr, Source)> = Vec::new();
+            p.ws();
+            if p.peek() == Some(0x7D) {
+                p.i += 1;
+                return Ok(Source::Fields(fields));
+            }
+            loop {
+                p.ws();
+                let key = p.string()?;
+                p.ws();
+                p.i += 1;
+                let value = sources(p)?;
+                match fields.iter_mut().find(|(k, _)| *k == key) {
+                    Some(e) => e.1 = value,
+                    None => fields.push((key, value)),
+                }
+                p.ws();
+                let more = p.peek() == Some(0x2C);
+                p.i += 1;
+                if !more {
+                    return Ok(Source::Fields(fields));
+                }
+            }
+        }
+        _ => {
+            let start = p.i;
+            p.value()?;
+            Ok(Source::Primitive(JsStr::from_units(p.s[start..p.i].to_vec())))
+        }
+    }
+}
+
+/// What the text parsed to at one place, for the reviver's context: an object and its children's snapshots, or a
+/// primitive and its source text.
+enum Snapshot {
+    Primitive(JsStr, Value),
+    Object(Obj, Vec<(JsStr, Snapshot)>),
+}
+
+/// The parsed value and its snapshot.
+fn revivable(rt: &Rt, parsed: &Parsed, source: &Source) -> (Value, Snapshot) {
+    match (parsed, source) {
+        (Parsed::Array(items), Source::List(parts)) => {
+            let (values, children): (Vec<Value>, Vec<(JsStr, Snapshot)>) = items
+                .iter()
+                .zip(parts)
+                .enumerate()
+                .map(|(i, (item, part))| {
+                    let (value, snapshot) = revivable(rt, item, part);
+                    (value, (JsStr::from(i.to_string()), snapshot))
+                })
+                .unzip();
+            let array = Obj::array(&rt.builtins.array, values);
+            (Value::Object(array.clone()), Snapshot::Object(array, children))
+        }
+        (Parsed::Object(fields), Source::Fields(parts)) => {
+            let out = Obj::ordinary(&rt.builtins.object);
+            let mut children = Vec::new();
+            for ((key, item), (_, part)) in fields.iter().zip(parts) {
+                let (value, snapshot) = revivable(rt, item, part);
+                define_data(&out, key.clone(), value);
+                children.push((key.clone(), snapshot));
+            }
+            (Value::Object(out.clone()), Snapshot::Object(out, children))
+        }
+        (other, Source::Primitive(text)) => {
+            let value = other.to_value(rt);
+            (value.clone(), Snapshot::Primitive(text.clone(), value))
+        }
+        (other, _) => {
+            let value = other.to_value(rt);
+            (value.clone(), Snapshot::Primitive(JsStr::empty(), Value::Undefined))
+        }
+    }
+}
+
 fn parse(rt: &Rt, site: Site, args: Vec<Value>) -> NResult {
     let text = coerce_to_string(&arg(&args, 0));
     let parsed = match parse_json(&text) {
-        Ok(v) => v.to_value(rt),
+        Ok(v) => v,
         Err(m) => return NResult::err(syntax_error(format!("JSON.parse received invalid JSON: {m}"))),
     };
     let reviver = arg(&args, 1);
     if reviver.js_typeof() != "function" {
-        return NResult::ok(parsed);
+        return NResult::ok(parsed.to_value(rt));
     }
     let apply = match apply_collection_callback(&reviver, "JSON.parse") {
         Ok(a) => Rc::new(a),
         Err(e) => return NResult::err(e),
     };
+    // 2.4.3: the reviver's third argument holds a primitive's source text.
+    let source = match sources(&mut Parser { s: text.units(), i: 0 }) {
+        Ok(source) => source,
+        Err(m) => return NResult::err(syntax_error(format!("JSON.parse received invalid JSON: {m}"))),
+    };
+    let (value, snapshot) = revivable(rt, &parsed, &source);
     let rt = rt.clone();
     NResult::future(async move {
-        let holder = record(&rt.builtins.object, vec![("", parsed)]);
-        revive(&rt, &apply, holder, JsStr::from(""), site).await
+        let holder = record(&rt.builtins.object, vec![("", value)]);
+        revive(&rt, &apply, holder, JsStr::from(""), Some(&snapshot), site).await
     })
 }
 
+// JSON.parse's reviver: children are revived first, each replacing (or, when the reviver gives undefined, removing)
+// its property; then the reviver sees the value itself, with `{ source }` for a primitive it has not changed inside
+// objects it has not replaced (2.4.3), `{}` otherwise.
 fn revive<'a>(
     rt: &'a Rt,
     apply: &'a Rc<crate::interp::callback::Callback>,
     holder: Obj,
     key: JsStr,
+    snapshot: Option<&'a Snapshot>,
     site: Site,
 ) -> futures::future::LocalBoxFuture<'a, JsResult<Value>> {
     Box::pin(async move {
         let value = get(&holder, &PropKey::Str(key.clone()))?;
-        if let Value::Object(o) = &value {
-            for name in keys(o) {
-                let revived = revive(rt, apply, o.clone(), name.clone(), site).await?;
-                if revived.is_undefined() {
-                    remove(o, &PropKey::Str(name));
-                } else {
-                    set(o, &PropKey::Str(name), revived)?;
+        let context = Obj::ordinary(&rt.builtins.object);
+        match (&value, snapshot) {
+            (Value::Object(o), _) => {
+                let children = match snapshot {
+                    Some(Snapshot::Object(parsed, children)) if Obj::ptr_eq(parsed, o) => Some(children),
+                    _ => None,
+                };
+                for name in keys(o) {
+                    let child = children.and_then(|c| c.iter().rev().find(|(k, _)| *k == name).map(|(_, s)| s));
+                    let revived = revive(rt, apply, o.clone(), name.clone(), child, site).await?;
+                    if revived.is_undefined() {
+                        remove(o, &PropKey::Str(name));
+                    } else {
+                        set(o, &PropKey::Str(name), revived)?;
+                    }
                 }
             }
+            (value, Some(Snapshot::Primitive(text, parsed))) if value.same_value(parsed) => {
+                define_data(&context, "source", Value::String(text.clone()));
+            }
+            _ => {}
         }
-        apply(rt, vec![Value::String(key), value], Value::Object(holder), site).await
+        apply(rt, vec![Value::String(key), value, Value::Object(context)], Value::Object(holder), site).await
     })
 }
 

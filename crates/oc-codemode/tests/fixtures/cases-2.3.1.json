@@ -2272,7 +2272,8 @@
     ""
    ],
    "toolCalls": []
-  }
+  },
+  "gap": "2.4.3 changed this: Buffer.from(bytes, offset, length) copies the whole thing (psychoscript-0.3.0.json)"
  },
  {
   "code": "return [Buffer.from({ type: \"Buffer\", data: [104, 105] }).toString(), Buffer.from({ length: 2, 0: 104, 1: \"105\" }).toString(), Buffer.from({ type: \"Other\", data: [1] }).length]",
@@ -2998,7 +2999,8 @@
     "ERR_UNKNOWN_ENCODING"
    ],
    "toolCalls": []
-  }
+  },
+  "gap": "2.4.3 changed this: Buffer.byteLength counts an unknown encoding as UTF-8 (psychoscript-0.3.0.json)"
  },
  {
   "code": "try { return Buffer.byteLength(null) } catch (e) { return [e.name, e.message, e.code] }",
@@ -14066,7 +14068,8 @@
     "function"
    ],
    "toolCalls": []
-  }
+  },
+  "gap": "2.4.3 changed this: Buffer inherits toReversed from Uint8Array (psychoscript-0.3.0.json)"
  },
  {
   "code": "return [Buffer.prototype.readUInt8.call(new Uint8Array([7])), Buffer.prototype.toJSON.call(new Uint8Array([1]))]",
@@ -14305,7 +14308,8 @@
     ]
    },
    "toolCalls": []
-  }
+  },
+  "gap": "2.4.3 changed this: Buffer.from(bytes, offset, length) copies the whole thing (psychoscript-0.3.0.json)"
  },
  {
   "code": "return [Buffer.from([1, 2, 3], 1).length, Buffer.from(\"abc\", \"utf8\", 1).toString()]",
@@ -14584,7 +14588,8 @@
     "Unknown encoding: null"
    ],
    "toolCalls": []
-  }
+  },
+  "gap": "2.4.3 changed this: Buffer.byteLength counts an unknown encoding as UTF-8 (psychoscript-0.3.0.json)"
  },
  {
   "code": "return Buffer.byteLength(new String(\"abc\"))",

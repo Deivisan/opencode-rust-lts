@@ -3,7 +3,7 @@
   {
    "code": "const res = await fetch(BASE + \"/json\"); return Object.keys(res)",
    "output": {
-    "output": "[\"url\",\"status\",\"statusText\",\"ok\",\"headers\",\"redirected\",\"body\",\"text\",\"json\",\"bytes\",\"arrayBuffer\"]",
+    "output": "[\"type\",\"url\",\"status\",\"statusText\",\"ok\",\"headers\",\"redirected\",\"body\",\"text\",\"json\",\"bytes\",\"arrayBuffer\",\"blob\",\"formData\",\"clone\"]",
     "toolCalls": [
      {
       "tool": "fetch",
@@ -20,7 +20,7 @@
   {
    "code": "const res = await fetch(BASE + \"/json\"); return res",
    "output": {
-    "output": "{\"url\":\"http://BASE/json\",\"status\":200,\"statusText\":\"OK\",\"ok\":true,\"headers\":{\"content-length\":\"17\",\"content-type\":\"application/json;charset=utf-8\",\"date\":\"DATE\"},\"redirected\":false,\"body\":{}}",
+    "output": "{\"type\":\"default\",\"url\":\"http://BASE/json\",\"status\":200,\"statusText\":\"OK\",\"ok\":true,\"headers\":{\"content-length\":\"17\",\"content-type\":\"application/json;charset=utf-8\",\"date\":\"DATE\"},\"redirected\":false,\"body\":{}}",
     "toolCalls": [
      {
       "tool": "fetch",
@@ -37,7 +37,7 @@
   {
    "code": "const res = await fetch(BASE + \"/json\"); return JSON.stringify(res)",
    "output": {
-    "output": "{\"url\":\"http://BASE/json\",\"status\":200,\"statusText\":\"OK\",\"ok\":true,\"headers\":{\"content-length\":\"17\",\"content-type\":\"application/json;charset=utf-8\",\"date\":\"DATE\"},\"redirected\":false,\"body\":{}}",
+    "output": "{\"type\":\"default\",\"url\":\"http://BASE/json\",\"status\":200,\"statusText\":\"OK\",\"ok\":true,\"headers\":{\"content-length\":\"17\",\"content-type\":\"application/json;charset=utf-8\",\"date\":\"DATE\"},\"redirected\":false,\"body\":{}}",
     "toolCalls": [
      {
       "tool": "fetch",
@@ -71,7 +71,7 @@
   {
    "code": "const res = await fetch(BASE + \"/json\"); return [typeof res.text, res.text.name, res.text.length, res.json.length, res.body.getReader.name, res.body.getReader.length, res.body.cancel.length, typeof res.body[Symbol.asyncIterator], Object.keys(res.body)]",
    "output": {
-    "output": "[\"function\",\"\",0,0,\"\",1,1,\"function\",[\"cancel\",\"getReader\"]]",
+    "output": "[\"function\",\"\",0,0,\"getReader\",0,1,\"function\",[\"cancel\",\"getReader\",\"tee\",\"pipeThrough\",\"pipeTo\"]]",
     "toolCalls": [
      {
       "tool": "fetch",
@@ -411,7 +411,7 @@
   {
    "code": "const res = await fetch(BASE + \"/json\"); res.body.getReader(); try { res.body.getReader() } catch (e) { return [e.name, e.message] }",
    "output": {
-    "output": "[\"TypeError\",\"Invalid state: ReadableStream is locked\"]",
+    "output": "[\"TypeError\",\"ReadableStream is locked.\"]",
     "toolCalls": [
      {
       "tool": "fetch",
@@ -915,12 +915,405 @@
     ],
     "files": []
    }
+  },
+  {
+   "code": "const res = await fetch(BASE + \"/json\"); return [res.type, typeof res.clone, res.clone.length, res.blob.name, Object.keys(res).slice(-3)]",
+   "output": {
+    "output": "[\"default\",\"function\",0,\"\",[\"blob\",\"formData\",\"clone\"]]",
+    "toolCalls": [
+     {
+      "tool": "fetch",
+      "status": "completed",
+      "input": {
+       "method": "GET",
+       "url": "http://BASE/json"
+      }
+     }
+    ],
+    "files": []
+   }
+  },
+  {
+   "code": "const res = await fetch(BASE + \"/redirect\"); return [res.type, res.redirected, res.clone().redirected, res.clone().type]",
+   "output": {
+    "output": "[\"default\",true,true,\"default\"]",
+    "toolCalls": [
+     {
+      "tool": "fetch",
+      "status": "completed",
+      "input": {
+       "method": "GET",
+       "url": "http://BASE/redirect"
+      }
+     }
+    ],
+    "files": []
+   }
+  },
+  {
+   "code": "const res = await fetch(BASE + \"/json\"); const c = res.clone(); return [c.status, c.ok, c.url === BASE + \"/json\", c.headers.get(\"content-type\"), c.bodyUsed, Object.keys(c), c === res, await c.json(), await res.text(), c.bodyUsed, res.bodyUsed]",
+   "output": {
+    "output": "[200,true,true,\"application/json;charset=utf-8\",false,[\"type\",\"url\",\"status\",\"statusText\",\"ok\",\"headers\",\"redirected\",\"body\",\"text\",\"json\",\"bytes\",\"arrayBuffer\",\"blob\",\"formData\",\"clone\"],false,{\"a\":1,\"b\":[1,2]},\"{\\\"a\\\":1,\\\"b\\\":[1,2]}\",true,true]",
+    "toolCalls": [
+     {
+      "tool": "fetch",
+      "status": "completed",
+      "input": {
+       "method": "GET",
+       "url": "http://BASE/json"
+      }
+     }
+    ],
+    "files": []
+   }
+  },
+  {
+   "code": "const res = await fetch(BASE + \"/chunks\"); const c = res.clone(); const [a, b] = await Promise.all([res.text(), c.text()]); return [a, b]",
+   "output": {
+    "output": "[\"abcdef\",\"abcdef\"]",
+    "toolCalls": [
+     {
+      "tool": "fetch",
+      "status": "completed",
+      "input": {
+       "method": "GET",
+       "url": "http://BASE/chunks"
+      }
+     }
+    ],
+    "files": []
+   }
+  },
+  {
+   "code": "const res = await fetch(BASE + \"/chunks\"); const c = res.clone(); const r = c.body.getReader(); const first = await r.read(); return [new TextDecoder().decode(first.value), await res.text(), await c.text().catch((e) => [e.name, e.message])]",
+   "output": {
+    "output": "[\"ab\",\"abcdef\",[\"TypeError\",\"Body already used\"]]",
+    "toolCalls": [
+     {
+      "tool": "fetch",
+      "status": "completed",
+      "input": {
+       "method": "GET",
+       "url": "http://BASE/chunks"
+      }
+     }
+    ],
+    "files": []
+   }
+  },
+  {
+   "code": "const res = await fetch(BASE + \"/json\"); const c = res.clone().clone(); return [await c.text(), await res.json()]",
+   "output": {
+    "output": "[\"{\\\"a\\\":1,\\\"b\\\":[1,2]}\",{\"a\":1,\"b\":[1,2]}]",
+    "toolCalls": [
+     {
+      "tool": "fetch",
+      "status": "completed",
+      "input": {
+       "method": "GET",
+       "url": "http://BASE/json"
+      }
+     }
+    ],
+    "files": []
+   }
+  },
+  {
+   "code": "const res = await fetch(BASE + \"/json\"); await res.text(); try { res.clone(); return \"cloned\" } catch (e) { return [e.name, e.message] }",
+   "output": {
+    "output": "[\"TypeError\",\"Body is disturbed or locked\"]",
+    "toolCalls": [
+     {
+      "tool": "fetch",
+      "status": "completed",
+      "input": {
+       "method": "GET",
+       "url": "http://BASE/json"
+      }
+     }
+    ],
+    "files": []
+   }
+  },
+  {
+   "code": "const res = await fetch(BASE + \"/json\"); res.body.getReader(); try { res.clone(); return \"cloned\" } catch (e) { return [e.name, e.message] }",
+   "output": {
+    "output": "[\"TypeError\",\"Body is disturbed or locked\"]",
+    "toolCalls": [
+     {
+      "tool": "fetch",
+      "status": "completed",
+      "input": {
+       "method": "GET",
+       "url": "http://BASE/json"
+      }
+     }
+    ],
+    "files": []
+   }
+  },
+  {
+   "code": "const res = await fetch(BASE + \"/nocontent\"); const c = res.clone(); return [c.status, c.body, await c.text(), await res.text()]",
+   "output": {
+    "output": "[204,null,\"\",\"\"]",
+    "toolCalls": [
+     {
+      "tool": "fetch",
+      "status": "completed",
+      "input": {
+       "method": "GET",
+       "url": "http://BASE/nocontent"
+      }
+     }
+    ],
+    "files": []
+   }
+  },
+  {
+   "code": "const res = await fetch(BASE + \"/missing\"); const c = res.clone(); return [c.status, c.statusText, await c.text()]",
+   "output": {
+    "output": "[404,\"Not Found\",\"no such thing\"]",
+    "toolCalls": [
+     {
+      "tool": "fetch",
+      "status": "completed",
+      "input": {
+       "method": "GET",
+       "url": "http://BASE/missing"
+      }
+     }
+    ],
+    "files": []
+   }
+  },
+  {
+   "code": "const res = await fetch(BASE + \"/json\"); return [await res.blob().catch((e) => [e.name, e.message]), await res.formData().catch((e) => [e.name, e.message]), res.bodyUsed, await res.text()]",
+   "output": {
+    "output": "[[\"TypeError\",\"Response.blob() is not supported in this runtime; read the body with bytes(), text() or arrayBuffer().\"],[\"TypeError\",\"Response.formData() is not supported in this runtime; read the body with bytes(), text() or arrayBuffer().\"],false,\"{\\\"a\\\":1,\\\"b\\\":[1,2]}\"]",
+    "toolCalls": [
+     {
+      "tool": "fetch",
+      "status": "completed",
+      "input": {
+       "method": "GET",
+       "url": "http://BASE/json"
+      }
+     }
+    ],
+    "files": []
+   }
+  },
+  {
+   "code": "const res = await fetch(BASE + \"/json\"); const p = res.blob(); return [p instanceof Promise, await p.catch(() => \"rejected\")]",
+   "output": {
+    "output": "[true,\"rejected\"]",
+    "toolCalls": [
+     {
+      "tool": "fetch",
+      "status": "completed",
+      "input": {
+       "method": "GET",
+       "url": "http://BASE/json"
+      }
+     }
+    ],
+    "files": []
+   }
+  },
+  {
+   "code": "const res = await fetch(BASE + \"/json\"); try { res.body.tee(); return \"teed\" } catch (e) { return [e.name, e.message, res.body.locked] }",
+   "output": {
+    "output": "[\"TypeError\",\"ReadableStream.tee() is not supported in this runtime; read the body with bytes(), text() or arrayBuffer().\",false]",
+    "toolCalls": [
+     {
+      "tool": "fetch",
+      "status": "completed",
+      "input": {
+       "method": "GET",
+       "url": "http://BASE/json"
+      }
+     }
+    ],
+    "files": []
+   }
+  },
+  {
+   "code": "const res = await fetch(BASE + \"/json\"); try { res.body.pipeThrough({}); return \"piped\" } catch (e) { return [e.name, e.message] }",
+   "output": {
+    "output": "[\"TypeError\",\"ReadableStream.pipeThrough() is not supported in this runtime; read the body with bytes(), text() or arrayBuffer().\"]",
+    "toolCalls": [
+     {
+      "tool": "fetch",
+      "status": "completed",
+      "input": {
+       "method": "GET",
+       "url": "http://BASE/json"
+      }
+     }
+    ],
+    "files": []
+   }
+  },
+  {
+   "code": "const res = await fetch(BASE + \"/json\"); const p = res.body.pipeTo({}); return [p instanceof Promise, await p.catch((e) => [e.name, e.message]), res.body.locked, await res.text()]",
+   "output": {
+    "output": "[true,[\"TypeError\",\"ReadableStream.pipeTo() is not supported in this runtime; read the body with bytes(), text() or arrayBuffer().\"],false,\"{\\\"a\\\":1,\\\"b\\\":[1,2]}\"]",
+    "toolCalls": [
+     {
+      "tool": "fetch",
+      "status": "completed",
+      "input": {
+       "method": "GET",
+       "url": "http://BASE/json"
+      }
+     }
+    ],
+    "files": []
+   }
+  },
+  {
+   "code": "const res = await fetch(BASE + \"/json\"); return [typeof res.body.tee, res.body.tee.name, res.body.pipeTo.name, res.body.pipeThrough.name]",
+   "output": {
+    "output": "[\"function\",\"\",\"\",\"\"]",
+    "toolCalls": [
+     {
+      "tool": "fetch",
+      "status": "completed",
+      "input": {
+       "method": "GET",
+       "url": "http://BASE/json"
+      }
+     }
+    ],
+    "files": []
+   }
+  },
+  {
+   "code": "const res = await fetch(BASE + \"/chunks\"); const r = res.body.getReader(); const closed = r.closed; const out = []; for (;;) { const { value, done } = await r.read(); if (done) break; out.push(value.length) } return [out, await closed, r.closed === closed, closed instanceof Promise]",
+   "output": {
+    "output": "[[2,2,2],null,true,true]",
+    "toolCalls": [
+     {
+      "tool": "fetch",
+      "status": "completed",
+      "input": {
+       "method": "GET",
+       "url": "http://BASE/chunks"
+      }
+     }
+    ],
+    "files": []
+   }
+  },
+  {
+   "code": "const res = await fetch(BASE + \"/json\"); const r = res.body.getReader(); await r.cancel(); return [await r.closed, typeof r.closed]",
+   "output": {
+    "output": "[null,\"object\"]",
+    "toolCalls": [
+     {
+      "tool": "fetch",
+      "status": "completed",
+      "input": {
+       "method": "GET",
+       "url": "http://BASE/json"
+      }
+     }
+    ],
+    "files": []
+   }
+  },
+  {
+   "code": "const res = await fetch(BASE + \"/json\"); const r = res.body.getReader(); const c = r.closed; r.releaseLock(); return [await c.catch((e) => [e.name, e.message]), res.body.locked]",
+   "output": {
+    "output": "[[\"TypeError\",\"Invalid state: Reader released\"],false]",
+    "toolCalls": [
+     {
+      "tool": "fetch",
+      "status": "completed",
+      "input": {
+       "method": "GET",
+       "url": "http://BASE/json"
+      }
+     }
+    ],
+    "files": []
+   }
+  },
+  {
+   "code": "const res = await fetch(BASE + \"/json\"); const r = res.body.getReader(); r.releaseLock(); return await r.closed.catch((e) => [e.name, e.message])",
+   "output": {
+    "output": "[\"TypeError\",\"Invalid state: Reader released\"]",
+    "toolCalls": [
+     {
+      "tool": "fetch",
+      "status": "completed",
+      "input": {
+       "method": "GET",
+       "url": "http://BASE/json"
+      }
+     }
+    ],
+    "files": []
+   }
+  },
+  {
+   "code": "const res = await fetch(BASE + \"/json\"); const r = res.body.getReader(); return [Object.keys(r), \"closed\" in r, Object.getOwnPropertyNames(r)]",
+   "output": {
+    "output": "[[\"read\",\"cancel\",\"releaseLock\"],true,[\"read\",\"cancel\",\"releaseLock\",\"closed\"]]",
+    "toolCalls": [
+     {
+      "tool": "fetch",
+      "status": "completed",
+      "input": {
+       "method": "GET",
+       "url": "http://BASE/json"
+      }
+     }
+    ],
+    "files": []
+   }
+  },
+  {
+   "code": "const res = await fetch(BASE + \"/json\"); for await (const c of res.body) { try { res.body.getReader() } catch (e) { return [e.name, e.message] } } return \"none\"",
+   "output": {
+    "output": "[\"TypeError\",\"ReadableStream is locked.\"]",
+    "toolCalls": [
+     {
+      "tool": "fetch",
+      "status": "completed",
+      "input": {
+       "method": "GET",
+       "url": "http://BASE/json"
+      }
+     }
+    ],
+    "files": []
+   }
+  },
+  {
+   "code": "const res = await fetch(BASE + \"/open\"); const r = res.body.getReader(); await r.read(); const c = r.closed; await r.cancel(); return await c",
+   "output": {
+    "output": "null",
+    "toolCalls": [
+     {
+      "tool": "fetch",
+      "status": "completed",
+      "input": {
+       "method": "GET",
+       "url": "http://BASE/open"
+      }
+     }
+    ],
+    "files": []
+   }
   }
  ],
  "closed": [
   "open",
   "open",
   "open",
+  "open",
+  "redirect",
   "redirect"
  ]
 }

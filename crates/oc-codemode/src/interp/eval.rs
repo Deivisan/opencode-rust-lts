@@ -94,11 +94,10 @@ fn is_class(o: &Obj) -> bool {
     o.closure().is_some_and(|c| c.class.borrow().is_some())
 }
 
-/// How a method, accessor or field key names its function: `[Symbol.iterator]` for the iterator symbols.
+/// How a method, accessor or field key names its function: `[Symbol.iterator]` for a symbol.
 fn key_label(key: &PropKey) -> String {
     match key {
-        PropKey::Sym(Sym::Iterator) => "[Symbol.iterator]".to_string(),
-        PropKey::Sym(Sym::AsyncIterator) => "[Symbol.asyncIterator]".to_string(),
+        PropKey::Sym(sym) => format!("[{}]", sym.label()),
         other => other.display(),
     }
 }
@@ -2348,7 +2347,7 @@ impl Frame {
         if super::references::is_opaque(&operand) {
             return Err(invalid_data_at("Unary operators require data values.", node));
         }
-        let n = coerce_to_number(&operand);
+        let n = to_number_at(&operand, node)?;
         Ok(Value::Number(match op {
             UnaryOp::Plus => n,
             UnaryOp::Minus => -n,
@@ -2441,7 +2440,7 @@ impl Frame {
             if super::references::is_opaque(current) {
                 return Err(invalid_data_at(format!("'{symbol}' requires a data value."), loc));
             }
-            Ok(coerce_to_number(current))
+            to_number_at(current, loc)
         };
         match argument {
             Expr::Ident(i) => {
@@ -2532,8 +2531,8 @@ impl Frame {
                         }
                     };
                     let name = match &key {
-                        EvKey::Sym(Sym::Iterator) => "[Symbol.iterator]".to_string(),
-                        EvKey::Sym(Sym::AsyncIterator) => "[Symbol.asyncIterator]".to_string(),
+                        // As psychoscript names them: the iterator symbols in brackets, others as `String(symbol)`.
+                        EvKey::Sym(sym @ (Sym::Iterator | Sym::AsyncIterator)) => format!("[{}]", sym.label()),
                         other => other.prop().display(),
                     };
                     if p.kind != PropKind::Init {
@@ -2917,6 +2916,14 @@ fn primitive_loose_equal(a: &Value, b: &Value) -> bool {
 }
 
 /// Binary operators on primitives (or opaque values, which only the identity operators accept).
+/// ToNumber on a primitive operand, which a symbol refuses as the host does.
+fn to_number_at(value: &Value, node: Loc) -> JsResult<f64> {
+    match value {
+        Value::Symbol(_) => Err(type_error_at("Cannot convert a symbol to a number", node)),
+        other => Ok(coerce_to_number(other)),
+    }
+}
+
 pub fn apply_binary_operator(op: BinaryOp, lhs: &Value, rhs: &Value, node: Loc) -> JsResult<Value> {
     use BinaryOp::*;
     match op {
@@ -2934,6 +2941,12 @@ pub fn apply_binary_operator(op: BinaryOp, lhs: &Value, rhs: &Value, node: Loc) 
     }
     if super::references::is_opaque(lhs) || super::references::is_opaque(rhs) {
         return Err(invalid_data_at("Binary operators require data values.", node));
+    }
+    // The host's ToString and ToNumber refuse a symbol.
+    if matches!(lhs, Value::Symbol(_)) || matches!(rhs, Value::Symbol(_)) {
+        let text = op == Add && (matches!(lhs, Value::String(_)) || matches!(rhs, Value::String(_)));
+        let what = if text { "string" } else { "number" };
+        return Err(type_error_at(format!("Cannot convert a symbol to a {what}"), node));
     }
     let num = |v: &Value| coerce_to_number(v);
     Ok(match op {

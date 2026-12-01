@@ -304,6 +304,19 @@ fn from_host_with(rt: &Rt, value: &HostValue, label: &str, depth: usize, install
                         let getter: Getter = std::rc::Rc::new(move |_| from_host(&super::rt(), &read(), &path, 0));
                         define_accessor(&copied, key, Some(getter), None);
                     }
+                    HostProperty::Promise(work) => {
+                        let work = work.clone();
+                        let made: std::rc::Rc<std::cell::RefCell<Option<Value>>> = Default::default();
+                        let getter: Getter = std::rc::Rc::new(move |_| {
+                            if let Some(promise) = made.borrow().clone() {
+                                return Ok(promise);
+                            }
+                            let promise = pending(&super::rt(), work(), path.clone(), None)?;
+                            *made.borrow_mut() = Some(promise.clone());
+                            Ok(promise)
+                        });
+                        define_accessor(&copied, key, Some(getter), None);
+                    }
                 }
             }
             Value::Object(copied)
