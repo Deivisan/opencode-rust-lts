@@ -309,3 +309,23 @@ Filled in as batches land.
   scenarios that never trigger a send: the new `push243` group 2 of 2 identical, and `api243`, `space243`,
   `loop_text_only`, `loop_read_tool`, `session_crud` and `errors_validation` identical. Left: no side-by-side check of
   sending itself (upstream would post to its relays); upstream's tests stand in.
+- **S9b** (done): Code Mode has BigInt as psychoscript 0.3.0 gives it (`Value::BigInt`, `crate::bigint` on
+  `num-bigint`): `1n`, `0x1fn`, `0o17n` and `0b101n` literals and `typeof` "bigint"; `+ - * / % ** & | ^ << >>` on two
+  BigInts, with `Cannot mix BigInt and other types, use explicit conversions.`, the `>>>` refusal, `Division by zero`
+  and `Exponent must be non-negative`; unary `-` and `~`, `++` and `--`, and unary `+` refused like every other
+  ToNumber of a BigInt (`Cannot convert a BigInt value to a number.`, now thrown by the built-ins that convert
+  numbers); exact comparisons and `==` with numbers and strings (a long string read without parsing it all);
+  `BigInt(x)`, `asIntN`/`asUintN`, `toString(radix)`, `valueOf` and en-US `toLocaleString` with their error texts;
+  `Number(10n)`; `[object BigInt]`; the 2^20-bit limit (`RangeError: Maximum BigInt size exceeded`, `**`, `*` and `<<`
+  checked before they compute, an oversized literal where it is evaluated); `JSON.stringify` refusing unless a program
+  defines `BigInt.prototype.toJSON` (a replacer array now skips the keys it leaves out before reading them); `A BigInt
+  cannot cross to the host` for a result and `contains a bigint` for tool and extension arguments; `1n` in the
+  console and in uncaught values; and `Buffer`'s `read`/`writeBig(U)Int64LE/BE` (with the `Uint` spellings) and the
+  other methods' Bun texts for a BigInt (`Conversion from 'BigInt' to 'number' is not allowed.`, `Received type bigint
+  (1n)`). A long hex, octal or binary literal stays as written in the syntax tree (its decimal form only for ESTree),
+  so tokenizing it is linear. Also found: an array or call spread of a non-iterable says `Spread requires a
+  synchronous iterable.`, as upstream has said since at least 2.4.1. 551 programs are recorded through 2.4.3's Code Mode
+  (`psychoscript-0.3.0-bigint.json`, all identical), six literals past the limit are checked by a test that builds
+  them, five spread programs join `psychoscript-0.3.0.json` and its two Buffer gap notes are gone, and one
+  `vm-2.3.0.json` case (a comparator returning `1n`) carries a "2.4.3 has BigInt" gap note. Left for S9c:
+  `BigInt.prototype.toLocaleString` with locales and options (it formats en-US, as `Number`'s does today).
