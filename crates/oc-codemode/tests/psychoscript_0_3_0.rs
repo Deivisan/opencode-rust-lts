@@ -1,5 +1,5 @@
-//! What opencode 2.4.3 changed in the Code Mode language by moving to the `psychoscript` 0.3.0 package (#65990), apart
-//! from locale-aware number formatting: the well-known symbols `Symbol.toPrimitive` and
+//! What opencode 2.4.3 changed in the Code Mode language by moving to the `psychoscript` 0.3.0 package (#65990): the
+//! well-known symbols `Symbol.toPrimitive` and
 //! `Symbol.toStringTag` (and `Symbol(Symbol.iterator)` as the iterator's name), `Symbol.prototype`,
 //! `Object.getOwnPropertySymbols` and the `[object Tag]` tags; the console's `assert`, `count`, `group`, `trace` and
 //! `time` families and nested `undefined` shown as itself; `matchAll` as an iterator, match `groups` always present and
@@ -7,7 +7,8 @@
 //! receivers of `hasOwnProperty` and `propertyIsEnumerable`, string keys by UTF-16 code unit, `Object.fromEntries` of
 //! entries holding functions, and `Array.prototype.toString` calling `join`; `Promise.try` rejecting and executors that
 //! are any callable; `Array.fromAsync`; the `JSON.parse` reviver's `{ source }`; the `Uint8Array`, `TextEncoder` and
-//! `Buffer` additions; the supported-syntax text; and BigInt (`psychoscript-0.3.0-bigint.json`).
+//! `Buffer` additions; the supported-syntax text; BigInt (`psychoscript-0.3.0-bigint.json`); and locale-aware number
+//! formatting (`psychoscript-0.3.0-number-format.json`).
 //!
 //! psychoscript 0.3.0 ships no tests, so `tests/fixtures/psychoscript-0.3.0.json` holds programs written for it, and
 //! the 2.4.1 recordings whose result it changed, with the results 2.4.3's Code Mode gives
@@ -30,6 +31,16 @@ async fn results_match_psychoscript_0_3_0() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn bigint_results_match_psychoscript_0_3_0() {
     language::check("psychoscript-0.3.0-bigint.json", None).await;
+}
+
+/// Locale-aware number formatting (2.4.3): `Number`, `BigInt` and `Array` `toLocaleString` with locales and options
+/// as Bun's `Intl.NumberFormat` gives them, across the locales with data, every style, notation, sign display, digit
+/// and rounding option, the error texts and the order options are read in, plus 100 programs of random option sets
+/// (seeded), recorded through 2.4.3's Code Mode in `psychoscript-0.3.0-number-format.json`. The cases with a `gap`
+/// note format a locale ocd has no data for.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn number_format_results_match_psychoscript_0_3_0() {
+    language::check("psychoscript-0.3.0-number-format.json", None).await;
 }
 
 /// `console.time` and `timeEnd`/`timeLog` give the wall-clock time between them as Node shows it (`label: 1.234ms`),
