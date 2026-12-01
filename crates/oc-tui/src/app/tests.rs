@@ -19,13 +19,19 @@ pub(super) fn app_new_designs() -> App {
 }
 
 pub(super) fn app_with(config: serde_json::Value) -> App {
-    let opts = TuiOptions {
+    app_with_opts(config, |_| {})
+}
+
+/// [`app_with`] with the command-line options changed by `f`.
+pub(super) fn app_with_opts(config: serde_json::Value, f: impl FnOnce(&mut TuiOptions)) -> App {
+    let mut opts = TuiOptions {
         url: "http://127.0.0.1:1".into(),
         directory: "/work/proj".into(),
         version: "2.0.26".into(),
         channel: "test".into(),
         ..Default::default()
     };
+    f(&mut opts);
     let mut cfg = crate::config::Config::from_value(config);
     cfg.terminal_suspend = true;
     let mut app = App::headless(opts, cfg);
@@ -270,15 +276,27 @@ fn leader_sequences() {
     a.on_key(Stroke::key("n"));
     assert_eq!(a.route, Route::Home);
     assert!(a.pending_keys.is_empty());
-    // Leader then an unbound key: typed into the prompt.
+    // `keymap.test.tsx` "unmatched leader sequences do not type into the focused input" (2.4.3): leader then an
+    // unbound key types nothing; the next plain key types as usual.
+    for c in "probe-".chars() {
+        a.on_key(Stroke::key(&c.to_string()));
+    }
     a.on_key(Stroke::ctrl("x"));
     a.on_key(Stroke::key("z"));
-    assert_eq!(a.editor.text, "z");
+    assert!(a.pending_keys.is_empty());
+    assert_eq!(a.editor.text, "probe-");
+    a.on_key(Stroke::key("z"));
+    assert_eq!(a.editor.text, "probe-z");
+    // `session.find` is a known name, but Find in session is opt-in: `<leader>f` does nothing.
+    a.on_key(Stroke::ctrl("x"));
+    a.on_key(Stroke::key("f"));
+    assert_eq!(a.editor.text, "probe-z");
+    assert!(a.dialogs.is_empty());
     // Leader then escape clears without typing.
     a.on_key(Stroke::ctrl("x"));
     a.on_key(Stroke::key("escape"));
     assert!(a.pending_keys.is_empty());
-    assert_eq!(a.editor.text, "z");
+    assert_eq!(a.editor.text, "probe-z");
 }
 
 /// A hand-edited `leader.timeout` too large for `Instant` used to panic on the leader key.

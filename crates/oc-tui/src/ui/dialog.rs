@@ -697,6 +697,9 @@ pub struct TextDialog {
     pub description: Option<String>,
     /// Blank rows above the footer band under the new designs (`footerGap`, 1 by default).
     pub footer_gap: Option<usize>,
+    /// The scrolling body's most rows (a scrollbox's `maxHeight`): it shrinks to its content below that, and a page
+    /// scrolls by it.
+    pub max_height: Option<usize>,
 }
 
 /// `DialogButtons`: right-aligned buttons, the active one highlighted; ←/shift+tab and →/tab move, wrapping.
@@ -1096,11 +1099,11 @@ pub fn handle_key(d: &mut Dialog, s: &Stroke, kb: &Keybinds) -> Outcome {
                 Outcome::Handled
             }
             "pageup" => {
-                td.scroll = td.scroll.saturating_sub(td.height.unwrap_or(10));
+                td.scroll = td.scroll.saturating_sub(td.height.or(td.max_height).unwrap_or(10));
                 Outcome::Handled
             }
             "pagedown" => {
-                td.scroll += td.height.unwrap_or(10);
+                td.scroll += td.height.or(td.max_height).unwrap_or(10);
                 Outcome::Handled
             }
             "home" => {
@@ -1456,7 +1459,7 @@ fn text_lines(td: &mut TextDialog, w: usize, area: Rect, narrow: bool, t: &Theme
     for l in &td.pre {
         v.push(l.clone().prefixed(&[pad(ins)]));
     }
-    let max = td.height.unwrap_or_else(|| (area.height as usize).saturating_sub(10).max(3));
+    let max = td.height.or(td.max_height).unwrap_or_else(|| (area.height as usize).saturating_sub(10).max(3));
     let total = td.lines.len();
     td.scroll = td.scroll.min(total.saturating_sub(max));
     let shown: Vec<SLine> = td.lines.iter().skip(td.scroll).take(max).cloned().collect();
@@ -1846,7 +1849,9 @@ fn select_lines_nd(sel: &mut Select, w: usize, term_h: usize, term_w: usize, siz
                     let mut segs: Vec<Seg> = Vec::new();
                     if let Some(g) = &o.gutter {
                         segs.push(pad(li - 3));
-                        let gs = if g.style.fg.is_none() { g.style.fg(text_c.tui()) } else { g.style };
+                        // The gutter takes the current marker's cell, so it takes the marker's color too (2.4.3).
+                        let gutter_c = if is_current && !active { t.text.formfield.selected } else { text_c };
+                        let gs = if g.style.fg.is_none() { g.style.fg(gutter_c.tui()) } else { g.style };
                         segs.push(Seg::new(g.text.clone(), if active { gs.fg(text_c.tui()) } else { gs }));
                         segs.push(pad(1));
                     } else if is_current {

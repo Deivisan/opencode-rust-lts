@@ -935,6 +935,11 @@ impl App {
         let max = total.saturating_sub(h);
         let from_bottom = from_bottom.min(max);
         if let Some(v) = self.views.get_mut(sid) {
+            // Content that shrank under the reader (a collapsed group) can leave nothing below: "Jump to latest",
+            // laid out before this clamp, clears on the next frame (2.4.3).
+            if v.scroll_from_bottom > 0 && from_bottom == 0 {
+                self.dirty = true;
+            }
             v.scroll_from_bottom = from_bottom;
         }
         let offset = max - from_bottom;

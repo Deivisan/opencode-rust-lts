@@ -407,12 +407,17 @@ impl Client {
     }
 
     pub async fn revert_stage(&self, id: &str, message_id: &str) -> anyhow::Result<Revert> {
-        let env: DataEnvelope<Revert> = self
-            .json(
-                self.request(Method::POST, &format!("/api/session/{id}/revert/stage"))
-                    .json(&json!({ "messageID": message_id })),
-            )
-            .await?;
+        self.revert_stage_with(id, message_id, None).await
+    }
+
+    /// `session.revert.stage` with `files`: `Some(false)` leaves the files as they are (2.4.3).
+    pub async fn revert_stage_with(&self, id: &str, message_id: &str, files: Option<bool>) -> anyhow::Result<Revert> {
+        let mut body = json!({ "messageID": message_id });
+        if let Some(files) = files {
+            body["files"] = json!(files);
+        }
+        let env: DataEnvelope<Revert> =
+            self.json(self.request(Method::POST, &format!("/api/session/{id}/revert/stage")).json(&body)).await?;
         Ok(env.data)
     }
 

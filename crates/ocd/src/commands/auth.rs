@@ -384,7 +384,7 @@ pub async fn switch(global: &Global, input: &Input) -> anyhow::Result<i32> {
 // ---------------------------------------------------------------------------------------------
 // login
 
-const PRIORITY: &[&str] = &["opencode-go", "opencode", "openai", "github-copilot", "anthropic", "google"];
+const PRIORITY: &[&str] = &["opencode-go", "opencode", "openai", "anthropic", "claude-agent", "github-copilot", "google"];
 
 fn priority(id: &str) -> usize {
     PRIORITY.iter().position(|p| *p == id).unwrap_or(PRIORITY.len())

@@ -217,6 +217,76 @@ impl App {
         self.dialogs.clear();
     }
 
+    /// The prompt's `interrupt` (2.4.3, #65505): interrupting before the model has answered with text or a tool call
+    /// takes the prompt back, as `/undo` does, since the likeliest reason to stop that early is to reword it. A draft
+    /// or a pending prompt means the user has moved on, so those keep the plain interrupt. A repeated press finds the
+    /// execution already stopping and reports nothing interrupted.
+    pub fn interrupt_session(&mut self, sid: String) {
+        let take_back = self.editor.text.trim().is_empty() && self.store.pending.get(&sid).is_none_or(|p| p.is_empty());
+        let c = self.client.clone();
+        let s2 = sid.clone();
+        let error = |app: &mut App, e: anyhow::Error| app.toast(Toast::new("error", crate::api::error_message(&e)).duration(5000));
+        self.spawn(
+            async move {
+                let interrupted = c.interrupt(&s2, true).await?;
+                if !take_back || !interrupted {
+                    return Ok(false);
+                }
+                c.wait(&s2).await?;
+                Ok(true)
+            },
+            move |app, r| match r {
+                Ok(true) => app.take_back_interrupted(sid),
+                Ok(false) => {}
+                Err(e) => error(app, e),
+            },
+        );
+    }
+
+    /// The last user prompt, back in the composer, when the run just stopped had answered it with neither text nor
+    /// a tool call. The revert keeps the files (the model called no tool, so a change is the user's own edit) and is
+    /// committed at once: nothing of an answer is lost, so no "reverted" notice is left to redo from.
+    fn take_back_interrupted(&mut self, sid: String) {
+        let messages = self.store.messages(&sid);
+        let Some(index) = messages.iter().rposition(|m| m.kind == "user") else { return };
+        // A shell command, a compaction and a synthetic prompt each start a run of their own, so the one just
+        // stopped wasn't this prompt's.
+        let answered = messages[index + 1..].iter().any(|m| match m.kind.as_str() {
+            "shell" | "compaction" | "synthetic" => true,
+            "assistant" => m.content.iter().any(|c| match c {
+                crate::api::types::Content::Tool(_) => true,
+                crate::api::types::Content::Text { text, .. } => !text.trim().is_empty(),
+                _ => false,
+            }),
+            _ => false,
+        });
+        if answered {
+            return;
+        }
+        let message = messages[index].clone();
+        let mid = message.id.clone();
+        self.restore_prompt(&message, true, move |app, r| {
+            let restored = match r {
+                Ok(p) => p,
+                Err(e) => return app.toast(Toast::new("error", crate::api::error_message(&e)).duration(5000)),
+            };
+            let c = app.client.clone();
+            let s2 = sid.clone();
+            app.spawn(
+                async move {
+                    c.revert_stage_with(&s2, &mid, Some(false)).await?;
+                    c.revert_commit(&s2).await
+                },
+                move |app, r| match r {
+                    Ok(()) => {
+                        app.append_to_session_prompt(&sid, &restored);
+                    }
+                    Err(e) => app.toast(Toast::new("error", crate::api::error_message(&e)).duration(5000)),
+                },
+            );
+        });
+    }
+
     /// Revert (`DialogMessage`): stage the revert first; the composer changes only once it is staged, so a failed
     /// revert leaves the draft alone.
     pub fn revert_message(&mut self, sid: &str, mid: &str) {

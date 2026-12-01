@@ -459,10 +459,12 @@ impl App {
                     return true;
                 }
                 let cur = self.current_agent().map(|a| a.id).unwrap_or_default();
-                let i = agents.iter().position(|a| a.id == cur).unwrap_or(0) as isize;
+                // A hidden current agent is not listed: moving starts from before the first (`findIndex` -1).
+                let i = agents.iter().position(|a| a.id == cur).map_or(-1, |p| p as isize);
                 let d = if id == "agent.cycle" { 1 } else { -1 };
                 let n = agents.len() as isize;
-                let next = agents[(((i + d) % n + n) % n) as usize].id.clone();
+                let next = i + d;
+                let next = agents[if next < 0 { n - 1 } else if next >= n { 0 } else { next } as usize].id.clone();
                 self.set_agent(&next);
             }
             "variant.cycle" => {
@@ -895,9 +897,11 @@ impl App {
                 if self.editor.is_empty() {
                     return false;
                 }
+                // The entry keeps shell mode; the composer goes back to normal (2.4.3).
                 self.stash.push(self.editor.info());
                 self.history.reset();
                 self.editor.clear();
+                self.editor.shell = false;
             }
             "prompt.stash.pop" => match self.stash.pop() {
                 Some(p) => {
@@ -1250,9 +1254,37 @@ impl App {
     }
 
     /// Open the model picker (`DialogModel`). Since 2.2.7 it has no usage action and does not reload the limits.
-    pub fn open_model_dialog(&mut self, provider: Option<String>) {
+    /// With `integration` (2.4.3, after connecting one) it lists only the models of that integration's providers,
+    /// such as OpenCode's workspace models and OpenCode Go, under the integration's name.
+    pub fn open_model_dialog(&mut self, integration: Option<String>) {
         let priority: Vec<String> = self.models.favorite.iter().map(|f| format!("{}/{}", f.provider_id, f.model_id)).collect();
-        self.model_dialog(provider, priority);
+        self.model_dialog(integration, priority);
+    }
+
+    /// The picker's models: not deprecated and, with an integration, of one of its providers.
+    fn picker_models(&self, integration: Option<&str>) -> Vec<ModelInfo> {
+        let providers = self.providers();
+        self.model_list()
+            .into_iter()
+            .filter(|m| m.status != "deprecated")
+            .filter(|m| {
+                integration.is_none_or(|i| {
+                    m.provider_id == i || providers.iter().any(|p| p.id == m.provider_id && p.integration_id.as_deref() == Some(i))
+                })
+            })
+            .collect()
+    }
+
+    /// The picker's title: the integration's name, else "Select model".
+    fn picker_title(&self, integration: Option<&str>) -> String {
+        let dir = self.location_dir();
+        integration
+            .and_then(|i| {
+                let list = self.store.locations.get(&dir).and_then(|l| l.integrations.clone()).unwrap_or_default();
+                list.iter().find(|x| x.get("id").and_then(Value::as_str) == Some(i)).and_then(|x| x.get("name")?.as_str().map(str::to_string))
+            })
+            .filter(|n| !n.is_empty())
+            .unwrap_or_else(|| "Select model".into())
     }
 
     /// `DialogModel` (legacy layout): Favorites and Recent sections while not searching, then every
@@ -1262,7 +1294,7 @@ impl App {
         if self.new_designs() {
             return self.model_dialog_nd(provider, priority);
         }
-        let models: Vec<ModelInfo> = self.model_list().into_iter().filter(|m| m.status != "deprecated" && provider.as_ref().is_none_or(|p| &m.provider_id == p)).collect();
+        let models: Vec<ModelInfo> = self.picker_models(provider.as_deref());
         let providers = self.providers();
         let pname = |id: &str| providers.iter().find(|p| p.id == id).map(|p| p.name.clone()).filter(|n| !n.is_empty()).unwrap_or_else(|| id.to_string());
         let connected = self.has_connected_provider();
@@ -1325,7 +1357,7 @@ impl App {
             o.disabled = sectioned.contains(&key(m));
             opts.push(o);
         }
-        let title = provider.as_ref().map(|p| pname(p)).unwrap_or_else(|| "Select model".into());
+        let title = self.picker_title(provider.as_deref());
         let mut s = Select::new(title, opts);
         s.flat = true;
         s.current = self.current_model().map(|m| format!("{}/{}", m.provider_id, m.id));
@@ -1347,7 +1379,7 @@ impl App {
         if !connected && provider.is_none() {
             return self.free_models_dialog(priority);
         }
-        let models: Vec<ModelInfo> = self.model_list().into_iter().filter(|m| m.status != "deprecated" && provider.as_ref().is_none_or(|p| &m.provider_id == p)).collect();
+        let models: Vec<ModelInfo> = self.picker_models(provider.as_deref());
         let providers = self.providers();
         let pname = |id: &str| providers.iter().find(|p| p.id == id).map(|p| p.name.clone()).filter(|n| !n.is_empty()).unwrap_or_else(|| id.to_string());
         let show_extra = connected && provider.is_none();
@@ -1404,7 +1436,7 @@ impl App {
             names.insert(key(m), json!(pname(&m.provider_id)));
             opts.push(o);
         }
-        let title = provider.as_ref().map(|p| pname(p)).unwrap_or_else(|| "Select model".into());
+        let title = self.picker_title(provider.as_deref());
         let mut s = Select::new(title, opts);
         s.flat = true;
         s.search_in_title = true;

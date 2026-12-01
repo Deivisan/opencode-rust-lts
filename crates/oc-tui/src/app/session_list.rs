@@ -235,7 +235,8 @@ impl App {
             o.gutter = match status.attention {
                 Some(a) => Some(seg(if a == "permission" { "!" } else { "?" }, bold(fg(t.text.feedback.warning.base)))),
                 None if self.store.family_of(&s.id).iter().chain(std::iter::once(&s.id)).any(|id| self.store.is_running(id)) => {
-                    Some(seg(crate::ui::text::SPINNER_GLYPH.to_string(), fg(t.text.muted)))
+                    // The spinner takes the row's text color (`<Spinner color={color} />`).
+                    Some(seg(crate::ui::text::SPINNER_GLYPH.to_string(), ratatui::style::Style::default()))
                 }
                 None => slots.iter().position(|x| *x == s.id).map(|i| seg((i + 1).to_string(), fg(t.accent(200)))),
             };

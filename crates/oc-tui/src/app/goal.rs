@@ -169,11 +169,23 @@ impl App {
                     primary.push(FooterItem::new("resume", "r"));
                 }
                 primary.push(FooterItem::new("clear", "x"));
-                TextDialog::new("Goal", lines).footer(Footer { primary, ..Default::default() })
+                let mut td = TextDialog::new("Goal", lines).footer(Footer { primary, ..Default::default() });
+                // A long goal scrolls (2.4.3): at most 60% of the terminal, with room for the header and actions;
+                // ↑/k ↓/j, pgup/pgdn, home/end.
+                let h = self.size.1 as usize;
+                td.max_height = Some((h * 6 / 10).min(h.saturating_sub(h.div_ceil(4) + 8)).max(3));
+                td
             }
         };
         if let Some(d) = self.dialogs.last_mut() {
+            let scroll = match &d.body {
+                Body::Text(old) => old.scroll,
+                _ => 0,
+            };
             d.body = Body::Text(Box::new(td));
+            if let Body::Text(td) = &mut d.body {
+                td.scroll = scroll;
+            }
         }
     }
 

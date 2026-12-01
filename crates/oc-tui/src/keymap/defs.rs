@@ -73,6 +73,8 @@ pub const DEFINITIONS: &[(&str, &str, &str)] = &[
     ("session.tab.close", "<leader>w", "Close current session tab"),
     ("session.tab.reopen", "ctrl+shift+t", "Reopen last closed session tab"),
     ("session.timeline", "<leader>g", "Show session timeline"),
+    // 2.4.3: a valid name whatever the setting; Find in session itself is opt-in (`experimental["session-find"]`).
+    ("session.find", "<leader>f,super+f", "Find in session"),
     ("session.fork", "none", "Fork session from message"),
     ("session.rename", "ctrl+r", "Rename session"),
     ("session.delete", "ctrl+d", "Delete session"),

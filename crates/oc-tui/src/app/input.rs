@@ -149,6 +149,7 @@ impl App {
 
     pub fn active_permission(&self) -> Option<PermissionRequest> {
         if self.autoaccept {
+            self.shown_permission.borrow_mut().take();
             return None;
         }
         let sid = self.session_id()?;
@@ -158,7 +159,12 @@ impl App {
         if !self.session().is_some_and(|s| s.parent_id.is_some()) {
             ids.extend(self.store.family_of(sid).into_iter().filter(|id| id != sid));
         }
-        ids.iter().find_map(|id| self.store.permissions.get(id).and_then(|l| l.first()).cloned())
+        let requests: Vec<&PermissionRequest> = ids.iter().flat_map(|id| self.store.permissions.get(id).into_iter().flatten()).collect();
+        // The shown request stays until it is answered, so a newer one can't take its place (2.4.3).
+        let mut shown = self.shown_permission.borrow_mut();
+        let pick = requests.iter().find(|r| shown.as_deref() == Some(r.id.as_str())).or(requests.first()).map(|r| (*r).clone());
+        *shown = pick.as_ref().map(|r| r.id.clone());
+        pick
     }
 
     pub fn active_form(&self) -> Option<(FormInfo, Option<LocationRef>)> {
@@ -359,6 +365,11 @@ impl App {
         // Sequence miss: clear and fall through (typed into the focused input).
         self.pending_keys.clear();
         self.pending_deadline = None;
+        // A leader sequence with no reachable command consumes its last key (2.4.3, `keymap.intercept("key:after")`
+        // on a `sequence-miss` whose sequence starts with the leader).
+        if seq.len() > 1 && kb.is_leader(&seq[0]) {
+            return;
+        }
         // The textarea's own bindings (`defaultTextareaKeyBindings`): Home and End move to the buffer's ends. In a
         // session they belong to `session.first`/`session.last`.
         if self.dialogs.is_empty()
@@ -494,6 +505,11 @@ impl App {
                 if self.session_id().is_none() || !self.prompt_active() {
                     return false;
                 }
+                // Down keeps moving through a multi-line prompt first (2.4.3: an `input.move.down` layer while the
+                // cursor is above the prompt's last visual line and no autocomplete shows).
+                if self.autocomplete.is_none() && self.editor.cursor_pos(w).0 + 1 < self.editor.layout(w).len() {
+                    return false;
+                }
                 self.run_command(id, None)
             }
             "session.first" | "session.last" => {
@@ -545,8 +561,7 @@ impl App {
         if self.interrupt >= 2 {
             self.interrupt = 0;
             if let Some(sid) = self.session_id().map(|s| s.to_string()) {
-                let c = self.client.clone();
-                self.call(async move { c.interrupt(&sid, true).await }, |_, _| {});
+                self.interrupt_session(sid);
             }
         }
         true
@@ -1646,8 +1661,9 @@ impl App {
                     opts.push(dialog::Opt::new(t, val).desc(desc));
                 }
                 let mut sel = dialog::Select::new("Message Actions", opts);
-                // The new designs leave out the search in this short list.
-                sel.render_filter = !self.new_designs();
+                // Searched in the title row under the new designs (2.4.3).
+                sel.search_in_title = true;
+                sel.title_placeholder = Some("Search actions".into());
                 let mut nd = dialog::Dialog::select("message", sel, dialog::Size::Medium);
                 nd.data = json!(v);
                 self.open_dialog(nd);
@@ -2382,7 +2398,7 @@ impl App {
                 }
                 let hit = self.hits.iter().find(|(r, _)| inside(r)).map(|(_, c)| c.clone());
                 match hit {
-                    Some(Click::SessionLink(_)) if !plain => {}
+                    Some(Click::SessionLink(_) | Click::Url(_)) if !plain => {}
                     Some(c) => self.on_click(c),
                     None => {}
                 }
@@ -2478,6 +2494,10 @@ impl App {
     }
 
     pub fn on_click(&mut self, c: Click) {
+        if let Click::Url(href) = &c {
+            super::commands::open_url(href);
+            return;
+        }
         if let Click::SessionLink(id) = &c {
             let id = id.clone();
             self.open_session_link(&id);
@@ -2573,7 +2593,9 @@ impl App {
                     .map(|(t, v, d)| dialog::Opt::new(*t, *v).desc(*d))
                     .collect();
                 let mut sel = dialog::Select::new("Message Actions", opts);
-                sel.render_filter = !self.new_designs();
+                // Searched in the title row under the new designs (2.4.3).
+                sel.search_in_title = true;
+                sel.title_placeholder = Some("Search actions".into());
                 let mut d = dialog::Dialog::select("message", sel, dialog::Size::Medium);
                 d.data = json!(id);
                 self.open_dialog(d);
@@ -2596,7 +2618,7 @@ impl App {
             Click::QueuedDialog => {
                 self.run_command("session.queued_prompts", None);
             }
-            Click::ShellOutput(_) | Click::SessionLink(_) => {}
+            Click::ShellOutput(_) | Click::SessionLink(_) | Click::Url(_) => {}
             Click::Custom(x) => {
                 self.run_command(&x, None);
             }

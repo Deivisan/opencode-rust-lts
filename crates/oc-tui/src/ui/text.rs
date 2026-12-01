@@ -75,6 +75,8 @@ pub enum Click {
     ShellOutput(String),
     /// A session ID shown as a link (`ui/session-link.ts`): a plain click opens the session.
     SessionLink(String),
+    /// An http(s) URL in a user message (2.4.3, `<a href>`): a plain click opens it in the browser.
+    Url(String),
     Custom(String),
 }
 
@@ -499,4 +501,36 @@ mod tests {
         let out = wrap(&s, 10, Wrap::Word);
         assert_eq!(out[0].len(), 2);
     }
+}
+
+/// `urlRanges`: the http(s) URLs in plain text as byte ranges with their targets, split like the web app's linked
+/// text. Sentence punctuation and closing brackets after a URL are almost never part of it.
+pub fn url_ranges(text: &str) -> Vec<(usize, usize, String)> {
+    static URL: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new(r#"https?://[^\s<>"'`]+"#).unwrap());
+    URL.find_iter(text)
+        .filter_map(|m| {
+            let href = m.as_str().trim_end_matches([')', ',', '.', ';', ':', '!', '?', ']']);
+            url::Url::parse(href).ok()?;
+            Some((m.start(), m.start() + href.len(), href.to_string()))
+        })
+        .collect()
+}
+
+/// Plain text as runs in `style`, its http(s) URLs in `link` style carrying a [`Click::Url`].
+pub fn linked_text(text: &str, style: Style, link: Style) -> Vec<Seg> {
+    let mut out = Vec::new();
+    let mut at = 0;
+    for (start, end, href) in url_ranges(text) {
+        if start > at {
+            out.push(Seg::new(&text[at..start], style));
+        }
+        let mut seg = Seg::new(&text[start..end], link);
+        seg.link = Some(Box::new(Click::Url(href)));
+        out.push(seg);
+        at = end;
+    }
+    if at < text.len() || out.is_empty() {
+        out.push(Seg::new(&text[at..], style));
+    }
+    out
 }

@@ -111,6 +111,7 @@ pub static DEFINITIONS: &[Definition] = &[
     Definition { name: "session.tab.close", default: DefaultBinding::Str("<leader>w"), description: "Close current session tab" },
     Definition { name: "session.tab.reopen", default: DefaultBinding::Str("ctrl+shift+t"), description: "Reopen last closed session tab" },
     Definition { name: "session.timeline", default: DefaultBinding::Str("<leader>g"), description: "Show session timeline" },
+    Definition { name: "session.find", default: DefaultBinding::Str("<leader>f,super+f"), description: "Find in session" },
     Definition { name: "session.fork", default: DefaultBinding::Str("none"), description: "Fork session from message" },
     Definition { name: "session.rename", default: DefaultBinding::Str("ctrl+r"), description: "Rename session" },
     Definition { name: "session.delete", default: DefaultBinding::Str("ctrl+d"), description: "Delete session" },
@@ -436,7 +437,7 @@ mod tests {
 
     #[test]
     fn table_shape() {
-        assert_eq!(DEFINITIONS.len(), 243);
+        assert_eq!(DEFINITIONS.len(), 244);
         assert_eq!(DEFINITIONS[0].name, "leader");
         assert_eq!(default_value("leader"), Some(json!("ctrl+x")));
         assert_eq!(default_value("input.undo"), Some(json!("ctrl+-,super+z")));

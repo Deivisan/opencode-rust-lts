@@ -531,6 +531,15 @@ mod tests {
         assert_eq!(kb.shortcut_all("input.undo"), "ctrl+z, ctrl+-, super+z");
     }
 
+    /// `keybind.test.ts` "treats none inside a keybind array as disabled" (2.4.3).
+    #[test]
+    fn none_inside_an_array_disables_that_entry() {
+        let over = serde_json::json!({"session.sidebar.toggle": ["none"], "session.timeline": ["none", "ctrl+b"]});
+        let kb = Keybinds::new(Some(&over), 2000, false);
+        assert_eq!(kb.get("session.sidebar.toggle").len(), 0);
+        assert_eq!(kb.shortcut_all("session.timeline"), "ctrl+b");
+    }
+
     #[test]
     fn matching() {
         let kb = Keybinds::new(None, 2000, true);
@@ -541,6 +550,6 @@ mod tests {
         assert_eq!(kb.match_command("diff.help", &[ev]), Match::Full);
         let ev = stroke_from_event(&KeyEvent::new(KeyCode::Char('G'), KeyModifiers::SHIFT)).unwrap();
         assert_eq!(kb.match_command("diff.last", &[ev]), Match::Full);
-        assert_eq!(defs::DEFINITIONS.len(), 245);
+        assert_eq!(defs::DEFINITIONS.len(), 246);
     }
 }

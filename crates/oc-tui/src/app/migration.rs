@@ -85,32 +85,60 @@ pub fn badge_text(p: &MigrationProgress) -> String {
     format!("{}{}", p.label, count(p))
 }
 
+/// Consecutive transient failures the poller retries, about 30 polls (`retries`).
+pub const MIGRATION_RETRIES: u32 = 30;
+
+/// `transient`: no answer at all, or a status the route does not declare from 500 up (a server still booting).
+fn transient(e: &anyhow::Error) -> bool {
+    if let Some(api) = e.downcast_ref::<crate::api::ApiError>() {
+        return api.status >= 500;
+    }
+    e.downcast_ref::<reqwest::Error>().is_some_and(|r| !r.is_decode())
+}
+
 impl App {
     /// Start the status poller (`MigrationOverlay` `onMount`). It stops on `completed`, on an error, or once the
     /// app is gone.
     pub fn start_migration_poll(&self) {
+        self.start_migration_poll_every(Duration::from_millis(1000));
+    }
+
+    /// The poller, polling every `interval`. The server answers 503 while it boots, so up to [`MIGRATION_RETRIES`]
+    /// transient failures in a row (no answer, or an undeclared 5xx) are retried (2.4.3).
+    pub fn start_migration_poll_every(&self, interval: Duration) {
         let Ok(handle) = tokio::runtime::Handle::try_current() else { return };
         let client = self.client.clone();
         let tx = self.tx.clone();
         handle.spawn(async move {
-            tokio::time::sleep(Duration::from_millis(1000)).await;
+            tokio::time::sleep(interval).await;
+            let mut failures = 0;
             loop {
-                let status = match client.migration_v1_status().await {
-                    Ok(v) => MigrationStatus::parse(&v),
-                    Err(e) => {
-                        let message = error_message(&e);
-                        let _ = tx.send(AppMsg::Apply(Box::new(move |app: &mut App| app.migration_failed(message))));
-                        return;
+                match client.migration_v1_status().await {
+                    Ok(v) => {
+                        failures = 0;
+                        let status = MigrationStatus::parse(&v);
+                        let done = matches!(status, MigrationStatus::Completed | MigrationStatus::Error(_));
+                        if tx.send(AppMsg::Apply(Box::new(move |app: &mut App| app.on_migration_status(status)))).is_err() {
+                            return;
+                        }
+                        if done {
+                            return;
+                        }
                     }
-                };
-                let done = matches!(status, MigrationStatus::Completed | MigrationStatus::Error(_));
-                if tx.send(AppMsg::Apply(Box::new(move |app: &mut App| app.on_migration_status(status)))).is_err() {
-                    return;
+                    Err(e) => {
+                        failures += 1;
+                        if !transient(&e) || failures > MIGRATION_RETRIES {
+                            let message = error_message(&e);
+                            let _ = tx.send(AppMsg::Apply(Box::new(move |app: &mut App| app.migration_failed(message))));
+                            return;
+                        }
+                        // The app is gone: stop polling.
+                        if tx.is_closed() {
+                            return;
+                        }
+                    }
                 }
-                if done {
-                    return;
-                }
-                tokio::time::sleep(Duration::from_millis(1000)).await;
+                tokio::time::sleep(interval).await;
             }
         });
     }

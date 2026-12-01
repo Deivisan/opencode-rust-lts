@@ -25,6 +25,7 @@ chrono.workspace = true
 parking_lot.workspace = true
 indexmap.workspace = true
 regex.workspace = true
+url.workspace = true
 fancy-regex = "0.16"
 base64.workspace = true
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "gif", "webp"] }

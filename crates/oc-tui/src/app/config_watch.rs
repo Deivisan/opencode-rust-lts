@@ -93,4 +93,28 @@ mod tests {
         assert_eq!(a.config.raw, json!({ "animations": true, "keybinds": { "command.palette.show": "ctrl+k" }, "theme": { "name": "tokyonight" } }));
         let _ = std::fs::remove_dir_all(&dir);
     }
+
+    /// `theme.test.tsx` "removing theme or theme.name from config reverts to opencode" (2.4.3): the pinned mode
+    /// stays; an empty name counts as removed.
+    #[test]
+    fn removing_the_theme_name_reverts_to_opencode() {
+        let mut a = app();
+        a.apply_config(Config::from_value(json!({ "theme": { "name": "gruvbox", "mode": "light" } })));
+        let opencode_light = a.themes.document("opencode").map(|d| crate::theme::resolve::resolve_document(&d, Mode::Light).unwrap()).unwrap();
+        assert_eq!(a.themes.active, "gruvbox");
+        assert_eq!(a.themes.mode, Mode::Light);
+        assert!(!a.theme().background.base.same_value(&opencode_light.background.base));
+        a.apply_config(Config::from_value(json!({ "theme": { "mode": "light" } })));
+        assert_eq!(a.themes.active, "opencode");
+        assert_eq!(a.themes.mode, Mode::Light);
+        assert!(a.theme().background.base.same_value(&opencode_light.background.base));
+        a.apply_config(Config::from_value(json!({ "theme": { "name": "gruvbox", "mode": "light" } })));
+        assert_eq!(a.themes.active, "gruvbox");
+        a.apply_config(Config::from_value(json!({})));
+        assert_eq!(a.themes.active, "opencode");
+        assert!(a.theme().background.base.same_value(&opencode_light.background.base));
+        a.apply_config(Config::from_value(json!({ "theme": { "name": "gruvbox" } })));
+        a.apply_config(Config::from_value(json!({ "theme": { "name": "" } })));
+        assert_eq!(a.themes.active, "opencode");
+    }
 }

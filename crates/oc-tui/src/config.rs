@@ -170,8 +170,9 @@ impl Config {
 
     // ---- resolved accessors -------------------------------------------------
 
+    /// `theme.name`; an empty name reads as unset, so it means `opencode` (2.4.3, #65925).
     pub fn theme_name(&self) -> Option<&str> {
-        self.str("theme.name")
+        self.str("theme.name").filter(|n| !n.is_empty())
     }
     /// `useNewDesigns()`: the new designs are on unless `experimental["new-designs"]` is `false` (2.4.1).
     pub fn new_designs(&self) -> bool {
@@ -279,8 +280,16 @@ impl Config {
         }
     }
     pub fn tabs_enabled(&self) -> bool {
+        self.tabs_enabled_in(|k| std::env::var(k).ok())
+    }
+    /// `tabs.enabled` as `resolve` computes it from an environment.
+    pub fn tabs_enabled_in(&self, env: impl Fn(&str) -> Option<String>) -> bool {
         let m = self.tabs_mode();
-        m == "on" || (m == "auto" && std::env::var("HERDR_ENV").ok().as_deref() != Some("1"))
+        // herdr sets HERDR_ENV; Herdr.app (herdr-core) panes set HC_TERMINAL_ID instead (2.4.3).
+        m == "on"
+            || (m == "auto"
+                && env("HERDR_ENV").as_deref() != Some("1")
+                && env("HC_TERMINAL_ID").is_none_or(|v| v.is_empty()))
     }
     pub fn tabs_scope(&self) -> &str {
         self.str("tabs.scope").unwrap_or("cwd")
@@ -333,6 +342,20 @@ mod tests {
         assert_eq!(c.theme_name(), Some("nord"));
         c.set("theme.name", None);
         assert_eq!(c.theme_name(), None);
+    }
+
+    /// `config-v2.test.tsx` "resolves automatic tabs from the terminal environment" (2.4.3): automatic tabs stay off in herdr (`HERDR_ENV=1`) and in
+    /// Herdr.app panes (a non-empty `HC_TERMINAL_ID`); `tabs.mode: "on"` still turns them on.
+    #[test]
+    fn auto_tabs_stay_off_in_herdr_panes() {
+        let auto = Config::from_value(serde_json::json!({}));
+        let env = |pairs: &'static [(&'static str, &'static str)]| move |k: &str| pairs.iter().find(|(n, _)| *n == k).map(|(_, v)| v.to_string());
+        assert!(auto.tabs_enabled_in(env(&[])));
+        assert!(!auto.tabs_enabled_in(env(&[("HERDR_ENV", "1")])));
+        assert!(!auto.tabs_enabled_in(env(&[("HC_TERMINAL_ID", "pane-1")])));
+        assert!(auto.tabs_enabled_in(env(&[("HC_TERMINAL_ID", "")])));
+        let on = Config::from_value(serde_json::json!({ "tabs": { "mode": "on" } }));
+        assert!(on.tabs_enabled_in(env(&[("HC_TERMINAL_ID", "pane-1")])));
     }
 }
 

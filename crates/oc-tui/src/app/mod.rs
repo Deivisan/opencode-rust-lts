@@ -279,6 +279,9 @@ pub struct App {
     pub dismissed_text: Option<String>,
     pub interrupt: u8,
     pub interrupt_at: Option<Instant>,
+    /// The permission request last shown (`promptedPermission`): it stays until answered, so a newer request can't
+    /// take its place under the cursor (2.4.3).
+    pub shown_permission: std::cell::RefCell<Option<String>>,
     /// Transcript wheel scrolling: acceleration and the fractional remainder.
     pub wheel: input::Wheel,
     pub placeholder: usize,
@@ -320,6 +323,10 @@ pub struct App {
     pub epilogue: Option<String>,
     pub default_model: Option<ModelRef>,
     pub prompt_sent: bool,
+    /// `--prompt` waiting for the session that `--continue` or `--session --fork` opens (`args.takePrompt`).
+    pub startup_prompt: Option<String>,
+    /// `--prompt` to submit once its view is ready: the session it filled (`None`: Home) and the text.
+    pub startup_submit: Option<(Option<String>, String)>,
     pub theme_preview_initial: Option<String>,
     pub notified: HashSet<String>,
     pub focused: Option<bool>,
@@ -462,6 +469,7 @@ impl App {
             dismissed_text: None,
             interrupt: 0,
             interrupt_at: None,
+            shown_permission: Default::default(),
             wheel: Default::default(),
             placeholder: rand::random_range(0..3),
             permission_ui: None,
@@ -490,6 +498,8 @@ impl App {
             epilogue: None,
             default_model: None,
             prompt_sent: false,
+            startup_prompt: None,
+            startup_submit: None,
             theme_preview_initial: None,
             notified: HashSet::new(),
             focused: None,
@@ -550,8 +560,19 @@ impl App {
             config,
             opts,
         };
-        if let Some(p) = app.opts.prompt.clone() {
-            app.editor.insert(&p);
+        // `--prompt` fills one composer (2.4.3): the session `--session` or `--continue` opens, or else the first Home
+        // view. Either submits it once the view is ready; a later Home view neither refills nor submits it.
+        if let Some(p) = app.opts.prompt.clone().filter(|p| !p.is_empty()) {
+            let target = match &app.route {
+                Route::Session(id) => Some(id.clone()),
+                _ => None,
+            };
+            if target.is_none() && (app.opts.session.is_some() || app.opts.continue_last) {
+                app.startup_prompt = Some(p);
+            } else {
+                app.editor.insert(&p);
+                app.startup_submit = Some((target, p));
+            }
         }
         app.load_tabs();
         let layout = app.keyed.get("layout");
@@ -662,7 +683,9 @@ impl App {
                 .or_else(|| self.agent_current.clone()),
             None => self.agent_current.clone(),
         };
-        agents.iter().find(|a| Some(&a.id) == selected.as_ref()).cloned().or_else(|| agents.first().cloned())
+        // A command can switch the session to a hidden agent, which stays out of the list but is still in use (2.4.3).
+        let primary = self.all_agents().into_iter().filter(|a| a.mode != "subagent");
+        primary.into_iter().find(|a| Some(&a.id) == selected.as_ref()).or_else(|| agents.first().cloned())
     }
 
     /// `useNewDesigns()` (`experimental["new-designs"] !== false`).
@@ -1041,29 +1064,32 @@ impl App {
         let c = self.client.clone();
         let sid = id.to_string();
         let started = self.store.deletion_epoch;
-        self.spawn(async move { c.messages_refs(&sid, 100, None).await.map(|p| (sid, p)) }, move |app, r| {
+        // A re-read keeps the loaded history (2.4.3): older pages bridge a short gap, and kept messages that were
+        // still running are read again.
+        let history = self.store.history_snapshot(id);
+        self.spawn(async move { crate::store::reread::read_newest(&c, &sid, 100, &history).await.map(|r| (sid, r)) }, move |app, r| {
             let r = r.inspect_err(|e| {
                 app.evict_missing(e);
             });
-            if let Ok((sid, page)) = r
+            if let Ok((sid, read)) = r
                 && !app.store.deleted_since(&sid, started)
             {
-                let msgs: Vec<Message> = page.data.into_iter().filter_map(Message::from_value).collect();
-                app.store.apply_messages(&sid, msgs, page.cursor.next);
+                app.store.apply_read(&sid, read.fetched, read.refreshed, read.next);
                 app.dirty = true;
             }
         });
     }
 
     pub fn fetch_older(&mut self, id: &str) {
-        let Some(Some(cursor)) = self.store.message_cursor.get(id).cloned() else { return };
+        let Some(cursor) = self.store.take_older_cursor(id) else { return };
         let c = self.client.clone();
         let sid = id.to_string();
-        self.store.message_cursor.insert(sid.clone(), None);
-        self.spawn(async move { c.messages_refs(&sid, 100, Some(&cursor)).await.map(|p| (sid, p)) }, |app, r| {
+        let from = cursor.clone();
+        self.spawn(async move { c.messages_refs(&sid, 100, Some(&cursor)).await.map(|p| (sid, p)) }, move |app, r| {
             if let Ok((sid, page)) = r {
                 let msgs: Vec<Message> = page.data.into_iter().filter_map(Message::from_value).collect();
-                app.store.prepend_messages(&sid, msgs, page.cursor.next);
+                // A page whose transcript a newer read replaced no longer adjoins it (`loadMore`).
+                app.store.prepend_page(&sid, &from, msgs, page.cursor.next);
                 app.dirty = true;
             }
         });
@@ -1501,7 +1527,8 @@ impl App {
                     Ok(Some(s)) => {
                         let id = s.id.clone();
                         app.store.remember(s);
-                        app.navigate(Route::Session(id));
+                        app.navigate(Route::Session(id.clone()));
+                        app.seed_startup_prompt(&id);
                     }
                     Ok(None) => {}
                     Err(e) => app.toast_error(&e),
@@ -1512,9 +1539,42 @@ impl App {
             self.call(async move { c.session_fork(&id, None).await }, |app, s| {
                 let id = s.id.clone();
                 app.store.remember(s);
-                app.navigate(Route::Session(id));
+                app.navigate(Route::Session(id.clone()));
+                app.seed_startup_prompt(&id);
             });
         }
+    }
+
+    /// The session `--continue` or `--session --fork` opened takes the startup prompt.
+    fn seed_startup_prompt(&mut self, sid: &str) {
+        let Some(p) = self.startup_prompt.take() else { return };
+        if self.session_id() != Some(sid) {
+            return;
+        }
+        self.editor.set(&crate::state::PromptInfo { text: p.clone(), ..Default::default() });
+        self.startup_submit = Some((Some(sid.to_string()), p));
+    }
+
+    /// Submit the startup prompt once everything submit needs has loaded: the catalogs, an agent and a model, and
+    /// in a session its transcript. An edited prompt is not submitted.
+    fn startup_submit_tick(&mut self) {
+        let Some((target, text)) = self.startup_submit.clone() else { return };
+        if self.session_id().map(str::to_string) != target || self.editor.text != text || !self.prompt_active() {
+            return;
+        }
+        if self.loc().is_none_or(|l| l.models.is_none() || l.providers.is_none() || l.agents.is_none()) {
+            return;
+        }
+        if self.current_agent().is_none() || self.current_model().is_none() {
+            return;
+        }
+        if let Some(sid) = &target
+            && !self.store.loaded.contains(&format!("session.message:{sid}"))
+        {
+            return;
+        }
+        self.startup_submit = None;
+        self.submit("steer");
     }
 
     /// Periodic work: toasts, leader timeout, interrupt reset, shell polling.
@@ -1523,6 +1583,7 @@ impl App {
         self.watch_config();
         self.usage_tick();
         self.goal_tick();
+        self.startup_submit_tick();
         if let Some(t) = &self.toast
             && let Some(shown) = t.shown
             && shown.elapsed() >= Duration::from_millis(t.duration)
@@ -1692,6 +1753,8 @@ mod media_tests;
 mod images_tests;
 #[cfg(test)]
 mod catchup241_tests;
+#[cfg(test)]
+mod catchup243_tests;
 #[cfg(test)]
 mod opentui094_tests;
 #[cfg(test)]

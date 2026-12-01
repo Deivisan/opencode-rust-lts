@@ -1665,7 +1665,10 @@ fn render_message(ctx: &RCtx, id: &str, light: bool) -> Vec<SLine> {
             let click = if delivery.map(|d| d.as_str()) == Some("steer") { Click::PendingSteer(id.into()) } else { Click::OpenMessage(id.into()) };
             let mut out = vec![SLine::new(vec![bar[0].clone()])];
             // `paddingLeft` 2 and (2.2.7) `paddingRight` 2 beside the bar.
-            for l in wrap(&[s(m.text_str(), th.text.base)], w.saturating_sub(5).max(1), Wrap::Word) {
+            // http(s) URLs are links (2.4.3): `markdown.link`, underlined, opened by a click.
+            let link = Style::default().fg(th.markdown.link.tui()).add_modifier(Modifier::UNDERLINED);
+            let text = crate::ui::text::linked_text(m.text_str(), Style::default().fg(th.text.base.tui()), link);
+            for l in wrap(&text, w.saturating_sub(5).max(1), Wrap::Word) {
                 out.push(SLine::new(l).prefixed(&bar));
             }
             let skill_chips: Vec<Vec<Seg>> = skills.iter().map(|sk| chip("skill", sk.name.as_deref().unwrap_or(&sk.id), ctx, light)).collect();
