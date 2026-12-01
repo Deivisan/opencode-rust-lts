@@ -49,6 +49,7 @@ url.workspace = true
 rand.workspace = true
 bytes.workspace = true
 rusqlite.workspace = true
+ring = "0.17"
 uuid = { version = "1", features = ["v4"] }
 percent-encoding = "2"
 ryu = "1"

@@ -53,6 +53,7 @@ pub mod project_icon;
 pub mod prompt;
 pub mod publisher;
 pub mod pty;
+pub mod push;
 pub mod recent_text;
 pub mod reference;
 pub mod restart;

@@ -966,6 +966,11 @@ pub async fn deliver_subagent(
 /// mid-turn whose job already settled), unless a running background job already lists them or their job was
 /// cancelled.
 pub fn outstanding(app: &crate::app::App, session_id: &str, active: &[String]) -> Vec<Value> {
+    outstanding_from(app, app.jobs.running_background(), session_id, active)
+}
+
+/// [`outstanding`] over a given list of running background jobs.
+pub fn outstanding_from(app: &crate::app::App, running: Vec<JobRecovery>, session_id: &str, active: &[String]) -> Vec<Value> {
     let mut parents: HashMap<String, Option<String>> = HashMap::new();
     let mut descends = |from: &str| {
         let mut seen = std::collections::HashSet::new();
@@ -984,9 +989,7 @@ pub fn outstanding(app: &crate::app::App, session_id: &str, active: &[String]) -
         }
         false
     };
-    let mut items: Vec<Value> = app
-        .jobs
-        .running_background()
+    let mut items: Vec<Value> = running
         .into_iter()
         .filter(|r| descends(owner_session(r)))
         .map(|r| match r {
