@@ -157,56 +157,73 @@ struct Ctx {
     pretty: bool,
 }
 
-fn has_unresolved_ref(
-    schema: &Json,
-    definitions: &Map<String, Json>,
-    seen: &HashSet<String>,
-    visited: &HashSet<usize>,
-) -> bool {
-    let addr = schema as *const Json as usize;
-    if visited.contains(&addr) {
-        return false;
+/// `hasUnresolvedRef` (2.4.3, #66656): whether a reference anywhere in `schema` is missing or cyclic. A node that
+/// resolved without reaching a node already on its path reaches no cycle, so it resolves on every path and is checked
+/// once.
+fn has_unresolved_ref(schema: &Json, definitions: &Map<String, Json>) -> bool {
+    struct Walk<'a> {
+        definitions: &'a Map<String, Json>,
+        clean: HashSet<usize>,
+        cycles: usize,
     }
-    let mut next_visited = visited.clone();
-    next_visited.insert(addr);
-    let s = obj(schema);
-    if let Some(Json::String(r)) = s.get("$ref") {
-        match definition_name(r) {
-            None => return true,
-            Some(name) => {
-                let Some(def) = definitions.get(&name) else { return true };
-                if seen.contains(&name) {
-                    return true;
-                }
-                let mut seen2 = seen.clone();
-                seen2.insert(name);
-                if has_unresolved_ref(def, definitions, &seen2, &next_visited) {
-                    return true;
+    fn visit(walk: &mut Walk<'_>, schema: &Json, seen: &HashSet<String>, visited: &HashSet<usize>) -> bool {
+        let addr = schema as *const Json as usize;
+        if visited.contains(&addr) {
+            walk.cycles += 1;
+            return false;
+        }
+        if walk.clean.contains(&addr) {
+            return false;
+        }
+        let before = walk.cycles;
+        let mut next_visited = visited.clone();
+        next_visited.insert(addr);
+        let s = obj(schema);
+        if let Some(Json::String(r)) = s.get("$ref") {
+            match definition_name(r) {
+                None => return true,
+                Some(name) => {
+                    let definitions = walk.definitions;
+                    let Some(def) = definitions.get(&name) else { return true };
+                    if seen.contains(&name) {
+                        return true;
+                    }
+                    let mut seen2 = seen.clone();
+                    seen2.insert(name);
+                    if visit(walk, def, &seen2, &next_visited) {
+                        return true;
+                    }
                 }
             }
+        } else if let Some(r) = s.get("$ref")
+            && !r.is_null()
+        {
+            ref_name(r);
+            return true;
         }
-    } else if let Some(r) = s.get("$ref")
-        && !r.is_null()
-    {
-        ref_name(r);
-        return true;
-    }
-    let mut children: Vec<&Json> = Vec::new();
-    for key in ["anyOf", "oneOf", "allOf"] {
-        if let Some(Json::Array(items)) = s.get(key) {
-            children.extend(items.iter());
+        let mut children: Vec<&Json> = Vec::new();
+        for key in ["anyOf", "oneOf", "allOf"] {
+            if let Some(Json::Array(items)) = s.get(key) {
+                children.extend(items.iter());
+            }
         }
+        if let Some(Json::Object(props)) = s.get("properties") {
+            children.extend(props.values());
+        }
+        if let Some(items) = s.get("items") {
+            children.push(items);
+        }
+        if let Some(ap @ Json::Object(_)) = s.get("additionalProperties") {
+            children.push(ap);
+        }
+        let unresolved = children.into_iter().any(|c| visit(walk, c, seen, &next_visited));
+        if !unresolved && walk.cycles == before {
+            walk.clean.insert(addr);
+        }
+        unresolved
     }
-    if let Some(Json::Object(props)) = s.get("properties") {
-        children.extend(props.values());
-    }
-    if let Some(items) = s.get("items") {
-        children.push(items);
-    }
-    if let Some(ap @ Json::Object(_)) = s.get("additionalProperties") {
-        children.push(ap);
-    }
-    children.into_iter().any(|c| has_unresolved_ref(c, definitions, seen, &next_visited))
+    let mut walk = Walk { definitions, clean: HashSet::new(), cycles: 0 };
+    visit(&mut walk, schema, &HashSet::new(), &HashSet::new())
 }
 
 fn js_number(v: &Json) -> Option<String> {
@@ -440,7 +457,7 @@ fn render(schema: &Json, ctx: &Ctx, depth: usize, seen: &HashSet<String>) -> Str
             Json::Array(a) => a.clone(),
             _ => Vec::new(),
         };
-        if items.iter().any(|i| has_unresolved_ref(i, &nested.definitions, &HashSet::new(), &HashSet::new())) {
+        if items.iter().any(|i| has_unresolved_ref(i, &nested.definitions)) {
             return "unknown".into();
         }
         let mut members = vec![render(&without(s, &["allOf"]), nested, depth + 1, seen)];

@@ -255,7 +255,8 @@ pub fn marked_string(units: &[u16]) -> String {
     out
 }
 
-pub fn quote(s: &str) -> String {
+/// The UTF-16 code units of a [`marked_string`], each marker back to its lone surrogate.
+pub fn marked_units(s: &str) -> Vec<u16> {
     let mut units: Vec<u16> = Vec::with_capacity(s.len());
     for c in s.chars() {
         let cp = c as u32;
@@ -266,6 +267,11 @@ pub fn quote(s: &str) -> String {
             units.extend_from_slice(c.encode_utf16(&mut buf));
         }
     }
+    units
+}
+
+pub fn quote(s: &str) -> String {
+    let units = marked_units(s);
     let mut out = String::new();
     quote_units(&units, &mut out);
     out

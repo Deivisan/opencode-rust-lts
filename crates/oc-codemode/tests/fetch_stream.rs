@@ -71,21 +71,47 @@ fn route(path: &str) -> (u16, &'static str, Vec<(&'static str, &'static str)>, B
     }
 }
 
-/// Reads one request head; `None` when the connection closed.
-async fn request(socket: &mut TcpStream, buffer: &mut Vec<u8>) -> Option<(String, String)> {
-    loop {
-        if let Some(end) = buffer.windows(4).position(|w| w == b"\r\n\r\n") {
-            let head = String::from_utf8_lossy(&buffer[..end]).into_owned();
-            buffer.drain(..end + 4);
-            let mut parts = head.split_whitespace();
-            return Some((parts.next()?.to_string(), parts.next()?.to_string()));
-        }
+/// A request as `/echo` answers it: its method, content type and body.
+struct Received {
+    method: String,
+    path: String,
+    content_type: String,
+    body: Vec<u8>,
+}
+
+/// Reads one request, with a `content-length` body; `None` when the connection closed.
+async fn request(socket: &mut TcpStream, buffer: &mut Vec<u8>) -> Option<Received> {
+    let mut read = async |buffer: &mut Vec<u8>| -> Option<()> {
         let mut chunk = [0u8; 4096];
         let n = socket.read(&mut chunk).await.ok()?;
         if n == 0 {
             return None;
         }
         buffer.extend_from_slice(&chunk[..n]);
+        Some(())
+    };
+    loop {
+        if let Some(end) = buffer.windows(4).position(|w| w == b"\r\n\r\n") {
+            let head = String::from_utf8_lossy(&buffer[..end]).into_owned();
+            buffer.drain(..end + 4);
+            let mut lines = head.split("\r\n");
+            let mut parts = lines.next()?.split_whitespace();
+            let (method, path) = (parts.next()?.to_string(), parts.next()?.to_string());
+            let header = |name: &str| {
+                head.split("\r\n").skip(1).find_map(|line| {
+                    let (key, value) = line.split_once(':')?;
+                    key.trim().eq_ignore_ascii_case(name).then(|| value.trim().to_string())
+                })
+            };
+            let length: usize = header("content-length").and_then(|v| v.parse().ok()).unwrap_or(0);
+            let content_type = header("content-type").unwrap_or_default();
+            while buffer.len() < length {
+                read(buffer).await?;
+            }
+            let body = buffer.drain(..length).collect();
+            return Some(Received { method, path, content_type, body });
+        }
+        read(buffer).await?;
     }
 }
 
@@ -98,7 +124,7 @@ async fn chunk(socket: &mut TcpStream, bytes: &[u8]) -> std::io::Result<()> {
 
 async fn serve(mut socket: TcpStream, closed: Closed) {
     let mut buffer = Vec::new();
-    while let Some((method, path)) = request(&mut socket, &mut buffer).await {
+    while let Some(Received { method, path, content_type, body: received }) = request(&mut socket, &mut buffer).await {
         if path == "/hang" {
             // Never answers; the request is recorded when it arrives and again when the client goes away.
             closed.lock().unwrap().push("hang requested".into());
@@ -107,7 +133,13 @@ async fn serve(mut socket: TcpStream, closed: Closed) {
             closed.lock().unwrap().push("hang".into());
             return;
         }
-        let (status, reason, headers, body) = route(&path);
+        let (status, reason, headers, body) = if path == "/echo" {
+            let mut echoed = format!("{method} {content_type} ").into_bytes();
+            echoed.extend_from_slice(&received);
+            (200, "OK", vec![("content-type", "text/plain;charset=utf-8")], Body::Fixed(echoed))
+        } else {
+            route(&path)
+        };
         let date = chrono::Utc::now().format("%a, %d %b %Y %H:%M:%S GMT");
         let mut head = format!("HTTP/1.1 {status} {reason}\r\ndate: {date}\r\n");
         for (name, value) in &headers {

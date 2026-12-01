@@ -31,6 +31,12 @@ pub type Authorize = Arc<dyn Fn(String, Vec<HostValue>) -> BoxFuture<'static, Re
 /// arguments and the URL the program fetched. An `Err` is the rejection the program sees.
 pub type CheckRedirect = Arc<dyn Fn(String, Vec<HostValue>, String) -> BoxFuture<'static, Result<(), HostValue>> + Send + Sync>;
 
+/// Checks an `opencode:///api/...` call once its URL is valid: `(url, method, path, args)`, where `method` is the
+/// call's method uppercased and `path` the API path and query the URL names (`/api/session/current` not yet replaced).
+/// An `Err` is the rejection the program sees.
+pub type ApiAuthorize =
+    Arc<dyn Fn(String, String, String, Vec<HostValue>) -> BoxFuture<'static, Result<(), HostValue>> + Send + Sync>;
+
 /// Redirects followed before a fetch fails.
 pub const MAX_REDIRECTS: usize = 20;
 const REDIRECT_STATUSES: [u16; 5] = [301, 302, 303, 307, 308];
@@ -63,7 +69,19 @@ pub fn extension_api(
     check_redirect: Option<CheckRedirect>,
     api_refusal: Option<String>,
 ) -> Arc<dyn crate::host::Extension> {
-    let fetch = Fetch { client, authorize, check_redirect, api_refusal };
+    extension_full(client, authorize, check_redirect, api_refusal, None)
+}
+
+/// [`extension_api`] where a valid `opencode:///api/...` request is first checked with `api_authorize` (2.4.3,
+/// #65931: as the `opencode api` command that would make it), and refused only after that.
+pub fn extension_full(
+    client: Arc<dyn HttpClient>,
+    authorize: Option<Authorize>,
+    check_redirect: Option<CheckRedirect>,
+    api_refusal: Option<String>,
+    api_authorize: Option<ApiAuthorize>,
+) -> Arc<dyn crate::host::Extension> {
+    let fetch = Fetch { client, authorize, check_redirect, api_refusal, api_authorize };
     Arc::new(SimpleExtension { name: "fetch".into(), globals: vec![("fetch".into(), Arc::new(fetch) as Arc<dyn HostFunction>)] })
 }
 
@@ -85,11 +103,43 @@ fn opencode_path_error(raw: &str, parsed: Option<&url::Url>) -> Option<HostValue
     })
 }
 
+/// `CodeModeApi.path`'s result for a valid URL: its pathname and search.
+fn opencode_api_path(parsed: &url::Url) -> String {
+    match parsed.query() {
+        Some(query) if !query.is_empty() => format!("{}?{query}", parsed.path()),
+        _ => parsed.path().to_string(),
+    }
+}
+
+/// What a fetch body may be (2.4.3, #65917): any other object would be sent as "[object Object]", so it is refused
+/// before anything else is checked.
+fn refused_body(args: &[HostValue]) -> bool {
+    let body = args.get(1).and_then(|init| init.field("body"));
+    matches!(
+        body,
+        Some(
+            HostValue::Array(_)
+                | HostValue::Object(_)
+                | HostValue::Date(_)
+                | HostValue::RegExp { .. }
+                | HostValue::Url(_)
+                | HostValue::Headers(_)
+                | HostValue::Map(_)
+                | HostValue::Set(_)
+                | HostValue::Error { .. }
+                | HostValue::Live(_)
+        )
+    )
+}
+
+pub const BODY_REFUSED: &str = "A fetch body must be a string, a Uint8Array, URLSearchParams, or a file from Bun.file().";
+
 struct Fetch {
     client: Arc<dyn HttpClient>,
     authorize: Option<Authorize>,
     check_redirect: Option<CheckRedirect>,
     api_refusal: Option<String>,
+    api_authorize: Option<ApiAuthorize>,
 }
 
 /// Rules match the URL, so `https://user@evil.com` would slip past a rule for `https://evil.com/*`.
@@ -109,6 +159,9 @@ impl HostFunction for Fetch {
         true
     }
     fn call(&self, args: Vec<HostValue>) -> HostCall {
+        if refused_body(&args) {
+            return HostCall::Pending(Box::pin(async { Err(type_error(BODY_REFUSED)) }));
+        }
         // Rules match the URL as written. The fragment is never sent, and would keep a rule for the exact URL from
         // matching.
         let input = string_of(args.first().unwrap_or(&HostValue::Undefined));
@@ -125,11 +178,28 @@ impl HostFunction for Fetch {
                 Err(HostValue::error("TypeError", "fetch cannot be used with credentials in the URL."))
             }));
         }
-        // `fetchOpencode`: no permission check; ocd has no in-process OpenCode API, so a valid URL is refused.
-        if parsed.as_ref().is_some_and(|u| u.scheme() == "opencode") {
-            let error = opencode_path_error(&url, parsed.as_ref())
-                .unwrap_or_else(|| HostValue::error("Error", self.api_refusal.as_deref().unwrap_or(OPENCODE_UNAVAILABLE)));
-            return HostCall::Pending(Box::pin(async move { Err(error) }));
+        // `fetchOpencode`: a valid URL is checked as the `opencode api` command that would make the call (2.4.3,
+        // #65931); ocd has no in-process OpenCode API, so it is then refused.
+        if let Some(api) = parsed.as_ref().filter(|u| u.scheme() == "opencode") {
+            if let Some(error) = opencode_path_error(&url, parsed.as_ref()) {
+                return HostCall::Pending(Box::pin(async move { Err(error) }));
+            }
+            let path = opencode_api_path(api);
+            let method = args
+                .get(1)
+                .and_then(|init| init.field("method"))
+                .filter(|m| !matches!(m, HostValue::Undefined | HostValue::Null))
+                .map(string_of)
+                .unwrap_or_else(|| "GET".into())
+                .to_uppercase();
+            let refusal = HostValue::error("Error", self.api_refusal.as_deref().unwrap_or(OPENCODE_UNAVAILABLE));
+            let check = self.api_authorize.clone();
+            return HostCall::Pending(Box::pin(async move {
+                if let Some(check) = check {
+                    check(url, method, path, args).await?;
+                }
+                Err(refusal)
+            }));
         }
         let client = self.client.clone();
         let authorize = self.authorize.clone();
@@ -213,7 +283,7 @@ fn redirected(request: HttpRequest, status: u16, from: &str, to: &url::Url) -> H
     }
 }
 pub fn fetch_function(client: Arc<dyn HttpClient>) -> Arc<dyn HostFunction> {
-    Arc::new(Fetch { client, authorize: None, check_redirect: None, api_refusal: None })
+    Arc::new(Fetch { client, authorize: None, check_redirect: None, api_refusal: None, api_authorize: None })
 }
 
 fn string_of(value: &HostValue) -> String {
@@ -258,12 +328,8 @@ fn build_request(args: &[HostValue]) -> Result<HttpRequest, HostValue> {
             }
             Some(url::form_urlencoded::Serializer::new(String::new()).extend_pairs(pairs.iter()).finish().into_bytes())
         }
-        Some(other) => {
-            if !headers.iter().any(|(k, _)| k.eq_ignore_ascii_case("content-type")) {
-                headers.push(("content-type".into(), "text/plain;charset=UTF-8".into()));
-            }
-            Some(string_of(other).into_bytes())
-        }
+        // Bun's fetch sends a string body with no content type of its own (checked against Bun 1.4.4).
+        Some(other) => Some(string_of(other).into_bytes()),
     };
     let method = method.map(|m| m.to_uppercase()).unwrap_or_else(|| "GET".into());
     Ok(HttpRequest { method, url, headers, body, timeout: Some(Duration::from_millis(TIMEOUT_MS)) })

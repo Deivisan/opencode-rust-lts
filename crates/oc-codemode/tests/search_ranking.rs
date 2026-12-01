@@ -52,3 +52,40 @@ async fn search_ranking_matches_upstream() {
     assert!(cases.len() > 250);
     assert!(failures.is_empty(), "{} of {} differ:\n\n{}", failures.len(), cases.len(), failures.join("\n\n"));
 }
+
+// codemode.test.ts "an exact match is the first tool in scope that the query names by path or by call expression"
+// (2.4.3, #66251, which made exact matches a map lookup without changing them).
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn an_exact_match_is_the_first_tool_in_scope_the_query_names() {
+    let simple = |path: &str, description: &str| {
+        let input = json!({ "type": "object", "properties": { "id": { "type": "string" } }, "required": ["id"] });
+        ToolEntry::Tool(ToolDef::new(path, description, input).with_output(json!({ "type": "string" })))
+    };
+    let runtime = CodeMode::new(
+        vec![
+            simple("a-b", "Dashed"),
+            simple("tools[\"a-b\"]", "Bracketed"),
+            simple("github.list_issues", "List issues"),
+            simple("linear.list_issues", "List Linear issues"),
+        ],
+        Arc::new(NoTools),
+        Vec::new(),
+        ExecutionLimits::default(),
+    )
+    .unwrap();
+    let search = |input: Json| {
+        let runtime = &runtime;
+        async move {
+            let result = runtime.execute(&format!("return search({input})")).await.to_json();
+            assert_eq!(result["ok"], json!(true), "{result}");
+            result["value"]["items"].as_array().unwrap().clone()
+        }
+    };
+    let items = search(json!("tools[\"a-b\"]")).await;
+    assert_eq!((&items[0]["path"], &items[0]["description"]), (&json!("tools[\"a-b\"]"), &json!("Dashed")));
+    assert_eq!(items.len(), 1);
+    let items = search(json!({ "query": "linear.list_issues", "namespace": "linear" })).await;
+    assert_eq!(items.iter().map(|i| i["path"].clone()).collect::<Vec<_>>(), vec![json!("tools.linear.list_issues")]);
+    let items = search(json!({ "query": "linear.list_issues", "namespace": "github" })).await;
+    assert_eq!(items.iter().map(|i| i["path"].clone()).collect::<Vec<_>>(), vec![json!("tools.github.list_issues")]);
+}

@@ -52,3 +52,40 @@ fn old_summaries_do_not_decode() {
     let extra = serde_json::json!({"total": 1, "shown": 1, "namespaces": [{"name": "a", "tools": ["a.b"], "entries": [], "count": 1}]});
     assert!(serde_json::from_value::<Summary>(extra).is_ok());
 }
+
+// catalog.test.ts "counts new tools past the update budget" (2.4.3, #66242): an update lists the new tools that fit its
+// budget of 1,000, in catalog order, and counts the rest.
+#[test]
+fn counts_new_tools_past_the_update_budget() {
+    use oc_codemode::catalog::{cost, CatalogTool};
+    let entry = |path: String, description: String| {
+        CatalogEntry::Tool(CatalogTool {
+            signature: format!("tools.{path}({{\n  q: string,\n}}): Promise<string>"),
+            name: path,
+            description,
+            pinned: Some(false),
+        })
+    };
+    let bulk: Vec<CatalogEntry> = (0..300).map(|i| entry(format!("bulk.tool{i}"), format!("Tool {i}"))).collect();
+    let text = update(&summarize(&bulk[..1], None), &summarize(&bulk, None), &lookup(&bulk)).unwrap();
+    let rest = regex::Regex::new(r" {2}- \d+ more; search for them\n").unwrap();
+    assert!(rest.is_match(&text), "{text}");
+    let listings: Vec<_> = summarize(&bulk, Some(1 << 40)).namespaces[0]
+        .entries
+        .iter()
+        .filter(|item| item.path != "bulk.tool0")
+        .cloned()
+        .collect();
+    let mut total = 0;
+    let fits = listings
+        .iter()
+        .position(|item| {
+            total += cost(&item.line);
+            total > 1_000
+        })
+        .unwrap();
+    let mut expected = vec!["New tools are available in addition to those previously listed:".to_string()];
+    expected.extend(listings[..fits].iter().map(|item| item.line.clone()));
+    expected.push(format!("  - {} more; search for them", listings.len() - fits));
+    assert!(text.contains(&expected.join("\n")), "{text}");
+}

@@ -15,6 +15,7 @@ pub const NAME: &str = "execute";
 pub const DESCRIPTION: &str = concat!(
     "Run JavaScript in a confined Code Mode runtime to script tool calls and HTTP requests and compose their results.\n",
     "Write plain JavaScript and send it exactly as written: no code fence, and no JSON or other wrapper around it.\n",
+    "Each call is a fresh program; nothing carries over from earlier calls.\n",
     "`fetch` is available for HTTP requests. Imports, direct filesystem access, and timers are unavailable: there is no `setTimeout` or sleep. All other external access goes through `tools`.\n",
     "Inside `execute`, the only callable tools are those explicitly listed in the Code Mode catalog instructions or returned by the `search` function. Ignore tools shown outside the Code Mode catalog. They are not available in the Code Mode runtime.\n",
     "Call tools through `tools` using only exact paths and signatures from the catalog. Do not infer or normalize tool names; preserve bracket notation such as `tools.<namespace>[\"tool-name\"](input)`.\n",
@@ -135,6 +136,12 @@ fn parsed_json(parsed: &crate::stdlib::json::Parsed) -> Json {
 /// The text output of an execution: the value (strings verbatim, else compact JSON) or the error message plus
 /// suggestions not already contained, then `Warnings:` and `Logs:` sections.
 pub fn format_result(result: &ExecResult) -> String {
+    format_result_with(result, &[])
+}
+
+/// [`format_result`] with the execution's progress rows: a script stopped by a tool failure also names the call that
+/// failed and what already ran (2.4.3, #67075).
+pub fn format_result_with(result: &ExecResult, calls: &[ExecuteCall]) -> String {
     let output = match result {
         ExecResult::Success { value, .. } => format_value(value),
         ExecResult::Failure { error, .. } => {
@@ -143,6 +150,9 @@ pub fn format_result(result: &ExecResult) -> String {
                 if !error.message.contains(hint.as_str()) {
                     parts.push(hint.clone());
                 }
+            }
+            if error.kind == crate::interp::errors::DiagnosticKind::ToolFailure {
+                parts.extend(failed_call(calls));
             }
             js_trim(&parts.join("\n")).to_string()
         }
@@ -164,6 +174,63 @@ pub fn format_result(result: &ExecResult) -> String {
         _ => Some(output),
     };
     [output, warnings, logs].into_iter().flatten().filter(|p| !p.is_empty()).collect::<Vec<_>>().join("\n\n")
+}
+
+/// `failedCall`: which call failed and what already ran, since a script's earlier calls aren't undone. Only when one
+/// of several calls failed: the row is then the one that stopped the script, and a single call needs no pointing out.
+fn failed_call(calls: &[ExecuteCall]) -> Vec<String> {
+    let failed: Vec<&ExecuteCall> = calls.iter().filter(|call| call.status == CallStatus::Error).collect();
+    if failed.len() != 1 || calls.len() < 2 {
+        return Vec::new();
+    }
+    let call = failed[0];
+    let input = crate::data::stringify(&Json::Object(call.input.clone().unwrap_or_default()), "");
+    let units = crate::data::marked_units(&input);
+    let shown = if units.len() > 300 { format!("{}…", crate::data::marked_string(head_units(&units, 300))) } else { input };
+    let completed = calls.iter().filter(|call| call.status == CallStatus::Completed).count();
+    let mut lines = vec![String::new(), format!("Failed call: {}({shown})", call.tool)];
+    if completed > 0 {
+        lines.push(format!("Other calls completed: {completed}. A failed script doesn't undo them."));
+    }
+    lines
+}
+
+/// `TextBoundary.head`: the first `limit` UTF-16 code units, without a high surrogate whose pair the limit cut off.
+fn head_units(units: &[u16], limit: usize) -> &[u16] {
+    if units.len() <= limit {
+        return units;
+    }
+    let cut = if (0xD800..=0xDBFF).contains(&units[limit - 1]) { limit - 1 } else { limit };
+    &units[..cut]
+}
+
+// Rows are display only, since the tools already got the full input: each string keeps a head, and once one script's
+// rows hold the budget, long strings keep a short preview (2.4.3, #66816).
+const ROW_STRING_CHARS: usize = 16_000;
+const ROW_BUDGET_CHARS: usize = 1_000_000;
+const ROW_PREVIEW_CHARS: usize = 200;
+
+/// `capInput`: a row's input with each string capped, counting what the script's rows already hold in `shown`.
+fn cap_input(input: Map<String, Json>, shown: &mut usize) -> Map<String, Json> {
+    fn cap(value: Json, shown: &mut usize) -> Json {
+        match value {
+            Json::String(text) => {
+                let limit = if *shown < ROW_BUDGET_CHARS { ROW_STRING_CHARS } else { ROW_PREVIEW_CHARS };
+                let units = crate::data::marked_units(&text);
+                *shown += units.len().min(limit);
+                if units.len() > limit {
+                    // `value.slice(0, limit)`: a cut pair keeps its lone half, as JavaScript's slice does.
+                    Json::String(format!("{}… [{} more chars]", crate::data::marked_string(&units[..limit]), units.len() - limit))
+                } else {
+                    Json::String(text)
+                }
+            }
+            Json::Array(items) => Json::Array(items.into_iter().map(|item| cap(item, shown)).collect()),
+            Json::Object(fields) => Json::Object(fields.into_iter().map(|(key, item)| (key, cap(item, shown))).collect()),
+            other => other,
+        }
+    }
+    input.into_iter().map(|(key, value)| (key, cap(value, shown))).collect()
 }
 
 fn js_trim(s: &str) -> &str {
@@ -216,17 +283,20 @@ pub fn fetch_display(args: &[HostValue]) -> Map<String, Json> {
 /// `tool_before`/`tool_after`/`extension_before`/`extension_after` hooks and forward `rows()` as progress.
 #[derive(Default)]
 pub struct ProgressRows {
-    inner: Mutex<(Vec<ExecuteCall>, Vec<(u64, usize)>)>,
+    inner: Mutex<(Vec<ExecuteCall>, Vec<(u64, usize)>, usize)>,
 }
 
 impl ProgressRows {
     pub fn new() -> Self {
         Self::default()
     }
-    fn start(&self, id: u64, entry: ExecuteCall) -> Vec<ExecuteCall> {
+    fn start(&self, id: u64, mut entry: ExecuteCall) -> Vec<ExecuteCall> {
         let mut inner = self.inner.lock().unwrap();
         let index = inner.0.len();
         inner.1.push((id, index));
+        if let Some(input) = entry.input.take() {
+            entry.input = Some(cap_input(input, &mut inner.2));
+        }
         inner.0.push(entry);
         inner.0.clone()
     }
@@ -277,7 +347,7 @@ impl ProgressRows {
 /// Assembles the execute tool's output from an execution result, progress rows, and collected files.
 pub fn output(result: &ExecResult, tool_calls: Vec<ExecuteCall>, files: Vec<ExecuteFile>) -> ExecuteOutput {
     ExecuteOutput {
-        output: format_result(result),
+        output: format_result_with(result, &tool_calls),
         tool_calls,
         error: if result.ok() { None } else { Some(true) },
         files,

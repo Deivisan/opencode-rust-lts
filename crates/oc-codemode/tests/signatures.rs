@@ -193,3 +193,44 @@ fn search_signature_and_tool_expressions() {
         }
     }
 }
+
+// signature.test.ts "allOf checks refs shared across branches" (2.4.3, #66656): a reference reached along many paths
+// is checked once, and a missing or cyclic one still makes the whole type unknown.
+#[test]
+fn all_of_checks_refs_shared_across_branches() {
+    let diamond = |leaf: Json| {
+        let mut defs = serde_json::Map::new();
+        for index in 0..30 {
+            let next = format!("#/$defs/D{}", index + 1);
+            defs.insert(format!("D{index}"), json!({ "allOf": [{ "$ref": next }, { "$ref": next }] }));
+        }
+        defs.insert("D30".into(), leaf);
+        json!({ "allOf": [{ "$ref": "#/$defs/D0" }], "$defs": defs })
+    };
+    assert_eq!(json_schema_to_typescript(&diamond(json!({ "properties": { "id": { "$ref": "#/$defs/Missing" } } })), false), "unknown");
+    assert_eq!(json_schema_to_typescript(&diamond(json!({ "properties": { "next": { "$ref": "#/$defs/D0" } } })), false), "unknown");
+    assert_eq!(
+        json_schema_to_typescript(
+            &json!({
+                "allOf": [{ "$ref": "#/$defs/A" }, { "$ref": "#/$defs/B" }],
+                "$defs": {
+                    "A": { "properties": { "shared": { "$ref": "#/$defs/Shared" } } },
+                    "B": { "properties": { "shared": { "$ref": "#/$defs/Shared" } } },
+                    "Shared": { "properties": { "a": { "$ref": "#/$defs/A" } } }
+                }
+            }),
+            false
+        ),
+        "unknown"
+    );
+    assert_eq!(
+        json_schema_to_typescript(
+            &json!({
+                "allOf": [{ "$ref": "#/$defs/Shared" }, { "properties": { "again": { "$ref": "#/$defs/Shared" } } }],
+                "$defs": { "Shared": { "type": "object", "properties": { "count": { "type": "number" } } } }
+            }),
+            false
+        ),
+        "{ count?: number } & { again?: { count?: number } }"
+    );
+}

@@ -77,6 +77,9 @@ const server = Bun.serve({
         return text(Uint8Array.of(0xef, 0xbb, 0xbf, 0x68, 0x69, 0xff))
       case "/bad-json":
         return text("not json")
+      case "/echo":
+        // What was sent: the method, the content type and the body.
+        return req.text().then((body) => text(`${req.method} ${req.headers.get("content-type") ?? ""} ${body}`))
       default:
         return text("unknown route", { status: 500 })
     }
@@ -188,6 +191,39 @@ const programs: Array<string> = [
   `${fetchAt("/json")} const r = res.body.getReader(); return [Object.keys(r), "closed" in r, Object.getOwnPropertyNames(r)]`,
   `${fetchAt("/json")} for await (const c of res.body) { try { res.body.getReader() } catch (e) { return [e.name, e.message] } } return "none"`,
   `${fetchAt("/open")} const r = res.body.getReader(); await r.read(); const c = r.closed; await r.cancel(); return await c`,
+  // 2.4.3 (#65917): a body that is an object other than a Uint8Array or URLSearchParams is refused before the URL is
+  // looked at; anything else is sent.
+  ...[
+    `"text"`,
+    `42`,
+    `true`,
+    `null`,
+    `undefined`,
+    `new Uint8Array([104, 105])`,
+    `Buffer.from("hi")`,
+    `new URLSearchParams({ a: "1", b: "x y" })`,
+    `{ a: 1 }`,
+    `[1, 2]`,
+    `{}`,
+    `new Date(0)`,
+    `new Map([["a", 1]])`,
+    `new Set([1])`,
+    `new URL("http://example.com/x")`,
+    `new Headers({ a: "1" })`,
+    `/re/g`,
+    `new Error("boom")`,
+    `(await fetch(BASE + "/text"))`,
+    `(await fetch(BASE + "/text")).body`,
+    `new TextEncoder().encode("hi").buffer`,
+    `Promise.resolve("promised")`,
+    `() => 1`,
+  ].map(
+    (body) =>
+      `try { const res = await fetch(BASE + "/echo", { method: "POST", body: ${body} }); return await res.text() } catch (e) { return [e.name, e.message] }`,
+  ),
+  `try { await fetch("file:///etc/hosts", { method: "POST", body: { a: 1 } }); return "sent" } catch (e) { return [e.name, e.message] }`,
+  `try { await fetch("opencode:///api/session", { method: "POST", body: { a: 1 } }); return "sent" } catch (e) { return [e.name, e.message] }`,
+  `try { await fetch(BASE + "/echo", [{ body: { a: 1 } }]); return "sent" } catch (e) { return [e.name, e.message] }`,
 ]
 
 const cases = []

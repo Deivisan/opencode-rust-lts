@@ -153,17 +153,17 @@ fn entries(snapshot: &Snapshot) -> Vec<ToolEntry> {
     out
 }
 
-fn runtime(
-    snapshot: &Snapshot,
-    host: Arc<dyn Host>,
-    checks: Option<(oc_codemode::web::Authorize, oc_codemode::web::CheckRedirect)>,
-    path: Option<String>,
-) -> CodeMode {
-    let (authorize, redirect) = checks.unzip();
+type FetchChecks = (oc_codemode::web::Authorize, oc_codemode::web::CheckRedirect, oc_codemode::web::ApiAuthorize);
+
+fn runtime(snapshot: &Snapshot, host: Arc<dyn Host>, checks: Option<FetchChecks>, path: Option<String>) -> CodeMode {
+    let (authorize, redirect, api) = match checks {
+        Some((authorize, redirect, api)) => (Some(authorize), Some(redirect), Some(api)),
+        None => (None, None, None),
+    };
     let client = Arc::new(oc_codemode::web::ReqwestClient::manual());
     // A session's `opencode://` request: the local-only `opencode_api` flag is off in a release build (2.4.1, #65725).
     let refusal = Some(oc_codemode::web::OPENCODE_DISABLED.to_string());
-    let mut extensions = vec![oc_codemode::web::extension_api(client, authorize, redirect, refusal)];
+    let mut extensions = vec![oc_codemode::web::extension_full(client, authorize, redirect, refusal, api)];
     // `codemode/path.ts` (2.3.1 #64476): with `full_codemode`, the host's `path` module, `resolve` and `relative`
     // starting from the session's directory. Its calls show no progress rows (only `fetch`'s do).
     extensions.extend(path.map(oc_codemode::path::extension));
@@ -171,27 +171,57 @@ fn runtime(
         .expect("CodeMode tool names are validated at registration")
 }
 
-/// `codemode/fetch.ts`: the same rules as the webfetch tool, so a URL denied there is denied here. A correction
-/// reaches the program as the error's message; a decline ends the execution like a declined tool call.
+/// `codemode/fetch.ts`: the same rules as the webfetch tool, so a URL denied there is denied here; "Allow always"
+/// saves the URL's site (2.4.3, #66000). A correction reaches the program as the error's message; a decline ends the
+/// execution like a declined tool call.
 fn fetch_authorize(ctx: ToolContext, stop: Stopper) -> oc_codemode::web::Authorize {
     Arc::new(move |url: String, args: Vec<HostValue>| {
-        let ctx = ctx.clone();
-        let stop = stop.clone();
-        Box::pin(async move {
-            let metadata: Metadata = execute_tool::fetch_display(&args).into_iter().collect();
-            let request = ctx.permission("webfetch", vec![url.clone()], Some(vec!["*".into()]), Some(metadata));
-            match ctx.host.ask_permission(request).await {
-                Ok(()) => Ok(()),
-                Err(PermissionError::Corrected { feedback }) => {
-                    Err(HostValue::error("Error", format!("The user rejected fetching {url}: {feedback}")))
-                }
-                Err(PermissionError::Blocked { message }) | Err(PermissionError::Other { message }) => Err(HostValue::error("Error", message)),
-                Err(defect) => {
-                    stop.stop(defect.into_tool_error(""));
-                    Err(HostValue::error("Error", ""))
-                }
+        let metadata: Metadata = execute_tool::fetch_display(&args).into_iter().collect();
+        let save = oc_tools::policy::site(&url);
+        let request = ctx.permission("webfetch", vec![url.clone()], Some(save), Some(metadata));
+        fetch_assert(ctx.clone(), stop.clone(), request, url)
+    })
+}
+
+/// `fetchOpencode`'s check (2.4.3, #65931): an `opencode:///api/...` call is checked as the `opencode api` command
+/// that would make it, so shell rules for that command cover it too, and "Allow always" saves what the shell tool
+/// saves for it.
+fn opencode_authorize(ctx: ToolContext, stop: Stopper) -> oc_codemode::web::ApiAuthorize {
+    Arc::new(move |url: String, method: String, path: String, args: Vec<HostValue>| {
+        let path = match path.strip_prefix("/api/session/current") {
+            Some(rest) if rest.is_empty() || rest.starts_with('/') => format!("/api/session/{}{rest}", ctx.session_id),
+            _ => path,
+        };
+        let mut shown = args;
+        match shown.first_mut() {
+            Some(first) => *first = HostValue::String(url.clone()),
+            None => shown.push(HostValue::String(url.clone())),
+        }
+        let metadata: Metadata = execute_tool::fetch_display(&shown).into_iter().collect();
+        let resource = format!("opencode api {} {path}", method.to_lowercase());
+        let request = ctx.permission("shell", vec![resource], Some(vec!["opencode *".into()]), Some(metadata));
+        fetch_assert(ctx.clone(), stop.clone(), request, url)
+    })
+}
+
+fn fetch_assert(
+    ctx: ToolContext,
+    stop: Stopper,
+    request: oc_tools::host::PermissionRequest,
+    url: String,
+) -> BoxFuture<'static, Result<(), HostValue>> {
+    Box::pin(async move {
+        match ctx.host.ask_permission(request).await {
+            Ok(()) => Ok(()),
+            Err(PermissionError::Corrected { feedback }) => {
+                Err(HostValue::error("Error", format!("The user rejected fetching {url}: {feedback}")))
             }
-        }) as BoxFuture<'static, Result<(), HostValue>>
+            Err(PermissionError::Blocked { message }) | Err(PermissionError::Other { message }) => Err(HostValue::error("Error", message)),
+            Err(defect) => {
+                stop.stop(defect.into_tool_error(""));
+                Err(HostValue::error("Error", ""))
+            }
+        }
     })
 }
 
@@ -559,7 +589,12 @@ pub async fn execute_in(
         stop: stop.clone(),
         this: this.clone(),
     });
-    let runtime = runtime(snapshot, host.clone(), Some((fetch_authorize(ctx.clone(), stop.clone()), fetch_redirect_check(ctx.clone()))), path);
+    let checks = (
+        fetch_authorize(ctx.clone(), stop.clone()),
+        fetch_redirect_check(ctx.clone()),
+        opencode_authorize(ctx.clone(), stop.clone()),
+    );
+    let runtime = runtime(snapshot, host.clone(), Some(checks), path);
     let cancel = ctx.cancel.clone();
     // The program's calls stop showing on this call's row once it ends, however it ends.
     struct Unnest(Arc<ExecuteHost>);
@@ -670,6 +705,16 @@ fn unattended_authorize(authorize: oc_codemode::web::Authorize, rules: Option<oc
     }
 }
 
+fn unattended_api(check: oc_codemode::web::ApiAuthorize, rules: Option<oc_schema::types::Ruleset>) -> oc_codemode::web::ApiAuthorize {
+    match rules {
+        None => check,
+        Some(rules) => Arc::new(move |url: String, method: String, path: String, args: Vec<HostValue>| {
+            Box::pin(crate::permission::unattended(rules.clone(), check(url, method, path, args)))
+                as BoxFuture<'static, Result<(), HostValue>>
+        }),
+    }
+}
+
 fn unattended_redirect(check: oc_codemode::web::CheckRedirect, rules: Option<oc_schema::types::Ruleset>) -> oc_codemode::web::CheckRedirect {
     match rules {
         None => check,
@@ -701,11 +746,12 @@ pub async fn check(
     let mut execution = ctx.clone();
     execution.call_id = format!("call_{}_execute", ctx.message_id);
     let stop = Stopper::default();
-    let fetch = oc_codemode::web::extension_api(
+    let fetch = oc_codemode::web::extension_full(
         Arc::new(oc_codemode::web::ReqwestClient::manual()),
-        Some(unattended_authorize(fetch_authorize(execution.clone(), stop), unattended.clone())),
-        Some(unattended_redirect(fetch_redirect_check(execution), unattended.clone())),
+        Some(unattended_authorize(fetch_authorize(execution.clone(), stop.clone()), unattended.clone())),
+        Some(unattended_redirect(fetch_redirect_check(execution.clone()), unattended.clone())),
         None,
+        Some(unattended_api(opencode_authorize(execution, stop), unattended.clone())),
     );
     let host = Arc::new(CheckHost { tools, ctx, hooks, calls: Mutex::new(0), unattended });
     let runtime = match CodeMode::new(entries(snapshot), host, vec![fetch], limits) {

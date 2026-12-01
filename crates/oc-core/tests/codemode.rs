@@ -108,9 +108,21 @@ fn definition_is_verbatim_and_gated() {
     let snapshot = registry().snapshot(&[]);
     let definition = codemode::execute_definition(&snapshot).unwrap();
     assert_eq!(definition.name, "execute");
-    assert!(definition.description.starts_with(
-        "Run JavaScript in a confined Code Mode runtime to script tool calls and HTTP requests and compose their results.\nWrite plain JavaScript and send it exactly as written: no code fence, and no JSON or other wrapper around it.\n`fetch` is available"
-    ));
+    // 2.4.3 (#66007) adds the third line.
+    assert_eq!(
+        definition.description,
+        [
+            "Run JavaScript in a confined Code Mode runtime to script tool calls and HTTP requests and compose their results.",
+            "Write plain JavaScript and send it exactly as written: no code fence, and no JSON or other wrapper around it.",
+            "Each call is a fresh program; nothing carries over from earlier calls.",
+            "`fetch` is available for HTTP requests. Imports, direct filesystem access, and timers are unavailable: there is no `setTimeout` or sleep. All other external access goes through `tools`.",
+            "Inside `execute`, the only callable tools are those explicitly listed in the Code Mode catalog instructions or returned by the `search` function. Ignore tools shown outside the Code Mode catalog. They are not available in the Code Mode runtime.",
+            "Call tools through `tools` using only exact paths and signatures from the catalog. Do not infer or normalize tool names; preserve bracket notation such as `tools.<namespace>[\"tool-name\"](input)`.",
+            "Prefer an explicit `return`; if omitted, the final top-level expression becomes the result.",
+            "Await every call whose completion matters; pending calls are interrupted when execution ends. Run independent calls concurrently with `Promise.allSettled`.",
+        ]
+        .join("\n")
+    );
     // Models that take freeform text send the program as raw text (2.3.0), naming its field (2.4.3).
     assert_eq!(definition.freeform, Some(oc_schema::Freeform::text().with_field("code")));
     assert_eq!(
@@ -399,7 +411,7 @@ async fn execute_lists_the_files_a_program_changed() {
 }
 
 /// `opencode://` fetch (2.4.1, #65725): only `opencode:///api/...` is accepted, and a release build has the OpenCode
-/// API off, so a valid one fails with how to enable it; neither asks for permission.
+/// API off, so a valid one fails with how to enable it (after the shell check, which this host allows).
 #[tokio::test]
 async fn opencode_urls_are_validated_then_refused_in_a_release_build() {
     let snapshot = registry().snapshot(&[]);
@@ -419,6 +431,170 @@ async fn opencode_urls_are_validated_then_refused_in_a_release_build() {
         run("opencode:///api/info").await,
         "Error: opencode:// URLs are off. In a local or dev build, enable them with OPENCODE_FLAGS=opencode_api or \"experimental\": { \"opencode_api\": true }."
     );
+}
+
+/// A host that records each permission request and answers with `reply` (allow when `None`).
+struct Recording {
+    asked: Mutex<Vec<PermissionRequest>>,
+    reply: Option<PermissionError>,
+}
+
+#[async_trait]
+impl ToolHost for Recording {
+    async fn ask_permission(&self, request: PermissionRequest) -> Result<(), PermissionError> {
+        self.asked.lock().unwrap().push(request);
+        self.reply.clone().map_or(Ok(()), Err)
+    }
+}
+
+fn recording(reply: Option<PermissionError>) -> (Arc<Recording>, ToolContext) {
+    let host = Arc::new(Recording { asked: Mutex::new(Vec::new()), reply });
+    let mut ctx = context(Arc::default());
+    ctx.host = host.clone();
+    (host, ctx)
+}
+
+// tool-execute.test.ts (2.4.3, #65931) "asks as the opencode api command that would make the same call": a valid
+// `opencode://` call is checked as the shell command, and only then refused as off in a release build; a deny on shell
+// shows instead, and a correction reaches the program.
+#[tokio::test]
+async fn opencode_urls_ask_as_the_opencode_api_command_first() {
+    let snapshot = registry().snapshot(&[]);
+    let code = "try { await fetch(\"opencode:///api/session/current/prompt?x=1#f\", { method: \"post\", body: \"{}\" }); return \"sent\" } catch (e) { return e.message }";
+    let run = |reply: Option<PermissionError>| {
+        let snapshot = snapshot.clone();
+        async move {
+            let (host, ctx) = recording(reply);
+            let result = codemode::execute(&snapshot, json!({ "code": code }), ctx).await.unwrap();
+            let asked = std::mem::take(&mut *host.asked.lock().unwrap());
+            (result.output.unwrap()["output"].as_str().unwrap().to_string(), asked)
+        }
+    };
+    let (output, asked) = run(None).await;
+    assert!(output.starts_with("opencode:// URLs are off."), "{output}");
+    assert_eq!(asked.len(), 1);
+    assert_eq!(asked[0].action, "shell");
+    assert_eq!(asked[0].resources, vec!["opencode api post /api/session/ses_test/prompt?x=1".to_string()]);
+    assert_eq!(asked[0].save, Some(vec!["opencode *".to_string()]));
+    assert_eq!(
+        asked[0].metadata.as_ref().map(|m| Value::Object(m.clone().into_iter().collect())),
+        Some(json!({ "method": "POST", "url": "opencode:///api/session/current/prompt?x=1" }))
+    );
+    let (denied, _) = run(Some(PermissionError::Blocked { message: "Permission denied: shell".into() })).await;
+    assert_eq!(denied, "Permission denied: shell");
+    let (corrected, _) = run(Some(PermissionError::Corrected { feedback: "not now".into() })).await;
+    assert_eq!(corrected, "The user rejected fetching opencode:///api/session/current/prompt?x=1: not now");
+    // An invalid URL fails before anything is asked.
+    let (invalid, asked) = {
+        let (host, ctx) = recording(None);
+        let result = codemode::execute(&snapshot, json!({ "code": "try { await fetch(\"opencode://x/api\") } catch (e) { return e.name }" }), ctx)
+            .await
+            .unwrap();
+        let asked = host.asked.lock().unwrap().len();
+        (result.output.unwrap()["output"].clone(), asked)
+    };
+    assert_eq!((invalid, asked), (json!("TypeError"), 0));
+}
+
+// tool-execute.test.ts "fetch permissions" (2.4.3, #66000): "Allow always" on a fetch saves the URL's site; a URL with a
+// wildcard in its site saves nothing. A body that is an object is refused before anything is asked (#65917).
+#[tokio::test]
+async fn fetch_approval_saves_the_site() {
+    let snapshot = registry().snapshot(&[]);
+    let blocked = || Some(PermissionError::Blocked { message: "Permission denied: webfetch".into() });
+    let (host, ctx) = recording(blocked());
+    let code = "try { await fetch(\"http://127.0.0.1:9/a/b?c#d\", { method: \"POST\" }) } catch (e) { return e.message }";
+    let result = codemode::execute(&snapshot, json!({ "code": code }), ctx).await.unwrap();
+    assert_eq!(result.output.unwrap()["output"], json!("Permission denied: webfetch"));
+    let asked = std::mem::take(&mut *host.asked.lock().unwrap());
+    assert_eq!(asked[0].action, "webfetch");
+    assert_eq!(asked[0].resources, vec!["http://127.0.0.1:9/a/b?c".to_string()]);
+    assert_eq!(asked[0].save, Some(vec!["http://127.0.0.1:9".to_string(), "http://127.0.0.1:9/*".to_string()]));
+
+    let (host, ctx) = recording(blocked());
+    let code = "try { await fetch(\"http://127.0.0.1:9*x/a\") } catch (e) { return e.message }";
+    codemode::execute(&snapshot, json!({ "code": code }), ctx).await.unwrap();
+    assert_eq!(host.asked.lock().unwrap()[0].save, Some(vec![]));
+
+    let (host, ctx) = recording(blocked());
+    let code = "try { await fetch(\"http://127.0.0.1:9/\", { method: \"POST\", body: { a: 1 } }) } catch (e) { return [e.name, e.message] }";
+    let result = codemode::execute(&snapshot, json!({ "code": code }), ctx).await.unwrap();
+    assert_eq!(
+        result.output.unwrap()["output"],
+        json!("[\"TypeError\",\"A fetch body must be a string, a Uint8Array, URLSearchParams, or a file from Bun.file().\"]")
+    );
+    assert!(host.asked.lock().unwrap().is_empty());
+}
+
+// tool-execute.test.ts (2.4.3, #67075): a script stopped by one of its calls names that call and what already ran.
+#[tokio::test]
+async fn a_failed_call_is_named_with_what_already_ran() {
+    let mut registry = Registry::new();
+    registry.add(Arc::new(SendText { name: "echo", freeform: None })).unwrap();
+    registry.add(Arc::new(SendText { name: "send", freeform: Some(oc_schema::Freeform::text()) })).unwrap();
+    let snapshot = registry.snapshot(&[]);
+    let run = |code: &'static str| {
+        let snapshot = snapshot.clone();
+        async move {
+            let result = codemode::execute(&snapshot, json!({ "code": code }), context(Arc::default())).await.unwrap();
+            result.output.unwrap()["output"].as_str().unwrap().to_string()
+        }
+    };
+    let failed = run("await tools.send(\"first\"); await tools.echo({ text: \"\" })").await;
+    assert!(
+        failed.ends_with("\n\nFailed call: echo({\"text\":\"\"})\nOther calls completed: 1. A failed script doesn't undo them."),
+        "{failed}"
+    );
+    // A lone call needs no pointing out, and a call that failed first leaves nothing completed.
+    assert!(!run("await tools.echo({ text: \"\" })").await.contains("Failed call"));
+    let first = run("await Promise.allSettled([tools.send(\"a\")]); await tools.echo({ text: \"\", long: \"x\".repeat(400) })").await;
+    let line = first.lines().find(|l| l.starts_with("Failed call: ")).unwrap();
+    assert_eq!(line.chars().count(), "Failed call: echo(".len() + 300 + "…)".chars().count(), "{line}");
+    assert!(first.contains("Other calls completed: 1."));
+    let only = run("try { await tools.echo({ text: \"\" }) } catch {} ; await tools.echo({ text: \"\" })").await;
+    assert!(!only.contains("Failed call"), "{only}");
+    // A program error is not a tool failure.
+    assert!(!run("await tools.send(\"a\"); await tools.send(\"b\"); throw new Error(\"boom\")").await.contains("Failed call"));
+}
+
+// tool-execute.test.ts (2.4.3, #66816) "execute rows cap long input strings, and cut them to a preview once a script's
+// rows hold 1M chars": the tools still get the whole input.
+#[tokio::test]
+async fn execute_rows_cap_long_input_strings() {
+    struct Count(Arc<Mutex<Vec<usize>>>);
+    #[async_trait]
+    impl Tool for Count {
+        fn name(&self) -> &str {
+            "echo"
+        }
+        fn options(&self) -> ToolOptions {
+            ToolOptions { codemode: true, ..ToolOptions::default() }
+        }
+        fn definition(&self, _ctx: &DefinitionContext) -> ToolDefinition {
+            ToolDefinition::new("echo", "Echo text", json!({ "type": "object", "properties": { "text": { "type": "string" } }, "required": ["text"] }))
+                .with_output(Some(json!({ "type": "string" })))
+        }
+        async fn execute(&self, input: Value, _ctx: ToolContext) -> Result<ToolResult, ToolError> {
+            self.0.lock().unwrap().push(input["text"].as_str().unwrap().encode_utf16().count());
+            Ok(ToolResult::text("ok").with_output(json!("ok")))
+        }
+    }
+    let received = Arc::new(Mutex::new(Vec::new()));
+    let mut registry = Registry::new();
+    registry.add(Arc::new(Count(received.clone()))).unwrap();
+    let snapshot = registry.snapshot(&[]);
+    let code = "for (let i = 0; i < 64; i++) await tools.echo({ text: \"x\".repeat(20000) })\nawait tools.echo({ text: \"short\" })";
+    let result = codemode::execute(&snapshot, json!({ "code": code }), context(Arc::default())).await.unwrap();
+    let mut expected = vec![20000; 64];
+    expected.push(5);
+    assert_eq!(*received.lock().unwrap(), expected);
+    let output = result.output.unwrap();
+    let texts: Vec<&str> = output["toolCalls"].as_array().unwrap().iter().map(|c| c["input"]["text"].as_str().unwrap()).collect();
+    assert_eq!(texts[0], format!("{}… [4000 more chars]", "x".repeat(16000)));
+    assert_eq!(texts[62], texts[0]);
+    assert_eq!(texts[63], format!("{}… [19800 more chars]", "x".repeat(200)));
+    assert_eq!(texts[64], "short");
+    assert_eq!(result.metadata.unwrap()["toolCalls"], output["toolCalls"]);
 }
 
 /// The catalog shows a pinned tool's whole description, each further line as a `//` comment (2.4.1, #65493).
