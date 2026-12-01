@@ -1763,6 +1763,9 @@ pub struct Experimental {
     /// Flag: the full Code Mode work in progress.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub full_codemode: Option<bool>,
+    /// Flag: `agent()` and `llm()` in Code Mode scripts (2.4.3; accepted, not ported yet).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub codemode_agents: Option<bool>,
     /// Flag: machine-qualified tool paths (2.4.1; accepted, not ported yet).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub machines: Option<bool>,
@@ -1772,12 +1775,21 @@ pub struct Experimental {
     /// Flag: the per-project personal config dir (2.4.1; accepted, not ported yet).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub project_overlay: Option<bool>,
-    /// Opt-in-only, local-only flag: `opencode:///api/...` from Code Mode (2.4.1; never on in an ocd build).
+    /// Local-only flag: `opencode:///api/...` from Code Mode (never on in an ocd build).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub opencode_api: Option<bool>,
+    /// Flag: skills from MCP servers (2.4.3; accepted, not ported yet).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub mcp_skills: Option<bool>,
+    /// Flag: subagents and background jobs in compaction checkpoints (2.4.3; accepted, not ported yet).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub compaction_jobs: Option<bool>,
     /// Flag: the SQLite full-text index of sessions (2.4.1; accepted, not ported yet).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub sqlite_fts: Option<bool>,
+    /// Flag: the browser stream tunnel (2.4.3; accepted, not ported yet).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub browser_stream_tunnel: Option<bool>,
     /// Settings for the generate_video tool: `false` turns the tool off, `{model}` sets its preferred model
     /// (accepted; video generation is not ported yet).
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -1813,11 +1825,15 @@ impl Experimental {
             "recommended_api" => self.recommended_api,
             "model_speeds" => self.model_speeds,
             "full_codemode" => self.full_codemode,
+            "codemode_agents" => self.codemode_agents,
             "machines" => self.machines,
             "home_memory" => self.home_memory,
             "project_overlay" => self.project_overlay,
             "opencode_api" => self.opencode_api,
+            "mcp_skills" => self.mcp_skills,
+            "compaction_jobs" => self.compaction_jobs,
             "sqlite_fts" => self.sqlite_fts,
+            "browser_stream_tunnel" => self.browser_stream_tunnel,
             _ => None,
         }
     }
@@ -1837,11 +1853,15 @@ impl Decode for Experimental {
             recommended_api: opt(o, "recommended_api")?,
             model_speeds: opt(o, "model_speeds")?,
             full_codemode: opt(o, "full_codemode")?,
+            codemode_agents: opt(o, "codemode_agents")?,
             machines: opt(o, "machines")?,
             home_memory: opt(o, "home_memory")?,
             project_overlay: opt(o, "project_overlay")?,
             opencode_api: opt(o, "opencode_api")?,
+            mcp_skills: opt(o, "mcp_skills")?,
+            compaction_jobs: opt(o, "compaction_jobs")?,
             sqlite_fts: opt(o, "sqlite_fts")?,
+            browser_stream_tunnel: opt(o, "browser_stream_tunnel")?,
             video_generate: opt(o, "video_generate")?,
             part_rows: opt(o, "part_rows")?,
             image_generate: opt(o, "image_generate")?,

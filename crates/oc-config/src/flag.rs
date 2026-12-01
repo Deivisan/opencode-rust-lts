@@ -1,4 +1,4 @@
-//! Feature flags (`schema/src/config/flag.ts`, `core/src/flag/resolve.ts`, 2.4.1): one registry of experimental
+//! Feature flags (`schema/src/config/flag.ts`, `core/src/flag/resolve.ts`, 2.4.3): one registry of experimental
 //! features, each read with [`enabled`]. A flag is on in local and dev builds and off in released ones;
 //! `experimental.<key>` in config and `OPENCODE_FLAGS` override that, and `OPENCODE_FLAGS=all` or
 //! `experimental.all_flags: true` turn every flag on except the opt-in-only ones ([`OPT_IN_ONLY`]), which must be
@@ -37,6 +37,10 @@ pub const REGISTRY: &[(&str, &str)] = &[
     ),
     ("full_codemode", "Enable the full Code Mode work in progress."),
     (
+        "codemode_agents",
+        "Let Code Mode scripts start subagents with agent() and make single model calls with llm(), each optionally returning a value checked against a schema, so one script can fan work out, verify it and combine the results.",
+    ),
+    (
         "machines",
         "Let a tool path name a machine, as in gpu:/work/train.py, and act on that machine's files and processes.",
     ),
@@ -50,16 +54,31 @@ pub const REGISTRY: &[(&str, &str)] = &[
     ),
     (
         "opencode_api",
-        "Let Code Mode scripts call the OpenCode HTTP API with fetch(\"opencode:///api/...\"), in-process and already signed in, with no permission checks. Only in local and dev builds, and off there until you opt in with OPENCODE_FLAGS=opencode_api or experimental.opencode_api: true.",
+        "Let Code Mode scripts call the OpenCode HTTP API with fetch(\"opencode:///api/...\"), in-process and already signed in, with calls checked as the equivalent opencode api shell command. On by default in local and dev builds and unavailable in releases.",
+    ),
+    (
+        "mcp_skills",
+        "Load skills from MCP servers that offer them (the io.modelcontextprotocol/skills extension), named <server>:<skill>. A server that offers skills no longer has its instructions included.",
+    ),
+    (
+        "compaction_jobs",
+        "List a session's subagents, with their session IDs, and its running background jobs in its compaction checkpoints, so the agent can still continue or account for them after compacting.",
     ),
     (
         "sqlite_fts",
         "Build an SQLite full-text index of session titles and message text in the background, and enable the opencode.session.search and opencode.session.read tools. The index covers every session in the database and starts while any loaded location enables it; SQLite keeps it current from then on, also after this is turned off.",
     ),
+    (
+        "browser_stream_tunnel",
+        "Stream remote desktop browser TCP traffic over one prewarmed, ticket-authenticated binary WebSocket per live browser attachment instead of per-chunk RPC.",
+    ),
 ];
 
+/// `ConfigFlag.ui`: flags the server reports to clients at `GET /api/experimental/flag`, so they can adapt their UI.
+pub const UI: &[&str] = &["full_codemode"];
+
 /// `ConfigFlag.optInOnly`: flags that `all` and `all_flags` skip, off by default on every channel.
-pub const OPT_IN_ONLY: &[&str] = &["todo", "opencode_api"];
+pub const OPT_IN_ONLY: &[&str] = &["todo"];
 
 /// `ConfigFlag.localOnly`: flags that stay off outside local and dev builds, whatever `OPENCODE_FLAGS` or config say.
 pub const LOCAL_ONLY: &[&str] = &["opencode_api"];
@@ -176,16 +195,26 @@ mod tests {
         (s.enabled, s.source.as_str())
     }
 
-    /// `every(state)`: every flag in `state`, except `todo` and `opencode_api`, which are opt-in only, so the build
-    /// defaults and both wildcards leave them off.
-    fn every(enabled: bool, source: Source) -> IndexMap<&'static str, State> {
+    /// `every(state, opencode_api)`: every flag in `state`, except `todo`, which is opt-in only, so the build defaults
+    /// and both wildcards leave it off, and `opencode_api`, local-only, given separately (off by default).
+    fn every_with(enabled: bool, source: Source, api: State) -> IndexMap<&'static str, State> {
         REGISTRY
             .iter()
             .map(|(k, _)| {
-                let state = if OPT_IN_ONLY.contains(k) { State { enabled: false, source: Source::Default } } else { State { enabled, source } };
+                let state = if OPT_IN_ONLY.contains(k) {
+                    State { enabled: false, source: Source::Default }
+                } else if *k == "opencode_api" {
+                    api
+                } else {
+                    State { enabled, source }
+                };
                 (*k, state)
             })
             .collect()
+    }
+
+    fn every(enabled: bool, source: Source) -> IndexMap<&'static str, State> {
+        every_with(enabled, source, State { enabled: false, source: Source::Default })
     }
 
     fn with(mut map: IndexMap<&'static str, State>, key: &'static str, enabled: bool, source: Source) -> IndexMap<&'static str, State> {
@@ -205,11 +234,15 @@ mod tests {
                 "recommended_api",
                 "model_speeds",
                 "full_codemode",
+                "codemode_agents",
                 "machines",
                 "home_memory",
                 "project_overlay",
                 "opencode_api",
-                "sqlite_fts"
+                "mcp_skills",
+                "compaction_jobs",
+                "sqlite_fts",
+                "browser_stream_tunnel"
             ]
         );
         assert_eq!(resolve(&[], "latest", None).keys().copied().collect::<Vec<_>>(), REGISTRY.iter().map(|(k, _)| *k).collect::<Vec<_>>());
@@ -235,15 +268,27 @@ mod tests {
             "Enable the full Code Mode work in progress. Defaults to on in local and dev builds and off in releases."
         );
         assert_eq!(schema_description("todo").unwrap(), REGISTRY[0].1);
-        assert!(schema_description("opencode_api").unwrap().ends_with("experimental.opencode_api: true."));
+        assert!(schema_description("opencode_api").unwrap().ends_with("unavailable in releases."));
+        assert!(!schema_description("opencode_api").unwrap().contains("Defaults to"));
+        for key in ["codemode_agents", "mcp_skills", "compaction_jobs", "browser_stream_tunnel"] {
+            assert!(schema_description(key).unwrap().ends_with(" Defaults to on in local and dev builds and off in releases."), "{key}");
+        }
         assert_eq!(schema_description("mcp_events"), None);
     }
 
-    /// `flag.test.ts` (2.4.1), case by case.
+    /// `ConfigFlag.ui`: what `GET /api/experimental/flag` reports.
+    #[test]
+    fn ui_flags() {
+        assert_eq!(UI, ["full_codemode"]);
+        assert!(UI.iter().all(|k| REGISTRY.iter().any(|(r, _)| r == k)));
+    }
+
+    /// `flag.test.ts` (2.4.3), case by case.
     #[test]
     fn applies_build_defaults() {
         for (channel, on) in [("local", true), ("dev", true), ("beta", false), ("latest", false), ("my-branch", false), ("unknown", false)] {
-            assert_eq!(resolve(&[], channel, None), every(on, Source::Default), "{channel}");
+            let api = State { enabled: on, source: Source::Default };
+            assert_eq!(resolve(&[], channel, None), every_with(on, Source::Default, api), "{channel}");
         }
     }
 
@@ -255,20 +300,37 @@ mod tests {
     }
 
     #[test]
-    fn opencode_api_turns_on_only_by_name_and_only_in_local_and_dev_builds() {
+    fn opencode_api_defaults_to_on_in_local_and_dev_builds_and_stays_unavailable_in_releases() {
         let resolve_api = |channel: &str, overrides: Option<&str>, experimental: Option<serde_json::Value>| {
             let entries: Vec<Entry> = experimental.map(doc).into_iter().collect();
             get(&entries, channel, overrides, "opencode_api")
         };
-        assert_eq!(resolve_api("dev", Some("all"), None), (false, "default"));
-        assert_eq!(resolve_api("local", Some("opencode_api"), None), (true, "env"));
-        assert_eq!(resolve_api("dev", None, Some(json!({"opencode_api": true}))), (true, "config"));
+        assert_eq!(resolve_api("local", None, None), (true, "default"));
+        assert_eq!(resolve_api("dev", None, None), (true, "default"));
+        assert_eq!(resolve_api("dev", Some("all"), None), (true, "env"));
+        assert_eq!(resolve_api("dev", Some("-opencode_api"), None), (false, "env"));
+        assert_eq!(resolve_api("dev", None, Some(json!({"opencode_api": false}))), (false, "config"));
         for channel in ["beta", "latest", "my-branch", "unknown"] {
             assert_eq!(
-                [resolve_api(channel, Some("opencode_api"), None), resolve_api(channel, None, Some(json!({"opencode_api": true})))],
-                [(false, "default"), (false, "default")],
+                [
+                    resolve_api(channel, None, None),
+                    resolve_api(channel, Some("opencode_api"), None),
+                    resolve_api(channel, None, Some(json!({"opencode_api": true})))
+                ],
+                [(false, "default"), (false, "default"), (false, "default")],
                 "{channel}"
             );
+        }
+    }
+
+    /// The flags 2.4.3 adds are ordinary: off in a release build unless named or turned on by a wildcard.
+    #[test]
+    fn the_2_4_3_flags_are_off_in_releases() {
+        for key in ["codemode_agents", "mcp_skills", "compaction_jobs", "browser_stream_tunnel"] {
+            assert_eq!(get(&[], "latest", None, key), (false, "default"), "{key}");
+            assert_eq!(get(&[], "dev", None, key), (true, "default"), "{key}");
+            assert_eq!(get(&[], "latest", Some(key), key), (true, "env"), "{key}");
+            assert_eq!(get(&[doc(json!({ key: true }))], "latest", None, key), (true, "config"), "{key}");
         }
     }
 
@@ -322,7 +384,8 @@ mod tests {
 
     #[test]
     fn all_flags_false_is_not_a_kill_switch_and_all_flags_in_opencode_flags_does_nothing() {
-        assert_eq!(resolve(&[doc(json!({"all_flags": false}))], "dev", None), every(true, Source::Default));
+        let api = State { enabled: true, source: Source::Default };
+        assert_eq!(resolve(&[doc(json!({"all_flags": false}))], "dev", None), every_with(true, Source::Default, api));
         assert_eq!(resolve(&[], "latest", Some("all_flags")), resolve(&[], "latest", None));
     }
 
