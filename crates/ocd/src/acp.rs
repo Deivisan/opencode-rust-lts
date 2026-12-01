@@ -719,10 +719,10 @@ fn patch_previews(input: &Value, cwd: &str) -> Option<Vec<Value>> {
 // ---------------------------------------------------------------------------------------------
 // prompt content (`acp/content.ts`, `acp/prompt.ts`)
 
-/// `path.basename` (POSIX): the last segment, trailing slashes ignored.
+/// `path.basename`: the last segment, trailing separators ignored (a backslash is one too on Windows).
 fn basename(p: &str) -> &str {
-    let trimmed = p.trim_end_matches('/');
-    trimmed.rsplit('/').next().unwrap_or("")
+    let separator = |c: char| c == '/' || (cfg!(windows) && c == '\\');
+    p.trim_end_matches(separator).rsplit(separator).next().unwrap_or("")
 }
 
 /// `decodeURIComponent`, or the text unchanged where it throws (a malformed escape or invalid UTF-8).
