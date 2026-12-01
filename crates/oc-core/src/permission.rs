@@ -15,12 +15,31 @@ use crate::wildcard;
 pub use oc_config::policy::{ignores_case, PATH_ACTIONS};
 
 pub fn evaluate(action: &str, resource: &str, rules: &[PermissionRule]) -> PermissionRule {
-    let ignore_case = ignores_case(action);
+    let ignore_case = ignores_case(action, resource);
     rules
         .iter()
         .rev()
         .find(|r| wildcard::matches(action, &r.action) && wildcard::matches_case(resource, &r.resource, ignore_case))
         .cloned()
+        .unwrap_or(PermissionRule { action: action.into(), resource: "*".into(), effect: Effect::Ask })
+}
+
+/// `PermissionPolicy.evaluate(fallback(fromRules(base), fromRules(saved)), …)`: saved approvals settle only an `ask`.
+fn fallback(action: &str, resource: &str, base: &[PermissionRule], saved: &[PermissionRule]) -> PermissionRule {
+    let matching = |rules: &[PermissionRule]| {
+        let ignore_case = ignores_case(action, resource);
+        rules
+            .iter()
+            .rev()
+            .find(|r| wildcard::matches(action, &r.action) && wildcard::matches_case(resource, &r.resource, ignore_case))
+            .cloned()
+    };
+    let primary = matching(base);
+    if let Some(rule) = primary.as_ref().filter(|r| r.effect != Effect::Ask) {
+        return rule.clone();
+    }
+    matching(saved)
+        .or(primary)
         .unwrap_or(PermissionRule { action: action.into(), resource: "*".into(), effect: Effect::Ask })
 }
 
@@ -178,14 +197,25 @@ impl Permissions {
         Permissions { ctx, pending: Mutex::new(Default::default()), closed: Mutex::new(false) }
     }
 
+    /// `evaluateInput`: configured denies first, then saved approvals settle only what would ask
+    /// (`PermissionPolicy.fallback(base, saved)`, 2.4.3). The rules carried are those `PermissionPolicy.relevant` lists.
     fn evaluate_input(&self, input: &AssertInput) -> Option<Evaluated> {
         let rules = self.ctx.configured(&input.session_id, input.agent.as_deref())?;
         if input.resources.iter().any(|r| evaluate(&input.action, r, &rules).effect == Effect::Deny) {
             return Some(Evaluated::Deny(rules));
         }
-        let mut all = rules;
-        all.extend(self.ctx.saved(&input.session_id));
-        let ask = input.resources.iter().any(|r| evaluate(&input.action, r, &all).effect == Effect::Ask);
+        let saved = self.ctx.saved(&input.session_id);
+        let ask = input.resources.iter().any(|r| fallback(&input.action, r, &rules, &saved).effect == Effect::Ask);
+        // `relevant(fallback(base, saved))`: saved rules come first, and only while the base can still ask.
+        let all = if saved.is_empty() {
+            rules
+        } else if rules.is_empty()
+            || oc_tools::policy::reachable_effects(&rules, &input.action).contains(&Effect::Ask)
+        {
+            saved.into_iter().chain(rules).collect()
+        } else {
+            rules
+        };
         Some(if ask { Evaluated::Ask(all) } else { Evaluated::Allow(all) })
     }
 
@@ -218,10 +248,22 @@ impl Permissions {
             "allow" => Evaluated::Allow(rules),
             _ => Evaluated::Ask(rules),
         };
-        // Nobody is present to answer: the unattended rules settle the ask.
+        // Nobody is present to answer: the unattended rules settle the ask. When the evaluate hook downgraded `allow`
+        // to `ask`, they must allow the request themselves rather than inherit the pre-hook `allow` (2.4.3, #65945).
         if let (Evaluated::Ask(rules), Some(unattended)) = (&evaluated, current_unattended()) {
-            let settled = merge(&[rules, &unattended]);
-            if input.resources.iter().all(|r| evaluate(&input.action, r, &settled).effect == Effect::Allow) {
+            let asked = effect == "ask";
+            let base = if asked { self.ctx.configured(&input.session_id, input.agent.as_deref()).unwrap_or_default() } else { vec![] };
+            let saved = if asked { self.ctx.saved(&input.session_id) } else { vec![] };
+            // `override(effective, unattended)`: the last matching unattended rule, else the configured and saved ones.
+            let settled = |r: &str| match unattended.iter().rev().find(|u| {
+                wildcard::matches(&input.action, &u.action)
+                    && wildcard::matches_case(r, &u.resource, ignores_case(&input.action, r))
+            }) {
+                Some(rule) => rule.effect,
+                None if asked => fallback(&input.action, r, &base, &saved).effect,
+                None => Effect::Ask,
+            };
+            if (asked || !input.resources.is_empty()) && input.resources.iter().all(|r| settled(r) == Effect::Allow) {
                 return Some((Evaluated::Allow(rules.clone()), None));
             }
             let message = format!("Permission {} needs approval, and nobody is present to give it", input.action);
@@ -501,6 +543,53 @@ mod tests {
         assert_eq!(crate::wildcard::matches(".OPENCODE/x", ".opencode/*"), cfg!(windows));
     }
     use super::*;
+
+    /// permission.test.ts "matches a Windows machine's file rules without case on any server" (2.4.3, #66912).
+    #[test]
+    fn matches_a_windows_machines_file_rules_without_case_on_any_server() {
+        let rule = |action: &str, resource: &str, effect: Effect| PermissionRule { action: action.into(), resource: resource.into(), effect };
+        let rules = vec![
+            rule("*", "*", Effect::Allow),
+            rule("read", "win:C:/Windows/*", Effect::Deny),
+            rule("read", "win://server/share/*", Effect::Deny),
+            rule("read", "gpu:/work/*", Effect::Deny),
+        ];
+        assert_eq!(evaluate("read", "win:c:/windows/win.ini", &rules).effect, Effect::Deny);
+        assert_eq!(evaluate("read", "win://SERVER/Share/x", &rules).effect, Effect::Deny);
+        // A POSIX machine's paths keep their case where this server's files do.
+        let files = cfg!(any(target_os = "macos", windows));
+        assert_eq!(evaluate("read", "gpu:/WORK/a", &rules).effect, if files { Effect::Deny } else { Effect::Allow });
+    }
+
+    /// An agent that allows everything, under a plugin that downgrades every request to `ask`.
+    struct Downgraded;
+
+    impl PermissionContext for Downgraded {
+        fn configured(&self, _session_id: &str, _agent: Option<&str>) -> Option<Ruleset> {
+            Some(vec![PermissionRule { action: "read".into(), resource: "*".into(), effect: Effect::Allow }])
+        }
+        fn saved(&self, _session_id: &str) -> Vec<PermissionRule> {
+            vec![]
+        }
+        fn save(&self, _session_id: &str, _action: &str, _resources: &[String]) {}
+        fn publish(&self, _kind: &str, _data: Value) {}
+        fn evaluate_hook(&self, _session_id: &str, mut event: Value) -> futures::future::BoxFuture<'static, Value> {
+            event["effect"] = "ask".into();
+            Box::pin(async move { event })
+        }
+    }
+
+    /// permission.test.ts "denies when Unattended is empty and an evaluate hook downgrades allow to ask" (2.4.3,
+    /// #65945): the unattended rules must allow such a request themselves.
+    #[tokio::test]
+    async fn unattended_rules_must_allow_what_a_hook_downgraded() {
+        let permissions = Permissions::new(Arc::new(Downgraded));
+        let request = || input("per_downgraded", "ses_any", "README.md", false);
+        let denied = unattended(vec![], permissions.assert(request())).await;
+        assert!(matches!(denied, Err(PermissionError::Blocked { .. })), "{denied:?}");
+        let allow = vec![PermissionRule { action: "read".into(), resource: "*".into(), effect: Effect::Allow }];
+        assert!(unattended(allow, permissions.assert(request())).await.is_ok());
+    }
 
     #[derive(Default)]
     struct Ctx {

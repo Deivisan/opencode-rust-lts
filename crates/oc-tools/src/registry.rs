@@ -8,7 +8,6 @@ use oc_schema::{PermissionRule, ToolContent};
 use serde_json::Value;
 
 use crate::tool::{DefinitionContext, Namespace, Tool, ToolContext, ToolDefinition, ToolError, ToolResult, effective_name, normalized_name};
-use crate::util::wildcard;
 use crate::validate;
 
 /// `Tool.RegistrationError`.
@@ -63,13 +62,10 @@ pub fn registration_error(tool: &dyn Tool) -> Option<RegistrationError> {
     None
 }
 
-/// `whollyDisabled(action, rules)`.
+/// Whether a whole tool is hidden: `PermissionPolicy.isActionDenied` (2.4.3), so narrow denies after a blanket deny
+/// keep it hidden.
 pub fn wholly_disabled(action: &str, rules: &[PermissionRule]) -> bool {
-    rules
-        .iter()
-        .rev()
-        .find(|rule| wildcard::matches(action, &rule.action))
-        .is_some_and(|rule| rule.resource == "*" && rule.effect == oc_schema::Effect::Deny)
+    crate::policy::is_action_denied(action, rules)
 }
 
 /// Location-scoped registry. Last valid registration for an effective name wins and keeps

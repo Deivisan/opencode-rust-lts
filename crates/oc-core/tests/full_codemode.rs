@@ -223,8 +223,7 @@ async fn full_codemode_end_to_end() {
     assert!(shell.line.contains("A result without shellID is final"), "{}", shell.line);
     assert!(shell.line.contains("there are no separate stdout or stderr fields"), "{}", shell.line);
     let read = pinned.iter().find(|l| l.path == "read").unwrap();
-    assert!(read.line.contains("Reading an image or PDF automatically attaches it to the execute result"), "{}", read.line);
-    assert!(read.line.contains("even if the program doesn't return or print the media reference"), "{}", read.line);
+    assert!(read.line.contains("An image or PDF is attached to the execute result even if the program doesn't return it."), "{}", read.line);
     assert!(!read.line.contains("Each text line is prefixed"), "{}", read.line);
     let read_tool = selected.snapshot.codemode_tool("read").unwrap();
     assert_eq!(read_tool.definition(&DefinitionContext::default()).description, oc_tools::tools::code_mode::READ_DESCRIPTION);
@@ -267,7 +266,7 @@ async fn full_codemode_end_to_end() {
         assert!(result.get("shellID").is_none(), "{results}");
     }
     let read: Value = serde_json::from_str(&completed_text(tool_part(&app, &s.id, "call_read"))).unwrap();
-    assert_eq!(read, json!({ "type": "text", "content": "hello", "offset": 1, "lineCount": 1 }));
+    assert_eq!(read, json!({ "type": "text", "content": "hello", "offset": 1 }));
     let tools: Vec<String> = mock.requests.lock()[0]["tools"]
         .as_array()
         .unwrap()

@@ -559,6 +559,7 @@ fn project_fork(c: &Connection, e: &Committing<'_>, seq: i64) -> anyhow::Result<
              ORDER BY seq",
             params![prefix, session_id, parent_id, copied],
         )?;
+        fork_strip_lists(c, session_id)?;
         fork_keep_ids(c, session_id, parent_id, &prefix)?;
         if e.media {
             fork_externalize(c, session_id)?;
@@ -664,6 +665,21 @@ fn fork_record_refs(c: &Connection, session: &str) -> anyhow::Result<()> {
         let data: Value = serde_json::from_str(&data).unwrap_or(Value::Null);
         crate::stored::record_refs(c, session, &id, seq, &data)?;
     }
+    Ok(())
+}
+
+/// A fork owns neither the original session's subagents nor its background jobs: its checkpoints drop the
+/// `subagents` and `background` lists (2.4.3, #65136), and a metadata left empty goes.
+fn fork_strip_lists(c: &Connection, session: &str) -> anyhow::Result<()> {
+    c.execute(
+        "UPDATE session_message SET data = CASE
+             WHEN json_extract(json_remove(data, '$.metadata.subagents', '$.metadata.background'), '$.metadata') = '{}'
+             THEN json_remove(data, '$.metadata')
+             ELSE json_remove(data, '$.metadata.subagents', '$.metadata.background') END
+         WHERE session_id = ? AND type = 'compaction'
+           AND (json_type(data, '$.metadata.subagents') IS NOT NULL OR json_type(data, '$.metadata.background') IS NOT NULL)",
+        [session],
+    )?;
     Ok(())
 }
 

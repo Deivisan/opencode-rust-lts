@@ -130,11 +130,17 @@ pub fn decode_agent_file(directory: &Path, file: &Path, primary: bool, content: 
 }
 
 fn decode_agent_markdown(directory: &Path, file: &Path, primary: bool, markdown: markdown::Markdown) -> Option<Entry> {
-    let name = relative_name(directory, file, &AGENT_SOURCE_DIRECTORIES);
+    // 2.4.3 (#67051): a `name` in the frontmatter names the agent instead of its path.
+    let name = match markdown.data.get("name") {
+        Some(Value::String(name)) => name.clone(),
+        _ => relative_name(directory, file, &AGENT_SOURCE_DIRECTORIES),
+    };
     let body = crate::schema::js_trim(&markdown.content).to_string();
     let data = markdown.data;
-    let unsupported: Vec<&String> =
-        data.keys().filter(|k| k.as_str() != "variant" && !AGENT_FIELDS.contains(&k.as_str())).collect();
+    let unsupported: Vec<&String> = data
+        .keys()
+        .filter(|k| !["name", "variant"].contains(&k.as_str()) && !AGENT_FIELDS.contains(&k.as_str()))
+        .collect();
     // Fields only V2 understands. A file that uses any of them is read as V2, whatever else it contains.
     let is_legacy = !unsupported.is_empty() && !data.keys().any(|k| NATIVE_AGENT_KEYS.contains(&k.as_str()));
     if !is_legacy && !unsupported.is_empty() {

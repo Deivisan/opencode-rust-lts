@@ -191,7 +191,7 @@ async fn branches_search_limit_and_remote_heads() {
     assert!(all.contains(&"main".to_string()));
     assert!(all.contains(&"origin/main".to_string()));
     assert!(all.contains(&"origin/feature/docs".to_string()));
-    // `refs/remotes/origin/HEAD` lists as `origin/HEAD` and is dropped, never as a bare `origin`.
+    // `refs/remotes/origin/HEAD` is a symbolic ref and is dropped, never listed as a bare `origin`.
     assert!(!all.iter().any(|b| b.ends_with("/HEAD") || b == "origin"));
     // Search is a case-insensitive substring match, so it crosses `/`.
     let mut found = vcs.branches(&BranchOptions { search: Some(" MAI ".into()), limit: None }).await;
@@ -239,6 +239,26 @@ async fn lists_remote_branches_without_remote_head_symrefs() {
     assert_eq!(list(None, Some(2)).await, vec!["main", "fork/main"]);
     assert_eq!(list(Some("origin"), None).await, vec!["origin/main"]);
     assert_eq!(list(Some("MAIN"), Some(2)).await, vec!["main", "fork/main"]);
+}
+
+// vcs.test.ts "lists real branches ending in /HEAD while excluding symbolic refs" (2.4.3, #65904)
+#[tokio::test]
+async fn lists_real_branches_ending_in_head_while_excluding_symbolic_refs() {
+    let (_root, project) = project();
+    git(&project, &["branch", "topic/HEAD"]);
+    git(&project, &["update-ref", "refs/remotes/origin/main", "HEAD"]);
+    git(&project, &["update-ref", "refs/remotes/origin/topic/HEAD", "HEAD"]);
+    git(&project, &["symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/main"]);
+    let vcs = GitVcs::new(&project, &project);
+    let list = |search: Option<&str>, limit: Option<u64>| {
+        let vcs = vcs.clone();
+        let search = search.map(str::to_string);
+        async move { vcs.branches(&BranchOptions { search, limit }).await }
+    };
+    assert_eq!(list(None, None).await, vec!["main", "topic/HEAD", "origin/main", "origin/topic/HEAD"]);
+    assert_eq!(list(Some("topic"), None).await, vec!["topic/HEAD", "origin/topic/HEAD"]);
+    assert_eq!(list(Some("HEAD"), None).await, vec!["topic/HEAD", "origin/topic/HEAD"]);
+    assert_eq!(list(Some("HEAD"), Some(1)).await, vec!["topic/HEAD"]);
 }
 
 fn folders() -> DiffOptions {

@@ -59,7 +59,31 @@ pub fn detect_media(bytes: &[u8]) -> Option<&'static str> {
     if starts_with(bytes, &[0x52, 0x49, 0x46, 0x46]) && bytes.len() >= 8 && starts_with(&bytes[8..], &[0x57, 0x45, 0x42, 0x50]) {
         return Some("image/webp");
     }
-    iso_bmff(bytes)
+    if let Some(media) = iso_bmff(bytes) {
+        return Some(media);
+    }
+    // 2.4.3 (#65967): a PDF header within the first kilobyte after text, in a file that isn't text.
+    match pdf_header(&bytes[..bytes.len().min(1024)]) {
+        Some(at) if at > 0 && is_text(&bytes[..at]) && !is_text(bytes) => Some("application/pdf"),
+        _ => None,
+    }
+}
+
+/// `search(/%PDF-\d\.\d\s*%[\x80-\xff]{4}/)` over the bytes read as Latin-1: where the first PDF header with its
+/// binary comment starts.
+fn pdf_header(bytes: &[u8]) -> Option<usize> {
+    let space = |b: u8| matches!(b, 0x09..=0x0d | 0x20 | 0xa0);
+    (0..bytes.len()).find(|&start| {
+        let rest = &bytes[start..];
+        if rest.len() < 8 || !rest.starts_with(b"%PDF-") || !rest[5].is_ascii_digit() || rest[6] != b'.' || !rest[7].is_ascii_digit() {
+            return false;
+        }
+        let mut at = 8;
+        while at < rest.len() && space(rest[at]) {
+            at += 1;
+        }
+        rest.get(at) == Some(&b'%') && rest.get(at + 1..at + 5).is_some_and(|tail| tail.iter().all(|b| *b >= 0x80))
+    })
 }
 
 /// An `ftyp` box: AVIF, HEIC, QuickTime and M4A share MP4's container; the major brand tells them apart, and
@@ -128,6 +152,39 @@ pub fn lookup_str(path: &str) -> Option<&'static str> {
 
 #[cfg(test)]
 mod tests {
+    /// mime.test.ts (2.4.3, #65967): "finds a PDF header within the first kilobyte", "leaves containers with a PDF
+    /// member to the binary fallback" and "keeps text mentioning a PDF header as text".
+    #[test]
+    fn finds_a_pdf_header_after_text_within_the_first_kilobyte() {
+        let header = [b"%PDF-1.7\n%".as_slice(), &[0xe2, 0xe3, 0xcf, 0xd3], b"\n"].concat();
+        let pdf = |prefix: &[u8]| [prefix, header.as_slice()].concat();
+        assert_eq!(detect(&pdf(b"")), "application/pdf");
+        assert_eq!(detect(&pdf(b"\r\n")), "application/pdf");
+        assert_eq!(detect(&pdf("x".repeat(1000).as_bytes())), "application/pdf");
+        assert_eq!(detect(&pdf("x".repeat(2000).as_bytes())), "application/octet-stream");
+        assert_eq!(detect(&pdf("\u{FEFF}".as_bytes())), "application/pdf");
+
+        let mut tar = vec![0u8; 512];
+        tar[..7].copy_from_slice(b"doc.pdf");
+        tar[100..108].copy_from_slice(b"0000644\0");
+        tar[257..263].copy_from_slice(b"ustar\0");
+        let mut zip = vec![0x50, 0x4b, 0x03, 0x04, 0x0a, 0, 0, 0, 0, 0];
+        zip.extend([0u8; 16]);
+        zip.extend([0x07, 0, 0, 0]);
+        zip.extend(b"doc.pdf");
+        for container in [tar, zip] {
+            assert_eq!(detect(&pdf(&container)), "application/octet-stream");
+        }
+
+        for text in ["Every PDF starts with %PDF-1.7 on its first line.\n", "header:\n%PDF-2.0\n"] {
+            assert_eq!(detect(text.as_bytes()), "text/plain");
+        }
+        let latin1 = |text: &str| text.chars().map(|c| c as u32 as u8).collect::<Vec<u8>>();
+        for text in ["Café notes: %PDF-1.4 header\n", "Notes: %PDF-1.4 header, café\n", "header:\n%PDF-1.4\nrésumé\n"] {
+            assert_eq!(detect_media(&latin1(text)), None);
+        }
+    }
+
     use super::*;
 
     #[test]

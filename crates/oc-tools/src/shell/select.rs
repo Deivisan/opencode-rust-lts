@@ -21,17 +21,27 @@ fn meta(file: &str) -> Option<Meta> {
     })
 }
 
-/// `ShellSelect.name`: lowercase basename (win32: parsed name without extension).
+/// `ShellSelect.name`: lowercase basename (win32: parsed name without extension). A Windows machine names its shell
+/// the Windows way (`C:\…\pwsh.exe`) whatever this server runs on, so a path with a drive, a backslash or `.exe`
+/// parses win32-style on any OS (2.4.3, #66912): WSL's `…/powershell.exe` is PowerShell.
 pub fn name(file: &str) -> String {
-    if cfg!(windows) {
+    if cfg!(windows) || windows_style(file) {
         let normalized = crate::file_access::windows_path(file).replace('\\', "/");
-        let base = normalized.rsplit('/').next().unwrap_or("").to_string();
+        let base = normalized.trim_end_matches('/').rsplit('/').next().unwrap_or("").to_string();
         return match base.rfind('.') {
             Some(i) if i > 0 => base[..i].to_lowercase(),
             _ => base.to_lowercase(),
         };
     }
     Path::new(file).file_name().map(|n| n.to_string_lossy().to_lowercase()).unwrap_or_default()
+}
+
+/// `/^[A-Za-z]:[\\/]|\\|\.exe$/i`
+fn windows_style(file: &str) -> bool {
+    let b = file.as_bytes();
+    (b.len() >= 3 && b[0].is_ascii_alphabetic() && b[1] == b':' && matches!(b[2], b'\\' | b'/'))
+        || file.contains('\\')
+        || file.len() >= 4 && file.get(file.len() - 4..).is_some_and(|ext| ext.eq_ignore_ascii_case(".exe"))
 }
 
 pub fn login(file: &str) -> bool {
@@ -190,6 +200,20 @@ mod tests {
         assert_eq!(args("/bin/zsh", "echo hi"), vec!["+o", "nomatch", "-c", "echo hi"]);
         assert_eq!(args("pwsh", "ls"), vec!["-NoLogo", "-NoProfile", "-NonInteractive", "-Command", "ls"]);
         assert_eq!(args("cmd", "dir"), vec!["/c", "dir"]);
+    }
+
+    /// shell.test.ts "normalizes shell names" (2.4.3, #66912): a Windows machine's shell path reads the same on any
+    /// server.
+    #[test]
+    fn windows_shell_paths_read_the_same_on_any_os() {
+        assert_eq!(name("C:/tools/NU.EXE"), "nu");
+        assert_eq!(name("C:/tools/PWSH.EXE"), "pwsh");
+        assert_eq!(name("C:\\Program Files\\PowerShell\\7\\pwsh.exe"), "pwsh");
+        assert_eq!(name("powershell.exe"), "powershell");
+        assert_eq!(name("/mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe"), "powershell");
+        for shell in ["pwsh", "powershell", "C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe"] {
+            assert_eq!(args(shell, "Write-Output hi"), vec!["-NoLogo", "-NoProfile", "-NonInteractive", "-Command", "Write-Output hi"]);
+        }
     }
 
     #[test]

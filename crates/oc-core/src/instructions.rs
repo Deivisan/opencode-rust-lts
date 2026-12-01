@@ -417,6 +417,50 @@ pub fn machine_source() -> Source {
     }
 }
 
+/// `core/agent` (2.4.3 `instructions/agent.ts`): the selected agent's instructions, last so switching agents leaves the
+/// sources above cached. One key for every agent, so switching between two agents with instructions is one update. Both
+/// texts are stored with the value, so the unselected text can still be sent after the agent is edited or removed.
+pub fn agent_source(agent: &crate::agent::Agent) -> Source {
+    use crate::agent::Instructions;
+    let read = match &agent.instructions {
+        None => Read::Removed,
+        Some(Instructions::Texts { selected, unselected }) => Read::Value(serde_json::json!({
+            "id": agent.id,
+            "active": selected,
+            "inactive": unselected,
+            "changed": selected,
+        })),
+        // A plugin's text often doesn't name its agent, so both texts do: models only reliably drop the right
+        // instructions on leaving when they were introduced under the agent's name. The leave note says what still
+        // applies, or models also drop constraints the user added while the agent was selected.
+        Some(Instructions::Text(text)) => {
+            let name = &agent.name;
+            Read::Value(serde_json::json!({
+                "id": agent.id,
+                "active": format!("You are the {name} agent. Follow these instructions while you are the {name} agent:\n\n{text}"),
+                "inactive": format!("You are no longer the {name} agent. Stop following the instructions you were given as the {name} agent. Keep following anything the user asked for."),
+                "changed": format!("Your instructions as the {name} agent changed. These replace the previous ones:\n\n{text}"),
+            }))
+        }
+    };
+    let field = |v: &Value, key: &str| v.get(key).and_then(Value::as_str).map(str::to_string);
+    Source {
+        key: "core/agent".into(),
+        read,
+        initial: Box::new(move |v| field(v, "active")),
+        changed: Box::new(move |p, c| {
+            if field(p, "id") != field(c, "id") {
+                return Some(format!("{}\n\n{}", field(p, "inactive")?, field(c, "active")?));
+            }
+            if field(p, "active") == field(c, "active") {
+                return None;
+            }
+            field(c, "changed")
+        }),
+        removed: Box::new(move |p| field(p, "inactive")),
+    }
+}
+
 fn js_stringify_pretty(v: &Value) -> String {
     match v {
         Value::String(s) => s.clone(),
@@ -552,6 +596,47 @@ mod tests {
         let hidden = tools[0].prefixed_name();
         assert!(mcp_summaries(instructions, &tools, &[deny("execute"), deny(&hidden)]).is_empty());
     }
+    /// session-runner.test.ts "agent instructions" (2.4.3, #63669): the `core/agent` source's texts.
+    #[test]
+    fn agent_instructions_render_by_selection() {
+        use crate::agent::{Agent, Instructions};
+        let agent = |id: &str, name: &str, instructions: Option<Instructions>| Agent {
+            name: name.into(),
+            instructions,
+            ..Agent::default_for(id)
+        };
+        let value = |a: &Agent| match agent_source(a).read {
+            Read::Value(v) => v,
+            _ => panic!("expected a value"),
+        };
+        let plan = agent("plan", "Plan", Some(Instructions::Text("Plan rules".into())));
+        let source = agent_source(&plan);
+        assert_eq!(source.key, "core/agent");
+        let entered = "You are the Plan agent. Follow these instructions while you are the Plan agent:\n\nPlan rules";
+        let left = "You are no longer the Plan agent. Stop following the instructions you were given as the Plan agent. Keep following anything the user asked for.";
+        assert_eq!((source.initial)(&value(&plan)).unwrap(), entered);
+        assert_eq!((source.removed)(&value(&plan)).unwrap(), left);
+        assert!(matches!(agent_source(&agent("build", "Build", None)).read, Read::Removed));
+        // The same agent's text unchanged is no update; a changed one replaces it.
+        assert_eq!((source.changed)(&value(&plan), &value(&plan)), None);
+        let edited = agent("plan", "Plan", Some(Instructions::Text("New plan rules".into())));
+        assert_eq!(
+            (source.changed)(&value(&plan), &value(&edited)).unwrap(),
+            "Your instructions as the Plan agent changed. These replace the previous ones:\n\nNew plan rules"
+        );
+        // Switching between two agents with instructions is one update.
+        let orchestrator = agent("orchestrator", "Orchestrator", Some(Instructions::Text("Orchestrator rules".into())));
+        let switched = (source.changed)(&value(&plan), &value(&orchestrator)).unwrap();
+        assert!(switched.starts_with(&format!("{left}\n\nYou are the Orchestrator agent.")) && switched.ends_with("Orchestrator rules"));
+        // An agent's own texts are sent as written; editing only the unselected one sends nothing.
+        let own = |unselected: &str| {
+            agent("plan", "Plan", Some(Instructions::Texts { selected: "Plan rules".into(), unselected: unselected.into() }))
+        };
+        assert_eq!((source.initial)(&value(&own("Left Plan mode"))).unwrap(), "Plan rules");
+        assert_eq!((source.changed)(&value(&own("Left Plan mode")), &value(&own("You have left Plan mode"))), None);
+        assert_eq!((source.removed)(&value(&own("You have left Plan mode"))).unwrap(), "You have left Plan mode");
+    }
+
     #[test]
     fn date_format() {
         use chrono::TimeZone;
@@ -568,15 +653,14 @@ pub fn mcp_summaries(
     tools: &[oc_mcp::types::Tool],
     permissions: &[oc_schema::PermissionRule],
 ) -> Vec<oc_mcp::naming::InstructionSummary> {
-    use crate::permission::evaluate;
-    let can_execute = evaluate("execute", "*", permissions).effect != oc_schema::Effect::Deny;
+    use oc_tools::policy::is_action_denied;
+    let can_execute = !is_action_denied("execute", permissions);
     instructions
         .into_iter()
         .filter_map(|(server, text)| {
             let owned: Vec<_> = tools.iter().filter(|t| t.server == server).collect();
             let codemode = can_execute && owned.first().is_none_or(|t| t.codemode != Some(false));
-            let visible =
-                owned.iter().any(|t| evaluate(&t.prefixed_name(), "*", permissions).effect != oc_schema::Effect::Deny);
+            let visible = owned.iter().any(|t| !is_action_denied(&t.prefixed_name(), permissions));
             visible.then_some(oc_mcp::naming::InstructionSummary { server, instructions: text, codemode })
         })
         .collect()

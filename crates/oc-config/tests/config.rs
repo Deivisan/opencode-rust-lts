@@ -704,12 +704,12 @@ fn agent_permissions_expand_home_for_path_actions() {
     ]);
 }
 
-// agent.test.ts "reads agent files that use V2 fields as V2"
+// agent.test.ts "reads agent files that use V2 fields as V2"; 2.4.3 (#67051): `name` names the agent.
 #[test]
 fn reads_agent_files_that_use_v2_fields_as_v2() {
     let tmp = Tmp::new();
     tmp.write(
-        "agents/named.md",
+        "agents/reviewer.md",
         "---\nname: named\ndescription: Named reviewer\npermissions:\n  - action: edit\n    resource: \"*\"\n    effect: deny\n---\nReview only.",
     );
     tmp.write(
@@ -720,8 +720,10 @@ fn reads_agent_files_that_use_v2_fields_as_v2() {
     let entries = vec![Entry::Directory { path: tmp.path().to_path_buf() }];
     let folded = fold::agents(&sources::agent_documents(&entries), Path::new("/home/u"), IndexMap::new());
     let deny = json!([{ "action": "edit", "resource": "*", "effect": "deny" }]);
+    assert!(!folded.agents.contains_key("reviewer"));
     let named = &folded.agents["named"];
     assert_eq!(named.description.as_deref(), Some("Named reviewer"));
+    assert_eq!(named.system.as_deref(), Some("Review only."));
     assert_eq!(serde_json::to_value(&named.permissions).unwrap(), deny);
     assert!(named.body.is_empty());
     let mixed = &folded.agents["mixed"];

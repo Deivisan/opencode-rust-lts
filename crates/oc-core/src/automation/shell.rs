@@ -13,7 +13,7 @@ use std::sync::Arc;
 
 use serde_json::{Map, Value, json};
 
-use oc_schema::types::{Effect, SessionInfo};
+use oc_schema::types::SessionInfo;
 use oc_tools::file_access::{self, Kind};
 use oc_tools::host::ShellInvocation;
 use oc_tools::shell::{parse, select};
@@ -45,7 +45,7 @@ pub fn requests(
     let parsed = match parse::scan(command, program, &cwd, home) {
         Ok(parsed) => parsed,
         Err(opaque) => {
-            if rules.iter().any(|rule| rule.effect == Effect::Deny && crate::wildcard::matches("shell", &rule.action)) {
+            if oc_tools::policy::has_deny("shell", rules) {
                 return Err(oc_tools::tools::shell::unverifiable_message(&opaque.reason));
             }
             return Ok(vec![
@@ -223,7 +223,7 @@ mod tests {
             Request { action: "external_directory".into(), resources: vec!["*".into()] },
             Request { action: "shell".into(), resources: vec![opaque.into()] },
         ]);
-        let deny = oc_schema::types::PermissionRule { action: "shell".into(), resource: "rm *".into(), effect: Effect::Deny };
+        let deny = oc_schema::types::PermissionRule { action: "shell".into(), resource: "rm *".into(), effect: oc_schema::types::Effect::Deny };
         assert!(requests(opaque, "/bin/sh", &project, &project, &home, &[deny]).unwrap_err().starts_with("Portable shell scanner cannot analyze command"));
     }
 }

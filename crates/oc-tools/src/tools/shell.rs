@@ -327,7 +327,8 @@ pub fn unverifiable_message(reason: &str) -> String {
 /// a pattern.
 async fn unanalyzable(ctx: &ToolContext, command: &str, opaque: &parse::OpaqueError, leaf: &str) -> Result<(), ToolError> {
     let rules = ctx.host.permission_rules(&ctx.session_id, &ctx.agent).await;
-    if rules.iter().any(|rule| rule.effect == oc_schema::types::Effect::Deny && crate::util::wildcard::matches("shell", &rule.action)) {
+    // 2.4.3 `PermissionPolicy.hasDeny`: a deny a later blanket rule overrides doesn't count.
+    if crate::policy::has_deny("shell", &rules) {
         return Err(ToolError::with_cause(leaf, ErrorCause::Error(unverifiable_message(&opaque.reason))));
     }
     super::assert(ctx, "external_directory", vec!["*".into()], None, None).await.map_err(super::perm(leaf))?;

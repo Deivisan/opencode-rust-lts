@@ -394,26 +394,25 @@ impl GitVcs {
         Some(result.text.trim().to_string()).filter(|v| !v.is_empty())
     }
 
-    /// `for-each-ref` over heads and remotes, newest commit first; `*/HEAD` refs dropped.
-    /// `refname:short` collapses `refs/remotes/<remote>/HEAD` to the bare remote name, so the
-    /// namespace is stripped instead. Search and limit apply here because ref globs cannot cross
-    /// `/` and `--count` precedes the filter.
+    /// `for-each-ref` over heads and remotes, newest commit first. `refname:short` collapses
+    /// `refs/remotes/<remote>/HEAD` to the bare remote name, so the namespace is stripped instead, and symbolic refs
+    /// are dropped by `%(symref)`, keeping real branches whose names end in `/HEAD` (2.4.3, #65904). Search and limit
+    /// apply here because ref globs cannot cross `/` and `--count` precedes the filter.
     pub async fn branches(&self, options: &BranchOptions) -> Vec<String> {
         let search = options.search.as_deref().map(|s| s.trim().to_lowercase()).unwrap_or_default();
         let args = sv(&[
             "for-each-ref",
             "--sort=refname",
             "--sort=-committerdate",
-            "--format=%(refname:lstrip=2)",
+            "--format=%(refname:lstrip=2)%00%(symref)",
             "refs/heads",
             "refs/remotes",
         ]);
-        let items = self
-            .runner()
-            .lines(args, &self.directory)
-            .await
-            .into_iter()
-            .filter(|item| !item.ends_with("/HEAD") && (search.is_empty() || item.to_lowercase().contains(&search)));
+        let items = self.runner().lines(args, &self.directory).await.into_iter().filter_map(|line| {
+            let (name, symref) = line.split_once('\0')?;
+            (!name.is_empty() && symref.is_empty() && (search.is_empty() || name.to_lowercase().contains(&search)))
+                .then(|| name.to_string())
+        });
         match options.limit {
             Some(limit) => items.take(limit as usize).collect(),
             None => items.collect(),

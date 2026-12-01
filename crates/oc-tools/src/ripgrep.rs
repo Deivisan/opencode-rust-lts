@@ -12,7 +12,7 @@ use crate::util::js;
 
 pub const VERSION: &str = "15.1.0";
 const ERROR_BYTES: usize = 8 * 1024;
-const MAX_SUBMATCHES: usize = 100;
+pub const MAX_SUBMATCHES: usize = 100;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum RipgrepError {
@@ -163,7 +163,8 @@ pub fn parse_grep_line(line: &str) -> Result<Option<GrepMatch>, RipgrepError> {
     let invalid = || RipgrepError::Failed("Invalid ripgrep match output".into());
     let data = json.get("data").ok_or_else(invalid)?;
     let path = raw_text(data.get("path")).ok_or_else(invalid)?;
-    let text = raw_text(data.get("lines")).ok_or_else(invalid)?;
+    let lines = data.get("lines").ok_or_else(invalid)?;
+    raw_text(Some(lines)).ok_or_else(invalid)?;
     let line = data.get("line_number").and_then(Value::as_u64).filter(|n| *n > 0).ok_or_else(invalid)?;
     let offset = data.get("absolute_offset").and_then(Value::as_u64).ok_or_else(invalid)?;
     let mut submatches = Vec::new();
@@ -174,16 +175,49 @@ pub fn parse_grep_line(line: &str) -> Result<Option<GrepMatch>, RipgrepError> {
             end: sub.get("end").and_then(Value::as_u64).ok_or_else(invalid)?,
         });
     }
+    let text = preview(lines, submatches.first().map_or(0, |s| s.start as usize)).ok_or_else(invalid)?;
     submatches.truncate(MAX_SUBMATCHES);
-    let text = if js::utf16_len(&text) > MAX_LINE_CHARS { truncate_line(&text) } else { text };
     Ok(Some(GrepMatch { path: normalize_path(&path), line, offset, text, submatches }))
 }
 
-const MAX_LINE_CHARS: usize = 2_000;
+pub const MAX_LINE_CHARS: usize = 2_000;
 
-/// `TextBoundary.head(text, MAX_LINE_CHARS) + "..."`: the cut never splits a character (#63967).
-fn truncate_line(text: &str) -> String {
-    format!("{}...", js::utf16_prefix(text, MAX_LINE_CHARS))
+/// `around(text, at)` (2.4.3, #67017): a long line shows the part around its first match (at UTF-16 index `at`), not
+/// its start, which may be far from the match. Cuts never split a character (#63967).
+fn around(text: &str, at: usize) -> String {
+    let length = js::utf16_len(text);
+    let start = (at as i64 - (MAX_LINE_CHARS / 2) as i64).min(length as i64 - MAX_LINE_CHARS as i64).max(0) as usize;
+    let rest = js::utf16_suffix(text, length - start);
+    let more = js::utf16_len(rest) > MAX_LINE_CHARS;
+    format!("{}{}{}", if start > 0 { "..." } else { "" }, js::utf16_prefix(rest, MAX_LINE_CHARS), if more { "..." } else { "" })
+}
+
+/// `preview(lines, match)`: rg reports a match's start as a byte offset into the line, which is also its index when
+/// the line is ASCII. Data that is not valid UTF-8 comes as base64 `bytes`.
+fn preview(data: &Value, start: usize) -> Option<String> {
+    if let Some(text) = data.get("text").and_then(Value::as_str) {
+        if js::utf16_len(text) <= MAX_LINE_CHARS {
+            return Some(text.to_string());
+        }
+        // `TextEncoder.encodeInto(text, new Uint8Array(start)).read`: the code units of the whole characters that fit.
+        let mut bytes = 0;
+        let mut at = 0;
+        for c in text.chars() {
+            if bytes + c.len_utf8() > start {
+                break;
+            }
+            bytes += c.len_utf8();
+            at += c.len_utf16();
+        }
+        return Some(around(text, at));
+    }
+    let bytes = base64::engine::general_purpose::STANDARD.decode(data.get("bytes")?.as_str()?).ok()?;
+    let text = String::from_utf8_lossy(&bytes);
+    if js::utf16_len(&text) <= MAX_LINE_CHARS {
+        return Some(text.into_owned());
+    }
+    let at = js::utf16_len(&String::from_utf8_lossy(&bytes[..start.min(bytes.len())]));
+    Some(around(&text, at))
 }
 
 /// `^(?:rg: )?error parsing glob `: rg's report of a filename glob it cannot parse. rg 13 omits the program name, and
@@ -454,6 +488,7 @@ impl Ripgrep {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use serde_json::json;
 
     #[test]
     fn args_exact() {
@@ -482,14 +517,34 @@ mod tests {
         assert!(parse_grep_line("nope").is_err());
     }
 
-    /// ripgrep.test.ts "ends oversized line previews on a whole character" (2.3.1, #63967).
+    fn matched(line: &str, pattern: &str) -> GrepMatch {
+        let starts: Vec<usize> = line.match_indices(pattern).map(|(i, _)| i).collect();
+        let record = json!({"type": "match", "data": {
+            "path": {"text": "./a.txt"}, "lines": {"text": line}, "line_number": 1, "absolute_offset": 0,
+            "submatches": starts.iter().map(|s| json!({"match": {"text": pattern}, "start": s, "end": s + pattern.len()})).collect::<Vec<_>>(),
+        }});
+        parse_grep_line(&record.to_string()).unwrap().unwrap()
+    }
+
+    /// ripgrep.test.ts "truncates oversized lines" and "cuts oversized line previews on whole characters" (2.4.3,
+    /// #67017): a long line shows a window around its first match.
     #[test]
-    fn truncates_long_lines_on_a_whole_character() {
-        let long = "a".repeat(2_500);
-        assert_eq!(truncate_line(&long), format!("{}...", "a".repeat(2_000)));
-        for (count, shown) in [(1_998, format!("{}😀...", "x".repeat(1_998))), (1_999, format!("{}...", "x".repeat(1_999))), (2_000, format!("{}...", "x".repeat(2_000)))] {
-            assert_eq!(truncate_line(&format!("{}😀tail\n", "x".repeat(count))), shown);
-        }
+    fn previews_a_long_line_around_its_first_match() {
+        let first = matched(&format!("Cloudflare{}\n", "x".repeat(70 * 1024)), "Cloudflare");
+        assert_eq!(first.text, format!("Cloudflare{}...", "x".repeat(1_990)));
+        let middle = matched(&format!("{0}Cloudflare{0}Cloudflare\n", "y".repeat(35 * 1024)), "Cloudflare");
+        assert_eq!(middle.text, format!("...{}Cloudflare{}...", "y".repeat(1_000), "y".repeat(990)));
+        let last = matched(&format!("{}Cloudflare\n", "z".repeat(35 * 1024)), "Cloudflare");
+        assert_eq!(last.text, format!("...{}Cloudflare\n", "z".repeat(1_989)));
+        let emoji = |line: String| matched(&line, "tail").text;
+        assert_eq!(
+            emoji(format!("{}😀{}tail{}\n", "x".repeat(1_999), "x".repeat(999), "x".repeat(2_000))),
+            format!("...{}tail{}...", "x".repeat(999), "x".repeat(997))
+        );
+        assert_eq!(
+            emoji(format!("{}tail{}😀{}\n", "x".repeat(2_000), "x".repeat(995), "x".repeat(2_000))),
+            format!("...{}tail{}...", "x".repeat(1_000), "x".repeat(995))
+        );
     }
 
     /// ripgrep.test.ts "greps lines that are not valid UTF-8" (2.3.1, #62249): rg's base64 `bytes` decode lossily.

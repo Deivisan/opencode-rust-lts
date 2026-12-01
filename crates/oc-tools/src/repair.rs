@@ -158,6 +158,8 @@ fn repair_object(value: &Value, schema: &Map<String, Value>, root: &Value, depth
     let patterned = schema.get("patternProperties").is_some_and(Value::is_object);
     let composed = COMPOSITIONS.iter().any(|keyword| schema.get(*keyword).is_some_and(Value::is_array));
     let closed = schema.get("additionalProperties") == Some(&Value::Bool(false));
+    // 2.4.3 (#66504): with a required key missing, undeclared keys stay, so the error shows the keys the model sent.
+    let missing = required.iter().filter_map(Value::as_str).any(|key| !parsed.contains_key(key));
 
     let mut result = Map::new();
     for (key, current) in parsed {
@@ -170,7 +172,7 @@ fn repair_object(value: &Value, schema: &Map<String, Value>, root: &Value, depth
             None
         };
 
-        if !declared && closed && !patterned && !composed {
+        if !declared && closed && !patterned && !composed && !missing {
             continue;
         }
         let Some((property_schema, property)) = property.and_then(|p| object(p).map(|map| (p, map))) else {
@@ -376,6 +378,25 @@ mod tests {
         assert_eq!(repair_input(&json!("{broken"), &schema), json!("{broken"));
         assert_eq!(repair_input(&json!("[]"), &schema), json!("[]"));
         assert_eq!(repair_input(&Value::Null, &schema), Value::Null);
+    }
+
+    /// tool-input-repair-integration.test.ts "keeps undeclared keys when a required key is missing so the error
+    /// shows them" (2.4.3, #66504).
+    #[test]
+    fn keeps_undeclared_keys_when_a_required_key_is_missing() {
+        let schema = with(
+            object(
+                json!({ "path": { "type": "string" }, "oldString": { "type": "string" }, "newString": { "type": "string" } }),
+                Some(json!(["path", "oldString", "newString"])),
+            ),
+            json!({ "additionalProperties": false }),
+        );
+        let wrong = json!({ "path": "a.ts", "old_string": "a", "new_string": "b" });
+        assert_eq!(repair_input(&wrong, &schema), wrong);
+        assert_eq!(
+            repair_input(&json!({ "path": "a.ts", "oldString": "a", "newString": "b", "extra": true }), &schema),
+            json!({ "path": "a.ts", "oldString": "a", "newString": "b" })
+        );
     }
 
     #[test]

@@ -45,7 +45,6 @@ pub mod job;
 pub mod instructions;
 pub mod integrations;
 pub mod permission;
-pub mod plan;
 pub mod plugin_request;
 pub mod plugins;
 pub mod policy;

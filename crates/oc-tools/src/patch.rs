@@ -189,10 +189,12 @@ fn parse_add(lines: &[String], start: usize, end: usize, path: &str) -> Result<(
             let reason = format!("Invalid Add File line for '{path}': expected a line starting with '+', got '{line}'");
             return Err(ParseError::InvalidHunk { line, line_number: index + 1, reason: Some(reason) });
         };
-        content.push(rest.to_string());
+        // Every + line is a whole line of the file, as in Codex, so a final empty + line is a blank last line (2.4.3,
+        // #66378).
+        content.push(format!("{rest}\n"));
         index += 1;
     }
-    Ok((content.join("\n"), index))
+    Ok((content.concat(), index))
 }
 
 fn unexpected(line: &str) -> String {
@@ -454,6 +456,15 @@ mod tests {
         v.iter().map(|x| x.to_string()).collect()
     }
 
+    /// patch.test.ts "keeps a final empty + line of an added file" (2.4.3, #66378).
+    #[test]
+    fn keeps_a_final_empty_plus_line_of_an_added_file() {
+        let add = |lines: &str| parse(&format!("*** Begin Patch\n*** Add File: a.md\n{lines}*** End Patch")).unwrap();
+        assert_eq!(add("+# Title\n+\n"), [Hunk::Add { path: "a.md".into(), contents: "# Title\n\n".into() }]);
+        assert_eq!(add("+\n"), [Hunk::Add { path: "a.md".into(), contents: "\n".into() }]);
+        assert_eq!(add(""), [Hunk::Add { path: "a.md".into(), contents: String::new() }]);
+    }
+
     #[test]
     fn parses_all_hunk_kinds() {
         let text = "*** Begin Patch\n*** Add File: hello.txt\n+Hello world\n*** Update File: src/app.py\n*** Move to: src/main.py\n@@ def greet():\n-print(\"Hi\")\n+print(\"Hello, world!\")\n*** Delete File: obsolete.txt\n*** End Patch";
@@ -461,7 +472,7 @@ mod tests {
         assert_eq!(
             hunks,
             vec![
-                Hunk::Add { path: "hello.txt".into(), contents: "Hello world".into() },
+                Hunk::Add { path: "hello.txt".into(), contents: "Hello world\n".into() },
                 Hunk::Update {
                     path: "src/app.py".into(),
                     move_path: Some("src/main.py".into()),

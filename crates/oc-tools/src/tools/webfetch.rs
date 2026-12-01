@@ -236,7 +236,7 @@ impl Tool for WebFetchTool {
         if let Some(t) = input.timeout {
             metadata.insert("timeout".into(), json!(t));
         }
-        super::assert(&ctx, "webfetch", vec![url.clone()], Some(vec!["*".into()]), Some(metadata.clone()))
+        super::assert(&ctx, "webfetch", vec![url.clone()], Some(crate::policy::site(&url)), Some(metadata.clone()))
             .await
             .map_err(super::perm(leaf.clone()))?;
         // Redirect targets only fail on a deny; they never ask.

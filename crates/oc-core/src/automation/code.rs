@@ -175,9 +175,9 @@ fn allow(action: &str, resource: &str) -> PermissionRule {
     PermissionRule { action: action.into(), resource: resource.into(), effect: Effect::Allow }
 }
 
-/// `scopedRules(rules, action)`: rules for `action` that name specific resources rather than `*`, in order.
+/// `Permission.Policy.scopedRules` (2.4.3): the live rules for `action` that name specific resources, in order.
 fn scoped_rules(rules: &[PermissionRule], action: &str) -> Vec<PermissionRule> {
-    rules.iter().filter(|r| r.resource != "*" && crate::wildcard::matches(action, &r.action)).cloned().collect()
+    oc_tools::policy::scoped_rules(rules, action)
 }
 
 /// `resolveCapabilities(scanned)`: the permission each registered Code Mode tool the program calls asks for, then the

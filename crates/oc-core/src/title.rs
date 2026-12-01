@@ -146,14 +146,14 @@ impl Engine {
         }) else {
             return Ok(());
         };
-        // An already titled session is renamed from the conversation so far.
-        let text = if is_untitled(&session) {
-            message_prompt(&first)
-        } else {
-            match crate::history::load(&self.app.db, session_id, crate::history::Boundary::Latest) {
-                Ok(messages) => conversation_text(&first_id, &first, &messages),
-                Err(_) => message_prompt(&first),
-            }
+        // An already titled session is renamed from the conversation so far, told its current title (2.4.3, #67135).
+        let current = session.title.as_deref().filter(|t| !t.is_empty() && !is_untitled(&session));
+        let text = match current {
+            None => message_prompt(&first, None),
+            Some(current) => match crate::history::load(&self.app.db, session_id, crate::history::Boundary::Latest) {
+                Ok(messages) => conversation_text(&first_id, &first, &messages, current),
+                Err(_) => message_prompt(&first, Some(current)),
+            },
         };
         // `context.selectTitle` reads only the title agent and the models, not the step's full context
         // (`context.select`: tools, MCP, skills, instructions), so the title request is not held behind that work.
@@ -277,12 +277,19 @@ pub fn lower_of(variants: &[&str], selected: Option<&str>) -> Option<String> {
 }
 
 // Framing the input as text to name keeps models from answering or carrying out the request instead.
-pub fn message_prompt(text: &str) -> String {
-    format!("Here is the first message of the conversation:\n\n<message>\n{text}\n</message>\n\nReply with only the title.")
+pub fn message_prompt(text: &str, current: Option<&str>) -> String {
+    let ask = match current {
+        Some(current) => format!("Current title: {}\nReply with only a different title.", truncate(current)),
+        None => "Reply with only the title.".into(),
+    };
+    format!("Here is the first message of the conversation:\n\n<message>\n{text}\n</message>\n\n{ask}")
 }
 
-pub fn conversation_prompt(text: &str) -> String {
-    format!("Here is the conversation so far:\n\n<conversation>\n{text}\n</conversation>\n\nReply with only the title.")
+pub fn conversation_prompt(text: &str, current: &str) -> String {
+    format!(
+        "Here is the conversation so far:\n\n<conversation>\n{text}\n</conversation>\n\nCurrent title: {}\nReply with only a different title.",
+        truncate(current)
+    )
 }
 
 fn utf16_len(s: &str) -> usize {
@@ -300,7 +307,7 @@ fn js_tail(s: &str, n: usize) -> String {
 }
 
 /// The re-title input for an already titled session: the original request and the newest conversation that fits.
-pub fn conversation_text(first_id: &str, first: &str, messages: &[Message]) -> String {
+pub fn conversation_text(first_id: &str, first: &str, messages: &[Message], current: &str) -> String {
     let js_trim = oc_tools::util::js::trim;
     let original = format!("Original request:\n{}", js_head(first, MAX_FIRST_MESSAGE_LENGTH));
     let recent = messages
@@ -325,14 +332,14 @@ pub fn conversation_text(first_id: &str, first: &str, messages: &[Message]) -> S
         .collect::<Vec<_>>()
         .join("\n\n");
     if recent.is_empty() {
-        return conversation_prompt(&original);
+        return conversation_prompt(&original, current);
     }
     let prefix = format!("{original}\n\nRecent conversation:\n");
-    let budget = MAX_CONTEXT_LENGTH as i64 - utf16_len(&conversation_prompt("")) as i64 - utf16_len(&prefix) as i64;
+    let budget = MAX_CONTEXT_LENGTH as i64 - utf16_len(&conversation_prompt("", current)) as i64 - utf16_len(&prefix) as i64;
     // `slice(-budget)`: a budget of zero or less keeps everything (or drops the first characters), never reached
     // with a first message cut to 2,000 characters.
     let tail = if budget > 0 { js_tail(&recent, budget as usize) } else { recent };
-    conversation_prompt(&format!("{prefix}{tail}"))
+    conversation_prompt(&format!("{prefix}{tail}"), current)
 }
 
 #[cfg(test)]
@@ -384,8 +391,12 @@ mod tests {
     #[test]
     fn title_inputs() {
         assert_eq!(
-            message_prompt("fix the bug"),
+            message_prompt("fix the bug", None),
             "Here is the first message of the conversation:\n\n<message>\nfix the bug\n</message>\n\nReply with only the title."
+        );
+        assert_eq!(
+            message_prompt("fix the bug", Some("Original title")),
+            "Here is the first message of the conversation:\n\n<message>\nfix the bug\n</message>\n\nCurrent title: Original title\nReply with only a different title."
         );
         let first = msg(json!({"type": "user", "id": "u1", "time": {"created": 1}, "text": "fix the bug"}));
         let answer = msg(json!({
@@ -396,17 +407,17 @@ mod tests {
         let later = msg(json!({"type": "user", "id": "u2", "time": {"created": 1}, "text": " now the docs\n"}));
         // Only the original request when nothing followed it.
         assert_eq!(
-            conversation_text("u1", "fix the bug", std::slice::from_ref(&first)),
-            "Here is the conversation so far:\n\n<conversation>\nOriginal request:\nfix the bug\n</conversation>\n\nReply with only the title."
+            conversation_text("u1", "fix the bug", std::slice::from_ref(&first), "Original title"),
+            "Here is the conversation so far:\n\n<conversation>\nOriginal request:\nfix the bug\n</conversation>\n\nCurrent title: Original title\nReply with only a different title."
         );
         assert_eq!(
-            conversation_text("u1", "fix the bug", &[first.clone(), answer.clone(), later.clone()]),
-            "Here is the conversation so far:\n\n<conversation>\nOriginal request:\nfix the bug\n\nRecent conversation:\nAssistant: Done.\n\nUser: now the docs\n</conversation>\n\nReply with only the title."
+            conversation_text("u1", "fix the bug", &[first.clone(), answer.clone(), later.clone()], "Original title"),
+            "Here is the conversation so far:\n\n<conversation>\nOriginal request:\nfix the bug\n\nRecent conversation:\nAssistant: Done.\n\nUser: now the docs\n</conversation>\n\nCurrent title: Original title\nReply with only a different title."
         );
         // The first message is cut to 2,000 characters and the newest conversation fills the rest of 8,000.
         let long_first = "f".repeat(3_000);
         let long_later = msg(json!({"type": "user", "id": "u2", "time": {"created": 1}, "text": "x".repeat(10_000)}));
-        let text = conversation_text("u1", &long_first, &[long_later]);
+        let text = conversation_text("u1", &long_first, &[long_later], "Original title");
         assert!(text.contains(&format!("Original request:\n{}\n\n", "f".repeat(2_000))));
         assert!(!text.contains(&"f".repeat(2_001)));
         assert_eq!(text.encode_utf16().count(), MAX_CONTEXT_LENGTH);
@@ -418,7 +429,7 @@ mod tests {
     fn clipped_regeneration_context_keeps_whole_characters() {
         let first = format!("x{}", "😀".repeat(1_500));
         let later = msg(json!({"type": "user", "id": "u2", "time": {"created": 1}, "text": format!("x{}", "😀".repeat(5_000))}));
-        let text = conversation_text("u1", &first, &[later]);
+        let text = conversation_text("u1", &first, &[later], "Original title");
         let length = text.encode_utf16().count();
         assert!(length <= 8_000 && length > 7_900, "{length}");
         assert!(text.contains(&format!("Original request:\nx{}\n\n", "😀".repeat(999))));

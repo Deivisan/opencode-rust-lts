@@ -14,6 +14,7 @@ pub mod jsdiff;
 pub mod mime;
 mod mime_db;
 pub mod patch;
+pub mod policy;
 pub mod registry;
 pub mod repair;
 pub mod ripgrep;

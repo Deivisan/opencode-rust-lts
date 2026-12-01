@@ -159,7 +159,7 @@ impl PatchTool {
             let target = self.resolve_target(ctx, hunk.path()).await?;
             match hunk {
                 Hunk::Add { contents, .. } => {
-                    let content = if contents.ends_with('\n') || contents.is_empty() { contents.clone() } else { format!("{contents}\n") };
+                    let content = contents.clone();
                     let after = bom::split(&content).text;
                     updates.insert(target.absolute.clone(), Some(content.clone()));
                     prepared.push(Prepared { op: Op::Add, target, content, before: String::new(), after, move_target: None });

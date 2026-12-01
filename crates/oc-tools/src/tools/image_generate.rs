@@ -193,7 +193,7 @@ impl ImageGenerateTool {
             let mut metadata = Metadata::new();
             metadata.insert("url".into(), json!(source));
             ctx.host
-                .ask_permission(ctx.permission("webfetch", vec![source.to_string()], Some(vec!["*".into()]), Some(metadata)))
+                .ask_permission(ctx.permission("webfetch", vec![source.to_string()], Some(crate::policy::site(source)), Some(metadata)))
                 .await
                 .map_err(|e| e.into_tool_error(LEAF))?;
             let too_large = || ToolError::new(format!("{source} is larger than 20 MiB."));

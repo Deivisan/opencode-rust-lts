@@ -36,6 +36,10 @@ pub struct Agent {
     pub request: Request,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub system: Option<String>,
+    /// 2.4.3: added to the default prompt while the agent is selected, without replacing it like `system`
+    /// (the `core/agent` instruction source, [`crate::instructions::agent_source`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub instructions: Option<Instructions>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub description: Option<String>,
     pub mode: Mode,
@@ -45,6 +49,15 @@ pub struct Agent {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub steps: Option<u32>,
     pub permissions: Ruleset,
+}
+
+/// `Agent.Info.instructions`: a string is introduced as this agent's instructions, and core says when they stop
+/// applying; `{selected, unselected}` sends both texts exactly as written.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum Instructions {
+    Text(String),
+    Texts { selected: String, unselected: String },
 }
 
 fn rule(action: &str, resource: &str, effect: Effect) -> PermissionRule {
@@ -60,6 +73,7 @@ impl Agent {
             model: None,
             request: Request::default(),
             system: None,
+            instructions: None,
             description: None,
             mode: Mode::Primary,
             hidden: false,
@@ -157,6 +171,7 @@ impl Agents {
             i.name = "Plan".into();
             i.description = Some("Read-only agent for exploring the codebase and planning work before implementation.".into());
             i.mode = Mode::Primary;
+            i.instructions = Some(Instructions::Texts { selected: plan_selected(home), unselected: PLAN_UNSELECTED.into() });
             i.permissions.extend([
                 rule("question", "*", Allow),
                 rule("edit", "*", Deny),
@@ -199,9 +214,36 @@ impl Agents {
     }
 }
 
-pub const PLAN_ENTER: &str = "<system-update>\nYou are in Plan mode. Discuss the plan with the user directly in the conversation. Do not create or update plan files unless the user explicitly asks you to; when they do, write them only in:\n${directory}\n\nDo not modify any other files or ask a subagent to do so.\n\nYou remain in Plan mode until the user switches agents. If the user asks you to implement changes, do not do so. Tell them they need to switch agents.\n</system-update>";
-pub const PLAN_LEAVE: &str = "<system-update>\nYou are NO LONGER in Plan mode. The previous Plan restrictions no longer apply. Any Plan mode instructions from earlier in this conversation are no longer active.\n</system-update>";
+/// 2.4.3 `plugin/plan.ts`: Plan mode is the plan agent's instructions, not synthetic reminder messages.
+pub const PLAN_SELECTED: &str = "You are in Plan mode. Discuss the plan with the user directly in the conversation. Do not create or update plan files unless the user explicitly asks you to; when they do, write them only in:\n${directory}\n\nDo not modify any other files or ask a subagent to do so.\n\nYou remain in Plan mode until the user switches agents. If the user asks you to implement changes, do not do so. Tell them they need to switch agents.";
+pub const PLAN_UNSELECTED: &str = "You are no longer the Plan agent, so you are NO LONGER in Plan mode. The previous Plan restrictions no longer apply. Any Plan mode instructions from earlier in this conversation are no longer active.";
 
-pub fn plan_enter(home: &std::path::Path) -> String {
-    PLAN_ENTER.replace("${directory}", &plan_dir(home).display().to_string())
+pub fn plan_selected(home: &std::path::Path) -> String {
+    PLAN_SELECTED.replace("${directory}", &plan_dir(home).display().to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// plan.test.ts "gives the plan agent its own enter and leave texts without replacing its prompt" (2.4.3, #63669).
+    #[test]
+    fn plan_mode_is_the_plan_agents_instructions() {
+        let home = std::path::Path::new("/home/plan-test");
+        let agents = Agents::builtin(home);
+        let plan = &agents.items["plan"];
+        assert_eq!(plan.system, None);
+        let Some(Instructions::Texts { selected, unselected }) = &plan.instructions else { panic!("{:?}", plan.instructions) };
+        assert!(selected.starts_with("You are in Plan mode"));
+        assert!(selected.contains("Do not create or update plan files unless the user explicitly asks you to"));
+        assert!(selected.contains(&plan_dir(home).display().to_string()));
+        assert!(selected.contains("Do not modify any other files"));
+        assert!(unselected.contains("You are no longer the Plan agent, so you are NO LONGER in Plan mode"));
+        // Visible in the agent list, after `system`.
+        let value = serde_json::to_value(plan).unwrap();
+        let keys: Vec<&String> = value.as_object().unwrap().keys().collect();
+        assert_eq!(keys, ["id", "name", "request", "instructions", "description", "mode", "hidden", "permissions"]);
+        assert_eq!(serde_json::from_value::<Agent>(value).unwrap(), *plan);
+        assert!(serde_json::to_value(&agents.items["build"]).unwrap().get("instructions").is_none());
+    }
 }

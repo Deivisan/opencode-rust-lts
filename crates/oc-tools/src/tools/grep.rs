@@ -8,7 +8,7 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 
 use crate::file_access;
-use crate::ripgrep::{GrepInput, Ripgrep, RipgrepError};
+use crate::ripgrep::{GrepInput, MAX_LINE_CHARS, MAX_SUBMATCHES, Ripgrep, RipgrepError};
 use crate::tool::{DefinitionContext, ErrorCause, Tool, ToolContext, ToolDefinition, ToolError, ToolOptions, ToolResult, decode, meta};
 use crate::util;
 use crate::validate::{Issue, PathSegment};
@@ -29,30 +29,61 @@ pub struct DisplayMatch {
     pub path: String,
     pub line: u64,
     pub text: String,
+    /// How many submatches rg reported (at most [`MAX_SUBMATCHES`]).
+    pub submatches: usize,
+}
+
+/// `note(match)` (2.4.3, #67042): a line longer than the limit is previewed as a window around its first match, which
+/// can hide the others.
+fn note(m: &DisplayMatch) -> String {
+    if m.submatches < 2 || util::js::utf16_len(&m.text) <= MAX_LINE_CHARS {
+        return String::new();
+    }
+    let count = if m.submatches < MAX_SUBMATCHES { m.submatches.to_string() } else { format!("{}+", m.submatches) };
+    format!(" ({count} matches, showing the first)")
+}
+
+fn notice(shown: usize) -> String {
+    format!("(Results are truncated: showing first {shown} results. Consider using a more specific path or pattern.)")
+}
+
+/// `render(matches, truncated, maxBytes)` (2.4.3, #67060): whole matches up to the tool output byte limit, leaving
+/// room for the truncation notice. Returns the content and whether it is truncated.
+pub fn render(matches: &[DisplayMatch], truncated: bool, max_bytes: usize) -> (String, bool) {
+    let mut lines = vec![if matches.is_empty() { "No matches found".to_string() } else { format!("Found {} matches", matches.len()) }];
+    let budget = max_bytes as i64 - format!("\n\n{}", notice(matches.len())).len() as i64;
+    let mut bytes = lines[0].len() as i64;
+    let mut current: Option<&str> = None;
+    let mut shown = 0;
+    for m in matches {
+        let mut next = Vec::new();
+        if current != Some(m.path.as_str()) {
+            if current.is_some() {
+                next.push(String::new());
+            }
+            next.push(format!("{}:", m.path));
+        }
+        next.push(format!("  Line {}{}: {}", m.line, note(m), m.text));
+        let size: i64 = next.iter().map(|line| line.len() as i64 + 1).sum();
+        if bytes + size > budget {
+            break;
+        }
+        bytes += size;
+        lines.extend(next);
+        current = Some(&m.path);
+        shown += 1;
+    }
+    let cut = truncated || shown < matches.len();
+    if cut {
+        lines.push(String::new());
+        lines.push(notice(shown));
+    }
+    (lines.join("\n"), cut)
 }
 
 /// `toModelContent(matches, truncated)`.
 pub fn to_model_content(matches: &[DisplayMatch], truncated: bool) -> String {
-    let mut lines = vec![if matches.is_empty() { "No matches found".to_string() } else { format!("Found {} matches", matches.len()) }];
-    let mut current = String::new();
-    for m in matches {
-        if current != m.path {
-            if !current.is_empty() {
-                lines.push(String::new());
-            }
-            current = m.path.clone();
-            lines.push(format!("{}:", m.path));
-        }
-        lines.push(format!("  Line {}: {}", m.line, m.text));
-    }
-    if truncated {
-        lines.push(String::new());
-        lines.push(format!(
-            "(Results are truncated: showing first {} results. Consider using a more specific path or pattern.)",
-            matches.len()
-        ));
-    }
-    lines.join("\n")
+    render(matches, truncated, crate::tool_output::MAX_BYTES).0
 }
 
 #[derive(Deserialize)]
@@ -169,9 +200,11 @@ impl Tool for GrepTool {
                 path: util::resolve(&ctx.directory, &relative).to_string_lossy().into_owned(),
                 line: m.line,
                 text: m.text.clone(),
+                submatches: m.submatches.len(),
             });
         }
-        Ok(ToolResult::text(to_model_content(&display, truncated))
+        let (content, truncated) = render(&display, truncated, ctx.config.max_bytes());
+        Ok(ToolResult::text(content)
             .with_output(Value::Array(output))
             .with_metadata(meta(vec![("matches", json!(matches.len())), ("truncated", json!(truncated))])))
     }
@@ -183,13 +216,29 @@ mod tests {
 
     #[test]
     fn formats_groups() {
-        let m = |p: &str, l: u64, t: &str| DisplayMatch { path: p.into(), line: l, text: t.into() };
+        let m = |p: &str, l: u64, t: &str| DisplayMatch { path: p.into(), line: l, text: t.into(), submatches: 1 };
         let text = to_model_content(&[m("/r/a.ts", 1, "x\n"), m("/r/a.ts", 3, "y\n"), m("/r/b.ts", 2, "z\n")], true);
         assert_eq!(
             text,
             "Found 3 matches\n/r/a.ts:\n  Line 1: x\n\n  Line 3: y\n\n\n/r/b.ts:\n  Line 2: z\n\n\n(Results are truncated: showing first 3 results. Consider using a more specific path or pattern.)"
         );
         assert_eq!(to_model_content(&[], false), "No matches found");
+    }
+
+    /// ripgrep.test.ts "truncates oversized lines" (2.4.3, #67042, #67060): a preview that hides other matches says
+    /// so, and output stops at whole matches at the byte limit.
+    #[test]
+    fn notes_hidden_matches_and_caps_output() {
+        let text = format!("...{}Cloudflare{}...", "y".repeat(1_000), "y".repeat(990));
+        let m = |submatches: usize| DisplayMatch { path: "/r/generated.ts".into(), line: 2, text: text.clone(), submatches };
+        assert!(to_model_content(&[m(2)], false).contains(&format!("  Line 2 (2 matches, showing the first): ...{}Cloudflare", "y".repeat(1_000))));
+        assert!(to_model_content(&[m(100)], false).contains("  Line 2 (100+ matches, showing the first): "));
+        assert!(to_model_content(&[m(1)], false).contains("  Line 2: ..."));
+        let many: Vec<DisplayMatch> = (0..100).map(|_| m(2)).collect();
+        let capped = to_model_content(&many, false);
+        assert!(capped.len() <= 50 * 1024);
+        assert!(capped.ends_with("(Results are truncated: showing first 24 results. Consider using a more specific path or pattern.)"), "{capped}");
+        assert_eq!(render(&many, false, 4_096).1, true);
     }
 
     #[test]

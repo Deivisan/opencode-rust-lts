@@ -207,34 +207,12 @@ pub fn prefix(tokens: &[String]) -> Vec<String> {
 
 /// `ShellSelect.name`
 pub fn shell_name(shell: &str) -> String {
-    if cfg!(windows) {
-        let normalized = windows_path(shell).replace('\\', "/");
-        let base = normalized.rsplit('/').next().unwrap_or("");
-        let stem = match base.rfind('.') {
-            Some(dot) if dot > 0 => &base[..dot],
-            _ => base,
-        };
-        return stem.to_lowercase();
-    }
-    let trimmed = shell.trim_end_matches('/');
-    trimmed.rsplit('/').next().unwrap_or("").to_lowercase()
+    super::select::name(shell)
 }
 
 /// `ShellSelect.ps`
 pub fn is_powershell(shell: &str) -> bool {
     matches!(shell_name(shell).as_str(), "powershell" | "pwsh")
-}
-
-fn windows_path(p: &str) -> String {
-    static DRIVE_COLON: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^/([a-zA-Z]):(?:[\\/]|$)").unwrap());
-    static DRIVE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^/([a-zA-Z])(?:/|$)").unwrap());
-    static CYGDRIVE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^/cygdrive/([a-zA-Z])(?:/|$)").unwrap());
-    static MNT: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^/mnt/([a-zA-Z])(?:/|$)").unwrap());
-    let mut out = p.to_string();
-    for re in [&*DRIVE_COLON, &*DRIVE, &*CYGDRIVE, &*MNT] {
-        out = re.replace(&out, |c: &regex::Captures| format!("{}:/", c[1].to_uppercase())).into_owned();
-    }
-    out
 }
 
 /// Mirrors `ShellParse.scan`: the portable scanner's commands, with permission resources, saved prefixes and the

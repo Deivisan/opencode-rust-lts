@@ -14,8 +14,9 @@ use crate::tool::{DefinitionContext, Tool, ToolContext, ToolDefinition, ToolErro
 /// The tools a location without them registers instead of hiding (`if (fullCodeMode) return`).
 pub const HIDDEN: &[&str] = &["glob", "grep", "webfetch"];
 
-/// `read`'s description in Code Mode, which attaches media to the `execute` result instead of numbering lines.
-pub const READ_DESCRIPTION: &str = "Read the contents of a file or directory. Supports text files, images, and PDFs. Reading an image or PDF automatically attaches it to the execute result, even if the program doesn't return or print the media reference. Use offset and limit to read large files or directories in sections. Prefer one larger read over many small slices, and use grep to find specific content in large files.";
+/// `read`'s description in Code Mode (2.4.3, #65732, #66927), which attaches media to the `execute` result instead of
+/// numbering lines.
+pub const READ_DESCRIPTION: &str = "Read a file or directory: text, images, and PDFs. An image or PDF is attached to the execute result even if the program doesn't return it. A call returns one page, at most 2000 lines or 50 KB, and `next` is where the following page starts. Use `Bun.file` to read files without these limits.";
 
 /// The Code Mode registration of a built-in tool, or `None` for a tool that stays direct.
 pub fn variant(tool: &Arc<dyn Tool>) -> Option<Arc<dyn Tool>> {

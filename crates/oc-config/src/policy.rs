@@ -17,10 +17,22 @@ pub fn wildcard_match(input: &str, pattern: &str) -> bool {
 /// Actions whose resources are file paths (`Permission.pathActions`).
 pub const PATH_ACTIONS: [&str; 3] = ["external_directory", "read", "edit"];
 
-/// `Permission.ignoresCase(action)` (2.4.1, #64626): macOS volumes ignore case by default, so `.OPENCODE/x` opens
-/// `.opencode/x`; rules for file paths must match it too.
-pub fn ignores_case(action: &str) -> bool {
-    cfg!(target_os = "macos") && PATH_ACTIONS.contains(&action)
+/// `Permission.ignoresCase(action, resource)` (2.4.1, #64626): macOS volumes ignore case by default, so `.OPENCODE/x`
+/// opens `.opencode/x`; rules for file paths must match it too. 2.4.3 (#66912): a Windows machine's paths
+/// (`win:C:/…`, `win://server/…`) ignore case too, whatever this server runs on.
+pub fn ignores_case(action: &str, resource: &str) -> bool {
+    PATH_ACTIONS.contains(&action) && (cfg!(target_os = "macos") || windows_machine_path(resource))
+}
+
+/// `/^[a-z][a-z0-9-]{1,62}:(?:[A-Za-z]:\/|\/\/)/`
+fn windows_machine_path(resource: &str) -> bool {
+    let Some((name, rest)) = resource.split_once(':') else { return false };
+    let mut chars = name.chars();
+    let name_ok = chars.next().is_some_and(|c| c.is_ascii_lowercase())
+        && (2..=63).contains(&name.len())
+        && chars.all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-');
+    let b = rest.as_bytes();
+    name_ok && (rest.starts_with("//") || (b.len() >= 2 && b[0].is_ascii_alphabetic() && b[1] == b':' && b.get(2) == Some(&b'/')))
 }
 
 /// `Wildcard.match(input, pattern, ignoreCase)`: Windows always matches without case; `ignore_case` extends that to
@@ -172,10 +184,10 @@ pub fn connect_denial<'a>(policies: &'a [Statement], id: &str) -> Option<&'a Sta
 /// `` `${action}:${resource}` ``; the caller turns the effect into `deny` with this message.
 /// Policies never grant.
 pub fn tool_denial<'a>(policies: &'a [Statement], action: &str, resources: &[String]) -> Option<&'a Statement> {
-    let ignore_case = ignores_case(action);
     resources
         .iter()
         .map(|r| {
+            let ignore_case = ignores_case(action, r);
             let resource = format!("{action}:{r}");
             policies.iter().rev().find(|p| p.action == PolicyAction::ToolUse && wildcard_match_case(&resource, &p.resource, ignore_case))
         })

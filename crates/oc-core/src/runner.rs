@@ -166,7 +166,6 @@ impl Engine {
     pub fn install(self: &Arc<Self>) {
         let driver: Arc<dyn Driver> = Arc::new(ExecutionDriver { engine: self.clone(), report: Default::default() });
         if self.app.coordinator.set(crate::coordinator::Coordinator::new(driver)).is_ok() {
-            crate::plan::spawn(self.app.clone());
             self.goal_spawn();
             // The warming plugin pings through this engine and learns of request ends and deletions from the bus.
             self.app.plugins.warming.set_generator(Arc::new(crate::warming::EngineGenerator(Arc::downgrade(self))));
@@ -618,6 +617,8 @@ impl Engine {
         sources.insert(1, crate::reference::source(&references));
         // CodeMode catalog is the most shared source.
         sources.insert(0, crate::codemode::instruction_source(&snapshot));
+        // Last: it changes whenever the user switches agents, so the sources above stay cached.
+        sources.push(instructions::agent_source(&agent));
         Ok(Selected { session, location, agents, agent, permissions, snapshot, sources: Arc::new(sources), skills, mcp })
     }
 

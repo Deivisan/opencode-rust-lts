@@ -160,7 +160,7 @@ impl VideoGenerateTool {
             let mut metadata = Metadata::new();
             metadata.insert("url".into(), json!(value));
             ctx.host
-                .ask_permission(ctx.permission("webfetch", vec![value.to_string()], Some(vec!["*".into()]), Some(metadata)))
+                .ask_permission(ctx.permission("webfetch", vec![value.to_string()], Some(crate::policy::site(value)), Some(metadata)))
                 .await
                 .map_err(|e| e.into_tool_error(LEAF))?;
             let mime = url_type(value);

@@ -390,7 +390,7 @@ async fn external_directory_request() {
     assert_eq!(requests[1].resources, vec![path.replace('\\', "/")]);
     assert_eq!(ok.metadata.as_ref().unwrap()["truncated"], json!(false));
     // tool-read.test.ts (2.3.1, #64361): whole-file text is the `text` shape.
-    assert_eq!(ok.output, Some(json!({"type": "text", "content": "data\n", "offset": 1, "lineCount": 1})));
+    assert_eq!(ok.output, Some(json!({"type": "text", "content": "data\n", "offset": 1})));
 }
 
 // tool-read.test.ts "rejects a zero limit before reading" (2.3.1, #63808).
@@ -406,7 +406,7 @@ async fn read_rejects_a_zero_limit_before_reading() {
     // A bounded page reports itself truncated in the metadata.
     std::fs::write(dir.path().join("lines.txt"), "one\ntwo\nthree\n").unwrap();
     let ok = run(&tools::read::ReadTool, json!({"path": "lines.txt", "limit": 1}), ctx).await.unwrap();
-    assert_eq!(ok.output, Some(json!({"type": "text", "content": "one", "offset": 1, "lineCount": 1, "next": 2})));
+    assert_eq!(ok.output, Some(json!({"type": "text", "content": "one", "offset": 1, "next": 2})));
     assert_eq!(ok.metadata.unwrap()["truncated"], json!(true));
 }
 
@@ -499,6 +499,9 @@ async fn webfetch_drops_the_fragment_and_rejects_credentials() {
     let request = host.requests.lock()[0].clone();
     assert_eq!(request.resources, vec![format!("http://127.0.0.1:{port}/")]);
     assert_eq!(request.metadata.as_ref().unwrap()["url"], json!(url));
+    // 2.4.3 (#66000): "Allow always" saves the site, not every URL.
+    let site = format!("http://127.0.0.1:{port}");
+    assert_eq!(request.save, Some(vec![site.clone(), format!("{site}/*")]));
     // 2.3.2 (#64534): the structured output no longer repeats the `url` and `format` it was called with.
     assert_eq!(ok.output.as_ref().unwrap(), &json!({"contentType": "text/plain", "output": "ok"}));
 

@@ -626,7 +626,7 @@ fn patch_previews(input: &Value, cwd: &str) -> Option<Vec<Value>> {
             let path = absolutize(hunk.path(), cwd);
             match hunk {
                 Hunk::Add { contents, .. } => {
-                    let new_text = if contents.ends_with('\n') || contents.is_empty() { contents.clone() } else { format!("{contents}\n") };
+                    let new_text = contents.clone();
                     Some(diff_item(&path, None, &new_text))
                 }
                 Hunk::Delete { .. } => Some(diff_item(&path, Some(&read_text(&path)?), "")),

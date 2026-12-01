@@ -69,6 +69,8 @@ fn report_content(version: &str, channel: &str, plugins: &[String]) -> String {
         format!("- Terminal: {terminal}"),
         format!("- Shell: {shell}"),
         format!("- Active plugins: {}", if sorted.is_empty() { "None found in config".to_string() } else { sorted.join(", ") }),
+        // 2.4.3 (#66290): `Global.Path.log`.
+        format!("- Log directory: {}", oc_util::Global::resolve().log.display()),
     ]
     .join("\n")
 }

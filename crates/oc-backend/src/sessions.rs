@@ -1,6 +1,6 @@
 //! `session.*` operations (`packages/server/src/handlers/session.ts` over `core/src/session.ts`).
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::sync::Arc;
 
 use indexmap::IndexMap;
@@ -599,16 +599,8 @@ impl Engine {
     /// announces itself once the drain yields, and its directory is returned to finish that boot.
     pub async fn move_session_from(&self, id: &str, body: api::SessionMoveBody, running: bool) -> Result<Option<String>, ApiError> {
         let session = self.session(id)?;
-        let value = body.directory.trim();
-        let home = self.home().to_path_buf();
-        let expanded = if value == "~" {
-            home
-        } else if let Some(rest) = value.strip_prefix("~/") {
-            home.join(rest)
-        } else {
-            PathBuf::from(value)
-        };
-        let directory = oc_git::paths::resolve(Path::new(&session.location.directory), &expanded);
+        // Resolved like a tool's path: `~`, `~/` and, on Windows, `~\` expand to the home directory (2.4.3, #66269).
+        let directory = oc_tools::file_access::resolve_path(Path::new(&session.location.directory), body.directory.trim(), self.home());
         let dir_s = directory.display().to_string();
         let Ok(meta) = std::fs::metadata(&directory) else {
             return Err(ApiError::invalid_request(format!("Directory does not exist: {dir_s}")));
@@ -654,6 +646,27 @@ impl Engine {
             }
         }
         self.wake(id, Scope::Input);
+        // Its subagents in the same workspace move with it (2.4.3, #66215); one that can't is left where it is.
+        let children: Vec<(String, Option<String>)> = self
+            .app
+            .db
+            .with(|c| {
+                let mut s = c.prepare(
+                    "SELECT id, workspace_id FROM session_v2 WHERE directory = ? AND parent_id = ? ORDER BY time_updated DESC, id DESC",
+                )?;
+                let rows = s.query_map(rusqlite::params![session.location.directory, id], |r| Ok((r.get(0)?, r.get(1)?)))?.collect();
+                rows
+            })
+            .map_err(defect)?;
+        for (child, workspace) in children {
+            if workspace != session.location.workspace_id {
+                continue;
+            }
+            let body = api::SessionMoveBody { directory: dir_s.clone(), delivery: body.delivery.clone() };
+            if let Err(error) = Box::pin(self.move_session_from(&child, body, running)).await {
+                tracing::warn!(session = child, ?error, "session move did not reach child");
+            }
+        }
         Ok((running && self.locations.activating(&dir_s)).then_some(dir_s))
     }
 

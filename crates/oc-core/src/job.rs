@@ -875,27 +875,23 @@ pub fn format_body(body: &str, child_session_id: &str, background: &[Value]) -> 
     if background.is_empty() {
         return body.to_string();
     }
-    let field = |item: &Value, key: &str| item.get(key).and_then(Value::as_str).unwrap_or_default().to_string();
-    let lines: Vec<String> = background
-        .iter()
-        .map(|item| {
-            let session = field(item, "sessionID");
-            let elsewhere = if session != child_session_id { format!(", in {session}") } else { String::new() };
-            match item.get("kind").and_then(Value::as_str) {
-                Some("codemode") => format!("- Code Mode script ({}{elsewhere})", field(item, "jobID")),
-                Some("shell") => format!("- shell ({}{elsewhere}): {}", field(item, "shellID"), clean(&field(item, "command"))),
-                Some("image") => format!("- image ({}{elsewhere}): {}", field(item, "model"), field(item, "path")),
-                Some("video") => format!("- video ({}{elsewhere})", field(item, "path")),
-                _ => format!(
-                    "- subagent ({}, sessionID: {}): {}",
-                    field(item, "agent"),
-                    field(item, "childSessionID"),
-                    clean(&field(item, "description"))
-                ),
-            }
-        })
-        .collect();
+    let lines: Vec<String> = background.iter().map(|item| background_line(item, child_session_id)).collect();
     format!("{body}{STILL_RUNNING}{}", lines.join("\n"))
+}
+
+/// `SubagentCompletion.line`: one running background item as a list line, naming the session it runs in when that
+/// is not `owner`.
+pub fn background_line(item: &Value, owner: &str) -> String {
+    let field = |key: &str| item.get(key).and_then(Value::as_str).unwrap_or_default().to_string();
+    let session = field("sessionID");
+    let elsewhere = if session != owner { format!(", in {session}") } else { String::new() };
+    match item.get("kind").and_then(Value::as_str) {
+        Some("codemode") => format!("- Code Mode script ({}{elsewhere})", field("jobID")),
+        Some("shell") => format!("- shell ({}{elsewhere}): {}", field("shellID"), clean(&field("command"))),
+        Some("image") => format!("- image ({}{elsewhere}): {}", field("model"), field("path")),
+        Some("video") => format!("- video ({}{elsewhere})", field("path")),
+        _ => format!("- subagent ({}, sessionID: {}): {}", field("agent"), field("childSessionID"), clean(&field("description"))),
+    }
 }
 
 /// The `<background-result kind="subagent">` notice `SubagentCompletion.deliver` admits in the parent.

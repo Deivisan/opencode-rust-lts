@@ -183,8 +183,9 @@ async fn git_discover(dot_git: &Path) -> (Option<Resolved>, bool) {
             }
         }
     };
+    // 2.4.3 (#67144): an unborn repository is identified by its directory, not `global`.
     let resolved = Resolved {
-        id: id.unwrap_or_else(|| GLOBAL.into()),
+        id: id.unwrap_or_else(|| directory_id(&oc_util::fs::canonicalize(&canonical).unwrap_or(canonical.clone()))),
         previous,
         directory: repo.worktree.clone(),
         canonical,
@@ -226,6 +227,11 @@ async fn git_lookup(dot_git: &Path) -> Option<Resolved> {
     resolved
 }
 
+/// `directoryID`: the project ID of a directory without a resolvable repository identity.
+pub fn directory_id(directory: &Path) -> String {
+    hash::fast(format!("directory:{}", directory.display()))
+}
+
 pub async fn resolve(input: &Path) -> Resolved {
     let directory = oc_util::fs::canonicalize(input).unwrap_or_else(|_| input.to_path_buf());
     let native = find_vcs(&directory);
@@ -258,7 +264,7 @@ pub async fn resolve(input: &Path) -> Resolved {
             }
         };
         return Resolved {
-            id: id.unwrap_or_else(|| GLOBAL.into()),
+            id: id.unwrap_or_else(|| directory_id(&worktree)),
             previous,
             canonical: worktree.clone(),
             directory: worktree,
@@ -266,7 +272,7 @@ pub async fn resolve(input: &Path) -> Resolved {
         };
     }
     Resolved {
-        id: hash::fast(format!("directory:{}", directory.display())),
+        id: directory_id(&directory),
         previous: None,
         canonical: directory.clone(),
         directory,
@@ -331,7 +337,7 @@ mod tests {
 
     // Mercurial cases of `packages/core/test/project.test.ts`.
     mod mercurial {
-        use super::super::{GLOBAL, resolve};
+        use super::super::{GLOBAL, directory_id, resolve};
         use std::path::{Path, PathBuf};
         use std::process::Command;
 
@@ -396,12 +402,36 @@ mod tests {
         }
 
         #[tokio::test]
-        async fn returns_global_id_for_unreadable_mercurial_metadata() {
+        async fn returns_directory_project_for_unreadable_mercurial_metadata() {
             let (_dir, root) = tmp();
             std::fs::create_dir(root.join(".hg")).unwrap();
             let result = resolve(&root).await;
             assert_eq!(result.vcs, Some(super::super::Vcs::Hg { store: root.join(".hg") }));
-            assert_eq!(result.id, GLOBAL);
+            assert_eq!(result.id, directory_id(&root));
+            assert_ne!(result.id, GLOBAL);
+        }
+
+        /// project.test.ts "returns deterministic directory project for git repo with no commits and no remote"
+        /// (2.4.3, #67144).
+        #[tokio::test]
+        async fn returns_a_directory_project_for_an_unborn_git_repository() {
+            if std::process::Command::new("git").arg("--version").output().is_err() {
+                return;
+            }
+            let (_dir, root) = tmp();
+            let (first, second) = (root.join("first"), root.join("second"));
+            for dir in [&first, &second] {
+                std::fs::create_dir(dir).unwrap();
+                run("git", dir, &["init", "-q"]);
+            }
+            let result = resolve(&first).await;
+            let other = resolve(&second).await;
+            assert_eq!(result.id, directory_id(&first));
+            assert_ne!(result.id, GLOBAL);
+            assert_ne!(other.id, result.id);
+            assert_eq!((result.directory.as_path(), result.canonical.as_path()), (first.as_path(), first.as_path()));
+            assert_eq!(result.previous, None);
+            assert_eq!(result.vcs.unwrap().kind(), "git");
         }
 
         #[tokio::test]
@@ -411,7 +441,7 @@ mod tests {
             }
             let (_dir, root) = tmp();
             run("hg", &root, &["init"]);
-            assert_eq!(resolve(&root).await.id, GLOBAL);
+            assert_eq!(resolve(&root).await.id, directory_id(&root));
             std::fs::write(root.join("a.txt"), "a\n").unwrap();
             run("hg", &root, &["commit", "-q", "-A", "-m", "root", "-u", "test"]);
             let node = run("hg", &root, &["log", "-r", "0", "-T", "{node}"]);
@@ -661,7 +691,14 @@ pub fn persist(bus: &Bus, project: &Resolved) -> anyhow::Result<()> {
             })
             .map(|(id, _)| id)
             .collect();
-        worktree_resolved(bus, &project.id, &dir_s, project.previous.as_deref().unwrap_or(GLOBAL), &adopted, strategy)?;
+        // The directory's previous identity: its directory ID, or `global` when that is the project's own ID (2.4.3).
+        let directory_previous = directory_id(&resolved);
+        let previous = match project.previous.as_deref() {
+            Some(previous) => previous,
+            None if project.id == directory_previous => GLOBAL,
+            None => &directory_previous,
+        };
+        worktree_resolved(bus, &project.id, &dir_s, previous, &adopted, strategy)?;
     }
     Ok(())
 }
