@@ -191,7 +191,17 @@ def _seed(ctx, remote, access="old", refresh="ref-1"):
     value = {"type": "oauth", "methodID": iid, "access": access, "refresh": refresh, "expires": 1,
              "metadata": {"serverUrl": remote.url, "tokenType": "Bearer", "issuer": remote.base,
                           "client": {"client_id": "dyn-client", "issuer": remote.base}}}
-    ctx.call("credential.create", "POST", "/api/credential", {"integrationID": iid, "label": NAME, "value": value})
+    _create(ctx, iid, value)
+
+
+def _create(ctx, iid, value):
+    """Stores a login. The response lists the row as it is once stored, and a connection may already have refreshed
+    it by then (both binaries re-read it after the create), so only the row's identity is recorded; `_credentials`
+    records its value once things settle."""
+    status, data = ctx.call("credential.create", "POST", "/api/credential",
+                            {"integrationID": iid, "label": NAME, "value": value}, record=False)
+    row = (data or {}).get("data", {}) if isinstance(data, dict) else {}
+    ctx.rec("credential.create", {"status": status, "data": {k: row.get(k) for k in ("id", "integrationID", "label", "active")}})
 
 
 def _credentials(ctx, label, remote):

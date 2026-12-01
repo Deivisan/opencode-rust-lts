@@ -10,7 +10,7 @@ import json
 import time
 import urllib.parse
 
-from parity.mcp227 import (NAME, _attempt, _attempt_status, _complete, _credentials, _start, _statuses,
+from parity.mcp227 import (NAME, _attempt, _attempt_status, _complete, _create, _credentials, _start, _statuses,
                            _wait_status, fake, integration_id)
 from parity.registry import scenario
 
@@ -21,7 +21,7 @@ def _seed(ctx, remote, expires, metadata=None, access="old", refresh="ref-1"):
             "client": {"client_id": "dyn-client", "issuer": remote.base}}
     meta.update(metadata or {})
     value = {"type": "oauth", "methodID": iid, "access": access, "refresh": refresh, "expires": expires, "metadata": meta}
-    ctx.call("credential.create", "POST", "/api/credential", {"integrationID": iid, "label": NAME, "value": value})
+    _create(ctx, iid, value)
 
 
 def _bearers(remote):

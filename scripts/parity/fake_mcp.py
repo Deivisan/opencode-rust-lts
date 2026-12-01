@@ -43,6 +43,9 @@ for arg in sys.argv[1:]:
         import time
         time.sleep(float(arg.split("=", 1)[1]))
 FRAMING = "--framing" in sys.argv[1:]
+# `--prompts`: offers `explain` (a required `topic`, an optional `depth`) answering with text, an embedded text resource
+# and a blob, and refusing the topic `rejected` with a JSON-RPC error.
+PROMPTS = "--prompts" in sys.argv[1:]
 
 
 def send(message):
@@ -65,7 +68,7 @@ for line in sys.stdin:
     if method == "initialize":
         send({"jsonrpc": "2.0", "id": mid, "result": {
             "protocolVersion": msg.get("params", {}).get("protocolVersion", "2025-11-25"),
-            "capabilities": {"tools": {}},
+            "capabilities": {"tools": {}, "prompts": {}} if PROMPTS else {"tools": {}},
             "serverInfo": {"name": "fake", "version": "1.0.0"}}})
         if FRAMING:
             sys.stdout.write("not json\n")
@@ -78,6 +81,20 @@ for line in sys.stdin:
             sys.stdout.flush()
             continue
         send({"jsonrpc": "2.0", "id": mid, "result": {"content": [{"type": "text", "text": "line\n" * (11 * 1024 * 1024 // 5)}]}})
+    elif method == "prompts/list" and PROMPTS:
+        send({"jsonrpc": "2.0", "id": mid, "result": {"prompts": [{
+            "name": "explain", "description": "Explains a topic.",
+            "arguments": [{"name": "topic", "required": True}, {"name": "depth"}]}]}})
+    elif method == "prompts/get" and PROMPTS:
+        args = msg.get("params", {}).get("arguments") or {}
+        if args.get("topic") == "rejected":
+            send({"jsonrpc": "2.0", "id": mid, "error": {"code": -32602, "message": "Invalid topic"}})
+            continue
+        send({"jsonrpc": "2.0", "id": mid, "result": {"messages": [
+            {"role": "user", "content": {"type": "text", "text": "Explain " + json.dumps(args, sort_keys=True)}},
+            {"role": "user", "content": {"type": "resource",
+                                         "resource": {"uri": "docs://guide", "mimeType": "text/plain", "text": "the guide"}}},
+            {"role": "user", "content": {"type": "resource", "resource": {"uri": "docs://logo", "blob": "aGVsbG8="}}}]}})
     elif method == "tools/call":
         text = "received " + json.dumps(msg.get("params", {}).get("arguments")) if ECHO else "ok"
         send({"jsonrpc": "2.0", "id": mid, "result": {"content": [{"type": "text", "text": text}]}})
