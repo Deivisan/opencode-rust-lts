@@ -6,6 +6,7 @@ pub mod kv;
 pub mod migrate;
 pub mod projector;
 pub mod session;
+pub mod space;
 pub mod stored;
 
 pub use db::Database;
