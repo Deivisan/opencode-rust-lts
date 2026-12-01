@@ -21,7 +21,7 @@ export PATH=$HOME/.cargo/bin:$PATH
 cargo build -p ocd                          # debug build is enough
 python3 scripts/parity.py --list            # scenarios and groups
 python3 scripts/parity.py -q                # everything (about 25 minutes with a debug build)
-python3 scripts/parity.py --group session   # one group: loop session permission form readonly errors cli plugin websocket stop todo wire22 goal background tools22 hg browser shell225 api225 session225 claude automation image artifact media api227 wire227 tools227 mcp227 run227 acp local api230 freeform230 auth230 subagent tls230 codemode231 api231 providers231 daemon231 partrows mcpopt231 mcp241 warming231 console231 clientmcp231 fcm231 claude241 api243 session243 cli243 providers243 mcp243
+python3 scripts/parity.py --group session   # one group: loop session permission form readonly errors cli plugin websocket stop todo wire22 goal background tools22 hg browser shell225 api225 session225 claude automation image artifact media api227 wire227 tools227 mcp227 run227 acp local api230 freeform230 auth230 subagent tls230 codemode231 api231 providers231 daemon231 partrows mcpopt231 mcp241 warming231 console231 clientmcp231 fcm231 claude241 api243 session243 cli243 providers243 mcp243 space243
 python3 scripts/parity.py 'loop_*' cli_run  # by name or glob
 ```
 
@@ -148,6 +148,7 @@ iterator's `next`.
 | session243 | 2.4.3 session and tools (`scripts/parity/session243.py`): Plan mode as agent instructions (a session started in plan, switching to and from it, switching away and back, the agent list's `instructions`), `read`'s whole lines and oversized-line excerpt, grep's match window and note, a patch's final empty `+` line, "Allow always" on a webfetch saving the site, a Markdown agent's `name`, an unborn git repository's project ID and branch lists with `/HEAD` names and symbolic refs |
 | cli243 | 2.4.3 CLI (`scripts/parity/cli243.py`): an invalid `service.json` (bad JSON, a wrong type, every issue at once, a remote without a route, a legacy boolean `remote` with a bad port, not an object) refused by `service get/set/unset`, `serve --service` on a free port and `models`, and left as it was, while `service status`, `service stop` and `debug heap-dump` read only the registration file; a legacy `remote: false` still repaired; `run` in the process's directory with `PWD` naming another one (the project's config and a relative `--file` found, a file beside `PWD` not) |
 | providers243 | 2.4.3 provider changes at the mock (`scripts/parity/providers243.py`): a plugin tool declaring `freeform: {type: "text", field: "script"}` beside `timeout` and `background` (fixture `freeform-options-plugin`) as a custom tool with the `// @options:` line's grammar and description, a streamed call with the line run with its parsed input and replayed as written, a malformed line, and the same tool on a text-only model; the base system prompt by model ID (GPT-6.2, GPT, the default for Kimi, Meta appended for Muse); the catalog v4 embedding, transcription and realtime models of the bundled snapshot listed by type |
+| space243 | 2.4.3 experimental spaces (`scripts/parity/space243.py`, each event stream read on its own `/api/event` connection): `space243_write_sync`, writes across spaces (heads in first-appearance order, deletes as tombstones, a delete of an unset key taking no revision), snapshots and deltas from a cursor, unusable cursors (ahead, another epoch, unparsed, a snapshot continuation), a 510-key snapshot in pages with writes between them, several spaces sharing the 500-row batch, the 1 MiB cap on a write's values, the request checks, and the `space` table with the epoch the server made at start; `space243_streams`, a stream's catch-up and live changes of its spaces only whatever its `types`, a stream following nothing, a subscription replaced and a space unsubscribed, resync for unusable cursors and a catch-up past the batch, the errors (unknown and closed streams, repeated, missing and too many spaces); `space243_restart_and_reset`, the epoch and revisions kept across a restart, a new stream catching up from a cursor saved before it, a reset making saved cursors unusable |
 | artifact | `experimental.artifacts`: the HTTP routes and `view`, location resolution, the tools directly and through Code Mode, a plugin provider and its failures |
 | media | `experimental.media_blob`: images stored from a prompt and from the read tool, reads with and without the media capability, the media route, fork, import, cancel, revert and delete, a fork from a location without the flag |
 
@@ -183,6 +184,11 @@ iterator's `next`.
 new `acp243` scenarios is **7 of 7 identical**: provider display names in the model options, skills among the
 commands and attached to a `/notes` prompt, the title update, `/goal`'s own failure messages, the subagent's cost in the usage update, the child
 link in `session/list`, and both `session/load` cases.
+
+**2.4.3 experimental spaces (batch S7; debug build, 2026-12-01):** against the official 2.4.3 binary, the new
+`space243` group is 3 of 3 identical (`space243_write_sync`, `space243_streams`, `space243_restart_and_reset`), and
+with the event stream now carrying each stream's own space events, `api243` (6 of 6), `loop_text_only`,
+`loop_read_tool`, `loop_reasoning`, `loop_inbox`, `session_crud`, `errors_validation` and `errors_auth` are identical.
 
 **2.4.3 Code Mode surface and automations (batch S2; debug build, 2026-12-01):** against the official 2.4.3 binary,
 103 scenarios (the `loop`, `tools227`, `tools22`, `permission`, `readonly`, `codemode230`, `codemode231`,

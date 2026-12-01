@@ -261,3 +261,25 @@ Filled in as batches land.
   with the 2.4.3 binary: the `acp` group with the three new `acp243` scenarios (a failing `/goal` among them) is 7
   of 7 identical. Left: no side-by-side check of the switch echo tracking or the MCP re-add after a Location shutdown
   (a client can't make a switch fail or a Location shut down); their unit tests stand in.
+- **S7** (done): experimental spaces answer as a release build does. The five `/api/experimental/space` routes keep
+  client-defined values in the `space` table: a write commits 1 to 1024 changes in one transaction (at most 1 MiB of
+  UTF-8 values in all, refused whole otherwise), each change that changes a key taking its space's next revision and
+  a delete leaving a tombstone (a delete of an unset key takes none); sync answers one page per space in request order
+  from 500 rows in all, a snapshot (live rows up to the head it started from, continued with `next`) or a delta of the
+  keys changed and deleted since the cursor, which turns into a snapshot below the space's floor, past its head, from
+  another epoch or when it doesn't parse; each space keeps its newest 10,000 tombstones, checked on its first delete
+  after a start and every 64th after it; the epoch is made when the server starts and kept, and `reset` replaces it.
+  Every `/api/event` stream is attached to the store by the ID in its `server.connected` (the event feed's extension):
+  subscribe sends it the changes since each cursor, then every later change, as `experimental.space.updated` and
+  `deleted` events, or `experimental.space.resync` for an unusable cursor or a catch-up past the 500-row batch, whatever
+  the stream's `types` and never on the bus; unsubscribe stops a space, and a stream whose client went away is
+  `stream_not_found` at once. Repeated spaces, unknown streams and the cap are 2.4.3's `InvalidRequestError`s, and a
+  payload error names `Space.Cursor`, not the document's `Space.Cursor_1`. A write and its sends, and a subscribe's
+  whole catch-up, run under one store lock (upstream holds a lock per space and queues changes during a catch-up),
+  and a stream's own events go out with bus events in event ID order. Upstream's core and store tests are ported (6
+  and 19, the HTTP tests among them), apart from the ones that pause a write or a stream mid-send, an interleaving the
+  single lock rules out. Side by side with the 2.4.3 binary: the new `space243` group 3 of 3 identical (writes,
+  syncs, pages, the cap and the request checks, streams with catch-ups, resyncs, replacing and unsubscribing, closed
+  and unknown streams, a restart and a reset), and `api243` (6 of 6), `loop_text_only`, `loop_read_tool`,
+  `loop_reasoning`, `loop_inbox`, `session_crud`, `errors_validation` and `errors_auth` identical with the merged
+  event stream. Left: nothing in scope.
