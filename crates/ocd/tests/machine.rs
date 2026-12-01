@@ -50,9 +50,9 @@ fn upstream(forbid: bool) -> (String, Requests) {
             }
             match (parts.method.as_str(), path.as_str()) {
                 ("GET", "/api/experimental/machine") => axum::Json(json!({ "data": [
-                    { "id": "gpu", "online": true, "paired": true, "os": "linux", "arch": "x64",
-                      "connection": { "kind": "iroh", "path": "direct", "rtt": 81.6 } },
-                    { "id": "worker", "online": false, "paired": false },
+                    { "id": "gpu", "status": { "type": "online", "os": "linux", "arch": "x64",
+                      "connection": { "type": "iroh", "route": { "path": "direct", "rtt": 81.6 } } } },
+                    { "id": "worker", "status": { "type": "unpaired" } },
                 ] }))
                 .into_response(),
                 ("POST", "/api/experimental/machine") => match body["name"].as_str().unwrap_or("") {
@@ -110,7 +110,7 @@ fn the_commands_manage_machines_on_a_server_that_has_them() {
 
     assert_eq!(
         run(&env, &["machine", "list", "--server", &url]),
-        ok("gpu     paired   connected  linux/x64  iroh direct 82ms\nworker  waiting  offline\n")
+        ok("gpu     online    linux/x64  iroh direct 82ms\nworker  unpaired\n")
     );
     // Off a terminal, `add` prints only the join string, so it can be piped.
     assert_eq!(run(&env, &["machine", "--server", &url, "add", "laptop"]), ok("ocjoin_example\n"));

@@ -258,60 +258,84 @@ fn str_field<'a>(v: &'a Value, key: &str) -> Option<&'a str> {
     v.get(key).and_then(Value::as_str)
 }
 
-fn truthy(v: &Value, key: &str) -> bool {
-    match v.get(key) {
-        Some(Value::Bool(b)) => *b,
-        Some(Value::String(s)) => !s.is_empty(),
-        Some(Value::Number(n)) => n.as_f64().is_some_and(|f| f != 0.0),
-        Some(Value::Null) | None => false,
-        Some(_) => true,
+/// A JS value's string form for a template literal (`${value}`): numbers as JS prints them.
+fn js_template(v: Option<&Value>) -> String {
+    match v {
+        Some(Value::Number(n)) => js_number(n.as_f64().unwrap_or(f64::NAN)),
+        Some(Value::String(s)) => s.clone(),
+        Some(Value::Bool(b)) => b.to_string(),
+        Some(Value::Null) => "null".into(),
+        Some(other) => other.to_string(),
+        None => "undefined".into(),
     }
 }
 
-/// `formatMachineList`: one aligned row per machine — name, paired or waiting, connected or offline, then the platform
-/// and, while connected, how (`iroh direct 82ms`).
+/// `formatMachineDetails` (2.4.3): an online machine's platform and, when known, how it is connected
+/// (`iroh direct 82ms`); for an incompatible one, what to update.
+fn format_machine_details(status: &Value) -> Option<String> {
+    match str_field(status, "type") {
+        Some("online") => {
+            let connection = status.get("connection").filter(|c| c.is_object());
+            let carrier = connection.map(|c| {
+                let route = (str_field(c, "type") == Some("iroh")).then(|| c.get("route")).flatten().filter(|r| r.is_object());
+                let rtt = route.map(|r| match r.get("rtt") {
+                    Some(Value::Number(n)) => format!("{}ms", js_number(js_round(n.as_f64().unwrap_or(f64::NAN)))),
+                    // `Math.round(null)`
+                    Some(Value::Null) => "0ms".into(),
+                    Some(Value::String(s)) => format!("{}ms", js_number(js_round(s.trim().parse().unwrap_or(f64::NAN)))),
+                    _ => "NaNms".into(),
+                });
+                [str_field(c, "type").map(String::from), route.and_then(|r| str_field(r, "path")).map(String::from), rtt]
+                    .into_iter()
+                    .flatten()
+                    .filter(|part| !part.is_empty())
+                    .collect::<Vec<_>>()
+                    .join(" ")
+            });
+            let platform = format!("{}/{}", js_template(status.get("os")), js_template(status.get("arch")));
+            Some([Some(platform), carrier].into_iter().flatten().collect::<Vec<_>>().join("  "))
+        }
+        Some("incompatible") => {
+            let reason = status.get("reason").cloned().unwrap_or(Value::Null);
+            if str_field(&reason, "type") == Some("protocol-error") {
+                return Some("worker sent a first message this server can't read; update opencode-worker on that machine".into());
+            }
+            let number = |key: &str| reason.get(key).and_then(Value::as_f64).unwrap_or(f64::NAN);
+            let update = if number("worker") < number("server") {
+                "update opencode-worker on that machine"
+            } else {
+                "update OpenCode on this server"
+            };
+            Some(format!(
+                "worker speaks protocol {}, this server needs {}; {update}",
+                js_template(reason.get("worker")),
+                js_template(reason.get("server"))
+            ))
+        }
+        _ => None,
+    }
+}
+
+/// `formatMachineList` (2.4.3): one aligned row per machine — name, status (`unpaired`, `offline`, `online`,
+/// `incompatible`), then the details of an online or incompatible machine.
 pub fn format_machine_list(machines: &[Value]) -> String {
     if machines.is_empty() {
         return "No machines added.".into();
     }
     let id = |m: &Value| str_field(m, "id").unwrap_or_default().to_string();
+    let status = |m: &Value| m.get("status").cloned().unwrap_or(Value::Null);
+    let kind = |m: &Value| js_template(status(m).get("type"));
     let width = |f: &dyn Fn(&Value) -> String| machines.iter().map(|m| f(m).encode_utf16().count()).max().unwrap_or(0);
-    let paired = |m: &Value| if truthy(m, "paired") { "paired" } else { "waiting" }.to_string();
-    let online = |m: &Value| if truthy(m, "online") { "connected" } else { "offline" }.to_string();
     let name_width = width(&id);
-    let paired_width = width(&paired);
-    let online_width = width(&online);
+    let status_width = width(&kind);
     machines
         .iter()
         .map(|machine| {
-            let paired = pad_end(&paired(machine), paired_width);
-            let online = online(machine);
-            let (os, arch) = (str_field(machine, "os"), str_field(machine, "arch"));
-            let platform = match (os, arch) {
-                (Some(os), Some(arch)) if !os.is_empty() && !arch.is_empty() => Some(format!("{os}/{arch}")),
-                _ => os.or(arch).map(String::from),
-            };
-            let connection = truthy(machine, "online").then(|| machine.get("connection")).flatten().filter(|c| c.is_object());
-            let carrier = connection.map(|c| {
-                let rtt = match c.get("rtt") {
-                    Some(Value::Number(n)) => Some(format!("{}ms", js_number(js_round(n.as_f64().unwrap_or(f64::NAN))))),
-                    Some(Value::String(s)) => Some(format!("{s}ms")),
-                    // `Math.round(null)`
-                    Some(Value::Null) => Some("0ms".into()),
-                    _ => None,
-                };
-                [str_field(c, "kind").map(String::from), str_field(c, "path").map(String::from), rtt]
-                    .into_iter()
-                    .flatten()
-                    .collect::<Vec<_>>()
-                    .join(" ")
-            });
-            let details = [platform, carrier].into_iter().flatten().collect::<Vec<_>>().join("  ");
-            let id = pad_end(&id(machine), name_width);
-            if details.is_empty() {
-                return format!("{id}  {paired}  {online}");
+            let name = pad_end(&id(machine), name_width);
+            match format_machine_details(&status(machine)).filter(|d| !d.is_empty()) {
+                None => format!("{name}  {}", kind(machine)),
+                Some(details) => format!("{name}  {}  {details}", pad_end(&kind(machine), status_width)),
             }
-            format!("{id}  {paired}  {}  {details}", pad_end(&online, online_width))
         })
         .collect::<Vec<_>>()
         .join(EOL)
@@ -468,42 +492,49 @@ mod tests {
         assert_eq!(format_expiry(midnight, midnight), "Expires in less than a minute (at 12:07 AM).");
     }
 
+    /// `machine.test.ts` (2.4.3) "prints connection".
     #[test]
     fn list_prints_the_connection() {
         let cases = [
-            (json!({ "kind": "websocket" }), "websocket"),
-            (json!({ "kind": "iroh" }), "iroh"),
-            (json!({ "kind": "iroh", "path": "direct", "rtt": 81.6 }), "iroh direct 82ms"),
-            (json!({ "kind": "iroh", "path": "relayed", "rtt": 123 }), "iroh relayed 123ms"),
-            (json!({ "kind": "iroh", "path": "direct", "rtt": 0 }), "iroh direct 0ms"),
+            (json!({ "type": "websocket" }), "websocket"),
+            (json!({ "type": "iroh" }), "iroh"),
+            (json!({ "type": "iroh", "route": { "path": "direct", "rtt": 81.6 } }), "iroh direct 82ms"),
+            (json!({ "type": "iroh", "route": { "path": "relayed", "rtt": 123 } }), "iroh relayed 123ms"),
+            (json!({ "type": "iroh", "route": { "path": "direct", "rtt": 0 } }), "iroh direct 0ms"),
         ];
         for (connection, label) in cases {
-            let online = json!({ "id": "gpu", "paired": true, "online": true, "os": "linux", "arch": "x64", "connection": connection });
-            assert_eq!(format_machine_list(&[online]), format!("gpu  paired  connected  linux/x64  {label}"));
-            let offline = json!({ "id": "gpu", "paired": true, "online": false, "connection": connection });
-            assert_eq!(format_machine_list(&[offline]), "gpu  paired  offline");
+            let online = json!({ "id": "gpu", "status": { "type": "online", "os": "linux", "arch": "x64", "connection": connection } });
+            assert_eq!(format_machine_list(&[online]), format!("gpu  online  linux/x64  {label}"));
         }
     }
 
+    /// `machine.test.ts` (2.4.3) "formats empty and populated machine lists".
     #[test]
     fn list_formats_empty_and_populated_lists() {
         assert_eq!(format_machine_list(&[]), "No machines added.");
         assert_eq!(
             format_machine_list(&[
-                json!({ "id": "gpu", "paired": true, "online": true, "os": "linux", "arch": "x64" }),
-                json!({ "id": "laptop", "paired": true, "online": false }),
-                json!({ "id": "worker", "paired": false, "online": false }),
+                json!({ "id": "gpu", "status": { "type": "online", "os": "linux", "arch": "x64" } }),
+                json!({ "id": "laptop", "status": { "type": "offline" } }),
+                json!({ "id": "worker", "status": { "type": "unpaired" } }),
+                json!({ "id": "pro", "status": { "type": "incompatible", "reason": { "type": "protocol-mismatch", "worker": 2, "server": 3 } } }),
             ]),
-            ["gpu     paired   connected  linux/x64", "laptop  paired   offline", "worker  waiting  offline"].join(EOL)
+            [
+                "gpu     online        linux/x64",
+                "laptop  offline",
+                "worker  unpaired",
+                "pro     incompatible  worker speaks protocol 2, this server needs 3; update opencode-worker on that machine",
+            ]
+            .join(EOL)
         );
-        // Only one of the platform's parts, and a connection without a platform.
+        // A worker newer than the server, and one whose first message the server could not read.
         assert_eq!(
-            format_machine_list(&[json!({ "id": "a", "paired": true, "online": true, "os": "darwin" })]),
-            "a  paired  connected  darwin"
+            format_machine_list(&[json!({ "id": "a", "status": { "type": "incompatible", "reason": { "type": "protocol-mismatch", "worker": 4, "server": 3 } } })]),
+            "a  incompatible  worker speaks protocol 4, this server needs 3; update OpenCode on this server"
         );
         assert_eq!(
-            format_machine_list(&[json!({ "id": "a", "paired": true, "online": true, "connection": { "kind": "websocket" } })]),
-            "a  paired  connected  websocket"
+            format_machine_list(&[json!({ "id": "a", "status": { "type": "incompatible", "reason": { "type": "protocol-error" } } })]),
+            "a  incompatible  worker sent a first message this server can't read; update opencode-worker on that machine"
         );
     }
 
