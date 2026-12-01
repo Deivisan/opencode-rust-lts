@@ -185,11 +185,21 @@ fn is_empty_object(schema: &Value) -> bool {
         && schema.get("patternProperties").is_none()
 }
 
+/// The schema identifier of a component: the document names a second schema with the same identifier (another
+/// annotation of it, e.g. `Space.Cursor` with its own description) `<identifier>_1`, `_2`, …, while Effect's message
+/// names the identifier itself.
+fn identifier(name: &str) -> &str {
+    match name.rsplit_once('_') {
+        Some((base, n)) if !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()) && DOC.components.contains_key(base) => base,
+        _ => name,
+    }
+}
+
 /// `SchemaAST.getExpected` (identifier first).
 fn expected(schema: &Value, name: Option<&str>) -> String {
     let (schema, inner) = deref(schema);
     if let Some(n) = name.or(inner) {
-        return n.to_string();
+        return identifier(n).to_string();
     }
     if let Some(members) = schema.get("anyOf").and_then(Value::as_array) {
         let mut seen = Vec::new();

@@ -178,6 +178,12 @@ pub struct EventSubscribeRequest {
 pub enum EventSubscription {
     Broadcast(broadcast::Receiver<Value>),
     Stream(BoxStream<'static, Value>),
+    /// Bus events plus the stream's own events from outside the bus (2.4.3 `EventFeed.Extension`, e.g. the space
+    /// changes `experimental.space.subscribe` sends it), which reach the stream whatever its `types` and are never
+    /// filtered as public. They share the stream's queue, so they count towards its overflow. The response ends
+    /// with `bus`. `alive` is dropped the moment the response is (the client went away), before the task feeding it
+    /// stops, so the backend can tell at once that the stream is closed.
+    Extended { bus: Box<EventSubscription>, own: BoxStream<'static, Value>, alive: Box<dyn std::any::Any + Send + Sync> },
 }
 
 impl From<broadcast::Receiver<Value>> for EventSubscription {
