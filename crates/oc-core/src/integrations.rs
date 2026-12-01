@@ -310,9 +310,9 @@ pub const AZURE_RESOURCE_PATTERN: &str = "^[a-zA-Z0-9][a-zA-Z0-9-]*$";
 pub struct OAuthDeps {
     pub ctx: FlowContext,
     pub env: EnvSource,
-    /// Plugin storage of `opencode.provider.chatgpt` (agent host id).
+    /// Plugin storage of `opencode.provider.chatgpt` (agent host id, expired clients).
     pub chatgpt_storage: Arc<dyn KvStore>,
-    /// `metadata.clientID` of the active ChatGPT token-sharing credential.
+    /// The metadata (client and account email) of the active ChatGPT token-sharing credential.
     pub chatgpt_client_id: SavedClientId,
 }
 

@@ -588,13 +588,13 @@ async fn chatgpt_saved_client_id_follows_the_active_connection() {
         metadata: client.as_object().cloned(),
     };
     let row = store.create(CreateCredential::new("openai", sharing(json!({"clientID": "client_abc", "scopes": ["x"]})))).await.unwrap();
-    assert_eq!(saved().await.as_deref(), Some("client_abc"));
+    assert_eq!(saved().await.map(|m| m.client_id).as_deref(), Some("client_abc"));
     // A newer API-key credential becomes the active connection.
     let key = store.create(CreateCredential::new("openai", CredentialValue::key("sk"))).await.unwrap();
     store.activate(&key.id).await.unwrap();
     assert_eq!(saved().await, None);
     store.activate(&row.id).await.unwrap();
-    assert_eq!(saved().await.as_deref(), Some("client_abc"));
+    assert_eq!(saved().await.map(|m| m.client_id).as_deref(), Some("client_abc"));
     // Metadata that fails `decodeMetadata` has no client id.
     let bad = store.create(CreateCredential::new("openai", sharing(json!({"clientID": "client_bad", "scopes": "x"})))).await.unwrap();
     store.activate(&bad.id).await.unwrap();

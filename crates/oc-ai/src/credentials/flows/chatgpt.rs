@@ -26,6 +26,9 @@ pub const METHOD_ID: &str = "chatgpt-token-sharing";
 pub const LABEL: &str = "Sign in with ChatGPT";
 /// Plugin storage key of the persistent `urn:uuid:` agent host id.
 pub const HOST_ID_KEY: &str = "chatgpt-agent-host-id";
+/// Plugin storage key of the clients whose refresh token OpenAI rejected (`expiredKey`). Signing in while the active
+/// connection is one of these reconnects it.
+pub const EXPIRED_KEY: &str = "chatgpt-expired-clients";
 pub const INSTRUCTIONS: &str = "Complete authorization in your browser. This window will close automatically.";
 
 /// Error codes in a response body that forbid session retries (`nonRetryableSharingCodes`).
@@ -40,28 +43,61 @@ pub const NON_RETRYABLE_SHARING_CODES: &[&str] = &[
     "chatpass_v2_invalid_authorization_context",
 ];
 
-/// Saved client id of the active ChatGPT credential (`metadata.clientID`), if any.
-pub type SavedClientId = Arc<dyn Fn() -> futures::future::BoxFuture<'static, Option<String>> + Send + Sync>;
+/// The metadata of a ChatGPT token-sharing credential (`Metadata`): its issued client, the scopes it got and the
+/// account's email.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SignInMetadata {
+    pub client_id: String,
+    pub scopes: Option<Vec<String>>,
+    /// Preselects the account when it reconnects; goes away with the credential on logout.
+    pub email: Option<String>,
+}
 
-/// A [`SavedClientId`] that never has a saved id.
+impl SignInMetadata {
+    pub fn client(client_id: impl Into<String>) -> Self {
+        Self { client_id: client_id.into(), scopes: None, email: None }
+    }
+}
+
+/// The metadata of the active ChatGPT credential, if any.
+pub type SavedClientId = Arc<dyn Fn() -> futures::future::BoxFuture<'static, Option<SignInMetadata>> + Send + Sync>;
+
+/// A [`SavedClientId`] that never has an active credential.
 pub fn no_saved_client_id() -> SavedClientId {
     Arc::new(|| Box::pin(async { None }))
 }
 
-/// `decodeMetadata` (chatgpt.ts:84-90): `{clientID: string, scopes?: string[], models?: RemoteModel[]}`.
-fn metadata_client_id(metadata: Option<&serde_json::Map<String, serde_json::Value>>) -> Option<String> {
+/// `decodeMetadata`: `{clientID: string, scopes?: string[], email?: string, models?: RemoteModel[]}`.
+pub fn decode_metadata(metadata: Option<&serde_json::Map<String, serde_json::Value>>) -> Option<SignInMetadata> {
     let metadata = metadata?;
-    if let Some(scopes) = metadata.get("scopes")
-        && !scopes.as_array().is_some_and(|a| a.iter().all(serde_json::Value::is_string))
-    {
-        return None;
-    }
+    let scopes = match metadata.get("scopes") {
+        None => None,
+        Some(Value::Array(items)) if items.iter().all(Value::is_string) => {
+            Some(items.iter().filter_map(|s| s.as_str().map(String::from)).collect())
+        }
+        Some(_) => return None,
+    };
+    let email = match metadata.get("email") {
+        None => None,
+        Some(Value::String(email)) => Some(email.clone()),
+        Some(_) => return None,
+    };
     if let Some(models) = metadata.get("models")
-        && !models.as_array().is_some_and(|a| a.iter().all(serde_json::Value::is_object))
+        && !models.as_array().is_some_and(|a| a.iter().all(Value::is_object))
     {
         return None;
     }
-    metadata.get("clientID")?.as_str().map(str::to_string)
+    Some(SignInMetadata { client_id: metadata.get("clientID")?.as_str()?.to_string(), scopes, email })
+}
+
+/// `expiredClients`: the stored list of expired clients; anything but a list of strings counts as none.
+pub async fn expired_clients(storage: &dyn KvStore) -> Vec<String> {
+    match storage.get(EXPIRED_KEY).await {
+        Ok(Some(Value::Array(items))) if items.iter().all(Value::is_string) => {
+            items.iter().filter_map(|s| s.as_str().map(String::from)).collect()
+        }
+        _ => vec![],
+    }
 }
 
 /// The client id of the `openai` integration's **active connection** (chatgpt.ts:218-237): the
@@ -75,7 +111,7 @@ pub fn active_connection_client_id(integrations: std::sync::Weak<crate::credenti
             let integrations = integrations.upgrade()?;
             let connection = integrations.active(INTEGRATION_ID).await.ok().flatten()?;
             match integrations.resolve(&connection).await.ok().flatten()? {
-                CredentialValue::Oauth { method_id, metadata, .. } if method_id == METHOD_ID => metadata_client_id(metadata.as_ref()),
+                CredentialValue::Oauth { method_id, metadata, .. } if method_id == METHOD_ID => decode_metadata(metadata.as_ref()),
                 _ => None,
             }
         })
@@ -116,7 +152,9 @@ impl ChatGptTokenSharing {
     }
 }
 
-/// Authorize URL (`authorizeURL`), parameters in upstream order.
+/// Authorize URL (`authorizeURL`), parameters in upstream order. `login_hint` preselects the account being
+/// reconnected.
+#[allow(clippy::too_many_arguments)]
 pub fn authorize_url(
     issuer: &str,
     redirect: &str,
@@ -125,14 +163,18 @@ pub fn authorize_url(
     nonce: &str,
     saved_id: Option<&str>,
     host_id: &str,
+    login_hint: Option<&str>,
 ) -> String {
     let scope = format!("openid profile email offline_access resource.invoke {TOKEN_SHARING_SCOPE}");
     let mut pairs: Vec<(&str, &str)> = vec![("client_id", saved_id.unwrap_or(REGISTRATION_CLIENT_ID))];
     if saved_id.is_none() {
         pairs.push(("agent_name_hint", AGENT_NAME));
     }
+    pairs.push(("ext_agent_host_id", host_id));
+    if let Some(email) = login_hint {
+        pairs.push(("login_hint", email));
+    }
     pairs.extend([
-        ("ext_agent_host_id", host_id),
         ("response_type", "code"),
         ("redirect_uri", redirect),
         ("scope", scope.as_str()),
@@ -169,7 +211,12 @@ impl OAuthMethod for ChatGptTokenSharing {
         let pkce = pkce::openai_pkce();
         let state = pkce::random_state();
         let nonce = pkce::random_state();
-        let saved_id = (self.saved_client_id)().await;
+        // Each issued client only accepts its own ChatGPT account. Signing in while connected adds another account,
+        // which needs a new client, unless the active connection has expired and this reconnects it.
+        let active = (self.saved_client_id)().await;
+        let expired = expired_clients(self.storage.as_ref()).await;
+        let reconnect = active.filter(|metadata| expired.contains(&metadata.client_id));
+        let saved_id = reconnect.as_ref().map(|metadata| metadata.client_id.clone());
         let (once, rx) = Once::<FlowResult<Received<Callback>>>::new();
         let submit = redirect::submit(state.clone(), once.clone(), |code, params| {
             Received::pasted(Callback { code, client_id: params.param("client_id") })
@@ -212,12 +259,14 @@ impl OAuthMethod for ChatGptTokenSharing {
         let port = bound.port;
         bound.serve(handler, scope);
         let redirect = format!("http://127.0.0.1:{port}/auth/callback");
-        let url = authorize_url(&self.issuer, &redirect, &pkce, &state, &nonce, saved_id.as_deref(), &host_id);
+        let login_hint = reconnect.as_ref().and_then(|metadata| metadata.email.as_deref());
+        let url = authorize_url(&self.issuer, &redirect, &pkce, &state, &nonce, saved_id.as_deref(), &host_id, login_hint);
 
         let ctx = self.ctx.clone();
         let token_url = self.token_url();
         let issuer = self.issuer.clone();
         let jwks_url = self.jwks_url.clone();
+        let storage = self.storage.clone();
         let callback = async move {
             let received = await_deferred(rx).await?;
             let Received { value, responder } = received;
@@ -241,8 +290,13 @@ impl OAuthMethod for ChatGptTokenSharing {
                 let Some(id_token) = str_field(&tokens, "id_token").filter(|t| !t.is_empty()) else {
                     return Err(FlowError::new("ChatGPT sign-in did not return an ID token."));
                 };
-                verify_id_token(&ctx, &id_token, &client_id, &nonce, &issuer, &jwks_url).await?;
-                credential(&tokens, &client_id, None)
+                let email = verify_id_token(&ctx, &id_token, &client_id, &nonce, &issuer, &jwks_url).await?;
+                let stale = expired_clients(storage.as_ref()).await;
+                if stale.contains(&client_id) {
+                    let left: Vec<&String> = stale.iter().filter(|id| **id != client_id).collect();
+                    storage.set(EXPIRED_KEY, json!(left)).await.map_err(|e| FlowError::new(e.to_string()))?;
+                }
+                credential(&tokens, &SignInMetadata { client_id, scopes: None, email })
             }
             .await;
             let page = match &result {
@@ -260,7 +314,20 @@ impl OAuthMethod for ChatGptTokenSharing {
     }
 
     async fn refresh(&self, value: OAuthValue) -> FlowResult<OAuthValue> {
-        refresh(&self.ctx, &self.token_url(), &value).await
+        let result = refresh(&self.ctx, &self.token_url(), &value).await;
+        // A rejected refresh token marks the client expired, so the next sign-in reconnects it.
+        if let Err(error) = &result
+            && error.message == REFRESH_REJECTED
+            && let Some(metadata) = decode_metadata(value.metadata.as_ref())
+        {
+            let mut expired = expired_clients(self.storage.as_ref()).await;
+            if !expired.contains(&metadata.client_id) {
+                expired.push(metadata.client_id);
+                // The refresh still fails with its own error when the list can't be saved.
+                let _ = self.storage.set(EXPIRED_KEY, json!(expired)).await;
+            }
+        }
+        result
     }
 
     fn can_revoke(&self) -> bool {
@@ -275,17 +342,14 @@ impl OAuthMethod for ChatGptTokenSharing {
 /// `revoke(value)`: revokes the refresh token so OpenAI ends the session; already-invalid tokens also answer 200.
 /// Logout waits on this, so it gives up after 5 seconds; an unrevoked token just expires unused.
 pub async fn revoke(ctx: &FlowContext, revoke_url: &str, value: &OAuthValue) -> FlowResult<()> {
-    let metadata = value.metadata.as_ref();
-    let client_id = metadata.and_then(|m| m.get("clientID")).and_then(Value::as_str);
-    let scopes_ok = match metadata.and_then(|m| m.get("scopes")) {
-        None => true,
-        Some(Value::Array(items)) => items.iter().all(Value::is_string),
-        Some(_) => false,
-    };
-    let (Some(client_id), true) = (client_id, scopes_ok) else {
+    let Some(metadata) = decode_metadata(value.metadata.as_ref()) else {
         return Err(FlowError::new("This ChatGPT connection has no registered client ID."));
     };
-    let body = pkce::form_encode(&[("token", value.refresh.as_str()), ("token_type_hint", "refresh_token"), ("client_id", client_id)]);
+    let body = pkce::form_encode(&[
+        ("token", value.refresh.as_str()),
+        ("token_type_hint", "refresh_token"),
+        ("client_id", metadata.client_id.as_str()),
+    ]);
     let send = async {
         let response = form_headers(ctx, ctx.http.post(revoke_url)).body(body).send().await.map_err(crate::credentials::http::transport)?;
         if !response.status().is_success() {
@@ -336,22 +400,14 @@ async fn exchange(
 /// What a refresh fails with when OpenAI rejects the refresh token (`invalid_grant`).
 pub const REFRESH_REJECTED: &str = "This ChatGPT sign-in has expired or was revoked. Connect again.";
 
-/// `refresh(value)`: requires `metadata.clientID`.
+/// `refresh(value)`: requires the credential's metadata (`decodeMetadata`), which the new one keeps.
 pub async fn refresh(ctx: &FlowContext, token_url: &str, value: &OAuthValue) -> FlowResult<OAuthValue> {
-    let metadata = value.metadata.as_ref();
-    let client_id = metadata.and_then(|m| m.get("clientID")).and_then(Value::as_str);
-    let scopes = metadata.and_then(|m| m.get("scopes"));
-    let scopes_ok = match scopes {
-        None => true,
-        Some(Value::Array(items)) => items.iter().all(Value::is_string),
-        Some(_) => false,
-    };
-    let (Some(client_id), true) = (client_id, scopes_ok) else {
+    let Some(metadata) = decode_metadata(value.metadata.as_ref()) else {
         return Err(FlowError::new("This ChatGPT connection has no registered client ID. Connect again."));
     };
     let body = pkce::form_encode(&[
         ("grant_type", "refresh_token"),
-        ("client_id", client_id),
+        ("client_id", metadata.client_id.as_str()),
         ("refresh_token", &value.refresh),
         ("resource", RESOURCE),
     ]);
@@ -369,23 +425,27 @@ pub async fn refresh(ctx: &FlowContext, token_url: &str, value: &OAuthValue) -> 
         return Err(FlowError::new(format!("Request failed: {}", status.as_u16())));
     }
     let tokens: Value = response.json().await.map_err(crate::credentials::http::transport)?;
-    let scopes: Option<Vec<String>> =
-        scopes.and_then(Value::as_array).map(|a| a.iter().filter_map(|s| s.as_str().map(String::from)).collect());
-    credential(&tokens, client_id, scopes)
+    credential(&tokens, &metadata)
 }
 
-/// Builds the stored credential: `{access, refresh, expires: now + (expires_in ?? 3600) s, metadata: {clientID, scopes}}`.
-pub fn credential(tokens: &Value, client_id: &str, scopes: Option<Vec<String>>) -> FlowResult<OAuthValue> {
+/// Builds the stored credential: `{access, refresh, expires: now + (expires_in ?? 3600) s, metadata: {clientID,
+/// scopes, email?}}`.
+pub fn credential(tokens: &Value, metadata: &SignInMetadata) -> FlowResult<OAuthValue> {
     let access = str_field(tokens, "access_token").ok_or_else(|| FlowError::new("Invalid token response"))?;
     let refresh = str_field(tokens, "refresh_token").ok_or_else(|| FlowError::new("Invalid token response"))?;
     let expires_in = tokens.get("expires_in").and_then(Value::as_f64).unwrap_or(3600.0);
     let scopes: Vec<String> = match str_field(tokens, "scope") {
         Some(scope) => scope.split(' ').filter(|s| !s.is_empty()).map(String::from).collect(),
-        None => scopes.unwrap_or_default(),
+        None => metadata.scopes.clone().unwrap_or_default(),
     };
+    let email = metadata.email.clone().filter(|email| !email.is_empty());
+    let client_id = metadata.client_id.clone();
     let mut metadata = Metadata::new();
     metadata.insert("clientID".into(), json!(client_id));
     metadata.insert("scopes".into(), json!(scopes));
+    if let Some(email) = email {
+        metadata.insert("email".into(), json!(email));
+    }
     Ok(OAuthValue {
         method_id: METHOD_ID.into(),
         refresh,
@@ -396,7 +456,8 @@ pub fn credential(tokens: &Value, client_id: &str, scopes: Option<Vec<String>>) 
 }
 
 /// Verifies the ID token against the issuer JWKS (RS256, `iss`, `aud`, required `exp`/`nonce`/`sub`, nonce
-/// match). Any failure → `"ChatGPT sign-in returned an invalid ID token."`.
+/// match) and returns its `email` claim, when it is a string. Any failure → `"ChatGPT sign-in returned an invalid ID
+/// token."`.
 pub async fn verify_id_token(
     ctx: &FlowContext,
     token: &str,
@@ -404,14 +465,16 @@ pub async fn verify_id_token(
     nonce: &str,
     issuer: &str,
     jwks_url: &str,
-) -> FlowResult<()> {
+) -> FlowResult<Option<String>> {
     let invalid = || FlowError::new("ChatGPT sign-in returned an invalid ID token.");
     let response = ctx.http.get(jwks_url).send().await.map_err(|_| invalid())?;
     if !response.status().is_success() {
         return Err(invalid());
     }
     let jwks: Value = response.json().await.map_err(|_| invalid())?;
-    verify_id_token_with_jwks(token, &jwks, client_id, nonce, issuer, now_ms() / 1000).map(|_| ()).map_err(|_| invalid())
+    verify_id_token_with_jwks(token, &jwks, client_id, nonce, issuer, now_ms() / 1000)
+        .map(|claims| claims.get("email").and_then(Value::as_str).map(String::from))
+        .map_err(|_| invalid())
 }
 
 /// Offline part of [`verify_id_token`]; `now` in epoch seconds. Returns the failure reason.

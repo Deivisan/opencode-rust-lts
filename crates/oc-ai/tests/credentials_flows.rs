@@ -182,12 +182,17 @@ fn id_token_verification() {
 fn exact_authorize_urls() {
     let pkce = pkce::Pkce { verifier: "v".into(), challenge: "CHAL".into() };
     assert_eq!(
-        flows::chatgpt::authorize_url("https://auth.openai.com", "http://127.0.0.1:5555/auth/callback", &pkce, "ST", "NO", None, "urn:uuid:1"),
+        flows::chatgpt::authorize_url("https://auth.openai.com", "http://127.0.0.1:5555/auth/callback", &pkce, "ST", "NO", None, "urn:uuid:1", None),
         "https://auth.openai.com/api/accounts/authorize?client_id=dynamic_agent_client&agent_name_hint=OpenCode&ext_agent_host_id=urn%3Auuid%3A1&response_type=code&redirect_uri=http%3A%2F%2F127.0.0.1%3A5555%2Fauth%2Fcallback&scope=openid+profile+email+offline_access+resource.invoke+chatgpt.tokens.use.direct&resource=https%3A%2F%2Fapi.openai.com%2Fv1&state=ST&nonce=NO&code_challenge_method=S256&code_challenge=CHAL"
     );
     assert_eq!(
-        flows::chatgpt::authorize_url("https://auth.openai.com", "r", &pkce, "ST", "NO", Some("app_saved"), "h"),
+        flows::chatgpt::authorize_url("https://auth.openai.com", "r", &pkce, "ST", "NO", Some("app_saved"), "h", None),
         "https://auth.openai.com/api/accounts/authorize?client_id=app_saved&ext_agent_host_id=h&response_type=code&redirect_uri=r&scope=openid+profile+email+offline_access+resource.invoke+chatgpt.tokens.use.direct&resource=https%3A%2F%2Fapi.openai.com%2Fv1&state=ST&nonce=NO&code_challenge_method=S256&code_challenge=CHAL"
+    );
+    // 2.4.3: reconnecting an expired account preselects it.
+    assert_eq!(
+        flows::chatgpt::authorize_url("https://auth.openai.com", "r", &pkce, "ST", "NO", Some("app_saved"), "h", Some("a@example.com")),
+        "https://auth.openai.com/api/accounts/authorize?client_id=app_saved&ext_agent_host_id=h&login_hint=a%40example.com&response_type=code&redirect_uri=r&scope=openid+profile+email+offline_access+resource.invoke+chatgpt.tokens.use.direct&resource=https%3A%2F%2Fapi.openai.com%2Fv1&state=ST&nonce=NO&code_challenge_method=S256&code_challenge=CHAL"
     );
     assert_eq!(
         flows::codex::authorize_url("https://auth.openai.com", "http://localhost:1455/auth/callback", &pkce, "ST"),
@@ -263,7 +268,9 @@ async fn chatgpt_token_sharing_loopback_flow() {
     let host_id = param(&url, "ext_agent_host_id");
     assert_eq!(storage.get("chatgpt-agent-host-id").await.unwrap(), Some(json!(host_id)));
     let issuer = server.base.clone();
-    *id_token.lock() = sign(json!({"iss": issuer, "aud":"client_x", "exp": now_ms() / 1000 + 600, "sub":"u", "nonce": param(&url, "nonce")}));
+    *id_token.lock() = sign(json!({"iss": issuer, "aud":"client_x", "exp": now_ms() / 1000 + 600, "sub":"u", "nonce": param(&url, "nonce"), "email": "a@example.com"}));
+    // Signing in again clears the client from the expired list (2.4.3).
+    storage.set("chatgpt-expired-clients", json!(["client_old", "client_x"])).await.unwrap();
     let redirect = param(&url, "redirect_uri");
     let state = param(&url, "state");
     let finish = tokio::spawn(result.finish(None));
@@ -285,8 +292,9 @@ async fn chatgpt_token_sharing_loopback_flow() {
     assert_eq!(value.refresh, "rt");
     assert_eq!(
         serde_json::to_string(value.metadata.as_ref().unwrap()).unwrap(),
-        r#"{"clientID":"client_x","scopes":["openid","chatgpt.tokens.use.direct"]}"#
+        r#"{"clientID":"client_x","scopes":["openid","chatgpt.tokens.use.direct"],"email":"a@example.com"}"#
     );
+    assert_eq!(storage.get("chatgpt-expired-clients").await.unwrap(), Some(json!(["client_old"])));
     let token = server.requests_to("/api/accounts/oauth/token").remove(0);
     assert_eq!(header(&token, "user-agent"), Some(UA));
     let body: Vec<String> = body_pairs(&token).into_iter().map(|(k, _)| k).collect();
@@ -296,20 +304,89 @@ async fn chatgpt_token_sharing_loopback_flow() {
     assert_eq!(response.status(), 409);
     scope.cancel();
 
-    // Second sign-in reuses the stored host id and the saved client id.
-    let mut flow = ChatGptTokenSharing::new(ctx(), storage, Arc::new(|| Box::pin(async { Some("client_saved".to_string()) })));
+    // provider-chatgpt.test.ts "registers a new client to add an account, and reuses an expired connection's client
+    // to reconnect it" (2.4.3): signing in while connected adds another account with a new client.
+    let active = || -> oc_ai::credentials::flows::chatgpt::SavedClientId {
+        Arc::new(|| {
+            Box::pin(async {
+                Some(oc_ai::credentials::flows::chatgpt::SignInMetadata {
+                    client_id: "client_saved".into(),
+                    scopes: None,
+                    email: Some("a@example.com".into()),
+                })
+            })
+        })
+    };
+    let mut flow = ChatGptTokenSharing::new(ctx(), storage.clone(), active());
+    flow.issuer = server.base.clone();
+    let scope = CancellationToken::new();
+    let adding = flow.authorize(FormAnswer::new(), scope.clone()).await.unwrap();
+    assert_eq!(param(&adding.url, "client_id"), "dynamic_agent_client");
+    assert_eq!(param(&adding.url, "agent_name_hint"), "OpenCode");
+    assert_eq!(param(&adding.url, "ext_agent_host_id"), host_id);
+    assert!(!keys(&adding.url).contains(&"login_hint".to_string()));
+    scope.cancel();
+
+    // An expired active connection reconnects with its own client, its account preselected; the stored host id stays.
+    storage.set("chatgpt-expired-clients", json!(["client_saved"])).await.unwrap();
+    let mut flow = ChatGptTokenSharing::new(ctx(), storage.clone(), active());
     flow.issuer = server.base.clone();
     let scope = CancellationToken::new();
     let result = flow.authorize(FormAnswer::new(), scope.clone()).await.unwrap();
     assert_eq!(param(&result.url, "ext_agent_host_id"), host_id);
     assert_eq!(param(&result.url, "client_id"), "client_saved");
+    assert_eq!(param(&result.url, "login_hint"), "a@example.com");
     assert!(!keys(&result.url).contains(&"agent_name_hint".to_string()));
+    assert!(!keys(&result.url).contains(&"id_token_hint".to_string()));
     let redirect = param(&result.url, "redirect_uri");
     let finish = tokio::spawn(result.finish(None));
     let response = client().get(format!("{redirect}?code=abc&state=wrong")).send().await.unwrap();
     assert_eq!(response.status(), 400);
     assert_eq!(finish.await.unwrap().unwrap_err().message, "Invalid OAuth state");
     scope.cancel();
+
+    // "rejects a reauthorization callback that returns a different client ID".
+    let mut flow = ChatGptTokenSharing::new(ctx(), storage.clone(), active());
+    flow.issuer = server.base.clone();
+    let scope = CancellationToken::new();
+    let result = flow.authorize(FormAnswer::new(), scope.clone()).await.unwrap();
+    let (redirect, state) = (param(&result.url, "redirect_uri"), param(&result.url, "state"));
+    let finish = tokio::spawn(result.finish(None));
+    let response = client().get(format!("{redirect}?code=abc&state={state}&client_id=client_other")).send().await.unwrap();
+    assert_eq!(response.status(), 400);
+    assert_eq!(finish.await.unwrap().unwrap_err().message, "ChatGPT returned a different client than this connection. Connect again.");
+    scope.cancel();
+}
+
+/// 2.4.3: a refresh OpenAI rejects with invalid_grant marks the client expired (once), so the next sign-in
+/// reconnects it; other failures don't.
+#[tokio::test]
+async fn chatgpt_rejected_refresh_marks_the_client_expired() {
+    let server = mock(|request, _| match request.path.as_str() {
+        "/expired/api/accounts/oauth/token" => json_response(400, json!({"error": "invalid_grant"})),
+        _ => Response::new(500, "unavailable"),
+    })
+    .await;
+    let value = |client: &str| OAuthValue {
+        method_id: "chatgpt-token-sharing".into(),
+        refresh: "r".into(),
+        access: "a".into(),
+        expires: 1,
+        metadata: json!({"clientID": client}).as_object().cloned(),
+    };
+    let storage = Arc::new(MemoryKv::new());
+    let flow = |issuer: &str| {
+        let mut flow = ChatGptTokenSharing::new(ctx(), storage.clone(), oc_ai::credentials::flows::chatgpt::no_saved_client_id());
+        flow.issuer = format!("{}{issuer}", server.base);
+        flow
+    };
+    assert_eq!(flow("/failing").refresh(value("client_a")).await.unwrap_err().message, "Request failed: 500");
+    assert_eq!(storage.get("chatgpt-expired-clients").await.unwrap(), None);
+    for client in ["client_a", "client_b", "client_a"] {
+        let error = flow("/expired").refresh(value(client)).await.unwrap_err();
+        assert_eq!(error.message, "This ChatGPT sign-in has expired or was revoked. Connect again.");
+    }
+    assert_eq!(storage.get("chatgpt-expired-clients").await.unwrap(), Some(json!(["client_a", "client_b"])));
 }
 
 // "asks to connect again only when OpenAI rejects the refresh token" (2.4.1).
@@ -352,10 +429,18 @@ async fn chatgpt_refresh_requires_client_id() {
     metadata.insert("clientID".into(), json!("c1"));
     metadata.insert("scopes".into(), json!(["s1"]));
     metadata.insert("models".into(), json!([]));
-    let value = OAuthValue { metadata: Some(metadata), ..value };
+    let value = OAuthValue { metadata: Some(metadata.clone()), ..value };
     let next = flows::chatgpt::refresh(&ctx(), &url, &value).await.unwrap();
     assert_eq!(next.access, "a2");
     assert_eq!(serde_json::to_string(next.metadata.as_ref().unwrap()).unwrap(), r#"{"clientID":"c1","scopes":["s1"]}"#);
+    // The account's email stays with the credential (2.4.3); one that isn't a string fails `decodeMetadata`.
+    metadata.insert("email".into(), json!("a@example.com"));
+    let with_email = OAuthValue { metadata: Some(metadata.clone()), ..value.clone() };
+    let next = flows::chatgpt::refresh(&ctx(), &url, &with_email).await.unwrap();
+    assert_eq!(serde_json::to_string(next.metadata.as_ref().unwrap()).unwrap(), r#"{"clientID":"c1","scopes":["s1"],"email":"a@example.com"}"#);
+    metadata.insert("email".into(), json!(5));
+    let error = flows::chatgpt::refresh(&ctx(), &url, &OAuthValue { metadata: Some(metadata), ..value.clone() }).await.unwrap_err();
+    assert_eq!(error.message, "This ChatGPT connection has no registered client ID. Connect again.");
     let body = body_pairs(&server.requests_to("/token")[0]);
     assert_eq!(
         body,
