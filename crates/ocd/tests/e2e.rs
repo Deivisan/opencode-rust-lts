@@ -249,6 +249,57 @@ fn service_lifecycle_debug_config_and_models() {
     assert!(!env.path("state/opencode/service.json").exists());
 }
 
+/// service-config.test.ts (2.4.3, #66687): an invalid service config is an error the command exits 1 with, and
+/// nothing writes over it, not `serve --service` nor `service set`/`unset`; `service status` and `service stop` read
+/// only the registration file, so they still find and stop a running service.
+#[test]
+fn an_invalid_service_config_is_refused_and_kept_while_status_and_stop_work() {
+    let env = common::Env::new();
+    let file = env.path("config").join("opencode").join("service.json");
+    let registration = env.path("state").join("opencode").join("service.json");
+    let raw = "{\"hostname\":\"127.0.0.1\",\"port\":\"4096\",\"password\":\"keep-me\",\"env\":{\"KEEP\":\"1\"}}\n";
+    std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+    std::fs::create_dir_all(registration.parent().unwrap()).unwrap();
+    std::fs::write(&file, raw).unwrap();
+    let message = format!("ServiceConfig.InvalidError: Invalid service config at {}: Expected number | undefined\n  at [\"port\"]\n", file.display());
+
+    // A free port on the command line: should the config ever be read past, nothing reaches a real service.
+    let port = free_port().to_string();
+    let serve = env.run(&["serve", "--service", "--port", &port]);
+    assert_eq!(serve.status.code(), Some(1));
+    assert_eq!(common::text(&serve.stderr), message);
+    assert_eq!(std::fs::read_to_string(&file).unwrap(), raw);
+    assert!(!registration.exists());
+
+    for args in [&["service", "get"][..], &["service", "set", "port", "4097"], &["service", "unset", "port"], &["service", "set", "remote", "true"], &["models"]] {
+        let out = env.run(args);
+        assert_eq!(out.status.code(), Some(1), "{args:?}");
+        assert_eq!(common::text(&out.stderr), message, "{args:?}");
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), raw, "{args:?}");
+    }
+
+    // A running service, as far as discovery can tell: its registration and an `/api/info` that answers for it.
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let url = format!("http://{}", listener.local_addr().unwrap());
+    std::thread::spawn(move || {
+        use std::io::{Read, Write};
+        for mut stream in listener.incoming().flatten() {
+            let mut buf = [0u8; 4096];
+            let _ = stream.read(&mut buf);
+            let body = json!({"version": "2.4.1", "pid": 2_147_483_647u32, "urls": []}).to_string();
+            let _ = write!(stream, "HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{body}", body.len());
+        }
+    });
+    std::fs::write(&registration, json!({"id": "running", "version": "2.4.1", "url": url, "pid": 2_147_483_647u32}).to_string()).unwrap();
+
+    let status = env.run(&["service", "status"]);
+    assert_eq!((status.status.code(), common::text(&status.stdout), common::text(&status.stderr)), (Some(0), format!("{url}\n"), String::new()));
+    let stop = env.run(&["service", "stop"]);
+    assert_eq!((stop.status.code(), common::text(&stop.stdout), common::text(&stop.stderr)), (Some(0), String::new(), String::new()));
+    assert!(!registration.exists());
+    assert_eq!(std::fs::read_to_string(&file).unwrap(), raw);
+}
+
 /// `ocd models` lists the configured provider first, then OpenCode Zen's free models (enabled with the public key,
 /// like upstream).
 fn assert_models(stdout: &str) {
@@ -334,6 +385,27 @@ fn run_streams_text_and_tools_from_a_mock_provider() {
     let out = env.run(&["run", "--standalone", "--server", "http://127.0.0.1:1", "x"]);
     assert_eq!(out.status.code(), Some(1));
     assert!(common::text(&out.stderr).contains("--server and --standalone cannot be combined"));
+}
+
+/// 2.4.3 (#67047): `run` works in the process's directory, not `$PWD`, and resolves a relative `--file` there too: a
+/// parent that starts it elsewhere without updating `PWD` gets the directory it chose.
+#[test]
+fn run_uses_the_process_directory_not_pwd() {
+    let env = common::Env::new();
+    let (provider, _) = start_mock();
+    write_config(&env, provider);
+    std::fs::write(env.path("work/note.txt"), "in the work directory\n").unwrap();
+    std::fs::write(env.path("home/elsewhere.txt"), "only beside the stale PWD\n").unwrap();
+
+    let out = env.command(&["run", "--standalone", "--file", "note.txt", "say", "hi"]).env("PWD", env.path("home")).output().unwrap();
+    assert_eq!(out.status.code(), Some(0), "{}", common::text(&out.stderr));
+    assert_eq!(common::text(&out.stdout), "Hello from mock.\n");
+
+    let out = env.command(&["run", "--standalone", "--file", "elsewhere.txt", "say", "hi"]).env("PWD", env.path("home")).output().unwrap();
+    assert_eq!(out.status.code(), Some(1));
+    assert!(common::text(&out.stderr).contains("File not found: elsewhere.txt"), "{}", common::text(&out.stderr));
+
+    // The project config sits in the process's directory, so the mock model answered from there, not from `PWD`.
 }
 
 /// In a git repository the steps carry snapshots; the run prints them live like anywhere else.

@@ -48,7 +48,7 @@ async fn ensure_client(global: &Global) -> Result<(connection::Resolved, Client)
             "--standalone starts a server for this command only; a machine needs one that keeps running.".into(),
         ));
     }
-    if settings.server.is_none() && ServiceConfig::new(global).read().disabled == Some(true) {
+    if settings.server.is_none() && ServiceConfig::new(global).read()?.disabled == Some(true) {
         return Err(Failure::Other(
             "Managing machines requires the background service; run `ocd service unset disabled` first.".into(),
         ));

@@ -57,20 +57,97 @@ pub struct ServiceInfo {
     pub env: Option<IndexMap<String, String>>,
 }
 
-fn decode_info(text: &str) -> Option<ServiceInfo> {
-    let info: ServiceInfo = serde_json::from_str(text).ok()?;
-    if info.port.is_some_and(|p| !(1..=65_535).contains(&p)) || info.remote_accepted == Some(false) {
-        return None;
+/// A path into the config as Effect Schema prints it: `["remote"]["route"]`, `["cors"][0]`.
+fn issue_at(message: &str, path: &[Value]) -> String {
+    let at: String = path.iter().map(|p| format!("[{p}]")).collect();
+    format!("{message}\n  at {at}")
+}
+
+/// `Schema.decodeUnknownResult(Info, { errors: "all" })`: every issue in the schema's field order, each with its
+/// path, the way Effect Schema formats them (`<message>\n  at ["key"]`, one after another).
+fn info_issues(v: &Value) -> Vec<String> {
+    let Some(o) = v.as_object() else { return vec!["Expected object".into()] };
+    let key = |k: &str| Value::String(k.into());
+    let mut issues = Vec::new();
+    for name in ["disabled", "remote", "remoteAccepted", "hostname", "port", "password", "cors", "env"] {
+        let Some(x) = o.get(name) else { continue };
+        let at = [key(name)];
+        let expected = match name {
+            "disabled" if !x.is_boolean() => "boolean",
+            "remote" | "env" if !x.is_object() => "object",
+            "remoteAccepted" if *x != Value::Bool(true) => "true",
+            "hostname" | "password" if !x.is_string() => "string",
+            "port" if !x.is_number() => "number",
+            "cors" if !x.is_array() => "array",
+            _ => "",
+        };
+        if !expected.is_empty() {
+            issues.push(issue_at(&format!("Expected {expected} | undefined"), &at));
+            continue;
+        }
+        match name {
+            "remote" => match x.get("route") {
+                None => issues.push(issue_at("Missing key", &[key("remote"), key("route")])),
+                Some(route) if !route.is_string() => issues.push(issue_at("Expected string", &[key("remote"), key("route")])),
+                _ => {}
+            },
+            "port" => {
+                let p = x.as_f64().unwrap_or_default();
+                if p.fract() != 0.0 {
+                    issues.push(issue_at("Expected an integer", &at));
+                }
+                if p < 1.0 {
+                    issues.push(issue_at("Expected a value greater than or equal to 1", &at));
+                }
+                if p > 65_535.0 {
+                    issues.push(issue_at("Expected a value less than or equal to 65535", &at));
+                }
+            }
+            "cors" => {
+                for (i, _) in x.as_array().into_iter().flatten().enumerate().filter(|(_, item)| !item.is_string()) {
+                    issues.push(issue_at("Expected string", &[key("cors"), Value::from(i)]));
+                }
+            }
+            "env" => {
+                for (k, _) in x.as_object().into_iter().flatten().filter(|(_, value)| !value.is_string()) {
+                    issues.push(issue_at("Expected string", &[key("env"), key(k)]));
+                }
+            }
+            _ => {}
+        }
     }
-    Some(info)
+    issues
+}
+
+/// Decode `ServiceConfig.Info` from the file's text, or say what is wrong with it.
+fn decode_info(text: &str) -> Result<ServiceInfo, String> {
+    let mut v: Value = serde_json::from_str(text).map_err(|_| "Expected a valid JSON string".to_string())?;
+    let issues = info_issues(&v);
+    if !issues.is_empty() {
+        return Err(issues.join("\n"));
+    }
+    // A whole number written with an exponent (`1e3`) is still an integer port.
+    if let Some(p) = v.get("port").and_then(Value::as_f64) {
+        v["port"] = Value::from(p as i64);
+    }
+    serde_json::from_value(v).map_err(|e| e.to_string())
 }
 
 /// The legacy form with `"remote": true|false`.
 fn decode_legacy(text: &str) -> Option<(ServiceInfo, bool)> {
     let mut v: Value = serde_json::from_str(text).ok()?;
     let remote = v.as_object_mut()?.remove("remote")?.as_bool()?;
-    let info = decode_info(&v.to_string())?;
+    let info = decode_info(&v.to_string()).ok()?;
     Some((info, remote))
+}
+
+/// `ServiceConfig.InvalidError`: a config file that is not a valid service config. Nothing reads past it or writes
+/// over it; the command fails with it, printed the way Bun inspects the error (without its stack frames).
+pub fn invalid_config(path: &Path, issue: &str) -> anyhow::Error {
+    anyhow::Error::new(crate::remote_tunnel::Inspected(format!(
+        "ServiceConfig.InvalidError: Invalid service config at {}: {issue}",
+        path.display()
+    )))
 }
 
 pub fn filename(channel: &str) -> String {
@@ -161,8 +238,9 @@ impl ServiceConfig {
         self.global.state.join(filename(&self.channel))
     }
 
-    /// `options({checkVersion})`, running the registration migrations.
-    pub fn options(&self, check_version: bool) -> EnsureOptions {
+    /// `registrationFile()`: the registration file, after the legacy registrations migrate. It never reads the
+    /// service config, so `service status`, `service stop` and `debug heap-dump` work whatever that holds.
+    pub fn registration_file_migrated(&self) -> PathBuf {
         let file = self.registration_file();
         let name = filename(&self.channel);
         let mut legacy = vec![];
@@ -180,33 +258,45 @@ impl ServiceConfig {
                 write_private_new(&file, &text);
             }
         }
-        EnsureOptions {
-            file,
-            version: check_version.then(|| VERSION.to_string()),
-            env: process_env(self.read().env.unwrap_or_default()),
-            command: vec![self_exe(), "serve".into(), "--service".into()],
-        }
+        file
     }
 
-    /// `ServiceConfig.read()`
-    pub fn read(&self) -> ServiceInfo {
+    /// `options({checkVersion})`, running the registration migrations. Fails on an invalid service config.
+    pub fn options(&self, check_version: bool) -> anyhow::Result<EnsureOptions> {
+        Ok(EnsureOptions {
+            file: self.registration_file_migrated(),
+            version: check_version.then(|| VERSION.to_string()),
+            env: process_env(self.read()?.env.unwrap_or_default()),
+            command: vec![self_exe(), "serve".into(), "--service".into()],
+        })
+    }
+
+    /// `ServiceConfig.read()`: a missing file is an empty config; one that does not decode (and is not the legacy
+    /// boolean `remote`, which is repaired in place) fails with `ServiceConfig.InvalidError` (2.4.3), so nothing
+    /// writes over it.
+    pub fn read(&self) -> anyhow::Result<ServiceInfo> {
         let file = self.config_file();
         if let Some(l) = legacy_filename(&self.channel) {
             let legacy = self.global.config.join(l);
             if let Ok(text) = std::fs::read_to_string(&legacy)
-                && decode_info(&text).is_some()
+                && decode_info(&text).is_ok()
             {
                 write_private_new(&file, &text);
             }
         }
-        let Ok(text) = std::fs::read_to_string(&file) else { return ServiceInfo::default() };
-        if let Some(info) = decode_info(&text) {
-            return info;
-        }
-        let Some((mut info, enabled)) = decode_legacy(&text) else { return ServiceInfo::default() };
+        let text = match std::fs::read_to_string(&file) {
+            Ok(text) => text,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(ServiceInfo::default()),
+            Err(e) => return Err(anyhow::anyhow!("{e}: {}", file.display())),
+        };
+        let issue = match decode_info(&text) {
+            Ok(info) => return Ok(info),
+            Err(issue) => issue,
+        };
+        let Some((mut info, enabled)) = decode_legacy(&text) else { return Err(invalid_config(&file, &issue)) };
         info.remote = enabled.then(|| Remote { route: random_route() });
-        let _ = self.write(&info);
-        info
+        self.write(&info)?;
+        Ok(info)
     }
 
     /// `write(value)`: `<file>.<pid>.tmp` (0600) + rename, retried 20 times 10 ms apart for processes that
@@ -223,7 +313,7 @@ impl ServiceConfig {
 
     /// `ServiceConfig.password(value?)`
     pub fn password(&self, value: Option<&str>) -> anyhow::Result<String> {
-        let mut existing = self.read();
+        let mut existing = self.read()?;
         if value.is_none()
             && let Some(p) = existing.password.as_ref().filter(|p| !p.is_empty())
         {
@@ -238,7 +328,7 @@ impl ServiceConfig {
     /// `ServiceConfig.remote()`: turns remote access on and returns its route, created once and kept so the remote
     /// URL survives restarts.
     pub fn remote(&self) -> anyhow::Result<String> {
-        let mut existing = self.read();
+        let mut existing = self.read()?;
         if let Some(r) = &existing.remote {
             return Ok(r.route.clone());
         }
@@ -897,17 +987,136 @@ mod tests {
     fn config_key_order_and_legacy() {
         let info = decode_info(r#"{"env":{"A":"1"},"port":5,"disabled":true}"#).unwrap();
         assert_eq!(serde_json::to_string(&info).unwrap(), r#"{"disabled":true,"port":5,"env":{"A":"1"}}"#);
-        assert!(decode_info(r#"{"port":0}"#).is_none());
+        assert!(decode_info(r#"{"port":0}"#).is_err());
         let (info, remote) = decode_legacy(r#"{"remote":true,"hostname":"h"}"#).unwrap();
         assert!(remote);
         assert_eq!(info.hostname.as_deref(), Some("h"));
+    }
+
+    fn temp_config(dir: &Path) -> ServiceConfig {
+        let mut global = Global::resolve();
+        global.config = dir.join("config");
+        global.state = dir.join("state");
+        ServiceConfig { global, channel: "latest".into() }
+    }
+
+    /// The issues 2.4.3 prints for an invalid config (Effect Schema's messages, checked against the release).
+    #[test]
+    fn invalid_config_issues_read_like_effect_schema() {
+        let issue = |text: &str| decode_info(text).unwrap_err();
+        assert_eq!(issue(r#"{"port": 4096,"#), "Expected a valid JSON string");
+        assert_eq!(issue(""), "Expected a valid JSON string");
+        for text in ["[]", "null", "5", r#""str""#] {
+            assert_eq!(issue(text), "Expected object", "{text}");
+        }
+        assert_eq!(issue(r#"{"port":"4096"}"#), "Expected number | undefined\n  at [\"port\"]");
+        assert_eq!(issue(r#"{"port":99999}"#), "Expected a value less than or equal to 65535\n  at [\"port\"]");
+        assert_eq!(issue(r#"{"port":0}"#), "Expected a value greater than or equal to 1\n  at [\"port\"]");
+        assert_eq!(
+            issue(r#"{"port":0.5}"#),
+            "Expected an integer\n  at [\"port\"]\nExpected a value greater than or equal to 1\n  at [\"port\"]"
+        );
+        assert_eq!(issue(r#"{"remoteAccepted":false}"#), "Expected true | undefined\n  at [\"remoteAccepted\"]");
+        assert_eq!(issue(r#"{"remote":{}}"#), "Missing key\n  at [\"remote\"][\"route\"]");
+        assert_eq!(issue(r#"{"remote":{"route":5}}"#), "Expected string\n  at [\"remote\"][\"route\"]");
+        assert_eq!(issue(r#"{"remote":null}"#), "Expected object | undefined\n  at [\"remote\"]");
+        assert_eq!(issue(r#"{"cors":[1,"a",2]}"#), "Expected string\n  at [\"cors\"][0]\nExpected string\n  at [\"cors\"][2]");
+        assert_eq!(issue(r#"{"env":{"A":"1","B":null}}"#), "Expected string\n  at [\"env\"][\"B\"]");
+        // Every issue, in the schema's field order whatever the file's order.
+        assert_eq!(
+            issue(r#"{"port":"x","hostname":5}"#),
+            "Expected string | undefined\n  at [\"hostname\"]\nExpected number | undefined\n  at [\"port\"]"
+        );
+        let all = r#"{"disabled":1,"remote":5,"remoteAccepted":1,"hostname":1,"port":"1","password":1,"cors":1,"env":1}"#;
+        let expected: Vec<String> = [
+            ("boolean", "disabled"),
+            ("object", "remote"),
+            ("true", "remoteAccepted"),
+            ("string", "hostname"),
+            ("number", "port"),
+            ("string", "password"),
+            ("array", "cors"),
+            ("object", "env"),
+        ]
+        .iter()
+        .map(|(t, k)| format!("Expected {t} | undefined\n  at [\"{k}\"]"))
+        .collect();
+        assert_eq!(issue(all), expected.join("\n"));
+        // Unknown keys are ignored, and a whole number with an exponent is an integer.
+        assert_eq!(decode_info(r#"{"foo":1,"port":1e3}"#).unwrap().port, Some(1000));
+    }
+
+    /// service-config.test.ts: "missing service.json returns an empty config and initializes cleanly on first write".
+    #[test]
+    fn a_missing_config_is_empty_and_initializes_on_first_write() {
+        let dir = tempfile::tempdir().unwrap();
+        let config = temp_config(dir.path());
+        assert_eq!(config.read().unwrap(), ServiceInfo::default());
+        let created = config.password(None).unwrap();
+        let mut info = config.read().unwrap();
+        info.port = Some(4321);
+        config.write(&info).unwrap();
+        assert_eq!(config.read().unwrap(), ServiceInfo { password: Some(created), port: Some(4321), ..Default::default() });
+    }
+
+    /// service-config.test.ts: "corrupt or unreadable service.json fails cleanly and is never overwritten" (the
+    /// writes that go through `set`/`unset` are covered end to end in tests/e2e.rs).
+    #[test]
+    fn a_corrupt_config_fails_and_is_never_overwritten() {
+        let dir = tempfile::tempdir().unwrap();
+        let config = temp_config(dir.path());
+        std::fs::create_dir_all(&config.global.config).unwrap();
+        std::fs::create_dir_all(&config.global.state).unwrap();
+        let file = config.config_file();
+        let registration = config.registration_file();
+        let registered = r#"{"id":"keep-running","url":"http://127.0.0.1:9","pid":2147483647}"#;
+        std::fs::write(&registration, registered).unwrap();
+        for raw in [
+            "{\"hostname\":\"0.0.0.0\",\"port\":\"4096\",\"password\":\"keep-me\",\"env\":{\"KEEP\":\"1\"}}\n",
+            "{\"port\": 4096,",
+            // The legacy boolean `remote` is repaired only when the rest is valid.
+            "{\"remote\":true,\"port\":\"4096\",\"password\":\"keep-me\"}",
+        ] {
+            std::fs::write(&file, raw).unwrap();
+            let error = config.read().unwrap_err().to_string();
+            assert!(error.starts_with(&format!("ServiceConfig.InvalidError: Invalid service config at {}: ", file.display())), "{error}");
+            assert!(config.password(None).is_err());
+            assert!(config.remote().is_err());
+            assert!(config.options(false).is_err());
+            assert_eq!(std::fs::read_to_string(&file).unwrap(), raw);
+            assert_eq!(std::fs::read_to_string(&registration).unwrap(), registered);
+            // The registration file alone is still there to find and stop the service.
+            assert_eq!(config.registration_file_migrated(), registration);
+        }
+        // An unreadable config (a directory) fails too and stays as it is.
+        std::fs::remove_file(&file).unwrap();
+        std::fs::create_dir(&file).unwrap();
+        assert!(config.read().is_err());
+        assert!(config.password(Some("x")).is_err());
+        assert!(file.is_dir());
+    }
+
+    #[test]
+    fn the_legacy_boolean_remote_is_still_repaired() {
+        let dir = tempfile::tempdir().unwrap();
+        let config = temp_config(dir.path());
+        std::fs::create_dir_all(&config.global.config).unwrap();
+        std::fs::write(config.config_file(), r#"{"remote":true,"port":4096}"#).unwrap();
+        let info = config.read().unwrap();
+        assert_eq!(info.port, Some(4096));
+        let route = info.remote.unwrap().route;
+        assert_eq!(route.len(), 16);
+        let saved: Value = serde_json::from_str(&std::fs::read_to_string(config.config_file()).unwrap()).unwrap();
+        assert_eq!(saved["remote"]["route"], route.as_str());
+        std::fs::write(config.config_file(), r#"{"remote":false,"disabled":true}"#).unwrap();
+        assert_eq!(config.read().unwrap(), ServiceInfo { disabled: Some(true), ..Default::default() });
     }
 
     #[test]
     fn remote_accepted_is_kept_in_schema_order() {
         let info = decode_info(r#"{"hostname":"h","remoteAccepted":true,"disabled":false}"#).unwrap();
         assert_eq!(serde_json::to_string(&info).unwrap(), r#"{"disabled":false,"remoteAccepted":true,"hostname":"h"}"#);
-        assert!(decode_info(r#"{"remoteAccepted":false}"#).is_none());
+        assert!(decode_info(r#"{"remoteAccepted":false}"#).is_err());
     }
 }
 

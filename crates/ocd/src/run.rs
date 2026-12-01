@@ -537,11 +537,9 @@ async fn execute(server: &connection::Resolved, input: &RunInput, exit: Arc<Atom
     if input.worktree.is_some() && (input.continue_last || input.session.is_some()) {
         anyhow::bail!("--worktree starts a new session and cannot be combined with --continue or --session");
     }
-    let root = std::env::var("PWD").ok().filter(|p| !p.is_empty()).map(std::path::PathBuf::from).unwrap_or_else(|| std::env::current_dir().unwrap_or_default());
-    if std::env::set_current_dir(&root).is_err() {
-        anyhow::bail!("Failed to change directory to {}", root.display());
-    }
-    let local = std::env::current_dir()?.display().to_string();
+    // The process's own directory, not `$PWD`: a parent can start the run elsewhere without updating it (2.4.3).
+    let root = std::env::current_dir()?;
+    let local = root.display().to_string();
     let argument = Some(input.message.join(" ")).filter(|m| !m.is_empty());
     // With a message argument, stdin is extra context: a shell pipe is read in full, but the open, silent stdin
     // that spawn's default stdio gives a child must not hold the run.

@@ -162,12 +162,13 @@ async fn run_service(
         tracing::warn!(cause = %cause, "failed to change service directory to home");
     }
     let config = ServiceConfig::new(global);
-    let options = config.options(false);
-    let info = config.read();
+    // The registration file first, then the config: an invalid config fails before anything is bound or written.
+    let registration_file = config.registration_file_migrated();
+    let info = config.read()?;
     let hostname = hostname.or(info.hostname.clone()).unwrap_or_else(|| "127.0.0.1".into());
     let port = port.or(info.port.map(|p| p as u16)).unwrap_or_else(|| service::default_port(CHANNEL));
     let url = service_url(&hostname, port);
-    if service::incumbent(&options.file, &url, service::PROBE_TIMEOUT).await.is_some() {
+    if service::incumbent(&registration_file, &url, service::PROBE_TIMEOUT).await.is_some() {
         return Ok(0);
     }
     let password = info.password.clone().filter(|p| !p.is_empty()).unwrap_or_else(oc_server::service::generate_password);
@@ -189,7 +190,7 @@ async fn run_service(
                     anyhow::bail!(crate::port_owner::in_use_message(port, &hostname));
                 }
                 let left = deadline.saturating_duration_since(Instant::now());
-                if service::incumbent(&options.file, &url, left.min(service::PROBE_TIMEOUT)).await.is_some() {
+                if service::incumbent(&registration_file, &url, left.min(service::PROBE_TIMEOUT)).await.is_some() {
                     return Ok(0);
                 }
                 tokio::time::sleep(Duration::from_millis(100)).await;
@@ -211,7 +212,7 @@ async fn run_service(
                 if Instant::now() >= deadline {
                     anyhow::bail!(crate::port_owner::in_use_message(port, &hostname));
                 }
-                if service::incumbent(&options.file, &url, service::PROBE_TIMEOUT).await.is_some() {
+                if service::incumbent(&registration_file, &url, service::PROBE_TIMEOUT).await.is_some() {
                     return Ok(0);
                 }
                 tokio::time::sleep(Duration::from_millis(100)).await;
@@ -227,7 +228,7 @@ async fn run_service(
     let registration = Registration::new(VERSION, &bound, &password);
     // Retried like `fs.rename` upstream: a contender may poll the registration file meanwhile.
     let mut attempt = 0;
-    while let Err(e) = write_registration(&options.file, &registration) {
+    while let Err(e) = write_registration(&registration_file, &registration) {
         if attempt >= 20 {
             return Err(e.into());
         }
@@ -250,7 +251,7 @@ async fn run_service(
         (stop, task)
     });
     crate::term::write_stdout(&format!("server listening on {bound}\n"));
-    let file = options.file.clone();
+    let file = registration_file.clone();
     tokio::select! {
         _ = oc_server::service::watch_registration(file.clone(), registration.clone()) => {}
         _ = wait_for_signal() => {}

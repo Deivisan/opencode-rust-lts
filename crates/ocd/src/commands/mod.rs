@@ -309,8 +309,8 @@ async fn debug_heap_dump(global: &Global, input: &Input) -> anyhow::Result<i32> 
             connection::resolve(global, args).await?.endpoint
         }
         None => {
-            let options = ServiceConfig::new(global).options(false);
-            service::discover(&options.file, None).await.ok_or_else(|| {
+            let file = ServiceConfig::new(global).registration_file_migrated();
+            service::discover(&file, None).await.ok_or_else(|| {
                 anyhow::anyhow!("No background server is running. Pass --server <url> to capture a server started another way.")
             })?
         }
@@ -615,7 +615,7 @@ pub fn qr_compact(data: &str) -> String {
 
 async fn pair(global: &Global, input: &Input) -> anyhow::Result<i32> {
     let config = ServiceConfig::new(global);
-    let info = config.read();
+    let info = config.read()?;
     if info.disabled == Some(true) {
         anyhow::bail!("Pairing requires the background service; run `ocd service unset disabled` first");
     }
@@ -631,7 +631,7 @@ async fn pair(global: &Global, input: &Input) -> anyhow::Result<i32> {
         // Changing the setting restarts the service, and the ensure below starts it again with the tunnel.
         set_remote(&config, true).await?;
     }
-    let endpoint = service::ensure(&config.options(false), None).await?;
+    let endpoint = service::ensure(&config.options(false)?, None).await?;
     let client = Client::new(&endpoint);
     let urls: Vec<String> = if remote {
         vec![remote_url(&client, &config).await?]
@@ -762,7 +762,7 @@ pub fn remote_consent(
         }
     }
     // `acceptRemote`
-    let mut next = config.read();
+    let mut next = config.read()?;
     next.remote_accepted = Some(true);
     config.write(&next)?;
     Ok(Consent::Accepted)
@@ -770,7 +770,7 @@ pub fn remote_consent(
 
 /// The remote URL among the server's URLs: the one on `<route>.<tunnel hostname>`.
 async fn find_remote_url(client: &Client, config: &ServiceConfig) -> Option<String> {
-    let route = config.read().remote.map(|r| r.route)?;
+    let route = config.read().ok()?.remote.map(|r| r.route)?;
     let hostname = crate::remote_tunnel::hostname(&route).ok().flatten()?;
     let info = client.call("server.info", Req::new()).await.ok()?;
     info.get("urls")?.as_array()?.iter().filter_map(Value::as_str).find_map(|candidate| {
@@ -803,15 +803,17 @@ async fn remote_url(client: &Client, config: &ServiceConfig) -> anyhow::Result<S
 /// cannot be created leaves remote access off instead of a service that keeps retrying), then restarts the service
 /// with a route; turning it off forgets the route.
 async fn set_remote(config: &ServiceConfig, enabled: bool) -> anyhow::Result<()> {
+    // Read the config before creating a tunnel, so an invalid one fails first (2.4.3).
+    let stop = config.options(false)?;
     if enabled {
         crate::remote_tunnel::ensure().await?;
     }
-    stop_service(config).await?;
+    service::stop(&stop.file, Pty::Clear).await?;
     if enabled {
         config.remote()?;
         return Ok(());
     }
-    let mut info = config.read();
+    let mut info = config.read()?;
     disable_remote(&mut info);
     config.write(&info)?;
     Ok(())
@@ -829,27 +831,29 @@ fn host_display(u: &url::Url, h: &str) -> String {
 // service
 
 async fn service_start(global: &Global) -> anyhow::Result<i32> {
-    let endpoint = service::ensure(&ServiceConfig::new(global).options(false), None).await?;
+    let endpoint = service::ensure(&ServiceConfig::new(global).options(false)?, None).await?;
     write_stdout(&format!("{}{EOL}", endpoint.url));
     Ok(0)
 }
 
 async fn service_status(global: &Global) -> anyhow::Result<i32> {
-    let options = ServiceConfig::new(global).options(false);
-    let found = service::discover(&options.file, None).await;
+    // Only the registration file: status works whatever the service config holds.
+    let file = ServiceConfig::new(global).registration_file_migrated();
+    let found = service::discover(&file, None).await;
     write_stdout(&format!("{}{EOL}", found.map(|e| e.url).unwrap_or_else(|| "stopped".into())));
     Ok(0)
 }
 
 async fn service_stop(global: &Global) -> anyhow::Result<i32> {
-    let options = ServiceConfig::new(global).options(false);
-    service::shutdown_persistent_pty(&options.file).await;
-    service::stop(&options.file, Pty::Clear).await?;
+    // Only the registration file: stopping works whatever the service config holds.
+    let file = ServiceConfig::new(global).registration_file_migrated();
+    service::shutdown_persistent_pty(&file).await;
+    service::stop(&file, Pty::Clear).await?;
     Ok(0)
 }
 
 async fn service_restart(global: &Global) -> anyhow::Result<i32> {
-    let endpoint = restart_service(&ServiceConfig::new(global).options(false)).await?;
+    let endpoint = restart_service(&ServiceConfig::new(global).options(false)?).await?;
     write_stdout(&format!("{}{EOL}", endpoint.url));
     Ok(0)
 }
@@ -880,7 +884,7 @@ async fn service_get(global: &Global, input: &Input) -> anyhow::Result<i32> {
     let name = input.str("name");
     let out = match key {
         None => {
-            let mut info = config.read();
+            let mut info = config.read()?;
             info.password = None;
             let mut v = serde_json::to_value(&info)?;
             if info.remote.is_some() {
@@ -893,7 +897,7 @@ async fn service_get(global: &Global, input: &Input) -> anyhow::Result<i32> {
             if selected != "env" && name.is_some() {
                 anyhow::bail!("Usage: ocd service get {selected}");
             }
-            let info = config.read();
+            let info = config.read()?;
             match selected {
                 "disabled" => info.disabled.unwrap_or(false).to_string(),
                 "remote" => info.remote.is_some().to_string(),
@@ -916,7 +920,7 @@ async fn service_get(global: &Global, input: &Input) -> anyhow::Result<i32> {
 }
 
 async fn stop_service(config: &ServiceConfig) -> anyhow::Result<()> {
-    service::stop(&config.options(false).file, Pty::Clear).await
+    service::stop(&config.options(false)?.file, Pty::Clear).await
 }
 
 async fn service_set(global: &Global, input: &Input) -> anyhow::Result<i32> {
@@ -936,7 +940,7 @@ async fn service_set(global: &Global, input: &Input) -> anyhow::Result<i32> {
             if value == "true" {
                 stop_service(&config).await?;
             }
-            let mut info = config.read();
+            let mut info = config.read()?;
             info.disabled = Some(value == "true");
             config.write(&info)?;
         }
@@ -948,7 +952,7 @@ async fn service_set(global: &Global, input: &Input) -> anyhow::Result<i32> {
         }
         "hostname" => {
             stop_service(&config).await?;
-            let mut info = config.read();
+            let mut info = config.read()?;
             info.hostname = Some(value);
             config.write(&info)?;
         }
@@ -958,7 +962,7 @@ async fn service_set(global: &Global, input: &Input) -> anyhow::Result<i32> {
                 anyhow::bail!("Port must be between 1 and 65535");
             }
             stop_service(&config).await?;
-            let mut info = config.read();
+            let mut info = config.read()?;
             info.port = port.map(|p| p as i64);
             config.write(&info)?;
         }
@@ -969,7 +973,7 @@ async fn service_set(global: &Global, input: &Input) -> anyhow::Result<i32> {
         "env" => {
             let Some(nested) = nested else { anyhow::bail!("Usage: ocd service set env <key> <value>") };
             stop_service(&config).await?;
-            let mut info = config.read();
+            let mut info = config.read()?;
             info.env.get_or_insert_with(Default::default).insert(value, nested);
             config.write(&info)?;
         }
@@ -983,7 +987,7 @@ async fn service_set(global: &Global, input: &Input) -> anyhow::Result<i32> {
                 anyhow::bail!("CORS must be a comma-separated list of HTTP(S) origins without paths or trailing slashes");
             }
             stop_service(&config).await?;
-            let mut info = config.read();
+            let mut info = config.read()?;
             info.cors = Some(cors);
             config.write(&info)?;
         }
@@ -1020,7 +1024,7 @@ async fn service_unset(global: &Global, input: &Input) -> anyhow::Result<i32> {
     if selected != "disabled" {
         stop_service(&config).await?;
     }
-    let mut info = config.read();
+    let mut info = config.read()?;
     match selected {
         "disabled" => info.disabled = None,
         "remote" => disable_remote(&mut info),
@@ -1107,11 +1111,11 @@ mod tests {
     }
 
     fn consent(config: &ServiceConfig, yes: bool, terminal: &Terminal) -> Consent {
-        remote_consent(config, &config.read(), yes, terminal).unwrap()
+        remote_consent(config, &config.read().unwrap(), yes, terminal).unwrap()
     }
 
     fn saved(config: &ServiceConfig) -> Value {
-        serde_json::to_value(config.read()).unwrap()
+        serde_json::to_value(config.read().unwrap()).unwrap()
     }
 
     #[test]
@@ -1152,7 +1156,7 @@ mod tests {
         assert_eq!(enabled.asked.get(), 0);
 
         // Turning remote access off forgets the address but not that it was enabled.
-        let mut info = config.read();
+        let mut info = config.read().unwrap();
         disable_remote(&mut info);
         config.write(&info).unwrap();
         assert_eq!(saved(&config), serde_json::json!({"remoteAccepted": true}));
@@ -1172,7 +1176,7 @@ mod tests {
         assert!(oc_tunnel::names::validate_routes(routes.iter().map(|(a, b)| (a, b))).is_ok());
         assert_eq!(saved(&config), serde_json::json!({"remote": {"route": route}}));
         assert_eq!(config.remote().unwrap(), route);
-        let mut info = config.read();
+        let mut info = config.read().unwrap();
         disable_remote(&mut info);
         config.write(&info).unwrap();
         assert_ne!(config.remote().unwrap(), route);

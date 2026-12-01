@@ -547,7 +547,7 @@ class Ctx:
     def cli(self, label, args, cwd=None, stdin=None, timeout=60, env_extra=None):
         env = self.env()
         env.update(env_extra or {})
-        # Both binaries take the working directory from PWD when it is set; a shell would set it to cwd.
+        # A shell sets PWD to cwd (releases before 2.4.3 took `run`'s directory from PWD; 2.4.3 takes the process's).
         env["PWD"] = cwd or self.project
         try:
             p = subprocess.run([self.binary, *args], cwd=cwd or self.project, env=env, input=stdin,

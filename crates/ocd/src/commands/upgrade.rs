@@ -218,7 +218,8 @@ pub async fn upgrade(global: &Global, input: &Input) -> anyhow::Result<i32> {
 /// Restarts the background service of this channel on the new executable if it is running (the code path of
 /// `ocd service restart`). A stopped service is left stopped.
 async fn restart_running_service(global: &Global, exe: &Path) {
-    let mut options = service::ServiceConfig::new(global).options(false);
+    // An invalid service config leaves the service as it is; `ocd service restart` reports it.
+    let Ok(mut options) = service::ServiceConfig::new(global).options(false) else { return };
     if service::discover(&options.file, None).await.is_none() {
         return;
     }

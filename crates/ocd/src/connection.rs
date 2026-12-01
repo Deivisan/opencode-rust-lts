@@ -195,12 +195,12 @@ pub async fn resolve(global: &Global, args: Args<'_>) -> anyhow::Result<Resolved
         return Ok(Resolved { endpoint, service: None, standalone: None });
     }
     let config = ServiceConfig::new(global);
-    if standalone || config.read().disabled == Some(true) {
+    if standalone || config.read()?.disabled == Some(true) {
         let (child, endpoint) = Standalone::start(&startup_dir())?;
         return Ok(Resolved { endpoint, service: None, standalone: Some(child) });
     }
     let mismatch = args.mismatch.unwrap_or(Mismatch::Ignore);
-    let options = config.options(mismatch != Mismatch::Ignore);
+    let options = config.options(mismatch != Mismatch::Ignore)?;
     // A one-off command that must not leave a new service running (`run`): the running service when there is one
     // (any version), else a private standalone server.
     if args.autostart == Some(false) {
