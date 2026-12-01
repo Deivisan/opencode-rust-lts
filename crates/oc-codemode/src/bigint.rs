@@ -361,22 +361,6 @@ pub fn to_decimal(value: &BigInt) -> String {
     value.to_str_radix(10)
 }
 
-/// en-US `toLocaleString`: the decimal digits grouped by three with commas.
-pub fn to_locale_string(value: &BigInt) -> String {
-    let digits = value.magnitude().to_str_radix(10);
-    let mut out = String::with_capacity(digits.len() + digits.len() / 3 + 1);
-    if value.is_negative() {
-        out.push('-');
-    }
-    for (i, c) in digits.chars().enumerate() {
-        if i > 0 && (digits.len() - i) % 3 == 0 {
-            out.push(',');
-        }
-        out.push(c);
-    }
-    out
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -430,12 +414,5 @@ mod tests {
         assert!(apply(Op::Shl, &big("1"), &big("1048575")).is_ok());
         assert_eq!(apply(Op::Mod, &big("-7"), &big("3")).unwrap(), big("-1"));
         assert_eq!(apply(Op::Div, &big("-7"), &big("2")).unwrap(), big("-3"));
-    }
-
-    #[test]
-    fn locale_groups() {
-        assert_eq!(to_locale_string(&big("-1234567890123456789")), "-1,234,567,890,123,456,789");
-        assert_eq!(to_locale_string(&big("999")), "999");
-        assert_eq!(to_locale_string(&big("1000")), "1,000");
     }
 }

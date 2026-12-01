@@ -38,6 +38,11 @@ pub fn apply_collection_callback(callback: &Value, name: &str) -> JsResult<Callb
 
 /// Invoke(value, name): calls the method the value would find through its prototype.
 pub async fn invoke(rt: &Rt, value: &Value, name: &str, label: &str, site: Site) -> JsResult<Value> {
+    invoke_with(rt, value, name, label, Vec::new(), site).await
+}
+
+/// [`invoke`] with arguments.
+pub async fn invoke_with(rt: &Rt, value: &Value, name: &str, label: &str, args: Vec<Value>, site: Site) -> JsResult<Value> {
     let target = match value {
         Value::Object(o) => o.clone(),
         other => match rt.builtins.primitive_prototype(other) {
@@ -46,5 +51,5 @@ pub async fn invoke(rt: &Rt, value: &Value, name: &str, label: &str, site: Site)
         },
     };
     let method = get(&target, &PropKey::str(name))?;
-    call_value(rt, &method, value.clone(), Vec::new(), site).await
+    call_value(rt, &method, value.clone(), args, site).await
 }

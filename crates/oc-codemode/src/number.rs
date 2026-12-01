@@ -562,93 +562,6 @@ fn next_up(x: f64) -> f64 {
     if x > 0.0 { f64::from_bits(bits + 1) } else { f64::from_bits(bits - 1) }
 }
 
-/// en-US `toLocaleString` for numbers: grouping with commas, at most 3 fraction digits (ICU's default half-expand
-/// rounding applied to the shortest decimal digits).
-pub fn to_locale_string(x: f64) -> String {
-    if x.is_nan() {
-        return "NaN".into();
-    }
-    if x.is_infinite() {
-        return if x > 0.0 { "∞".into() } else { "-∞".into() };
-    }
-    let negative = x < 0.0 || (x == 0.0 && x.is_sign_negative());
-    let fixed = round_fraction_half_expand(x.abs(), 3);
-    let (int_part, frac_part) = match fixed.split_once('.') {
-        Some((i, f)) => (i.to_string(), f.trim_end_matches('0').to_string()),
-        None => (fixed.clone(), String::new()),
-    };
-    let mut grouped = String::new();
-    for (i, c) in int_part.chars().enumerate() {
-        if i > 0 && (int_part.len() - i) % 3 == 0 {
-            grouped.push(',');
-        }
-        grouped.push(c);
-    }
-    let mut out = String::new();
-    if negative && (int_part != "0" || !frac_part.is_empty()) {
-        out.push('-');
-    } else if negative {
-        out.push('-');
-    }
-    out.push_str(&grouped);
-    if !frac_part.is_empty() {
-        out.push('.');
-        out.push_str(&frac_part);
-    }
-    out
-}
-
-/// Rounds the shortest decimal representation of `x` to `digits` fraction digits, ties away from zero.
-fn round_fraction_half_expand(x: f64, digits: usize) -> String {
-    let (m, e) = if x == 0.0 { ("0".to_string(), 0) } else { shortest_digits(x) };
-    // value = 0.m * 10^(e+1)
-    let point = e + 1; // digits before the decimal point
-    let mut all: Vec<u8> = m.bytes().map(|b| b - b'0').collect();
-    let mut int_len = point;
-    if int_len <= 0 {
-        let pad = (-int_len) as usize;
-        let mut v = vec![0u8; pad];
-        v.extend(all);
-        all = v;
-        int_len = 0;
-    }
-    let int_len = int_len as usize;
-    while all.len() < int_len + digits {
-        all.push(0);
-    }
-    let keep = int_len + digits;
-    let rest = &all[keep..];
-    let mut kept: Vec<u8> = all[..keep].to_vec();
-    let round_up = rest.first().is_some_and(|&d| d >= 5);
-    let mut int_len = int_len;
-    if round_up {
-        let mut i = kept.len();
-        loop {
-            if i == 0 {
-                kept.insert(0, 1);
-                int_len += 1;
-                break;
-            }
-            i -= 1;
-            if kept[i] == 9 {
-                kept[i] = 0;
-            } else {
-                kept[i] += 1;
-                break;
-            }
-        }
-    }
-    let int_digits: String = if int_len == 0 {
-        "0".into()
-    } else {
-        let s: String = kept[..int_len].iter().map(|d| (b'0' + d) as char).collect();
-        let t = s.trim_start_matches('0');
-        if t.is_empty() { "0".into() } else { t.to_string() }
-    };
-    let frac: String = kept[int_len..].iter().map(|d| (b'0' + d) as char).collect();
-    if frac.is_empty() { int_digits } else { format!("{int_digits}.{frac}") }
-}
-
 pub fn big_to_f64(b: &BigUint) -> f64 {
     b.to_f64().unwrap_or(f64::INFINITY)
 }
@@ -712,13 +625,5 @@ mod tests {
         assert_eq!(to_radix_string(-255.0, 2), "-11111111");
         assert_eq!(to_radix_string(0.5, 2), "0.1");
         assert_eq!(to_radix_string(3.75, 2), "11.11");
-    }
-
-    #[test]
-    fn locale() {
-        assert_eq!(to_locale_string(1234.5), "1,234.5");
-        assert_eq!(to_locale_string(1234567.891), "1,234,567.891");
-        assert_eq!(to_locale_string(0.12345), "0.123");
-        assert_eq!(to_locale_string(-1000.0), "-1,000");
     }
 }

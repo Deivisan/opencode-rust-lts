@@ -1,6 +1,7 @@
 //! The `Intl` the host gives `localeCompare` and `Date.prototype.toLocale*` (2.4.1, #64935, #64938): locales and
 //! options read as upstream reads them, validated with Bun 1.4.4's messages, and handed to ocd's collator
-//! ([`crate::stdlib::string::collate`]) and date formatter. There is still no global `Intl`.
+//! ([`crate::stdlib::string::collate`]) and date formatter, and (2.4.3) the number formatter. There is still no global
+//! `Intl`.
 
 use crate::interp::coerce::{coerce_to_integer, coerce_to_string, to_primitive, Hint};
 use crate::interp::errors::{range_error, type_error, JsResult};
@@ -52,6 +53,41 @@ pub async fn read_locales(rt: &Rt, locales: &Value, site: Site, label: &str) -> 
     Ok(Some(values))
 }
 
+/// The locale tags of a `toLocale*String` call as upstream hands them to the host: `undefined` is `en-US`; a string or
+/// array-like of strings is canonicalized; anything else (a number or boolean has no length as an object) is none.
+pub async fn locale_tags(rt: &Rt, locales: &Value, site: Site) -> JsResult<Vec<String>> {
+    Ok(match locales {
+        Value::Undefined => vec!["en-US".to_string()],
+        Value::Object(_) => {
+            let values = read_locales(rt, locales, site, "").await?.unwrap_or_default();
+            canonical_tags(&values, "")?
+        }
+        Value::String(text) => {
+            let text = text.to_rust();
+            vec![canonical_tag(&text).ok_or_else(|| range_error(format!("invalid language tag: {text}")))?]
+        }
+        _ => Vec::new(),
+    })
+}
+
+/// The index in `available` (tags with data, `en-US` first) of the locale for the first requested tag that has one: the
+/// tag itself, else the first with its language; else 0 (`en-US`, Bun's default). Dates and numbers resolve alike.
+pub fn locale_index<'a>(tags: &[String], available: impl Iterator<Item = &'a str> + Clone) -> usize {
+    for tag in tags {
+        let base = tag.split("-u-").next().unwrap_or(tag);
+        // Traditional Chinese is Taiwan's.
+        let base = if base.to_ascii_lowercase().starts_with("zh-hant") { "zh-TW" } else { base };
+        if let Some(i) = available.clone().position(|l| l.eq_ignore_ascii_case(base)) {
+            return i;
+        }
+        let language = base.split('-').next().unwrap_or("");
+        if let Some(i) = available.clone().position(|l| l.split('-').next() == Some(language)) {
+            return i;
+        }
+    }
+    0
+}
+
 /// The host's error text, after `label: ` when there is one.
 pub fn prefixed(label: &str, message: &str) -> String {
     if label.is_empty() { message.to_string() } else { format!("{label}: {message}") }
@@ -72,6 +108,9 @@ pub fn canonical_tags(values: &[Value], label: &str) -> JsResult<Vec<String>> {
 pub fn string_option(value: &Value, name: &str, allowed: &[&str], label: &str) -> JsResult<Option<String>> {
     if value.is_undefined() {
         return Ok(None);
+    }
+    if let Value::Symbol(_) = value {
+        return Err(type_error("Cannot convert a symbol to a string"));
     }
     let text = coerce_to_string(value).to_rust();
     if allowed.contains(&text.as_str()) {

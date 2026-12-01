@@ -9,6 +9,7 @@ use crate::interp::errors::{host_error, type_error, ErrorType, JsResult};
 use crate::interp::function::{arg, constants, constructor, method, methods, Method, NResult, NativeFn};
 use crate::interp::Rt;
 use crate::number;
+use crate::stdlib::number_format::{self, Amount};
 use crate::stdlib::value::coerce;
 use crate::value::Value;
 
@@ -150,8 +151,9 @@ pub fn number_global(rt: &Rt) -> Value {
         &b.number,
         vec![
             formatting("toFixed", to_fixed),
-            method("toLocaleString", 0, |_, _, this, _| {
-                NResult::Ready(this_number(&this, "toLocaleString").map(|n| Value::from(number::to_locale_string(n))))
+            method("toLocaleString", 0, |rt, site, this, args| match this_number(&this, "toLocaleString") {
+                Ok(n) => number_format::to_locale_string(rt, site, Amount::Number(n), arg(&args, 0), arg(&args, 1)),
+                Err(e) => NResult::err(e),
             }),
             formatting("toExponential", to_exponential),
             formatting("toPrecision", to_precision),
@@ -248,7 +250,7 @@ fn wrap(name: &'static str, op: fn(u64, &num_bigint::BigInt) -> num_bigint::BigI
 }
 
 /// `BigInt` (2.4.3, psychoscript 0.3.0): the conversion function, `asIntN`/`asUintN`, and `BigInt.prototype` with
-/// `toLocaleString` (en-US), `toString(radix)` and `valueOf`.
+/// `toLocaleString` (locales and options, as `Number`'s), `toString(radix)` and `valueOf`.
 pub fn bigint_global(rt: &Rt) -> Value {
     let b = &rt.builtins;
     let ctor = constructor(
@@ -275,8 +277,9 @@ pub fn bigint_global(rt: &Rt) -> Value {
         &b.function,
         &b.bigint,
         vec![
-            method("toLocaleString", 0, |_, _, this, _| {
-                NResult::Ready(this_bigint(&this, "toLocaleString").map(|n| Value::from(bigint::to_locale_string(&n))))
+            method("toLocaleString", 0, |rt, site, this, args| match this_bigint(&this, "toLocaleString") {
+                Ok(n) => number_format::to_locale_string(rt, site, Amount::BigInt(n), arg(&args, 0), arg(&args, 1)),
+                Err(e) => NResult::err(e),
             }),
             method("toString", 0, |rt, site, this, args| {
                 let value = match this_bigint(&this, "toString") {

@@ -1329,20 +1329,7 @@ fn locale_method(name: &'static str) -> Method {
         NResult::future(async move {
             use super::date_format::{format, DATE_TIME_OPTIONS};
             use crate::interp::coerce::{to_primitive, Hint};
-            let tags = match &locales {
-                Value::Undefined => vec!["en-US".to_string()],
-                Value::Object(_) => {
-                    let values = super::intl::read_locales(&rt, &locales, site, "").await?.unwrap_or_default();
-                    super::intl::canonical_tags(&values, "")?
-                }
-                Value::String(text) => {
-                    let text = text.to_rust();
-                    vec![super::intl::canonical_tag(&text)
-                        .ok_or_else(|| crate::interp::errors::range_error(format!("invalid language tag: {text}")))?]
-                }
-                // A number or boolean has no length as an object: no locales, so the default.
-                _ => Vec::new(),
-            };
+            let tags = super::intl::locale_tags(&rt, &locales, site).await?;
             let mut values = vec![Value::Undefined; DATE_TIME_OPTIONS.len()];
             if let Value::Object(o) = &options {
                 for (i, key) in DATE_TIME_OPTIONS.iter().enumerate() {

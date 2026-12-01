@@ -135,17 +135,7 @@ fn local_zone() -> Zone {
 
 /// The locale with data for the first requested tag: the tag itself, else one with its language; else `en-US`.
 fn resolve_locale(tags: &[String]) -> &'static Locale {
-    for tag in tags {
-        let base = tag.split("-u-").next().unwrap_or(tag);
-        if let Some(l) = LOCALES.iter().find(|l| l.tag.eq_ignore_ascii_case(base)) {
-            return l;
-        }
-        let language = base.split('-').next().unwrap_or("");
-        if let Some(l) = LOCALES.iter().find(|l| l.tag.split('-').next() == Some(language)) {
-            return l;
-        }
-    }
-    &LOCALES[0]
+    &LOCALES[super::intl::locale_index(tags, LOCALES.iter().map(|l| l.tag))]
 }
 
 /// The formatted date, or "Invalid Date" for NaN (before any option is checked, as ECMA-402 does).

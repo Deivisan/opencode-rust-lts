@@ -21,7 +21,7 @@ use std::rc::Rc;
 
 use futures::future::LocalBoxFuture;
 
-use crate::interp::callback::{apply_collection_callback, invoke, Callback};
+use crate::interp::callback::{apply_collection_callback, invoke_with, Callback};
 use crate::interp::coerce::{coerce_to_integer, coerce_to_string, to_primitive, with_primitives, Hint};
 use crate::interp::errors::{invalid_data, range_error, type_error, JsResult};
 use crate::interp::function::{
@@ -735,10 +735,12 @@ pub fn array_global(rt: &Rt) -> Value {
             });
             NResult::ok(Value::Object(target))
         }),
-        method("toLocaleString", 0, |rt, site, this, _| {
+        // 2.4.3: each element's `toLocaleString` gets the locales and options.
+        method("toLocaleString", 0, |rt, site, this, args| {
             let target = tri!(this_array(&this, "toLocaleString"));
             let values = dense_of(&target);
             let rt = rt.clone();
+            let passed = vec![arg(&args, 0), arg(&args, 1)];
             NResult::future(async move {
                 let mut out: Vec<u16> = Vec::new();
                 for (i, item) in values.iter().enumerate() {
@@ -748,7 +750,9 @@ pub fn array_global(rt: &Rt) -> Value {
                     if item.is_nullish() {
                         continue;
                     }
-                    let shown = invoke(&rt, item, "toLocaleString", "Array.prototype.toLocaleString", site).await?;
+                    let shown =
+                        invoke_with(&rt, item, "toLocaleString", "Array.prototype.toLocaleString", passed.clone(), site)
+                            .await?;
                     out.extend_from_slice(coerce_to_string(&shown).units());
                 }
                 Ok(Value::String(JsStr::from_units(out)))
