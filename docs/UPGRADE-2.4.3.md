@@ -1,0 +1,78 @@
+# Catching up with opencode 2.4.3
+
+[← Compatibility](COMPATIBILITY.md)
+
+Status: planned (2026-11-30), in progress. ocd tracks opencode 2.4.1 ([UPGRADE-2.4.1.md](UPGRADE-2.4.1.md)) until
+this is done. Upstream released 2.4.2 (commit `fc31a48`) on Nov 26 and 2.4.3 (commit `4e517ca`) on Nov 29.
+
+How it was planned: six read-only reviews of the tree diff `v2.4.1..v2.4.3` (391 commits), one each for core, Code
+Mode and automations, providers and MCP, the TUI and CLI, machines and the rest, and the Code Mode language
+(psychoscript 0.2.1 → 0.3.0, read from the npm package checked against upstream's lockfile). Each review checked every
+change against ocd's code; items two reviews both found are counted once. The desktop app, the web app, the stats
+site, workerd, Nix and upstream's own Rust client (`packages/cli-rs`) are out of scope. Only released behaviour
+counts, so a feature that is on only in local and dev builds, or behind a flag that is off, is opt-in for ocd.
+
+## What changes upstream
+
+- **On by default now**: push notifications for the mobile apps (9 `/api/experimental/push` routes, encrypted pushes
+  sent through upstream's relays), experimental spaces (5 routes, a `space` table, per-stream events),
+  `GET /api/experimental/flag`, `GET /api/experimental/skill/{id}/file/*`, and Plan mode as agent instructions
+  (`Agent.Info.instructions`, a `core/agent` instruction source) in place of synthetic reminder messages.
+- **Flags**: new `codemode_agents`, `mcp_skills`, `compaction_jobs` and `browser_stream_tunnel`, all off in a
+  release build. `model_speeds` was removed and put back, so it is still a flag. `opencode_api` is on in dev builds
+  but still never in a release build.
+- **Database**: one migration (`space`), applied whatever the flags say.
+- **API**: 178 → 195 operations and 528 → 561 schemas, none removed. Every event stream's `server.connected` carries
+  a `stream` id. New 503 responses for file system, pty and shell start failures, and a 502 `SkillLoadError`.
+- **Code Mode language**: psychoscript 0.3.0 adds BigInt, locale-aware number formatting (`Intl.NumberFormat`,
+  `toLocaleString`), `Symbol.toPrimitive` and `Symbol.toStringTag`, more `console` methods, an iterator from
+  `matchAll`, `Promise.try`, `Array.fromAsync` and smaller built-in additions; nested `undefined` now prints as
+  `undefined`.
+- **Code Mode and automations**: `generate_image` and `generate_video` become Code Mode tools, `execute`'s
+  description gains "Each call is a fresh program…", a "Failed call:" line when a script stops on a tool error, long
+  progress strings capped, fetch refusing an object body, and failed automations recorded as `failed` instead of
+  retried and paused.
+- **Session and tools**: `read` returns whole lines (an excerpt past 50 KB), grep's match window and 50 KB cap, a
+  blanket deny that narrow denies can't undo, "Allow always" saving a site instead of `*`, unborn repositories getting
+  a directory project id instead of `global`, moving a session moving its subagents, `name` in agent frontmatter, a
+  gpt-6.2 prompt, updated opencode and report skills, plugins calling tools through `context.tool.call`.
+- **Providers and MCP**: an MCP robustness batch (OAuth, prompt arguments, `needs_auth`, a legacy fallback on 5xx,
+  pool keys, a shared-connection status machine, per-Location event streams), models.dev catalog v4 (embedding,
+  transcription and realtime types, tier prices), gzip of request bodies to opencode endpoints, freeform tools'
+  `// @options:` line, effort and system updates read from models.dev, a second ChatGPT account, the local agent CLI
+  stopping an idle subagent's process and passing images and files on, web search failover.
+- **TUI and CLI**: selections drawn in theme colours, Markdown table borders in `border.base`, the interrupted prompt
+  returned to the composer, a set of smaller fixes, history kept across a transcript re-read, OpenTUI 0.9.9, ACP model
+  names, skills as commands and subagent cost, a refused invalid `service.json`.
+- **Machines** (flag `machines`, off in release): the wire protocol moved to 3, and there is still no worker.
+
+## Batches
+
+| # | Batch | Days |
+|---|---|---|
+| S0 | Foundation: the four flags and the flag route, the `space` migration, OpenAPI 195/561, `server.connected.stream`, 503s and `SkillLoadError`, the skill file route and the default `skill *@sha256:*` rule, the new built-in plugin ids, `Machine.Info` and the `machine list` format, routes that unarchive a session | 4 |
+| S1 | Session and tools: Plan via agent instructions, permission policy, read, grep, repair, patch, titles, the opencode and report skills, unborn project ids, branch lists, PDF detection, moving subagents, agent `name`, checkpoint lists, Windows shell names, the hidden cwd metadata key | 6.5 |
+| S2 | Code Mode surface and automations: the `execute` text, "Failed call:", progress caps, fetch, site approvals, the `opencode://` check, media tools in Code Mode, automations that no longer pause, a re-recorded corpus | 6 |
+| S3 | Providers: AI wire fixes, freeform `@options`, effort and system updates, catalog v4 and gzip, the gpt-6.2, Kimi and Meta prompts, the Console poll, a second ChatGPT account, the local agent CLI changes, web search failover | 10.5 |
+| S4 | MCP: the OAuth, connection and prompt fixes, the 5xx fallback, pool keys, the status machine, per-Location event streams, invalid configs | 6.5 |
+| S5 | TUI and CLI: the small fixes, selection colours, table borders, the interrupted prompt, history across a re-read, `service.json` and `run`'s directory, OpenTUI 0.9.9 | 9.5 |
+| S6 | ACP: model names, skills as commands, subagent cost | 3 |
+| S7 | Spaces | 2.5 |
+| S8 | Push notifications | 4 |
+| S9 | Code Mode language (psychoscript 0.3.0) and a re-recorded corpus | 22–30 |
+| S10 | Version, web UI, plugin helper (`context.tool.call`, abort signals), side-by-side checks, docs | 4.5 |
+
+About 80 days in all; S9 is a third of it.
+
+Order: S0, then S1, S3 and S5 side by side, with S9 started alongside (it stays inside the Code Mode interpreter);
+then S2 with S4 (S2 re-records the Code Mode corpus, so it lands before S9 records 0.3.0's), then S6, S7 and S8; S9's
+corpus last; then S10.
+
+Opt-in features (about 30 days: `codemode_agents` with `agent()` and `llm()` 6–8, `mcp_skills` 5, `model_speeds` 2.5,
+find in session 3, `compaction_jobs` 1.5, the rest of `full_codemode` 2.5, Console watch fixes 2, the browser stream
+tunnel 2–4, and what 2.4.1 left opt-in) come after, on request. The full machines feature (now about 30–36 days)
+waits until upstream ships a worker.
+
+## Checks
+
+Filled in as batches land.
