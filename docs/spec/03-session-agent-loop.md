@@ -382,14 +382,14 @@ Selection (matching on the **catalog id** `model.id`, lowercased, substring):
 
 | Plugin id | Condition | Template | Mode |
 |---|---|---|---|
-| `opencode.prompt.openai` | id contains `gpt` | `plugin/system-prompt/gpt-astra.txt` if id also contains `astra`, else `plugin/system-prompt/gpt.txt` | override |
+| `opencode.prompt.openai` | id contains `gpt-6.2`, `gpt-6-2`, `gpt-62`, `gpt-latest`, `gpt-sol-latest`, `gpt-astra-latest` or `gpt-terra-latest` (2.4.3); else id contains `gpt` | `plugin/system-prompt/gpt-6.2.txt` for the first; else `plugin/system-prompt/gpt-astra.txt` if id also contains `astra`, else `plugin/system-prompt/gpt.txt` | override |
 | `opencode.prompt.anthropic` | id contains `claude` | `plugin/system-prompt/anthropic.txt` | append |
-| `opencode.prompt.kimi` | id contains `kimi` | `plugin/system-prompt/kimi.txt` | override |
 | `opencode.prompt.arcee` | id contains `trinity` | `plugin/system-prompt/trinity.txt` | override |
-| `opencode.prompt.meta` | id contains `muse` | `plugin/system-prompt/meta.txt` with every `{{MODEL_NAME}}` replaced by `model.name` | override |
+| `opencode.prompt.meta` | id contains `muse` | `plugin/system-prompt/meta.txt` | append (2.4.3; it overrode before) |
 
-Because hooks are sequential, later overrides win (e.g. an id containing both `gpt` and `kimi` ends with kimi.txt;
-`claude` + `gpt` → gpt text + `\n\n` + anthropic text). Only `gpt.txt` and `gpt-astra.txt` contain
+2.4.3 dropped the Kimi prompt and its `opencode.prompt.kimi` plugin. Because hooks are sequential, later overrides
+win (e.g. an id containing both `gpt` and `trinity` ends with trinity.txt; `claude` + `gpt` → gpt text + `\n\n` +
+anthropic text). Only `gpt.txt`, `gpt-astra.txt` and `gpt-6.2.txt` contain
 `${OPENCODE_TOOL_GUIDANCE}`. All other models use `system.txt` unchanged.
 
 `plugin/system-prompt/anthropic.txt` (verbatim, ends with `\n`):
@@ -398,7 +398,7 @@ Because hooks are sequential, later overrides win (e.g. an id containing both `g
 By default, match the surrounding comment density: where the code has none, add none. Use comments sparingly, only where they are appropriate, such as for behavior that is not obvious from the code itself. Instructions from the user or the project take precedence over this guidance.
 ```
 The other templates are long; port them byte-for-byte from: `core/plugin/system-prompt/gpt.txt` (39 lines),
-`gpt-astra.txt` (45), `kimi.txt` (95), `meta.txt` (55), `trinity.txt` (97).
+`gpt-astra.txt` (45), `gpt-6.2.txt` (71), `meta.txt` (26), `trinity.txt` (97).
 
 `OpenAIToolsPlugin` / `AnthropicToolsPlugin` (delete `grep`/`glob` tools) exist but are **not registered**
 (`optimize.ts:32-49`).
@@ -1676,12 +1676,12 @@ message is sent to the provider (§2.8.7).
 | Asset | Used by |
 |---|---|
 | `core/session/runner/prompt/system.txt` | default system prompt (all agents without `system`) |
+| `core/plugin/system-prompt/gpt-6.2.txt` | model id contains `gpt-6.2`, `gpt-6-2`, `gpt-62` or a `gpt-…latest` alias — override |
 | `core/plugin/system-prompt/gpt.txt` | model id contains `gpt` (not `astra`) — override |
 | `core/plugin/system-prompt/gpt-astra.txt` | model id contains `gpt` and `astra` — override |
 | `core/plugin/system-prompt/anthropic.txt` | model id contains `claude` — appended |
-| `core/plugin/system-prompt/kimi.txt` | model id contains `kimi` — override |
 | `core/plugin/system-prompt/trinity.txt` | model id contains `trinity` — override |
-| `core/plugin/system-prompt/meta.txt` | model id contains `muse` — override, `{{MODEL_NAME}}` → model name |
+| `core/plugin/system-prompt/meta.txt` | model id contains `muse` — appended |
 | `core/plugin/command/initialize.txt` | `/init` |
 | `core/plugin/command/review.txt` | `/review` |
 | `core/plugin/skill/opencode.md` | built-in skill `opencode` |

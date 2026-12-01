@@ -37,7 +37,7 @@ use crate::location::Location;
 
 /// Built-in (internal) plugin ids in activation order (`core/src/plugin/internal.ts` `pre`, the
 /// provider and web-search plugins, `post`), as `plugin.list` reports them.
-pub const BUILTIN_PLUGINS: [&str; 103] = [
+pub const BUILTIN_PLUGINS: [&str; 102] = [
     "opencode.tool.input.repair",
     "opencode.config.worktree",
     "opencode.config.mcp",
@@ -92,7 +92,6 @@ pub const BUILTIN_PLUGINS: [&str; 103] = [
     "opencode.tool.patch",
     "opencode.prompt.openai",
     "opencode.prompt.anthropic",
-    "opencode.prompt.kimi",
     "opencode.prompt.arcee",
     "opencode.prompt.meta",
     "opencode.prompt.verbosity",
@@ -154,7 +153,7 @@ pub const BUILTIN_PLUGINS: [&str; 103] = [
 ];
 
 /// Index of the first `post` internal plugin in [`BUILTIN_PLUGINS`].
-const POST_START: usize = 83;
+const POST_START: usize = 82;
 
 /// The ocd-native internal plugins in upstream order.
 pub fn internal_plugins() -> InternalPlugins {

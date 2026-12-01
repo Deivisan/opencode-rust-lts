@@ -7,7 +7,7 @@
 //! as `OpenCode Console instruction <id>`, and its skills (`GET /api/v2/skills`, each downloaded from
 //! `/api/v2/skills/<slug>` through the redirects Console answers with) join the skills as `skill://<slug>/SKILL.md`.
 //! Every location signed in to the same workspace shares one fetch of each through the [`SharedCache`], reused for
-//! a minute; each list keeps its last copy through a failure, so a failing list never holds back the config and its
+//! five minutes (2.4.3; a minute before); each list keeps its last copy through a failure, so a failing list never holds back the config and its
 //! policies. Each request times out after 5 seconds.
 
 use crate::shared_cache::{self, SharedCache};
@@ -29,10 +29,19 @@ pub const INTEGRATION_ID: &str = "opencode";
 pub const PLUGIN_ID: &str = "opencode.provider.opencode";
 /// The Console web search provider id.
 pub const WEBSEARCH_ID: &str = "opencode";
-/// How often a signed-in location checks the Console config again.
-pub const POLL: Duration = Duration::from_secs(60);
+/// How often a signed-in location checks the Console config again (`pollInterval`), before [`POLL_JITTER`].
+pub const POLL: Duration = Duration::from_secs(5 * 60);
+/// Up to this much is added to each wait (`pollJitter`), so locations don't all poll at once. Being added, the wait
+/// never falls under [`MAX_AGE`], so the shared fetch is never still fresh when a location wakes.
+pub const POLL_JITTER: Duration = Duration::from_secs(60);
 /// How long one fetch of the workspace's config and lists is shared (`load(maxAge)`).
-pub const MAX_AGE: Duration = Duration::from_secs(60);
+pub const MAX_AGE: Duration = POLL;
+
+/// The wait before the next check: [`POLL`] plus a whole number of milliseconds under [`POLL_JITTER`]
+/// (`Random.nextIntBetween(0, 60_000)`).
+pub fn next_poll() -> Duration {
+    POLL + Duration::from_millis(rand::random_range(0..POLL_JITTER.as_millis() as u64))
+}
 /// The limit on each Console config or list request.
 pub const REQUEST_TIMEOUT: Duration = Duration::from_secs(5);
 /// The limit on one skill download.
@@ -715,6 +724,17 @@ pub fn websearch_provider_for(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// provider-opencode.test.ts "adds 0-1 minute jitter on top of the 5-minute Console config poll interval".
+    #[test]
+    fn polls_every_five_minutes_plus_up_to_a_minute() {
+        assert_eq!((POLL, POLL_JITTER, MAX_AGE), (Duration::from_secs(300), Duration::from_secs(60), Duration::from_secs(300)));
+        for _ in 0..200 {
+            let wait = next_poll();
+            assert!(wait >= POLL && wait < POLL + POLL_JITTER, "{wait:?}");
+            assert_eq!(wait.subsec_micros() % 1000, 0);
+        }
+    }
 
     #[test]
     fn sso_urls_stay_under_the_console_base_path() {

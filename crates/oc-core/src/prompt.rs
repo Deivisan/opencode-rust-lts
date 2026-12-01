@@ -6,10 +6,13 @@ use oc_ai::types::{ContentPart, Message, ToolContent, ToolResultValue};
 pub const SYSTEM: &str = include_str!("../../../assets/prompt/system/default.txt");
 const GPT: &str = include_str!("../../../assets/prompt/system/gpt.txt");
 const ASTRA: &str = include_str!("../../../assets/prompt/system/gpt-astra.txt");
-const KIMI: &str = include_str!("../../../assets/prompt/system/kimi.txt");
+const GPT_6_2: &str = include_str!("../../../assets/prompt/system/gpt-6.2.txt");
 const META: &str = include_str!("../../../assets/prompt/system/meta.txt");
 const TRINITY: &str = include_str!("../../../assets/prompt/system/trinity.txt");
 const ANTHROPIC: &str = include_str!("../../../assets/prompt/system/anthropic.txt");
+
+/// Model ids that take the GPT-6.2 prompt (`GPT_6_2` in `plugin/optimize.ts`), matched anywhere in the id.
+const GPT_6_2_IDS: &[&str] = &["gpt-6.2", "gpt-6-2", "gpt-62", "gpt-latest", "gpt-sol-latest", "gpt-astra-latest", "gpt-terra-latest"];
 
 /// `SessionSystemPrompt.render`: replaces the first `${OPENCODE_TOOL_GUIDANCE}`.
 pub fn render(prompt: &str, tools: &[&str]) -> String {
@@ -53,12 +56,20 @@ pub fn system_parts(agent_system: Option<&str>, tools: &[&str], model: &ModelIde
     };
     if agent_system.is_none() {
         let id = model.id.to_lowercase();
-        let hooks: [(bool, Option<String>, bool); 5] = [
-            (id.contains("gpt"), Some(if id.contains("astra") { ASTRA } else { GPT }.to_string()), false),
+        // Derived from Codex's prompts, where GPT-6.2 Sol and Astra share the same core instructions.
+        let gpt_6_2 = GPT_6_2_IDS.iter().any(|prefix| id.contains(prefix));
+        let gpt = if gpt_6_2 {
+            GPT_6_2
+        } else if id.contains("astra") {
+            ASTRA
+        } else {
+            GPT
+        };
+        let hooks: [(bool, Option<String>, bool); 4] = [
+            (gpt_6_2 || id.contains("gpt"), Some(gpt.to_string()), false),
             (id.contains("claude"), Some(ANTHROPIC.to_string()), true),
-            (id.contains("kimi"), Some(KIMI.to_string()), false),
             (id.contains("trinity"), Some(TRINITY.to_string()), false),
-            (id.contains("muse"), Some(META.replace("{{MODEL_NAME}}", model.name)), false),
+            (id.contains("muse"), Some(META.to_string()), true),
         ];
         for (matched, template, append) in hooks {
             if !matched {
@@ -393,5 +404,47 @@ mod tests {
         let direct = system_parts(None, &["opencode_session_move", "shell"], &m, "");
         assert_eq!(direct[2], oc_tools::tools::opencode::SYSTEM_HINT_DIRECT);
         assert_eq!(system_parts(None, &["shell", "edit"], &m, "").len(), 2);
+    }
+
+    /// optimize.test.ts "selects model-lab prompts through session context hooks" and "appends the Meta prompt for
+    /// Muse model IDs" (2.4.3: the GPT-6.2 prompt, no Kimi prompt, Meta's appended).
+    #[test]
+    fn selects_model_lab_prompts() {
+        let tools: &[&str] = &[];
+        let base = |id: &str| {
+            let m = ModelIdentity { id, name: "Some Model", provider_id: "test" };
+            system_parts(None, tools, &m, "").remove(0)
+        };
+        let fallback = render(SYSTEM, tools);
+        let cases: &[(&str, String)] = &[
+            ("gpt-5", render(GPT, tools)),
+            ("gpt-4.1", render(GPT, tools)),
+            ("gpt-6-astra", render(ASTRA, tools)),
+            ("gpt-35-turbo", render(GPT, tools)),
+            ("chatgpt-4o-latest", render(GPT, tools)),
+            ("gpt-6.1-sol", render(GPT, tools)),
+            ("gpt-6-1-sol", render(GPT, tools)),
+            ("openai-gpt-61-sol", render(GPT, tools)),
+            ("gpt-oss-120b", render(GPT, tools)),
+            ("gpt-6.2-sol", render(GPT_6_2, tools)),
+            ("gpt-6-2-sol", render(GPT_6_2, tools)),
+            ("openai-gpt-62-sol", render(GPT_6_2, tools)),
+            ("gpt-6.2-astra", render(GPT_6_2, tools)),
+            ("gpt-sol-latest", render(GPT_6_2, tools)),
+            ("gpt-latest", render(GPT_6_2, tools)),
+            ("gpt-6.3-sol", render(GPT, tools)),
+            ("gpt-7", render(GPT, tools)),
+            ("gemini-2.5-pro", fallback.clone()),
+            ("claude-sonnet-4", format!("{fallback}\n\n{}", render(ANTHROPIC, tools))),
+            ("kimi-k2", fallback.clone()),
+            ("trinity", render(TRINITY, tools)),
+            ("meta/muse-spark-1.1", format!("{fallback}\n\n{}", render(META, tools))),
+            ("muse-ember-1.0", format!("{fallback}\n\n{}", render(META, tools))),
+            ("llama-3.3", fallback.clone()),
+        ];
+        for (id, expected) in cases {
+            assert_eq!(&base(id), expected, "{id}");
+        }
+        assert!(!META.contains("{{MODEL_NAME}}"));
     }
 }

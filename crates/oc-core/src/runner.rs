@@ -378,8 +378,8 @@ impl Engine {
         Ok(Some(crate::console_watches::Console { key, server, headers }))
     }
 
-    /// Check the Console config again every minute while signed in, and on every `credential.switched` for
-    /// `opencode`; a changed document reloads the location's config.
+    /// Check the Console config again every 5 minutes plus up to a minute of jitter while signed in, and on every
+    /// `credential.switched` for `opencode`; a changed document reloads the location's config.
     fn console_watch(&self, directory: &str) {
         let mut consoles = self.consoles.lock();
         if consoles.contains_key(directory) {
@@ -392,16 +392,20 @@ impl Engine {
             directory.to_string(),
             tokio::spawn(async move {
                 loop {
-                    let connected = crate::console_config::snapshot(&key).connection.is_some();
-                    tokio::select! {
-                        _ = tokio::time::sleep(crate::console_config::POLL), if connected => {}
-                        event = events.recv() => match event {
-                            Ok(event)
-                                if event.kind == "credential.switched"
-                                    && event.data.get("integrationID").and_then(serde_json::Value::as_str) == Some(crate::console_config::INTEGRATION_ID) => {}
-                            Err(tokio::sync::broadcast::error::RecvError::Closed) => return,
-                            _ => continue,
-                        },
+                    let mut connected = crate::console_config::snapshot(&key).connection.is_some();
+                    // Other events leave the wait as it is.
+                    let wake = tokio::time::Instant::now() + crate::console_config::next_poll();
+                    loop {
+                        tokio::select! {
+                            _ = tokio::time::sleep_until(wake), if connected => break,
+                            event = events.recv() => match event {
+                                Ok(event)
+                                    if event.kind == "credential.switched"
+                                        && event.data.get("integrationID").and_then(serde_json::Value::as_str) == Some(crate::console_config::INTEGRATION_ID) => break,
+                                Err(tokio::sync::broadcast::error::RecvError::Closed) => return,
+                                _ => connected = crate::console_config::snapshot(&key).connection.is_some(),
+                            },
+                        }
                     }
                     let Some(engine) = me.upgrade() else { return };
                     let reloaded = engine.console_refresh(&key).await;
