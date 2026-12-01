@@ -210,3 +210,35 @@ Filled in as batches land.
   invalid-result automation once it failed, and `automation_shell` waits for its third command. Left opt-in: with
   `full_codemode`, automation code's shell calls still move to the background at their timeout instead of failing
   (`context.automation`), and `codemode_agents`; the language corpora are S9's.
+- **S4** (done): MCP follows 2.4.3. OAuth (#66636, #66036, #66932): a v1 server's snake_case `oauth` keys are read (a
+  camelCase key wins); an issuer that differs from its discovery URL only by a trailing slash is accepted after a second
+  discovery without the check; Google's authorization URL gets `access_type=offline`; a refresh sends the stored scope,
+  else the configured one, and a login keeps the scope it asked for when the token response names none; a sign-in
+  listens on the port its earlier client registered (an ephemeral one and a new registration when that port is taken)
+  and reuses that client only while its `redirect_uris` cover the login; stored client, scope and issuer are read
+  leniently (a corrupt client is ignored); a pasted `localhost` redirect is redeemed with it; the protected resource
+  keeps the form the server published, dropping only an echoed `codemode`. Connections (#66636, #66588): a request the
+  server refuses for authorization (`UnauthorizedError` or a 401 after re-authentication) ends the connection in
+  `needs_auth`, for every Location of a shared one; a 404 carrying JSON-RPC method-not-found keeps a legacy session; an
+  `auto` probe answered with a 5xx tries the legacy handshake. Prompts: a missing required argument fails with a usage
+  line, optional ones left out are not sent, embedded text resources are kept, and a failed prompt is "MCP prompt
+  s:p failed: …" (no longer read as missing). Invalid configs (#66931): an empty command or an invalid URL, `redirect_uri`
+  or `auth_server_metadata_url` is `failed` with its message and gets no integration (an empty value counts as unset).
+  Status (#66923): a server's phase (starting, idle, disabled, failed) plus its live connection gives its status, so it
+  reads `pending` while a reconnect tears the old connection down and a follow waits; subscribing again resumes an
+  ended subscription from its cursor, and only `cursor: null` forgets the delivered event IDs. Pool (#66914, #67164,
+  #67013): keys name every field with its default (an unset protocol is `auto`; `disabled`, `pool` and a local
+  server's `codemode` are left out; empty headers and environment count as none), and event streams opened through a
+  shared connection end with the Location's claim, so a disconnect, URL change or removal ends only that Location's
+  subscription. MCP server names over 100 characters already reached their routes (axum has no limit); a test checks
+  it. Already in: web search's `isError` and notification handling (S3), the skill file route and default rule (S0),
+  stdio stderr logging. Tests: upstream's new OAuth, quirk, lifecycle, pool-key, event and command tests ported to
+  `oc-mcp` (`tests/oauth.rs` +10, `http.rs` +4, `pool.rs` +4, `events.rs` +2, unit tests in `oauth`, `pool`,
+  `naming`), `oc-config` and `oc-backend`. Side by side with the 2.4.3 binary: the new `mcp243` group 3 of 3 identical,
+  `mcp227` 5 of 5, `auth230` 5 of 5 (`auth230_oauth_refresh_ahead` differed only in what the `credential.create`
+  response listed, a race both binaries have; the scenarios now record the created row's identity), `mcp241` 3 of 3,
+  `mcpopt231_pool_shares_local_servers` and `clientmcp231_tickets_and_refusals` identical; the other `mcpopt231` and
+  `clientmcp231` differences are S2's. Left: MCP Skills (`mcp_skills`, opt-in), so `mcp.skills.changed` and the
+  skill-aware `instructions` are not ported; upstream's "stops waiting for a server whose registration failed" has no
+  counterpart (ocd's registration can't fail); a shared connection's client is hidden from a Location once the slot
+  reconnects under it, as upstream does, which only a session expiry on a shared connection (never modern) could cause.
