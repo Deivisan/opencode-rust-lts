@@ -5948,5 +5948,80 @@
    "value": 1,
    "toolCalls": []
   }
+ },
+ {
+  "code": "return [...5]",
+  "result": {
+   "ok": false,
+   "error": {
+    "kind": "ExecutionFailure",
+    "message": "TypeError: Spread requires a synchronous iterable. (line 1, col 9)",
+    "location": {
+     "line": 1,
+     "column": 9
+    }
+   },
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return [...{}]",
+  "result": {
+   "ok": false,
+   "error": {
+    "kind": "ExecutionFailure",
+    "message": "TypeError: Spread requires a synchronous iterable. (line 1, col 9)",
+    "location": {
+     "line": 1,
+     "column": 9
+    }
+   },
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return Math.max(...5)",
+  "result": {
+   "ok": false,
+   "error": {
+    "kind": "ExecutionFailure",
+    "message": "TypeError: Spread requires a synchronous iterable. (line 1, col 17)",
+    "location": {
+     "line": 1,
+     "column": 17
+    }
+   },
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return [...null]",
+  "result": {
+   "ok": false,
+   "error": {
+    "kind": "ExecutionFailure",
+    "message": "TypeError: Spread requires a synchronous iterable. (line 1, col 9)",
+    "location": {
+     "line": 1,
+     "column": 9
+    }
+   },
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return [...true]",
+  "result": {
+   "ok": false,
+   "error": {
+    "kind": "ExecutionFailure",
+    "message": "TypeError: Spread requires a synchronous iterable. (line 1, col 9)",
+    "location": {
+     "line": 1,
+     "column": 9
+    }
+   },
+   "toolCalls": []
+  }
  }
 ]

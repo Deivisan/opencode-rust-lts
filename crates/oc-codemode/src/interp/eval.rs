@@ -1843,7 +1843,7 @@ impl Frame {
                     let spread = self.eval(env, argument).await?;
                     let cursor = iteration::iterate(&self.rt, &spread, Some(*loc), self.site(Some(*loc))).await?;
                     let Some(cursor) = cursor else {
-                        return Err(type_error_at("Spread arguments require a synchronous iterable.", *loc));
+                        return Err(type_error_at("Spread requires a synchronous iterable.", *loc));
                     };
                     loop {
                         let step = cursor.next().await?;
@@ -2570,7 +2570,7 @@ impl Frame {
                     let spread = self.eval(env, argument).await?;
                     let cursor = iteration::iterate(&self.rt, &spread, Some(*loc), self.site(Some(*loc))).await?;
                     let Some(cursor) = cursor else {
-                        return Err(type_error_at("Array spread requires a synchronous iterable.", *loc));
+                        return Err(type_error_at("Spread requires a synchronous iterable.", *loc));
                     };
                     loop {
                         let step = cursor.next().await?;
