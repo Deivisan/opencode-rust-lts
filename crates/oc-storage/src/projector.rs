@@ -189,7 +189,7 @@ fn project(c: &Connection, e: &Committing<'_>, seq: i64) -> anyhow::Result<()> {
                     title,
                     agent,
                     json_opt(model),
-                    json_opt(metadata),
+                    json_opt(&crate::session::write_stored_metadata(metadata.as_ref(), None)),
                     json_opt(permissions),
                     version,
                     created as i64,
@@ -226,9 +226,17 @@ fn project(c: &Connection, e: &Committing<'_>, seq: i64) -> anyhow::Result<()> {
             c.execute("UPDATE session_v2 SET title = ?, time_updated = ? WHERE id = ?", params![title, created as i64, session_id])?;
         }
         E::MetadataUpdated { session_id, metadata } => {
+            // 2.4.3: the experimental session cwd lives in the metadata column and survives an update.
+            let existing: Option<String> = c
+                .query_row("SELECT metadata FROM session_v2 WHERE id = ?", [session_id], |r| r.get(0))
+                .optional()?
+                .flatten();
+            let existing = existing.and_then(|s| serde_json::from_str(&s).ok());
+            let cwd = crate::session::read_stored_metadata(existing).0;
+            let next = crate::session::write_stored_metadata(Some(metadata), cwd.as_ref());
             c.execute(
                 "UPDATE session_v2 SET metadata = ?, time_updated = ? WHERE id = ?",
-                params![serde_json::to_string(metadata)?, created as i64, session_id],
+                params![json_opt(&next), created as i64, session_id],
             )?;
         }
         E::Permissions { session_id, permissions } => {

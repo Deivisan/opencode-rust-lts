@@ -179,3 +179,58 @@ fn committed_revert_keeps_instruction_baseline() {
         assert_eq!(left, 1);
     }
 }
+
+/// 2.4.3 (#65633, `SessionCwdStore`): `machines` keeps a session's cwd in its metadata under
+/// `$opencode_experimental_cwd`. `Session.Info.metadata` never shows the key, whatever the flag says; a metadata update
+/// keeps it; and a created event can't plant it.
+#[test]
+fn session_metadata_hides_the_experimental_cwd() {
+    let (db, sid) = setup();
+    let key = oc_storage::session::CWD_METADATA_KEY;
+    let place = json!({ "absolute": "/work", "environment": { "id": "gpu" }, "extra": 1 });
+    let stored = json!({ "a": 1, key: place }).to_string();
+    db.with(|c| c.execute("UPDATE session_v2 SET metadata = ? WHERE id = ?", [&stored, &sid])).unwrap();
+    let info = db.session_get(&sid).unwrap().unwrap();
+    assert_eq!(serde_json::to_value(&info.metadata).unwrap(), json!({ "a": 1 }));
+
+    let metadata = json!({ "b": 2 }).as_object().cloned().unwrap();
+    commit(&db, SessionEvent::MetadataUpdated { session_id: sid.clone(), metadata }, 2000);
+    let raw: String = db.with(|c| c.query_row("SELECT metadata FROM session_v2 WHERE id = ?", [&sid], |r| r.get(0))).unwrap();
+    // The place is kept as `Environment.Place` decodes it.
+    assert_eq!(serde_json::from_str::<serde_json::Value>(&raw).unwrap(), json!({ "b": 2, key: { "absolute": "/work", "environment": { "id": "gpu" } } }));
+    assert_eq!(serde_json::to_value(&db.session_get(&sid).unwrap().unwrap().metadata).unwrap(), json!({ "b": 2 }));
+
+    // Only the key left: no metadata at all.
+    let only = json!({ key: { "absolute": "/w", "environment": { "id": "local" } } }).to_string();
+    db.with(|c| c.execute("UPDATE session_v2 SET metadata = ? WHERE id = ?", [&only, &sid])).unwrap();
+    assert_eq!(db.session_get(&sid).unwrap().unwrap().metadata, None);
+    // An update without a cwd stored leaves the metadata as given.
+    db.with(|c| c.execute("UPDATE session_v2 SET metadata = NULL WHERE id = ?", [&sid])).unwrap();
+    let metadata = json!({ key: "planted" }).as_object().cloned().unwrap();
+    commit(&db, SessionEvent::MetadataUpdated { session_id: sid.clone(), metadata }, 3000);
+    let raw: Option<String> = db.with(|c| c.query_row("SELECT metadata FROM session_v2 WHERE id = ?", [&sid], |r| r.get(0))).unwrap();
+    assert_eq!(raw, None);
+
+    // A created event's metadata loses the key.
+    let other = id::session();
+    commit(
+        &db,
+        SessionEvent::Created {
+            session_id: other.clone(),
+            project_id: "global".into(),
+            location: LocationRef { directory: "/tmp/y".into(), workspace_id: None },
+            subpath: None,
+            parent_id: None,
+            slug: "quiet-heron".into(),
+            title: None,
+            agent: None,
+            model: None,
+            metadata: Some(json!({ "c": 3, key: { "absolute": "/x", "environment": { "id": "local" } } }).as_object().cloned().unwrap()),
+            permissions: None,
+            version: "2.4.3".into(),
+        },
+        4000,
+    );
+    let raw: String = db.with(|c| c.query_row("SELECT metadata FROM session_v2 WHERE id = ?", [&other], |r| r.get(0))).unwrap();
+    assert_eq!(serde_json::from_str::<serde_json::Value>(&raw).unwrap(), json!({ "c": 3 }));
+}
