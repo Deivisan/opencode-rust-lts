@@ -441,3 +441,80 @@ fn resolves_snapshot_models_with_variants() {
     assert!(catalog.is_available("openai"));
     assert!(catalog.provider_models("openai").iter().all(|m| m.package.as_deref().is_some()));
 }
+
+// ---- Default gzip for OpenCode endpoints (2.4.3 #67053) ----
+
+fn gzip_options(loader: &Arc<FakeLoader>, disable: Option<&'static str>) -> ResolveOptions {
+    ResolveOptions {
+        env: Some(Arc::new(move |name: &str| (name == "OPENCODE_DISABLE_GZIP").then(|| disable.map(String::from)).flatten())),
+        ..options(loader)
+    }
+}
+
+fn hosted(provider: &str, canonical: Option<&str>, settings: Value) -> ModelInfo {
+    let mut m = model("@opencode/ai/providers/openai-compatible", settings);
+    m.provider_id = provider.into();
+    m.canonical = canonical.map(String::from);
+    m
+}
+
+fn encoding_of(m: &ModelInfo, options: &ResolveOptions) -> Option<oc_ai::types::RequestEncoding> {
+    from_catalog_model(m, None, options).unwrap().defaults.and_then(|d| d.http).and_then(|h| h.encoding)
+}
+
+/// "defaults opencode and opencode-go models on https opencode.ai hosts to gzip"
+#[test]
+fn defaults_opencode_models_on_opencode_hosts_to_gzip() {
+    use oc_ai::types::RequestEncoding::Gzip;
+    let loader = Arc::new(FakeLoader::default());
+    let options = gzip_options(&loader, None);
+    let zen = hosted("opencode", None, json!({"baseURL": "https://opencode.ai/inference/openai/v1", "apiKey": "secret"}));
+    let go = hosted("opencode-go", None, json!({"baseURL": "https://dev.opencode.ai/inference/go/openai/v1", "apiKey": "secret"}));
+    assert_eq!(encoding_of(&zen, &options), Some(Gzip));
+    assert_eq!(encoding_of(&go, &options), Some(Gzip));
+}
+
+/// "skips default gzip for non-opencode hosts, variant proxies, and other providers"
+#[test]
+fn skips_default_gzip_elsewhere() {
+    use oc_ai::types::RequestEncoding::Gzip;
+    let loader = Arc::new(FakeLoader::default());
+    let options = gzip_options(&loader, None);
+    let local = hosted("opencode", None, json!({"baseURL": "http://127.0.0.1:8080/v1", "apiKey": "secret"}));
+    let insecure = hosted("opencode", None, json!({"baseURL": "http://opencode.ai/inference/openai/v1", "apiKey": "secret"}));
+    let mut proxied = hosted("opencode", None, json!({"baseURL": "https://opencode.ai/inference/openai/v1", "apiKey": "secret"}));
+    proxied.variants = vec![Variant { id: "local".into(), settings: Some(obj(json!({"baseURL": "http://127.0.0.1:9090/v1"}))), headers: None, body: None }];
+    let variant_proxy = resolve_model(None, &proxied, Some("local"), None, &options).unwrap();
+    let canonical = hosted("my-zen", Some("opencode"), json!({"baseURL": "https://opencode.ai/inference/openai/v1", "apiKey": "secret"}));
+    let canonical_proxy = hosted("my-zen", Some("opencode"), json!({"baseURL": "https://proxy.internal/v1", "apiKey": "secret"}));
+    let mut other = model("@opencode/ai/providers/openai", json!({"baseURL": "https://api.openai.com/v1", "apiKey": "secret"}));
+    other.provider_id = "openai".into();
+    assert_eq!(encoding_of(&local, &options), None);
+    assert_eq!(encoding_of(&insecure, &options), None);
+    assert_eq!(variant_proxy.language_model.defaults.and_then(|d| d.http).and_then(|h| h.encoding), None);
+    assert_eq!(encoding_of(&canonical, &options), Some(Gzip));
+    assert_eq!(encoding_of(&canonical_proxy, &options), None);
+    assert_eq!(encoding_of(&other, &options), None);
+}
+
+/// "respects explicit encoding overrides and OPENCODE_DISABLE_GZIP"
+#[test]
+fn respects_explicit_encoding_and_the_disable_variable() {
+    use oc_ai::types::RequestEncoding::{Gzip, None as Plain};
+    let loader = Arc::new(FakeLoader::default());
+    let options = gzip_options(&loader, None);
+    let disabled = hosted("opencode", None, json!({"baseURL": "https://opencode.ai/inference/openai/v1", "encoding": "none", "apiKey": "secret"}));
+    assert_eq!(encoding_of(&disabled, &options), Some(Plain));
+    let mut plain = hosted("opencode", None, json!({"baseURL": "https://opencode.ai/inference/openai/v1", "apiKey": "secret"}));
+    plain.variants = vec![Variant { id: "plain".into(), settings: Some(obj(json!({"encoding": "none"}))), headers: None, body: None }];
+    let variant = resolve_model(None, &plain, Some("plain"), None, &options).unwrap();
+    assert_eq!(variant.language_model.defaults.and_then(|d| d.http).and_then(|h| h.encoding), Some(Plain));
+
+    for value in ["1", "TRUE"] {
+        let options = gzip_options(&loader, Some(value));
+        let zen = hosted("opencode", None, json!({"baseURL": "https://opencode.ai/inference/openai/v1", "apiKey": "secret"}));
+        assert_eq!(encoding_of(&zen, &options), None);
+        let explicit = hosted("opencode", None, json!({"baseURL": "https://opencode.ai/inference/openai/v1", "encoding": "gzip", "apiKey": "secret"}));
+        assert_eq!(encoding_of(&explicit, &options), Some(Gzip));
+    }
+}

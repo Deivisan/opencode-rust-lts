@@ -23,8 +23,8 @@ use std::time::Duration;
 /// Default catalog source.
 pub const DEFAULT_SOURCE: &str = "https://models.opencode.ai";
 /// KV key for the default source. Versioned so an entry cached for another catalog query is never read: v1 was the
-/// v1 API, v2 had no realtime models.
-pub const DEFAULT_CACHE_KEY: &str = "models-dev:v3:catalog";
+/// v1 API, v2 had no realtime models, v3 no embedding or transcription models.
+pub const DEFAULT_CACHE_KEY: &str = "models-dev:v4:catalog";
 /// Cache freshness and refresh interval.
 pub const TTL: Duration = Duration::from_secs(5 * 60);
 /// Fetch timeout (covers retries).
@@ -64,12 +64,13 @@ pub fn cache_key(source: &str) -> String {
     if source == DEFAULT_SOURCE {
         return DEFAULT_CACHE_KEY.to_string();
     }
-    format!("models-dev:v3:catalog:{}", oc_util::hash::fast(source))
+    format!("models-dev:v4:catalog:{}", oc_util::hash::fast(source))
 }
 
-/// The keys earlier versions cached the catalog under: the unversioned v1 key and the v2 key (removed at startup).
+/// The keys earlier versions cached the catalog under: the unversioned v1 key and the v2 and v3 keys (removed at
+/// startup).
 pub fn legacy_cache_keys(key: &str) -> Vec<String> {
-    ["models-dev:", "models-dev:v2:"].iter().map(|prefix| key.replacen("models-dev:v3:", prefix, 1)).collect()
+    ["models-dev:", "models-dev:v2:", "models-dev:v3:"].iter().map(|prefix| key.replacen("models-dev:v4:", prefix, 1)).collect()
 }
 
 /// `bodyDigest(text)`: SHA-256 hex.
@@ -83,8 +84,8 @@ pub fn body_digest(text: &str) -> String {
 // ---------------------------------------------------------------------------------------------
 
 /// The model types opencode keeps (`TYPES`). Only chat models are offered for sessions; the others
-/// are listed on request, realtime ones as voice models.
-pub const TYPES: &[&str] = &["chat", "decision", "image", "video", "realtime"];
+/// are listed by type, realtime ones that answer in speech also as voice models.
+pub const TYPES: &[&str] = &["chat", "decision", "image", "video", "realtime", "embedding", "transcription"];
 
 /// Temporary stopgap until the official v2 models.dev API, which returns these by default: the ChatGPT subscription
 /// sign-ins (Codex, Sign in with ChatGPT) serve a subset of OpenAI's models. models.dev lists each as a provider it
@@ -94,8 +95,7 @@ pub const OPENAI_SUBSCRIPTIONS: &[&str] = &["openai-codex", "openai-chatgpt"];
 
 /// `catalogPath`: the experimental v2 API, limited to the model types opencode keeps, with the hidden OpenAI
 /// subscription lists included.
-pub const CATALOG_PATH: &str =
-    "/experimental/v2.0/api.json?type=chat,decision,image,video,realtime&include=openai-codex,openai-chatgpt";
+pub const CATALOG_PATH: &str = "/experimental/v2.0/api.json?type=chat,decision,image,video,realtime,embedding,transcription&include=openai-codex,openai-chatgpt";
 
 type Decoded<T> = Result<T, String>;
 
@@ -452,6 +452,10 @@ struct SourceApi {
     reasoning_field: Option<String>,
     max_tokens_field: Option<String>,
     media_input: Option<String>,
+    /// `capabilities.effort_updates` / `system_updates`: mid-conversation changes the API takes without breaking the
+    /// prompt cache.
+    effort_updates: Option<bool>,
+    system_updates: Option<bool>,
 }
 
 fn d_api(value: &Value) -> Option<SourceApi> {
@@ -462,6 +466,8 @@ fn d_api(value: &Value) -> Option<SourceApi> {
             if let Some(tools) = d_opt_record(capabilities.get("tools"), "")? {
                 out.freeform = tools.get("freeform").map(|f| d_strings(Some(f), "")).transpose()?;
             }
+            out.effort_updates = d_opt_bool(capabilities.get("effort_updates"), "")?;
+            out.system_updates = d_opt_bool(capabilities.get("system_updates"), "")?;
         }
         if let Some(sdk) = d_opt_record(o.get("sdk"), "")? {
             out.aisdk = d_opt_string(sdk.get("aisdk"), "")?;
@@ -526,7 +532,8 @@ fn d_provider(value: &Value) -> Option<SourceProvider<'_>> {
 
 #[derive(Debug, Clone)]
 struct Route {
-    package: String,
+    /// Unset for a realtime model: a voice session starts through its API, not a package.
+    package: Option<String>,
     freeform: Option<Vec<FreeformFormat>>,
     base_url: Option<String>,
     compatibility: Option<Compatibility>,
@@ -573,7 +580,8 @@ fn truthy(value: &Option<String>) -> bool {
 
 /// `route(providerID, model)`: a chat model uses its first API with a package. Other types (image,
 /// decision…) only run through the opencode entrypoint for their type (`providers/<P>/images`) that this
-/// build can load, and are skipped without one.
+/// build can load, and are skipped without one. A realtime model keeps its first API with no package, and a
+/// transcription model its `transcriptions` API's protocol entrypoint.
 fn route(provider_id: &str, model: &SourceModel, unknown: &mut IndexSet<String>) -> Option<Route> {
     let apis: Vec<(String, SourceApi, Option<String>)> = model
         .api
@@ -584,6 +592,23 @@ fn route(provider_id: &str, model: &SourceModel, unknown: &mut IndexSet<String>)
             (protocol, api, opencodeai)
         })
         .collect();
+    let bare = |package: Option<String>, api: &SourceApi| Route {
+        package,
+        freeform: None,
+        base_url: api.base_url.clone().filter(|u| !u.is_empty()),
+        compatibility: None,
+    };
+    // A voice session starts through the model's first API, by the API's name, with no package.
+    if model.kind == "realtime" {
+        let (_, api, _) = apis.first()?;
+        return Some(bare(None, api));
+    }
+    // A transcription model names the transcription protocol of its `transcriptions` API
+    // (`protocols/openai-transcription`), which isn't a provider package: it's kept for the model's caller to load.
+    if model.kind == "transcription" {
+        let (_, api, _) = apis.iter().find(|(protocol, api, _)| protocol == "transcriptions" && truthy(&api.opencodeai))?;
+        return Some(bare(api.opencodeai.clone(), api));
+    }
     let suffix = format!("/{}s", model.kind);
     let (protocol, api, opencodeai) = if model.kind == "chat" {
         apis.into_iter().find(|(_, api, opencodeai)| truthy(opencodeai) || truthy(&api.aisdk))?
@@ -613,14 +638,21 @@ fn route(provider_id: &str, model: &SourceModel, unknown: &mut IndexSet<String>)
             .clone()
             .filter(|f| matches!(f.as_str(), "max_completion_tokens" | "max_tokens")),
         media_input: api.media_input.clone().filter(|m| matches!(m.as_str(), "assets" | "state" | "root")),
+        // Only a tested yes on this API turns one on. Unset or false keeps the protocol's own model-ID detection, and
+        // a model-wide flag isn't read: it can describe another API, such as Chat Completions developer messages.
+        supports_effort_updates: (api.effort_updates == Some(true)).then_some(true),
+        supports_system_updates: (api.system_updates == Some(true)).then_some(true),
         ..Default::default()
     };
-    let has_compatibility =
-        compatibility.reasoning_field.is_some() || compatibility.max_tokens_field.is_some() || compatibility.media_input.is_some();
+    let has_compatibility = compatibility.reasoning_field.is_some()
+        || compatibility.max_tokens_field.is_some()
+        || compatibility.media_input.is_some()
+        || compatibility.supports_effort_updates.is_some()
+        || compatibility.supports_system_updates.is_some();
     // An empty base_url is how models.dev says it has no URL for the API.
     let base_url = if BUILDS_OWN_URL.contains(&package.as_str()) { None } else { api.base_url.clone().filter(|u| !u.is_empty()) };
     let freeform = api.freeform.as_ref().map(|names| names.iter().filter_map(|name| FreeformFormat::parse(name)).collect());
-    Some(Route { package, freeform, base_url, compatibility: has_compatibility.then_some(compatibility) })
+    Some(Route { package: Some(package), freeform, base_url, compatibility: has_compatibility.then_some(compatibility) })
 }
 
 /// `mostCommon(values)`: the most frequent value, the first seen on ties.
@@ -675,12 +707,9 @@ fn zero_cost() -> Cost {
     Cost { tier: None, input: 0.0, output: 0.0, cache: CostCache { read: 0.0, write: 0.0 } }
 }
 
-/// `{context: {gt | gte}}` as the only condition: a context tier of that size.
-fn context_size(when: &Object) -> Option<f64> {
-    if when.len() != 1 {
-        return None;
-    }
-    let context = when.get("context")?.as_object()?;
+/// `decodeContext(when.context)` read as its size: `gt`, else `gte` (`{gt?, gte?}` of finite numbers).
+fn context_bound(context: Option<&Value>) -> Option<f64> {
+    let context = context?.as_object()?;
     let gt = match context.get("gt") {
         None => None,
         Some(v) => Some(v.as_f64()?),
@@ -692,17 +721,29 @@ fn context_size(when: &Object) -> Option<f64> {
     gt.or(gte)
 }
 
+/// `{context: {gt | gte}}` as the only condition: a context tier of that size.
+fn context_size(when: &Object) -> Option<f64> {
+    if when.len() != 1 {
+        return None;
+    }
+    context_bound(when.get("context"))
+}
+
+/// `perTokenText(source)`: both text prices, when both are set and per token; otherwise opencode can't price the
+/// model.
+fn per_token_text(input: Option<&SourceCost>) -> Option<(&SourceInput, &SourceOutput)> {
+    let per_token = |unit: &Option<String>| unit.as_deref().is_none_or(|u| u == "token");
+    let (text_input, text_output) = (input?.input.as_ref()?, input?.output.as_ref()?);
+    (per_token(&text_input.unit) && per_token(&text_output.unit)).then_some((text_input, text_output))
+}
+
 /// `cost(input)`: only per-token text prices are kept: per-image, per-second and similar prices have no
 /// place in opencode's cost yet. Context overrides become tiers; other conditions (service tier, time of
 /// day…) are left out.
 fn cost(input: Option<&SourceCost>) -> Vec<Cost> {
-    let per_token = |unit: &Option<String>| unit.as_deref().is_none_or(|u| u == "token");
-    let (Some(text_input), Some(text_output)) = (input.and_then(|c| c.input.as_ref()), input.and_then(|c| c.output.as_ref())) else {
+    let Some((text_input, text_output)) = per_token_text(input) else {
         return vec![zero_cost()];
     };
-    if !per_token(&text_input.unit) || !per_token(&text_output.unit) {
-        return vec![zero_cost()];
-    }
     let base = Cost {
         tier: None,
         input: text_input.price,
@@ -765,7 +806,8 @@ fn js_round(x: f64) -> f64 {
 }
 
 /// `modeCost`: a mode without its own cost takes the base prices scaled by its service tier's multiplier
-/// (the mode name by default). The base context tiers are kept unscaled.
+/// (the mode name by default), or else the tier's own prices, context tiers included. The base context tiers are
+/// otherwise kept as they are.
 fn mode_cost(model: &SourceModel, base: &[Cost], name: &str, mode: &SourceMode) -> Vec<Cost> {
     let tiers = base.iter().skip(1).cloned();
     if let Some(cost_) = &mode.cost {
@@ -777,7 +819,10 @@ fn mode_cost(model: &SourceModel, base: &[Cost], name: &str, mode: &SourceMode) 
     let factor = model.cost.as_ref().and_then(|c| {
         c.multipliers.iter().find(|(when, _)| multiplier_applies(when, tier, &today))
     });
-    let (Some((_, factor)), Some(default)) = (factor, base.first()) else { return base.to_vec() };
+    let Some(default) = base.first() else { return base.to_vec() };
+    let Some((_, factor)) = factor else {
+        return base.iter().map(|prices| tier_prices(model.cost.as_ref(), prices, tier)).collect();
+    };
     let scale = |price: f64, path: &[&str]| js_round(price * factor_at(factor, path) * 1e10) / 1e10;
     let scaled = Cost {
         tier: None,
@@ -789,6 +834,37 @@ fn mode_cost(model: &SourceModel, base: &[Cost], name: &str, mode: &SourceMode) 
         },
     };
     std::iter::once(scaled).chain(tiers).collect()
+}
+
+/// `tierPrices`: hosts such as DigitalOcean list a tier's prices instead of a multiplier, as overrides of the base
+/// prices. A context tier takes the overrides for both the service tier and its context size.
+fn tier_prices(source: Option<&SourceCost>, base: &Cost, tier: &str) -> Cost {
+    let matches = |when: &Object| {
+        let service_tier = match when.get("service_tier") {
+            // `Schema.Struct({ equals: Schema.optional(Schema.String) })`.
+            Some(Value::Object(condition)) => match condition.get("equals") {
+                Some(Value::String(equals)) => Some(equals.as_str()),
+                _ => None,
+            },
+            _ => None,
+        };
+        when.len() == if base.tier.is_some() { 2 } else { 1 }
+            && service_tier == Some(tier)
+            && base.tier.as_ref().is_none_or(|t| context_bound(when.get("context")) == Some(t.size as f64))
+    };
+    // The base is free when its prices aren't per token, and so is every tier.
+    let Some((text_input, text_output)) = per_token_text(source) else { return base.clone() };
+    let input = text_input.overrides.iter().find(|o| matches(&o.when));
+    let output = text_output.overrides.iter().find(|o| matches(&o.when));
+    Cost {
+        tier: base.tier.clone(),
+        input: input.and_then(|o| o.price).unwrap_or(base.input),
+        output: output.and_then(|o| o.price).unwrap_or(base.output),
+        cache: CostCache {
+            read: input.and_then(|o| o.cache.as_ref()).and_then(|c| c.read).unwrap_or(base.cache.read),
+            write: cache_write(input.and_then(|o| o.cache.as_ref())).unwrap_or(base.cache.write),
+        },
+    }
 }
 
 /// Whether a cost multiplier's `when` holds for `tier` on `today` (`YYYY-MM-DD`): only `service_tier` and `date`
@@ -864,7 +940,7 @@ fn model_info(provider_id: &str, provider: &ProviderDefaults<'_>, id: String, mo
     {
         settings.insert("baseURL".into(), json!(url));
     }
-    if COMPATIBLE.contains(&route.package.as_str()) {
+    if route.package.as_deref().is_some_and(|p| COMPATIBLE.contains(&p)) {
         settings.insert("provider".into(), json!(provider_id));
     }
     let limit = model.limit.as_ref();
@@ -877,7 +953,7 @@ fn model_info(provider_id: &str, provider: &ProviderDefaults<'_>, id: String, mo
         family: model.family.clone().filter(|f| !f.is_empty()),
         name: input.name.unwrap_or_else(|| model.name.clone()),
         compatibility: route.compatibility.clone(),
-        package: (route.package != provider.package).then(|| route.package.clone()),
+        package: route.package.clone().filter(|p| p != provider.package),
         settings: if settings.is_empty() { None } else { Some(settings) },
         headers: input.headers,
         body: input.body,
@@ -951,9 +1027,10 @@ pub fn normalize(input: &Object) -> Vec<Snapshot> {
         }
         // v2 lists APIs per model, so the provider defaults are what most of its models use. A model that
         // builds its own URL would inherit a provider baseURL, so then every model carries its own instead.
-        let packages: Vec<String> = sources.iter().map(|(_, r)| r.package.clone()).collect();
+        let packaged: Vec<&Route> = sources.iter().map(|(_, r)| r).filter(|r| r.package.is_some()).collect();
+        let packages: Vec<String> = packaged.iter().filter_map(|r| r.package.clone()).collect();
         let Some(package) = most_common(&packages) else { continue };
-        let urls: Vec<Option<String>> = sources.iter().map(|(_, r)| r.base_url.clone()).collect();
+        let urls: Vec<Option<String>> = packaged.iter().map(|r| r.base_url.clone()).collect();
         let base_url = if urls.iter().all(Option::is_some) { most_common(&urls).flatten() } else { None };
         let info = ProviderInfo {
             id: provider_id.clone(),
@@ -983,8 +1060,12 @@ pub fn normalize(input: &Object) -> Vec<Snapshot> {
                 route,
                 ModelInput { cost: Some(base_cost.clone()), ..Default::default() },
             );
+            let Some(route_package) = route.package.clone() else {
+                models.push(base);
+                continue;
+            };
             let mut probe = base.clone();
-            probe.package = Some(route.package.clone());
+            probe.package = Some(route_package);
             let variants = variant::resolve(&probe, &variant::supports(&model.reasoning));
             base.variants = variants.clone();
             models.push(base);

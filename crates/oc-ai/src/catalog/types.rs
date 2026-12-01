@@ -132,7 +132,7 @@ pub const BUILTIN_PACKAGES: &[&str] = &[
 ];
 
 /// Every `@opencode/ai/providers/*` entrypoint upstream's Core bundles (`Provider.builtinPackages`),
-/// including the image, decision and video entrypoints. The models.dev catalog keeps
+/// including the image, decision, video and embedding entrypoints. The models.dev catalog keeps
 /// models whose API names one of these (`loadable`); a chat model whose package is missing from
 /// [`BUILTIN_PACKAGES`] fails to load.
 pub const CATALOG_PACKAGES: &[&str] = &[
@@ -141,6 +141,7 @@ pub const CATALOG_PACKAGES: &[&str] = &[
     "@opencode/ai/providers/alibaba/messages",
     "@opencode/ai/providers/alibaba/responses",
     "@opencode/ai/providers/alibaba/images",
+    "@opencode/ai/providers/alibaba/embeddings",
     "@opencode/ai/providers/amazon-bedrock",
     "@opencode/ai/providers/amazon-bedrock/mantle",
     "@opencode/ai/providers/amazon-bedrock/mantle/chat",
@@ -153,6 +154,7 @@ pub const CATALOG_PACKAGES: &[&str] = &[
     "@opencode/ai/providers/azure/responses",
     "@opencode/ai/providers/azure/images",
     "@opencode/ai/providers/azure/messages",
+    "@opencode/ai/providers/azure/embeddings",
     "@opencode/ai/providers/baseten",
     "@opencode/ai/providers/baseten/decisions",
     "@opencode/ai/providers/byteplus/videos",
@@ -164,18 +166,23 @@ pub const CATALOG_PACKAGES: &[&str] = &[
     "@opencode/ai/providers/cloudflare-workers-ai/images",
     "@opencode/ai/providers/cohere",
     "@opencode/ai/providers/cohere/chat",
+    "@opencode/ai/providers/cohere/embeddings",
     "@opencode/ai/providers/deepinfra",
+    "@opencode/ai/providers/deepinfra/embeddings",
     "@opencode/ai/providers/deepseek",
     "@opencode/ai/providers/digitalocean",
     "@opencode/ai/providers/digitalocean/decisions",
     "@opencode/ai/providers/digitalocean/images",
     "@opencode/ai/providers/digitalocean/responses",
+    "@opencode/ai/providers/digitalocean/embeddings",
     "@opencode/ai/providers/fireworks",
+    "@opencode/ai/providers/fireworks/embeddings",
     "@opencode/ai/providers/google",
     "@opencode/ai/providers/google/decisions",
     "@opencode/ai/providers/google/interactions",
     "@opencode/ai/providers/google/images",
     "@opencode/ai/providers/google/videos",
+    "@opencode/ai/providers/google/embeddings",
     "@opencode/ai/providers/google-vertex",
     "@opencode/ai/providers/google-vertex/chat",
     "@opencode/ai/providers/google-vertex/gemini",
@@ -184,6 +191,7 @@ pub const CATALOG_PACKAGES: &[&str] = &[
     "@opencode/ai/providers/google-vertex/mistral",
     "@opencode/ai/providers/google-vertex/responses",
     "@opencode/ai/providers/google-vertex/images",
+    "@opencode/ai/providers/google-vertex/embeddings",
     "@opencode/ai/providers/google-vertex-messages",
     "@opencode/ai/providers/groq",
     "@opencode/ai/providers/meta",
@@ -206,10 +214,12 @@ pub const CATALOG_PACKAGES: &[&str] = &[
     "@opencode/ai/providers/openai/chat",
     "@opencode/ai/providers/openai/responses",
     "@opencode/ai/providers/openai/images",
+    "@opencode/ai/providers/openai/embeddings",
     "@opencode/ai/providers/openai-compatible",
     "@opencode/ai/providers/openai-compatible/responses",
     "@opencode/ai/providers/openai-compatible/images",
     "@opencode/ai/providers/openai-compatible/decisions",
+    "@opencode/ai/providers/openai-compatible/embeddings",
     "@opencode/ai/providers/openai-compatible-responses",
     "@opencode/ai/providers/opencode/decisions",
     "@opencode/ai/providers/openrouter",
@@ -217,6 +227,7 @@ pub const CATALOG_PACKAGES: &[&str] = &[
     "@opencode/ai/providers/openrouter/images",
     "@opencode/ai/providers/openrouter/responses",
     "@opencode/ai/providers/openrouter/videos",
+    "@opencode/ai/providers/openrouter/embeddings",
     "@opencode/ai/providers/togetherai",
     "@opencode/ai/providers/typesafe-ai/decisions",
     "@opencode/ai/providers/venice",
@@ -228,6 +239,7 @@ pub const CATALOG_PACKAGES: &[&str] = &[
     "@opencode/ai/providers/vercel-ai-gateway/responses",
     "@opencode/ai/providers/vercel-ai-gateway/decisions",
     "@opencode/ai/providers/vercel-ai-gateway/images",
+    "@opencode/ai/providers/vercel-ai-gateway/embeddings",
     "@opencode/ai/providers/xai",
     "@opencode/ai/providers/xai/images",
     "@opencode/ai/providers/xai/videos",
@@ -597,6 +609,7 @@ pub fn catalog_compatibility(input: &Compatibility) -> Compatibility {
         cache_format: input.cache_format.clone(),
         supports_thinking_block_binding: input.supports_thinking_block_binding,
         supports_effort_updates: input.supports_effort_updates,
+        supports_system_updates: input.supports_system_updates,
         media_input: input.media_input.clone(),
         ..Default::default()
     }
@@ -604,7 +617,12 @@ pub fn catalog_compatibility(input: &Compatibility) -> Compatibility {
 
 /// `Provider.Compatibility`: the model compatibility without the model-version features.
 pub fn provider_compatibility(input: &Compatibility) -> Compatibility {
-    Compatibility { supports_thinking_block_binding: None, supports_effort_updates: None, ..catalog_compatibility(input) }
+    Compatibility {
+        supports_thinking_block_binding: None,
+        supports_effort_updates: None,
+        supports_system_updates: None,
+        ..catalog_compatibility(input)
+    }
 }
 
 /// Decode a catalog `Model.Compatibility` JSON object (unknown keys dropped, invalid → `None`).

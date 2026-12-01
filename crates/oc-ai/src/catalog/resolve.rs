@@ -378,7 +378,12 @@ pub fn from_catalog_model(
     let defaults = runtime.defaults.clone().unwrap_or_default();
     // Timeouts and body encoding are transport policy, so they land on the route's HTTP defaults
     // instead of package settings.
-    let transport = HttpOptions { encoding: encoding(&configured), tls: crate::types::ClientTls::from_settings(configured.get("tls")), ..timeouts(&configured) };
+    let base_url = runtime.route.endpoint.base_url.clone();
+    let transport = HttpOptions {
+        encoding: default_encoding(&resolved, &configured, base_url.as_deref(), options),
+        tls: crate::types::ClientTls::from_settings(configured.get("tls")),
+        ..timeouts(&configured)
+    };
     let http = HttpOptions::merge(&[defaults.http.as_ref(), Some(&transport)]);
     let runtime = runtime.with_defaults(ModelDefaults { http, ..defaults });
 
@@ -424,6 +429,37 @@ impl ResolvedModel {
             phase: InitializationPhase::Init,
         })
     }
+}
+
+/// Providers whose request bodies are gzipped by default on an opencode.ai host (`gzipProviders`).
+const GZIP_PROVIDERS: &[&str] = &["opencode", "opencode-go"];
+
+/// `isOpencodeHost`: an `https:` URL on `opencode.ai` or one of its subdomains.
+fn is_opencode_host(value: Option<&str>) -> bool {
+    let Some(url) = value.and_then(|v| url::Url::parse(v).ok()) else { return false };
+    if url.scheme() != "https" {
+        return false;
+    }
+    let host = url.host_str().unwrap_or("").to_ascii_lowercase();
+    host == "opencode.ai" || host.ends_with(".opencode.ai")
+}
+
+/// `defaultEncoding`: a configured `encoding` wins; otherwise requests to OpenCode endpoints are gzipped unless
+/// `OPENCODE_DISABLE_GZIP` is `1` or `true`.
+fn default_encoding(
+    resolved: &ModelInfo,
+    configured: &Object,
+    base_url: Option<&str>,
+    options: &ResolveOptions,
+) -> Option<crate::types::RequestEncoding> {
+    if let Some(explicit) = encoding(configured) {
+        return Some(explicit);
+    }
+    if options.env("OPENCODE_DISABLE_GZIP").is_some_and(|v| matches!(v.to_lowercase().as_str(), "1" | "true")) {
+        return None;
+    }
+    let provider = resolved.canonical.as_deref().unwrap_or(&resolved.provider_id);
+    (GZIP_PROVIDERS.contains(&provider) && is_opencode_host(base_url)).then_some(crate::types::RequestEncoding::Gzip)
 }
 
 /// `hasConfiguredAuth`.

@@ -15,7 +15,7 @@ use parking_lot::Mutex;
 use serde_json::{json, Value};
 use std::sync::Arc;
 
-const META_KEY: &str = "models-dev:v3:catalog:meta";
+const META_KEY: &str = "models-dev:v4:catalog:meta";
 
 /// A chat model in the models.dev v2 shape, served over one OpenAI-compatible API.
 fn source_model(id: &str, extra: Value) -> Value {
@@ -193,9 +193,9 @@ async fn cached(data: &Value) -> Vec<Snapshot> {
 
 #[test]
 fn cache_keys_and_dates() {
-    assert_eq!(cache_key("https://models.opencode.ai"), "models-dev:v3:catalog");
-    assert_eq!(cache_key("https://example.com"), format!("models-dev:v3:catalog:{}", oc_util::hash::fast("https://example.com")));
-    assert_eq!(CATALOG_PATH, "/experimental/v2.0/api.json?type=chat,decision,image,video,realtime&include=openai-codex,openai-chatgpt");
+    assert_eq!(cache_key("https://models.opencode.ai"), "models-dev:v4:catalog");
+    assert_eq!(cache_key("https://example.com"), format!("models-dev:v4:catalog:{}", oc_util::hash::fast("https://example.com")));
+    assert_eq!(CATALOG_PATH, "/experimental/v2.0/api.json?type=chat,decision,image,video,realtime,embedding,transcription&include=openai-codex,openai-chatgpt");
     assert_eq!(released("2026-01-01"), 1767225600000.0);
     assert_eq!(released("2025-02"), 1738368000000.0);
     assert_eq!(released("bogus"), 0.0);
@@ -212,12 +212,12 @@ async fn get_returns_normalized_snapshots_from_cache() {
 }
 
 #[tokio::test]
-async fn removes_the_unversioned_v1_and_the_v2_cache_rows_at_startup() {
+async fn removes_the_unversioned_v1_and_the_v2_and_v3_cache_rows_at_startup() {
     let cache = Arc::new(MemoryCache::default());
-    cache.set("models-dev:catalog", json!({"updatedAt": 1, "body": "{}"})).await.unwrap();
-    cache.set("models-dev:catalog:meta", json!({"updatedAt": 1})).await.unwrap();
-    cache.set("models-dev:v2:catalog", json!({"updatedAt": 1, "body": "{}"})).await.unwrap();
-    cache.set("models-dev:v2:catalog:meta", json!({"updatedAt": 1})).await.unwrap();
+    for old in ["models-dev:catalog", "models-dev:v2:catalog", "models-dev:v3:catalog"] {
+        cache.set(old, json!({"updatedAt": 1, "body": "{}"})).await.unwrap();
+        cache.set(&format!("{old}:meta"), json!({"updatedAt": 1})).await.unwrap();
+    }
     let mirror = format!("models-dev:catalog:{}", oc_util::hash::fast("https://mirror.example"));
     cache.set(&mirror, json!({"updatedAt": 1, "body": "{}"})).await.unwrap();
     write_cache(&cache, &fixture(), now()).await;
@@ -227,6 +227,8 @@ async fn removes_the_unversioned_v1_and_the_v2_cache_rows_at_startup() {
     assert!(cache.get("models-dev:catalog:meta").await.is_none());
     assert!(cache.get("models-dev:v2:catalog").await.is_none());
     assert!(cache.get("models-dev:v2:catalog:meta").await.is_none());
+    assert!(cache.get("models-dev:v3:catalog").await.is_none());
+    assert!(cache.get("models-dev:v3:catalog:meta").await.is_none());
     // Only the rows of this service's source go.
     assert!(cache.get(&mirror).await.is_some());
     assert!(cache.get(DEFAULT_CACHE_KEY).await.is_some());
@@ -491,7 +493,7 @@ async fn falls_back_to_api_json_when_a_custom_mirror_has_no_v2_catalog() {
     let result = service.get().await.unwrap();
     assert_eq!(
         *http.0.lock(),
-        ["https://mirror.example/experimental/v2.0/api.json?type=chat,decision,image,video,realtime&include=openai-codex,openai-chatgpt", "https://mirror.example/api.json"]
+        ["https://mirror.example/experimental/v2.0/api.json?type=chat,decision,image,video,realtime,embedding,transcription&include=openai-codex,openai-chatgpt", "https://mirror.example/api.json"]
     );
     assert_eq!(result[0].models.iter().map(|m| m.id.as_str()).collect::<Vec<_>>(), ["beta-1"]);
 }
@@ -550,7 +552,7 @@ async fn uses_default_url_when_configured_url_is_empty() {
     opts.url = Some(String::new());
     let service = ModelsDev::new(opts, Arc::new(MemoryCache::default()), http.clone());
     service.get().await.unwrap();
-    assert_eq!(http.calls()[0].url, "https://models.opencode.ai/experimental/v2.0/api.json?type=chat,decision,image,video,realtime&include=openai-codex,openai-chatgpt");
+    assert_eq!(http.calls()[0].url, "https://models.opencode.ai/experimental/v2.0/api.json?type=chat,decision,image,video,realtime,embedding,transcription&include=openai-codex,openai-chatgpt");
     assert_eq!(http.calls()[0].user_agent, "opencode/test/1.0.0/opencode");
 }
 
@@ -972,12 +974,12 @@ fn bundled_snapshot_normalizes() {
     let anthropic = data.iter().find(|s| s.info.id == "anthropic").unwrap();
     assert_eq!(anthropic.info.package, "@opencode/ai/providers/anthropic");
     assert_eq!(anthropic.info.base_url(), Some("https://api.anthropic.com/v1"));
-    // The 2.4.1 snapshot normalizes to what upstream's `decodeSnapshot` gives (checked with the 2.4.1 source).
-    assert_eq!(data.len(), 326);
-    assert_eq!(data.iter().map(|s| s.models.len()).sum::<usize>(), 10039);
+    // The 2.4.3 snapshot normalizes to what upstream's `decodeSnapshot` gives (checked with the 2.4.3 source).
+    assert_eq!(data.len(), 329);
+    assert_eq!(data.iter().map(|s| s.models.len()).sum::<usize>(), 10464);
     assert!(data.iter().all(|s| s.info.id != "openai-codex" && s.info.id != "openai-chatgpt"));
     let codex = Snapshot::subscription(&data, "openai-codex").unwrap();
-    assert_eq!(codex.len(), 21);
+    assert_eq!(codex.len(), 25);
     assert_eq!(codex[0], "gpt-5.6-terra");
     assert!(codex.contains(&"gpt-image-2".to_string()));
     assert_eq!(Snapshot::subscription(&data, "openai-chatgpt").unwrap().len(), 20);
