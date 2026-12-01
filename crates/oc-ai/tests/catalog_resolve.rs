@@ -518,3 +518,35 @@ fn respects_explicit_encoding_and_the_disable_variable() {
         assert_eq!(encoding_of(&explicit, &options), Some(Gzip));
     }
 }
+
+/// model-resolver.test.ts "gives the AI model the catalog's freeform formats, and none when the catalog lists none"
+/// (2.4.3).
+#[test]
+fn gives_the_ai_model_the_catalogs_freeform_formats() {
+    use oc_ai::FreeformFormat::{Lark, Text};
+    let loader = Arc::new(FakeLoader::default());
+    let formats = |freeform: Option<Vec<oc_ai::FreeformFormat>>| {
+        let mut m = model("@opencode/ai/providers/openai", json!({"apiKey": "secret"}));
+        m.capabilities.freeform = freeform;
+        from_catalog_model(&m, None, &options(&loader)).unwrap().freeform
+    };
+    assert_eq!(formats(Some(vec![Text, Lark])), vec![Text, Lark]);
+    assert_eq!(formats(None), vec![]);
+}
+
+/// model-resolver.test.ts "gives the AI model the effort and system update flags, and leaves them unset otherwise".
+#[test]
+fn gives_the_ai_model_the_effort_and_system_update_flags() {
+    let loader = Arc::new(FakeLoader::default());
+    let flags = |compatibility: Option<oc_ai::types::Compatibility>| {
+        let mut m = model("@opencode/ai/providers/anthropic", json!({"apiKey": "secret"}));
+        m.compatibility = compatibility;
+        let c = from_catalog_model(&m, None, &options(&loader)).unwrap().compatibility.unwrap_or_default();
+        (c.supports_effort_updates, c.supports_system_updates)
+    };
+    let both = oc_ai::types::Compatibility { supports_effort_updates: Some(true), supports_system_updates: Some(true), ..Default::default() };
+    assert_eq!(flags(Some(both)), (Some(true), Some(true)));
+    let system = oc_ai::types::Compatibility { supports_system_updates: Some(false), ..Default::default() };
+    assert_eq!(flags(Some(system)), (None, Some(false)));
+    assert_eq!(flags(None), (None, None));
+}

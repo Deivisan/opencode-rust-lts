@@ -111,8 +111,8 @@ fn definition_is_verbatim_and_gated() {
     assert!(definition.description.starts_with(
         "Run JavaScript in a confined Code Mode runtime to script tool calls and HTTP requests and compose their results.\nWrite plain JavaScript and send it exactly as written: no code fence, and no JSON or other wrapper around it.\n`fetch` is available"
     ));
-    // Models that take freeform text send the program as raw text (2.3.0).
-    assert_eq!(definition.freeform, Some(oc_schema::Freeform::Text));
+    // Models that take freeform text send the program as raw text (2.3.0), naming its field (2.4.3).
+    assert_eq!(definition.freeform, Some(oc_schema::Freeform::text().with_field("code")));
     assert_eq!(
         definition.input_schema,
         json!({"type":"object","properties":{"code":{"type":"string"}},"required":["code"],"additionalProperties":false})
@@ -290,9 +290,9 @@ impl Tool for SendText {
 async fn freeform_tools_take_their_string_field_directly() {
     let mut registry = Registry::new();
     registry.add(Arc::new(SendText { name: "echo", freeform: None })).unwrap();
-    registry.add(Arc::new(SendText { name: "send", freeform: Some(oc_schema::Freeform::Text) })).unwrap();
+    registry.add(Arc::new(SendText { name: "send", freeform: Some(oc_schema::Freeform::text()) })).unwrap();
     let snapshot = registry.snapshot(&[]);
-    assert_eq!(codemode::execute_definition(&snapshot).unwrap().freeform, Some(oc_schema::Freeform::Text));
+    assert_eq!(codemode::execute_definition(&snapshot).unwrap().freeform, Some(oc_schema::Freeform::text().with_field("code")));
     let signatures: Vec<String> = codemode::catalog_inventory(&snapshot)
         .into_iter()
         .filter_map(|entry| match entry {

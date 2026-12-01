@@ -323,7 +323,7 @@ impl Tool for PatchTool {
 
     fn definition(&self, _ctx: &DefinitionContext) -> ToolDefinition {
         super::definition("patch", DESCRIPTION, include_str!("../../schemas/patch.json"))
-            .with_freeform(Some(oc_schema::Freeform::Lark { grammar: GRAMMAR.into() }))
+            .with_freeform(Some(oc_schema::Freeform::lark(GRAMMAR)))
     }
 
     fn advertised(&self, ctx: &DefinitionContext) -> bool {
@@ -380,7 +380,7 @@ mod tests {
     fn declares_the_patch_grammar_as_freeform_input() {
         let definition = PatchTool::new(Arc::new(Formatter::new())).definition(&DefinitionContext::default());
         match &definition.freeform {
-            Some(oc_schema::Freeform::Lark { grammar }) => {
+            Some(oc_schema::Freeform::Lark { grammar, .. }) => {
                 assert!(grammar.contains("\"*** Begin Patch\""));
                 assert_eq!(grammar, GRAMMAR);
                 assert!(grammar.starts_with("start: begin_patch hunk+ end_patch\n") && grammar.ends_with("%import common.LF\n"));

@@ -747,7 +747,8 @@ pub struct ToolDefinition {
     pub input_schema: Object,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub output_schema: Option<Object>,
-    /// Raw-text wire encoding for a tool with exactly one required string parameter (`LLM.Freeform`).
+    /// Raw-text wire encoding for a tool with exactly one required string parameter, or the one its `field` names
+    /// among others (`LLM.Freeform`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub freeform: Option<Freeform>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -777,14 +778,16 @@ impl ToolDefinition {
         self
     }
 
-    /// `ToolDefinition.freeformField`: the parameter a freeform call fills, the input schema's only property when it
-    /// is a required string.
-    pub fn freeform_field(schema: &Object) -> Option<String> {
-        let properties = schema.get("properties").and_then(Value::as_object)?;
-        if properties.len() != 1 {
+    /// `ToolDefinition.freeformField`: the parameter a freeform call fills, when it is a required string: the one the
+    /// format's `field` names, otherwise the input schema's only property.
+    pub fn freeform_field(schema: &Object, freeform: Option<&Freeform>) -> Option<String> {
+        let empty = Object::new();
+        let properties = schema.get("properties").and_then(Value::as_object).unwrap_or(&empty);
+        let named = freeform.and_then(Freeform::field);
+        if named.is_none() && properties.len() != 1 {
             return None;
         }
-        let (name, property) = properties.iter().next()?;
+        let (name, property) = properties.iter().find(|(name, _)| named.unwrap_or(name.as_str()) == name.as_str())?;
         if property.as_object()?.get("type").and_then(Value::as_str) != Some("string") {
             return None;
         }

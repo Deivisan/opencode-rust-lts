@@ -29,7 +29,7 @@ pub fn execute_definition(snapshot: &Snapshot) -> Option<ToolDefinition> {
     }
     Some(
         ToolDefinition::new(execute_tool::NAME, execute_tool::DESCRIPTION, execute_tool::input_schema())
-            .with_freeform(Some(oc_schema::Freeform::Text))
+            .with_freeform(Some(oc_schema::Freeform::text().with_field("code")))
             .with_output(Some(output_schema())),
     )
 }

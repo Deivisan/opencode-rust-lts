@@ -149,7 +149,7 @@ pub fn lower_tool(protocol_name: &str, tool: &ToolDefinition) -> Result<Value, A
 
 /// `lowerCustomTool`: a freeform tool as a Responses custom tool.
 pub fn lower_custom_tool(tool: &ToolDefinition, custom: &Custom) -> Value {
-    let format = match freeform::grammar(&custom.format) {
+    let format = match freeform::grammar(custom) {
         Some(grammar) => {
             let mut o = Object::new();
             o.insert("type".into(), json!("grammar"));
@@ -158,7 +158,7 @@ pub fn lower_custom_tool(tool: &ToolDefinition, custom: &Custom) -> Value {
         }
         None => json!({"type": "text"}),
     };
-    json!({"type": "custom", "name": tool.name, "description": tool.description, "format": format})
+    json!({"type": "custom", "name": tool.name, "description": freeform::description(tool, custom), "format": format})
 }
 
 pub fn lower_tools(tools: &[ToolDefinition], adapter: &Adapter, custom: &IndexMap<String, Custom>) -> Result<Vec<Value>, AIError> {
@@ -471,7 +471,8 @@ fn lower_messages(request: &LLMRequest, adapter: &Adapter) -> Result<Vec<Value>,
                                 }
                                 o.insert("call_id".into(), json!(c.id));
                                 o.insert("name".into(), json!(c.name));
-                                o.insert("input".into(), json!(freeform::to_raw(custom, &c.input)));
+                                let header = c.provider_metadata.as_ref().and_then(|pm| pm.get(&key)).and_then(|m| m.get("header"));
+                                o.insert("input".into(), json!(freeform::to_raw(custom, &c.input, header)));
                                 input.push(Value::Object(o));
                                 called_tool = true;
                                 continue;
@@ -1241,14 +1242,6 @@ impl ResponsesParser {
                 let key = StreamKey::Id(id.clone());
                 let registered = self.tools.contains(&key);
                 let mut finished = vec![];
-                let input = if custom {
-                    let declared = self.custom.get(name).cloned();
-                    let raw = raw_input(item);
-                    freeform::close(&mut self.tools, std::slice::from_ref(&key), Some((declared.as_ref(), &raw)), &mut finished);
-                    Some(freeform::from_raw(declared.as_ref(), &raw))
-                } else {
-                    item.get("arguments").and_then(Value::as_str).map(String::from)
-                };
                 if !registered {
                     self.tools.start(
                         key.clone(),
@@ -1262,6 +1255,14 @@ impl ResponsesParser {
                         },
                     );
                 }
+                // A custom call's final raw text sets its input, so it finishes without an override.
+                let input = if custom {
+                    let raw = raw_input(item);
+                    freeform::close(&mut self.tools, std::slice::from_ref(&key), &self.custom, &self.key, Some(&raw), &mut finished);
+                    None
+                } else {
+                    item.get("arguments").and_then(Value::as_str).map(String::from)
+                };
                 match input {
                     None => self.tools.finish(key, &mut finished)?,
                     Some(args) => self.tools.finish_with_input(key, &args, &mut finished)?,
@@ -1386,6 +1387,17 @@ impl ResponsesParser {
                 }
             }
             let mut pending = vec![];
+            // Calls the completed response ends without their done item: custom ones close and parse their raw text.
+            let open: Vec<StreamKey> = self
+                .tools
+                .tools
+                .iter()
+                .filter(|(_, tool)| {
+                    tool.provider_metadata.as_ref().and_then(|pm| pm.get(&self.key)).and_then(|m| m.get("custom")) == Some(&Value::Bool(true))
+                })
+                .map(|(key, _)| key.clone())
+                .collect();
+            freeform::close(&mut self.tools, &open, &self.custom, &self.key, None, &mut pending);
             self.tools.finish_all(&mut pending)?;
             if pending.iter().any(|e| matches!(e, LLMEvent::ToolCall { .. } | LLMEvent::ToolInputError { .. })) {
                 self.has_function_call = true;

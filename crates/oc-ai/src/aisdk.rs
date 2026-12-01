@@ -172,7 +172,14 @@ pub fn language_model(info: &ModelInfo, bridge: Arc<dyn AiSdkBridge>) -> Languag
     // The route literal's defaults are used as given (no header normalization).
     route.defaults = ModelDefaults { generation: None, provider_options: settings, http };
     route.stream = Some(Arc::new(AiSdkStream { bridge, info: serde_json::to_value(info).unwrap_or(Value::Null) }));
-    LanguageModel { id: model_id, provider: provider_id, route: Arc::new(route), defaults: None, compatibility: info.compatibility.clone() }
+    LanguageModel {
+        id: model_id,
+        provider: provider_id,
+        route: Arc::new(route),
+        defaults: None,
+        compatibility: info.compatibility.clone(),
+        freeform: info.capabilities.freeform.clone().unwrap_or_default(),
+    }
 }
 
 /// The bridge and runtime info behind an AI SDK route, for the eager load at resolution.

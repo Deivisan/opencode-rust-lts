@@ -293,7 +293,7 @@ impl Route {
                 format!("Route.model({}) requires an endpoint baseURL — configure it on the route first", self.id),
             ));
         }
-        Ok(LanguageModel { id: id.into(), provider, route: Arc::new(self), defaults: None, compatibility: None })
+        Ok(LanguageModel { id: id.into(), provider, route: Arc::new(self), defaults: None, compatibility: None, freeform: vec![] })
     }
 }
 
@@ -314,6 +314,9 @@ pub struct LanguageModel {
     pub route: Arc<Route>,
     pub defaults: Option<ModelDefaults>,
     pub compatibility: Option<Compatibility>,
+    /// `capabilities.tools.freeform`: the formats the model takes freeform tools in. Empty (the default): freeform
+    /// tools go out as JSON tools.
+    pub freeform: Vec<crate::types::FreeformFormat>,
 }
 
 impl LanguageModel {
@@ -322,6 +325,11 @@ impl LanguageModel {
             Some(existing) => existing.merged(&compatibility),
             None => compatibility,
         });
+        self
+    }
+    /// The model with these freeform formats (`capabilities.tools.freeform`).
+    pub fn with_freeform(mut self, formats: Vec<crate::types::FreeformFormat>) -> Self {
+        self.freeform = formats;
         self
     }
     pub fn with_defaults(mut self, defaults: ModelDefaults) -> Self {

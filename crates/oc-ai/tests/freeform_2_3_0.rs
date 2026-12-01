@@ -1,11 +1,12 @@
 //! Freeform tool input (opencode 2.3.0, #61703): tools that declare `freeform` go out as OpenAI custom tools on the
 //! Responses and Chat routes, custom tool calls stream back as JSON-argument deltas of the tool's one string field,
-//! and past calls replay as the type their tool is declared with now. Ports of packages/ai/test
+//! and past calls replay as the type their tool is declared with now. 2.4.3 sends them only in the formats the model
+//! lists, and takes a tool's other parameters on a first `// @options:` line. Ports of packages/ai/test
 //! `provider/freeform-tools.test.ts` (the `openai-freeform.test.ts` unit cases live in
 //! `src/protocols/openai_freeform.rs`).
 //!
-//! With `OCD_SCRATCH` (holding the 2.3.0 checkout `src/opencode-2.3.0`) and `OCD_BUN_PATH`, request bodies and
-//! decoded streams are also compared with upstream 2.3.0's own routes.
+//! With `OCD_SCRATCH` (holding the 2.4.3 checkout `src/opencode-2.4.3`) and `OCD_BUN_PATH`, request bodies and
+//! decoded streams are also compared with upstream 2.4.3's own routes.
 
 use oc_ai::testing::{compile_body, decode};
 use oc_ai::*;
@@ -22,11 +23,14 @@ fn run_tool(freeform: Option<Freeform>) -> ToolDefinition {
 }
 
 fn lark() -> Option<Freeform> {
-    Some(Freeform::Lark { grammar: GRAMMAR.into() })
+    Some(Freeform::lark(GRAMMAR))
 }
 
+/// A model only takes freeform tools in the formats its capabilities list (2.4.3), so the models here list them all.
 fn package(name: &str, id: &str, settings: Value) -> LanguageModel {
-    oc_ai::providers::language_model(&format!("@opencode/ai/providers/{name}"), id, settings.as_object().unwrap()).unwrap()
+    oc_ai::providers::language_model(&format!("@opencode/ai/providers/{name}"), id, settings.as_object().unwrap())
+        .unwrap()
+        .with_freeform(vec![FreeformFormat::Text, FreeformFormat::Lark, FreeformFormat::Regex])
 }
 
 fn responses() -> LanguageModel {
@@ -80,11 +84,11 @@ fn chat_lark() -> Value {
 #[tokio::test]
 async fn encodes_each_format_as_a_responses_custom_tool() {
     assert_eq!(
-        body(responses(), Some(Freeform::Text)).await["tools"],
+        body(responses(), Some(Freeform::text())).await["tools"],
         json!([{"type": "custom", "name": "run", "description": "Run code", "format": {"type": "text"}}])
     );
     assert_eq!(
-        body(responses(), Some(Freeform::Regex { pattern: "ZZ[0-9]{3}".into() })).await["tools"],
+        body(responses(), Some(Freeform::regex("ZZ[0-9]{3}"))).await["tools"],
         json!([{"type": "custom", "name": "run", "description": "Run code", "format": {"type": "grammar", "syntax": "regex", "definition": "ZZ[0-9]{3}"}}])
     );
     let prepared = body(responses(), lark()).await;
@@ -96,11 +100,11 @@ async fn encodes_each_format_as_a_responses_custom_tool() {
 #[tokio::test]
 async fn encodes_each_format_as_a_chat_custom_tool() {
     assert_eq!(
-        body(chat(), Some(Freeform::Text)).await["tools"],
+        body(chat(), Some(Freeform::text())).await["tools"],
         json!([{"type": "custom", "custom": {"name": "run", "description": "Run code", "format": {"type": "text"}}}])
     );
     assert_eq!(
-        body(chat(), Some(Freeform::Regex { pattern: "ZZ[0-9]{3}".into() })).await["tools"],
+        body(chat(), Some(Freeform::regex("ZZ[0-9]{3}"))).await["tools"],
         json!([{"type": "custom", "custom": {"name": "run", "description": "Run code", "format": {"type": "grammar", "grammar": {"syntax": "regex", "definition": "ZZ[0-9]{3}"}}}}])
     );
     let prepared = body(chat(), lark()).await;
@@ -285,7 +289,7 @@ async fn replays_history_the_way_each_tool_is_declared_in_the_current_request() 
 /// send such a tool as a function tool (`ToolDefinition.freeformField` finds no field).
 #[test]
 fn a_freeform_tool_needs_exactly_one_required_string_parameter() {
-    let field = |schema: Value| ToolDefinition::freeform_field(schema.as_object().unwrap());
+    let field = |schema: Value| ToolDefinition::freeform_field(schema.as_object().unwrap(), None);
     assert_eq!(field(json!({"type": "object", "properties": {"code": {"type": "number"}}, "required": ["code"]})), None);
     assert_eq!(field(json!({"type": "object", "properties": {"code": {"type": "string"}}})), None);
     assert_eq!(field(json!({"type": "object", "properties": {"code": {"type": "string"}, "lang": {"type": "string"}}, "required": ["code", "lang"]})), None);
@@ -293,13 +297,192 @@ fn a_freeform_tool_needs_exactly_one_required_string_parameter() {
 }
 
 // ---------------------------------------------------------------------------------------------
-// Cross-checks with upstream 2.3.0's own routes (Bun on the checkout)
+// A tool whose raw body is one field among others takes them on a first line (2.4.3)
 // ---------------------------------------------------------------------------------------------
 
-/// The 2.3.0 checkout's `packages/ai` and the Bun binary, when both are available.
+fn options_definition() -> ToolDefinition {
+    ToolDefinition::new(
+        "run",
+        "Run code",
+        json!({"type": "object", "properties": {"code": {"type": "string"}, "timeout": {"type": "integer"}, "background": {"type": "boolean"}}, "required": ["code"]}),
+    )
+    .with_freeform(Some(Freeform::text().with_field("code")))
+}
+
+const LINE: &str = r#"// @options: { "background": true, "timeout": 5 }"#;
+
+fn line_raw() -> String {
+    format!("{LINE}\nawait build()")
+}
+
+fn options_input() -> Value {
+    json!({"code": "await build()", "background": true, "timeout": 5})
+}
+
+async fn options_body(model: LanguageModel) -> Value {
+    let mut req = LLMRequest::new(model).prompt("Run it.").tool(options_definition());
+    req.tool_choice = Some(ToolChoice::from_str("run"));
+    compile_body(&req).await.unwrap()
+}
+
+/// freeform-tools.test.ts "sends a tool with other parameters with a grammar and a description of the line".
+#[tokio::test]
+async fn sends_a_tool_with_other_parameters_with_a_grammar_and_a_description_of_the_line() {
+    let sent = options_body(responses()).await["tools"][0].clone();
+    assert_eq!((&sent["type"], &sent["name"], &sent["format"]["type"], &sent["format"]["syntax"]), (&json!("custom"), &json!("run"), &json!("grammar"), &json!("lark")));
+    assert!(sent["description"].as_str().unwrap().starts_with("Run code\n\nTo set the parameters below, start with a `// @options:`"));
+    assert!(sent["format"]["definition"].as_str().unwrap().contains(r#"| "\"background\"" " "* ":" " "* ("true" | "false")"#));
+    let chat_tool = options_body(chat()).await["tools"][0].clone();
+    assert_eq!(chat_tool["custom"]["description"], sent["description"]);
+    assert_eq!(chat_tool["custom"]["format"], json!({"type": "grammar", "grammar": {"syntax": "lark", "definition": sent["format"]["definition"]}}));
+    // A model that only takes text gets no grammar, and other protocols the JSON tool as is.
+    let text = responses().with_freeform(vec![FreeformFormat::Text]);
+    let mut plain = sent.clone();
+    plain["format"] = json!({"type": "text"});
+    assert_eq!(options_body(text).await["tools"], json!([plain]));
+    let anthropic = options_body(package("anthropic", "claude-sonnet-4-5", json!({"apiKey": "test"}))).await;
+    assert_eq!(anthropic["tools"][0]["description"], "Run code");
+    assert!(anthropic["tools"][0]["input_schema"]["properties"]["background"].is_object());
+}
+
+fn options_request(model: LanguageModel) -> LLMRequest {
+    LLMRequest::new(model).prompt("Run it.").tool(options_definition())
+}
+
+fn custom_item() -> Value {
+    json!({"type": "custom_tool_call", "id": "ctc_1", "call_id": "call_1", "name": "run", "input": ""})
+}
+
+/// The assistant message a response's tool calls make, as a session stores and replays them.
+fn assistant_calls(response: &LLMResponse) -> Message {
+    let calls: Vec<Value> = response
+        .tool_calls()
+        .into_iter()
+        .map(|call| match call {
+            LLMEvent::ToolCall { id, name, input, provider_metadata, .. } => {
+                json!({"type": "tool-call", "id": id, "name": name, "input": input, "providerMetadata": provider_metadata})
+            }
+            _ => unreachable!(),
+        })
+        .collect();
+    serde_json::from_value(json!({"role": "assistant", "content": calls})).unwrap()
+}
+
+async fn replay_first(model: LanguageModel, message: Message, field: &str) -> Value {
+    let mut req = LLMRequest::new(model);
+    req.messages = vec![message];
+    req.tools = vec![ToolEntry::Tool(options_definition())];
+    compile_body(&req).await.unwrap()[field][0].clone()
+}
+
+/// freeform-tools.test.ts "reads the line on Responses and replays it exactly as written".
+#[tokio::test]
+async fn reads_the_line_on_responses_and_replays_it_exactly_as_written() {
+    let mut done = custom_item();
+    done["input"] = json!(line_raw());
+    let response = generate(
+        &options_request(responses()),
+        &[
+            json!({"type": "response.output_item.added", "output_index": 0, "item": custom_item()}),
+            json!({"type": "response.custom_tool_call_input.delta", "output_index": 0, "item_id": "ctc_1", "delta": format!("{LINE}\n")}),
+            json!({"type": "response.custom_tool_call_input.delta", "output_index": 0, "item_id": "ctc_1", "delta": "await build()"}),
+            json!({"type": "response.output_item.done", "output_index": 0, "item": done}),
+            json!({"type": "response.completed", "response": {"id": "resp_1"}}),
+        ],
+    );
+    let calls = tool_calls(&response);
+    assert_eq!(calls.len(), 1);
+    assert_eq!((&calls[0]["id"], &calls[0]["input"]), (&json!("call_1"), &options_input()));
+    assert_eq!(calls[0]["providerMetadata"], json!({"openai": {"itemId": "ctc_1", "custom": true, "header": LINE}}));
+    let message = assistant_calls(&response);
+    let replayed = replay_first(responses(), message.clone(), "input").await;
+    assert_eq!((&replayed["type"], &replayed["call_id"], &replayed["input"]), (&json!("custom_tool_call"), &json!("call_1"), &json!(line_raw())));
+    // A changed input, like one a hook edited, gets a fresh line.
+    let mut edited = serde_json::to_value(&message).unwrap();
+    edited["content"][0]["input"]["timeout"] = json!(6);
+    let replayed = replay_first(responses(), serde_json::from_value(edited).unwrap(), "input").await;
+    assert_eq!(replayed["input"], "// @options: {\"timeout\":6,\"background\":true}\nawait build()");
+}
+
+/// freeform-tools.test.ts "reads the line on Chat and replays it exactly as written".
+#[tokio::test]
+async fn reads_the_line_on_chat_and_replays_it_exactly_as_written() {
+    let chunk = |call: Value| json!({"id": "chatcmpl_1", "choices": [{"index": 0, "delta": {"tool_calls": [call]}, "finish_reason": null}]});
+    let response = generate(
+        &options_request(chat()),
+        &[
+            chunk(json!({"index": 0, "id": "call_1", "type": "custom", "custom": {"name": "run", "input": format!("{LINE}\n")}})),
+            chunk(json!({"index": 0, "custom": {"input": "await build()"}})),
+            json!({"id": "chatcmpl_1", "choices": [{"index": 0, "delta": {}, "finish_reason": "tool_calls"}]}),
+        ],
+    );
+    let calls = tool_calls(&response);
+    assert_eq!((&calls[0]["id"], &calls[0]["input"]), (&json!("call_1"), &options_input()));
+    let replayed = replay_first(chat(), assistant_calls(&response), "messages").await;
+    assert_eq!(replayed["tool_calls"][0]["type"], "custom");
+    assert_eq!(replayed["tool_calls"][0]["custom"]["input"], json!(line_raw()));
+}
+
+/// freeform-tools.test.ts "finishes a custom call that only the completed response ends".
+#[test]
+fn finishes_a_custom_call_that_only_the_completed_response_ends() {
+    let response = generate(
+        &options_request(responses()),
+        &[
+            json!({"type": "response.output_item.added", "output_index": 0, "item": custom_item()}),
+            json!({"type": "response.custom_tool_call_input.delta", "output_index": 0, "item_id": "ctc_1", "delta": line_raw()}),
+            json!({"type": "response.completed", "response": {"id": "resp_1"}}),
+        ],
+    );
+    let calls = tool_calls(&response);
+    assert_eq!((&calls[0]["id"], &calls[0]["input"]), (&json!("call_1"), &options_input()));
+}
+
+/// freeform-tools.test.ts "fails a call whose line isn't a JSON object as malformed input".
+#[test]
+fn fails_a_call_whose_line_is_not_a_json_object_as_malformed_input() {
+    let raw = "// @options: {background: true}\nawait build()";
+    let mut done = custom_item();
+    done["input"] = json!(raw);
+    let events: Vec<LLMEvent> = decode(
+        &options_request(responses()),
+        &sse(&[
+            json!({"type": "response.output_item.done", "output_index": 0, "item": done}),
+            json!({"type": "response.completed", "response": {"id": "resp_1"}}),
+        ]),
+    )
+    .into_iter()
+    .map(|e| e.unwrap())
+    .collect();
+    assert!(!events.iter().any(|e| matches!(e, LLMEvent::ToolCall { .. })));
+    let errors: Vec<(&str, &str)> = events
+        .iter()
+        .filter_map(|e| match e {
+            LLMEvent::ToolInputError { id, raw, .. } => Some((id.as_str(), raw.as_str())),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(errors, [("call_1", raw)]);
+}
+
+/// freeform-tools.test.ts "rejects a named field that is not a required string": such a tool goes out as a JSON
+/// tool (ocd has no tool builder that throws).
+#[test]
+fn a_named_field_must_be_a_required_string() {
+    let schema = json!({"type": "object", "properties": {"code": {"type": "string"}, "lang": {"type": "string"}}, "required": ["code", "lang"]});
+    let field = |name: &str| ToolDefinition::freeform_field(schema.as_object().unwrap(), Some(&Freeform::text().with_field(name)));
+    assert_eq!(field("script"), None);
+    assert_eq!(field("lang"), Some("lang".into()));
+}
+
+// ---------------------------------------------------------------------------------------------
+// Cross-checks with upstream 2.4.3's own routes (Bun on the checkout)
+// ---------------------------------------------------------------------------------------------
+
+/// The 2.4.3 checkout's `packages/ai` and the Bun binary, when both are available.
 fn upstream() -> Option<(std::path::PathBuf, String)> {
     let (Ok(scratch), Ok(bun)) = (std::env::var("OCD_SCRATCH"), std::env::var("OCD_BUN_PATH")) else { return None };
-    let ai = std::path::PathBuf::from(scratch).join("src/opencode-2.3.0/packages/ai");
+    let ai = std::path::PathBuf::from(scratch).join("src/opencode-2.4.3/packages/ai");
     ai.join("src/protocols/openai-freeform.ts").is_file().then_some((ai, bun))
 }
 
@@ -359,14 +542,18 @@ const COMPILE_SCRIPT: &str = r#"import { Effect } from "effect"
 import { HttpClientRequest } from "effect/http"
 import { readFileSync, writeFileSync } from "node:fs"
 const ai = $AI
-const { ai: AI, ToolDefinition } = await import(ai + "/src/effect.ts")
+const { ai: AI, ToolDefinition, LanguageModel } = await import(ai + "/src/effect.ts")
+const withFreeform = (model) =>
+  LanguageModel.update(model, {
+    capabilities: { ...model.capabilities, tools: { ...model.capabilities?.tools, freeform: ["text", "lark", "regex"] } },
+  })
 const { LLMClient } = await import(ai + "/src/route.ts")
 const { dynamicResponse } = await import(ai + "/test/lib/http.ts")
 const cases = JSON.parse(readFileSync(process.argv[2], "utf8"))
 const out = []
 for (const item of cases) {
   const pkg = await import(ai + "/src/providers/" + item.package + ".ts")
-  const model = pkg.model(item.model, item.settings)
+  const model = withFreeform(pkg.model(item.model, item.settings))
   const { tools, ...rest } = item.request
   let sent
   const exit = await Effect.runPromiseExit(
@@ -389,6 +576,25 @@ for (const item of cases) {
 }
 writeFileSync(process.argv[3], JSON.stringify(out))
 "#;
+
+/// `run` with `timeout` and `background` beside `code`, declared freeform with `freeform`.
+fn options_tool(freeform: Value) -> Value {
+    json!({"name": "run", "description": "Run code", "freeform": freeform, "inputSchema": {"type": "object", "properties": {
+        "code": {"type": "string"},
+        "timeout": {"type": "integer", "exclusiveMinimum": 0, "description": "How long to wait."},
+        "background": {"type": "boolean"},
+        "mode": {"type": "string", "enum": ["fast", "safe"]},
+        "ratio": {"type": "number", "minimum": 2},
+        "cwd": {"type": "string", "description": "Where to run."}
+    }, "required": ["code"]}})
+}
+
+/// `run` with a required `path` beside `code`.
+fn required_options_tool(freeform: Value) -> Value {
+    json!({"name": "run", "description": "Run code", "freeform": freeform, "inputSchema": {"type": "object", "properties": {
+        "code": {"type": "string"}, "path": {"type": "string"}, "limit": {"type": "integer", "minimum": 0}
+    }, "required": ["code", "path"]}})
+}
 
 fn compile_cases() -> Vec<Value> {
     let tool = |freeform: Value| {
@@ -452,6 +658,31 @@ fn compile_cases() -> Vec<Value> {
                 cases.push(case(json!({"messages": history(metadata.clone()), "tools": [tool(declared), other.clone()]})));
             }
         }
+        // 2.4.3: a tool whose raw body is one field among others takes them on a first line, written fresh on
+        // replay unless the saved line still says the same.
+        for format in [&text, &regex, &lark] {
+            let mut field_format = format.clone();
+            field_format["field"] = json!("code");
+            cases.push(case(json!({"prompt": "Run it.", "tools": [options_tool(field_format.clone()), other.clone()], "toolChoice": "run"})));
+            cases.push(case(json!({"prompt": "Run it.", "tools": [required_options_tool(field_format)]})));
+        }
+        for (metadata, input) in [
+            (json!({"itemId": "ctc_1", "custom": true, "header": "// @options: { \"background\": true, \"timeout\": 5 }"}), json!({"code": "x", "background": true, "timeout": 5})),
+            (json!({"itemId": "ctc_1", "custom": true, "header": "// @options: { \"background\": true }"}), json!({"code": "x", "background": true, "timeout": 5})),
+            (json!({"itemId": "ctc_1", "custom": true}), json!({"code": "x", "timeout": 1500})),
+            (json!({"itemId": "ctc_1", "custom": true, "header": "// @options: {\"background\": true}"}), json!({"code": "x"})),
+        ] {
+            let mut past = history(metadata);
+            past[1]["content"][1]["input"] = input;
+            let mut field_text = text.clone();
+            field_text["field"] = json!("code");
+            cases.push(case(json!({"messages": past, "tools": [options_tool(field_text)]})));
+        }
+        // A named field that isn't among the parameters, and parameters that can't go on the line.
+        cases.push(case(json!({"prompt": "Run it.", "tools": [options_tool(json!({"type": "text", "field": "script"}))]})));
+        let mut nested = options_tool(json!({"type": "text", "field": "code"}));
+        nested["inputSchema"]["properties"]["env"] = json!({"type": "object"});
+        cases.push(case(json!({"prompt": "Run it.", "tools": [nested]})));
         // A past call whose field is not a string replays as the JSON input.
         let mut odd = history(json!({"itemId": "ctc_1", "custom": true}));
         odd[1]["content"][1]["input"] = json!({"code": 5});
@@ -461,10 +692,10 @@ fn compile_cases() -> Vec<Value> {
 }
 
 /// Compiles freeform requests on every route that reuses the OpenAI wire format (and Anthropic, which ignores
-/// `freeform`) with upstream 2.3.0's routes and with ocd, and compares the URL and the body text (key order
+/// `freeform`) with upstream 2.4.3's routes and with ocd, and compares the URL and the body text (key order
 /// included). Needs `OCD_SCRATCH` and `OCD_BUN_PATH`; skipped otherwise.
 #[tokio::test]
-async fn request_bodies_match_upstream_2_3_0() {
+async fn request_bodies_match_upstream_2_4_3() {
     let Some((ai, bun)) = upstream() else { return };
     let cases = compile_cases();
     let mut ours = vec![];
@@ -484,21 +715,25 @@ async fn request_bodies_match_upstream_2_3_0() {
         .filter(|(_, (theirs, ours))| *theirs != *ours)
         .map(|(i, (theirs, ours))| format!("case {i} ({} {})\n  upstream: {theirs}\n  ocd:      {ours}", cases[i]["package"], cases[i]["request"]))
         .collect();
-    eprintln!("compared {} requests with upstream 2.3.0", theirs.len());
+    eprintln!("compared {} requests with upstream 2.4.3", theirs.len());
     assert!(differing.is_empty(), "{} of {} differ:\n{}", differing.len(), cases.len(), differing.join("\n"));
 }
 
 const DECODE_SCRIPT: &str = r#"import { Effect, Stream } from "effect"
 import { readFileSync, writeFileSync } from "node:fs"
 const ai = $AI
-const { ai: AI, ToolDefinition } = await import(ai + "/src/effect.ts")
+const { ai: AI, ToolDefinition, LanguageModel } = await import(ai + "/src/effect.ts")
+const withFreeform = (model) =>
+  LanguageModel.update(model, {
+    capabilities: { ...model.capabilities, tools: { ...model.capabilities?.tools, freeform: ["text", "lark", "regex"] } },
+  })
 const { LLMClient } = await import(ai + "/src/route.ts")
 const { fixedResponse } = await import(ai + "/test/lib/http.ts")
 const jobs = JSON.parse(readFileSync(process.argv[2], "utf8"))
 const out = []
 for (const job of jobs) {
   const pkg = await import(ai + "/src/providers/" + job.package + ".ts")
-  const model = pkg.model(job.model, job.settings)
+  const model = withFreeform(pkg.model(job.model, job.settings))
   const body = Buffer.from(job.body, "base64")
   const events = []
   const tools = job.tools.map((t) => ToolDefinition.make(t))
@@ -528,6 +763,7 @@ fn decode_jobs() -> Vec<(String, Value, Vec<u8>)> {
     let declared = vec![tool("run", "code", json!({"type": "text"})), tool("patch", "patchText", json!({"type": "lark", "grammar": GRAMMAR}))];
     let undeclared: Vec<Value> = vec![];
     let plain = vec![tool("run", "code", Value::Null)];
+    let options = vec![options_tool(json!({"type": "text", "field": "code"}))];
     let item = |id: &str, call: &str, name: &str, input: &str| json!({"type": "custom_tool_call", "id": id, "call_id": call, "name": name, "input": input});
     let added = |index: i64, item: Value| json!({"type": "response.output_item.added", "output_index": index, "item": item});
     let done = |index: i64, item: Value| json!({"type": "response.output_item.done", "output_index": index, "item": item});
@@ -568,10 +804,28 @@ fn decode_jobs() -> Vec<(String, Value, Vec<u8>)> {
         added(0, item("ctc_1", "call_1", "run", "")),
         json!({"type": "response.custom_tool_call_input.delta", "output_index": 0, "delta": "x"}),
     ]));
+    // 2.4.3: a first `// @options:` line, streamed, done only, recovered from `response.completed`, and malformed.
+    let line = "// @options: { \"background\": true, \"timeout\": 5 }";
+    let with_line = format!("{line}\nawait build()");
+    streams.push(("options-streamed", vec![
+        added(0, item("ctc_1", "call_1", "run", "")),
+        delta(0, "ctc_1", &format!("{line}\n")),
+        delta(0, "ctc_1", "await build()"),
+        done(0, item("ctc_1", "call_1", "run", &with_line)),
+        completed(json!([])),
+    ]));
+    streams.push(("options-completed", vec![
+        added(0, item("ctc_1", "call_1", "run", "")),
+        delta(0, "ctc_1", &with_line),
+        completed(json!([])),
+    ]));
+    streams.push(("options-malformed", vec![done(0, item("ctc_1", "call_1", "run", "// @options: {background: true}\nawait build()")), completed(json!([]))]));
+    streams.push(("options-numbers", vec![done(0, item("ctc_1", "call_1", "run", "// @options:{\"timeout\":1.5e3,\"mode\":\"safe\"}\r\nx")), completed(json!([]))]));
+    streams.push(("options-line-only", vec![done(0, item("ctc_1", "call_1", "run", "// @options: {\"background\": true}")), completed(json!([]))]));
     let responses = |frames: &[Value]| frames.iter().map(|v| format!("event: {}\ndata: {v}\n\n", v["type"].as_str().unwrap_or(""))).collect::<String>().into_bytes();
     let mut jobs = vec![];
     for (label, frames) in &streams {
-        for (tools_label, tools) in [("declared", &declared), ("undeclared", &undeclared), ("plain", &plain)] {
+        for (tools_label, tools) in [("declared", &declared), ("undeclared", &undeclared), ("plain", &plain), ("options", &options)] {
             jobs.push((format!("responses/{label}/{tools_label}"), json!({"package": "openai", "model": "gpt-5.4", "tools": tools}), responses(frames)));
         }
     }
@@ -592,11 +846,17 @@ fn decode_jobs() -> Vec<(String, Value, Vec<u8>)> {
             json!({"id": "chatcmpl_1", "choices": [{"index": 0, "delta": {}, "finish_reason": "stop"}]}),
         ]),
         ("no-finish", vec![chunk(json!([{"index": 0, "id": "call_1", "type": "custom", "custom": {"name": "run", "input": "a"}}]), Value::Null)]),
+        // 2.4.3: the first line of a tool's other parameters.
+        ("options", vec![
+            chunk(json!([{"index": 0, "id": "call_1", "type": "custom", "custom": {"name": "run", "input": format!("{line}\n")}}]), Value::Null),
+            chunk(json!([{"index": 0, "custom": {"input": "await build()"}}]), Value::Null),
+            json!({"id": "chatcmpl_1", "choices": [{"index": 0, "delta": {}, "finish_reason": "tool_calls"}]}),
+        ]),
     ];
     for (label, frames) in &chat_streams {
         let mut frames = frames.clone();
         frames.push(json!({"id": "chatcmpl_1", "choices": [], "usage": {"prompt_tokens": 3, "completion_tokens": 2}}));
-        for (tools_label, tools) in [("declared", &declared), ("undeclared", &undeclared)] {
+        for (tools_label, tools) in [("declared", &declared), ("undeclared", &undeclared), ("options", &options)] {
             jobs.push((format!("chat/{label}/{tools_label}"), json!({"package": "openai/chat", "model": "gpt-5.4", "tools": tools}), sse(&frames)));
             jobs.push((
                 format!("compatible-chat/{label}/{tools_label}"),
@@ -629,10 +889,10 @@ fn decode_jobs() -> Vec<(String, Value, Vec<u8>)> {
 }
 
 /// Decodes custom tool call streams (Responses and Chat, with the tools declared freeform, not declared, and declared
-/// as JSON tools) and the recorded freeform calls with upstream 2.3.0's own routes and with ocd, and compares the
+/// as JSON tools) and the recorded freeform calls with upstream 2.4.3's own routes and with ocd, and compares the
 /// events. Needs `OCD_SCRATCH` and `OCD_BUN_PATH`; skipped otherwise.
 #[test]
-fn custom_tool_calls_decode_like_upstream_2_3_0() {
+fn custom_tool_calls_decode_like_upstream_2_4_3() {
     let Some((ai, bun)) = upstream() else { return };
     let jobs = decode_jobs();
     let mut ours = vec![];
@@ -665,7 +925,7 @@ fn custom_tool_calls_decode_like_upstream_2_3_0() {
         .filter(|(_, (theirs, ours))| numbers((*theirs).clone()) != **ours)
         .map(|(i, (theirs, ours))| format!("{}\n  upstream: {}\n  ocd:      {}", jobs[i].0, numbers(theirs.clone()), ours))
         .collect();
-    eprintln!("compared {} custom tool call streams with upstream 2.3.0", ours.len());
+    eprintln!("compared {} custom tool call streams with upstream 2.4.3", ours.len());
     assert!(differing.is_empty(), "{} differ:\n{}", differing.len(), differing.join("\n"));
 }
 

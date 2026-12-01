@@ -113,20 +113,64 @@ pub type Ruleset = Vec<PermissionRule>;
 
 /// `Tool.Freeform`: optional wire encoding of a tool's single required string field. Models that accept the format
 /// write that field's value directly instead of JSON arguments; execution still receives the object.
+///
+/// `field` names that required string field, so the tool can have other parameters. Models that take raw text then
+/// set those on an optional first line, which the AI package describes and parses; the format constrains the rest.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "lowercase")]
 pub enum Freeform {
-    Text,
-    Regex { pattern: String },
-    Lark { grammar: String },
+    Text {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        field: Option<String>,
+    },
+    Regex {
+        pattern: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        field: Option<String>,
+    },
+    Lark {
+        grammar: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        field: Option<String>,
+    },
 }
 
 impl Freeform {
+    /// `{type: "text"}`.
+    pub fn text() -> Self {
+        Freeform::Text { field: None }
+    }
+
+    /// `{type: "regex", pattern}`.
+    pub fn regex(pattern: impl Into<String>) -> Self {
+        Freeform::Regex { pattern: pattern.into(), field: None }
+    }
+
+    /// `{type: "lark", grammar}`.
+    pub fn lark(grammar: impl Into<String>) -> Self {
+        Freeform::Lark { grammar: grammar.into(), field: None }
+    }
+
+    /// The same format naming `field` as the parameter the raw text fills.
+    pub fn with_field(mut self, name: impl Into<String>) -> Self {
+        match &mut self {
+            Freeform::Text { field } | Freeform::Regex { field, .. } | Freeform::Lark { field, .. } => *field = Some(name.into()),
+        }
+        self
+    }
+
     pub fn format(&self) -> FreeformFormat {
         match self {
-            Freeform::Text => FreeformFormat::Text,
+            Freeform::Text { .. } => FreeformFormat::Text,
             Freeform::Regex { .. } => FreeformFormat::Regex,
             Freeform::Lark { .. } => FreeformFormat::Lark,
+        }
+    }
+
+    /// The field named by the format, when it names one.
+    pub fn field(&self) -> Option<&str> {
+        match self {
+            Freeform::Text { field } | Freeform::Regex { field, .. } | Freeform::Lark { field, .. } => field.as_deref(),
         }
     }
 }

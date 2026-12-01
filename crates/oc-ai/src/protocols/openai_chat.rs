@@ -289,7 +289,8 @@ fn lower_assistant(message: &Message, configured: Option<&str>, require_reasonin
             ContentPart::Reasoning(r) => reasoning.push(r),
             // A call replays as the type its tool is declared with in this request.
             ContentPart::ToolCall(c) if l.custom.contains_key(&c.name) => {
-                let raw = freeform::to_raw(&l.custom[&c.name], &c.input);
+                let header = c.provider_metadata.as_ref().and_then(|pm| pm.get(&l.key)).and_then(|m| m.get("header"));
+                let raw = freeform::to_raw(&l.custom[&c.name], &c.input, header);
                 tool_calls.push(json!({"id": l.tool_call_id(&c.id), "type": "custom", "custom": {"name": c.name, "input": raw}}));
             }
             ContentPart::ToolCall(c) => {
@@ -553,13 +554,13 @@ pub fn body_fields(request: &LLMRequest, opts: &ChatOptions) -> Result<Fields, A
                 .iter()
                 .map(|t| {
                     if let Some(custom) = l.custom.get(&t.name).cloned() {
-                        let format = match freeform::grammar(&custom.format) {
+                        let format = match freeform::grammar(&custom) {
                             Some(grammar) => json!({"type": "grammar", "grammar": grammar}),
                             None => json!({"type": "text"}),
                         };
                         let mut o = Object::new();
                         o.insert("type".into(), json!("custom"));
-                        o.insert("custom".into(), json!({"name": t.name, "description": t.description, "format": format}));
+                        o.insert("custom".into(), json!({"name": t.name, "description": freeform::description(t, &custom), "format": format}));
                         if let Some(cc) = l.cache(t.cache.as_ref()) {
                             o.insert("cache_control".into(), cc);
                         }
@@ -1154,7 +1155,7 @@ impl ChatParser {
     fn finish_tools(&mut self) -> Result<Vec<LLMEvent>, AIError> {
         let mut out = vec![];
         let keys: Vec<StreamKey> = self.custom_calls.iter().map(|i| StreamKey::Index(*i)).collect();
-        freeform::close(&mut self.tools, &keys, None, &mut out);
+        freeform::close(&mut self.tools, &keys, &self.custom, &self.key, None, &mut out);
         self.tools.finish_all(&mut out)?;
         Ok(out)
     }

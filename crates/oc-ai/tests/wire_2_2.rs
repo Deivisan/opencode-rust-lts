@@ -8,7 +8,7 @@ mod common;
 use common::*;
 use oc_ai::protocols::{anthropic_messages as am, open_responses as orp};
 use oc_ai::route::auth;
-use oc_ai::testing::{compile_body, compile_text, decode, decode_ok, types};
+use oc_ai::testing::{compile_body, compile_text, decode, decode_ok};
 use oc_ai::*;
 use serde_json::{json, Value};
 
@@ -553,8 +553,9 @@ async fn gateway_responses_routes_match_the_recordings() {
             "Run a Python snippet.",
             json!({"type": "object", "properties": {"code": {"type": "string"}}, "required": ["code"], "additionalProperties": false}),
         )
-        .with_freeform(Some(Freeform::Text));
-        let mut req = LLMRequest::new(model()).prompt("Use the run tool to execute exactly this code: print(1)").tool(run);
+        .with_freeform(Some(Freeform::text()));
+        // The model lists the text format (2.4.3: a model takes freeform tools only in the formats it lists).
+        let mut req = LLMRequest::new(model().with_freeform(vec![FreeformFormat::Text])).prompt("Use the run tool to execute exactly this code: print(1)").tool(run);
         req.tool_choice = Some(ToolChoice::from_str("required"));
         req.generation = Some(GenerationOptions { max_tokens: Some(256.0), ..Default::default() });
         let compiled = Client::new().compile(&req).await.unwrap();
