@@ -1127,8 +1127,8 @@ fn the_automation_table_has_no_session_foreign_key() {
 }
 
 /// 2.4.1's machine migrations (`20261119211416_machine`, `20261120004954_machine-key`) run whatever the `machines`
-/// flag says: a database as opencode 2.3.2 left it (62 migrations) gets the `machine` table with a unique `key`, and
-/// matches a fresh one.
+/// flag says: a database as opencode 2.3.2 left it (62 migrations) gets the `machine` table with a unique `key` (and
+/// 2.4.3's `space` table), and matches a fresh one.
 #[test]
 fn a_2_3_2_database_gets_the_machine_table() {
     let dir = tempfile::tempdir().unwrap();
@@ -1138,7 +1138,7 @@ fn a_2_3_2_database_gets_the_machine_table() {
         let sql: Vec<String> = fresh
             .with(|c| {
                 let mut s = c.prepare(
-                    "SELECT sql FROM sqlite_master WHERE sql IS NOT NULL AND name NOT LIKE 'sqlite_%' AND name NOT IN ('machine', 'machine_key_idx', 'migration')",
+                    "SELECT sql FROM sqlite_master WHERE sql IS NOT NULL AND name NOT LIKE 'sqlite_%' AND name NOT IN ('machine', 'machine_key_idx', 'migration') AND name NOT LIKE 'space%'",
                 )?;
                 let r = s.query_map([], |r| r.get(0))?.collect();
                 r
@@ -1149,7 +1149,7 @@ fn a_2_3_2_database_gets_the_machine_table() {
             c.execute_batch(&statement).unwrap();
         }
         c.execute_batch("CREATE TABLE \"migration\" (id TEXT PRIMARY KEY, time_completed INTEGER NOT NULL)").unwrap();
-        for id in oc_storage::migrate::ids().into_iter().filter(|id| !id.starts_with("202611192") && !id.starts_with("202611200")) {
+        for id in oc_storage::migrate::ids().into_iter().filter(|id| !id.starts_with("202611192") && !id.starts_with("202611200") && !id.starts_with("202611231")) {
             c.execute("INSERT INTO migration (id, time_completed) VALUES (?, 0)", [id]).unwrap();
         }
         let n: i64 = c.query_row("SELECT count(*) FROM migration", [], |r| r.get(0)).unwrap();
