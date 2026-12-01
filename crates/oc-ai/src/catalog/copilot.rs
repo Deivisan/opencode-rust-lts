@@ -339,6 +339,8 @@ pub fn build(id: &str, remote: &RemoteModel, base_url: &str, previous: Option<&M
     model.settings = merge_overlay(previous.and_then(|p| p.settings.as_ref()), Some(&overlay));
     model.headers = previous.and_then(|p| p.headers.clone());
     model.body = previous.and_then(|p| p.body.clone());
+    // Copilot's list has no field for mid-conversation effort changes, so the models.dev model's flags are kept.
+    model.compatibility = previous.and_then(|p| p.compatibility.clone());
     model.capabilities = Capabilities { tools: remote.tool_calls.unwrap_or(false), freeform: None, input, output: vec!["text".into()], temperature: None };
     model.variants = variants(remote, messages);
     model.time = ModelTime { released: if released.is_finite() { released } else { 0.0 } };
@@ -534,8 +536,11 @@ mod tests {
         template.name = "GPT-5.4 (catalog)".into();
         template.time.released = 5.0;
         template.settings = json!({"baseURL": "https://api.githubcopilot.com", "provider": "github-copilot"}).as_object().cloned();
+        template.compatibility = Some(crate::types::Compatibility { supports_effort_updates: Some(true), ..Default::default() });
         let model = build("gpt-5.4", &responses, "http://x", Some(&template));
         assert_eq!(model.name, "GPT-5.4 (catalog)");
+        // Copilot's list has no field for mid-conversation effort changes, so the models.dev model's flag is kept.
+        assert_eq!(model.compatibility.and_then(|c| c.supports_effort_updates), Some(true));
         assert_eq!(model.time.released, 5.0);
         assert_eq!(
             serde_json::to_value(&model.settings).unwrap(),

@@ -284,12 +284,21 @@ fn is_builtin_hosted(value: &Value) -> bool {
     }
 }
 
+/// A call's output only follows the whole assistant turn, and Meta's Muse models, directly or through a gateway,
+/// reject a commentary message replayed while a call is waiting for it. Text after a call keeps its place without
+/// the phase there; other providers accept it and keep the phase.
+fn rejects_pending_commentary(request: &LLMRequest) -> bool {
+    static MUSE: once_cell::sync::Lazy<regex::Regex> = once_cell::sync::Lazy::new(|| regex::Regex::new(r"(?i)(?:^|/)muse-").unwrap());
+    request.model.provider == "meta" || MUSE.is_match(&request.model.id)
+}
+
 fn lower_messages(request: &LLMRequest, adapter: &Adapter) -> Result<Vec<Value>, AIError> {
     let mut input: Vec<Value> = vec![];
     let key = metadata_key(request);
     let custom = freeform::tools(request);
     // A call replays as the type its tool is declared with now.
     let custom_tool = |name: &str, namespace: &Option<String>| if namespace.is_none() { custom.get(name) } else { None };
+    let pending_commentary_rejected = rejects_pending_commentary(request);
     for message in &request.messages {
         let metadata = match message.provider_metadata.as_ref().and_then(|pm| pm.get(&key)) {
             None => None,
@@ -345,7 +354,8 @@ fn lower_messages(request: &LLMRequest, adapter: &Adapter) -> Result<Vec<Value>,
                 let mut text_parts: Vec<&TextPart> = vec![];
                 let mut reasoning_index: BTreeMap<String, usize> = BTreeMap::new();
                 let mut hosted_ids: HashSet<String> = HashSet::new();
-                let flush = |text_parts: &mut Vec<&TextPart>, input: &mut Vec<Value>| {
+                let mut called_tool = false;
+                let flush = |text_parts: &mut Vec<&TextPart>, input: &mut Vec<Value>, called_tool: bool| {
                     if text_parts.is_empty() {
                         return;
                     }
@@ -359,7 +369,12 @@ fn lower_messages(request: &LLMRequest, adapter: &Adapter) -> Result<Vec<Value>,
                         let pm = part.provider_metadata.as_ref().and_then(|pm| pm.get(&key));
                         let id = item_id(part.provider_metadata.as_ref(), &key).or_else(|| meta_item.clone());
                         let part_phase = message_phase(pm.and_then(|m| m.get("phase")));
-                        let phase = if part_phase.is_none() { message_phase_value.clone() } else { part_phase };
+                        let declared = if part_phase.is_none() { message_phase_value.clone() } else { part_phase };
+                        let phase = if called_tool && pending_commentary_rejected && declared.as_ref().and_then(Value::as_str) == Some("commentary") {
+                            None
+                        } else {
+                            declared
+                        };
                         match groups.last_mut() {
                             Some(g) if g.id == id && g.phase == phase => g.parts.push(part.text.clone()),
                             _ => groups.push(Group { id, phase, parts: vec![part.text.clone()] }),
@@ -384,7 +399,7 @@ fn lower_messages(request: &LLMRequest, adapter: &Adapter) -> Result<Vec<Value>,
                 for part in &message.content {
                     match part {
                         ContentPart::Compaction(c) => {
-                            flush(&mut text_parts, &mut input);
+                            flush(&mut text_parts, &mut input, called_tool);
                             if c.provider != request.model.provider || c.encrypted.is_none() {
                                 return Err(AIError::invalid_request("Compaction state must be replayed to its originating provider and API"));
                             }
@@ -398,7 +413,7 @@ fn lower_messages(request: &LLMRequest, adapter: &Adapter) -> Result<Vec<Value>,
                         }
                         ContentPart::Text(t) => text_parts.push(t),
                         ContentPart::Reasoning(r) => {
-                            flush(&mut text_parts, &mut input);
+                            flush(&mut text_parts, &mut input, called_tool);
                             let Some(meta) = r.provider_metadata.as_ref().and_then(|pm| pm.get(&key)).and_then(Value::as_object) else {
                                 continue;
                             };
@@ -437,7 +452,7 @@ fn lower_messages(request: &LLMRequest, adapter: &Adapter) -> Result<Vec<Value>,
                             input.push(Value::Object(o));
                         }
                         ContentPart::ToolCall(c) => {
-                            flush(&mut text_parts, &mut input);
+                            flush(&mut text_parts, &mut input, called_tool);
                             if c.provider_executed == Some(true) {
                                 continue;
                             }
@@ -458,6 +473,7 @@ fn lower_messages(request: &LLMRequest, adapter: &Adapter) -> Result<Vec<Value>,
                                 o.insert("name".into(), json!(c.name));
                                 o.insert("input".into(), json!(freeform::to_raw(custom, &c.input)));
                                 input.push(Value::Object(o));
+                                called_tool = true;
                                 continue;
                             }
                             o.insert("type".into(), json!("function_call"));
@@ -472,9 +488,10 @@ fn lower_messages(request: &LLMRequest, adapter: &Adapter) -> Result<Vec<Value>,
                             let input_value = if c.input.is_null() { json!({}) } else { c.input.clone() };
                             o.insert("arguments".into(), json!(encode(&input_value)));
                             input.push(Value::Object(o));
+                            called_tool = true;
                         }
                         ContentPart::ToolResult(r) if r.provider_executed == Some(true) => {
-                            flush(&mut text_parts, &mut input);
+                            flush(&mut text_parts, &mut input, called_tool);
                             let id = item_id(r.provider_metadata.as_ref(), &key);
                             let hosted = match &r.result {
                                 ToolResultValue::Json(v)
@@ -501,7 +518,7 @@ fn lower_messages(request: &LLMRequest, adapter: &Adapter) -> Result<Vec<Value>,
                             input.push(json!({"type": "message", "role": "user", "content": lowered?}));
                         }
                         ContentPart::Media(m) => {
-                            flush(&mut text_parts, &mut input);
+                            flush(&mut text_parts, &mut input, called_tool);
                             input.push(json!({"type": "message", "role": "user", "content": [lower_media(m, request, adapter)?]}));
                         }
                         _ => {
@@ -513,7 +530,7 @@ fn lower_messages(request: &LLMRequest, adapter: &Adapter) -> Result<Vec<Value>,
                         }
                     }
                 }
-                flush(&mut text_parts, &mut input);
+                flush(&mut text_parts, &mut input, called_tool);
             }
             Role::Tool => {
                 for part in &message.content {
@@ -629,9 +646,13 @@ pub fn body_fields(request: &LLMRequest, adapter: &Adapter) -> Result<Fields, AI
     // Upstream `Protocol.make` flattens tool namespaces once before `body.from` for protocols without native ones.
     let flat_request = shared::flatten_request(request);
     let request = &flat_request;
-    let (tools, projected) = flatten_tool_request(request);
+    let (tools, mut projected) = flatten_tool_request(request);
+    let mut options = options::resolve(request);
+    // Effort markers lower to `configuration_update` items; the leading effort is the one before the first update.
+    let (messages, effort) = crate::compile::resolve_effort_updates(&projected, options.reasoning_effort.clone());
+    projected.messages = messages;
+    options.reasoning_effort = effort;
     let mut f = lower_conversation(&projected, adapter)?;
-    let options = options::resolve(request);
     let custom = freeform::tools(request);
     lower_generation(request, &options, &mut f);
     f.insert("tools".into(), if tools.is_empty() { None } else { Some(Value::Array(lower_tools(&tools, adapter, &custom)?)) });
@@ -661,6 +682,15 @@ impl Protocol for OpenResponses {
     fn parser(&self, request: &LLMRequest) -> Box<dyn StreamParser> {
         Box::new(ResponsesParser::new(request, &self.adapter))
     }
+    fn supports_effort_updates(&self, request: &LLMRequest) -> bool {
+        supports_effort_updates(request)
+    }
+}
+
+/// Not every Open Responses server accepts `configuration_update`, so only models that opt in
+/// (`capabilities.reasoning.updates`, compatibility `supportsEffortUpdates: true`) get it.
+pub fn supports_effort_updates(request: &LLMRequest) -> bool {
+    request.model.compatibility.as_ref().and_then(|c| c.supports_effort_updates) == Some(true)
 }
 
 pub fn protocol() -> Arc<dyn Protocol> {

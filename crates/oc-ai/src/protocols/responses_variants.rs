@@ -121,6 +121,9 @@ impl Protocol for XaiResponses {
     fn parser(&self, request: &LLMRequest) -> Box<dyn StreamParser> {
         Box::new(ResponsesParser::new(request, &xai_adapter()))
     }
+    fn supports_effort_updates(&self, request: &LLMRequest) -> bool {
+        base::supports_effort_updates(request)
+    }
 }
 
 pub fn xai_protocol() -> Arc<dyn Protocol> {
@@ -222,6 +225,9 @@ impl Protocol for AlibabaResponses {
     }
     fn parser(&self, request: &LLMRequest) -> Box<dyn StreamParser> {
         Box::new(ResponsesParser::new(request, &alibaba_adapter()))
+    }
+    fn supports_effort_updates(&self, request: &LLMRequest) -> bool {
+        base::supports_effort_updates(request)
     }
 }
 
@@ -336,6 +342,9 @@ impl Protocol for MetaResponses {
     }
     fn parser(&self, request: &LLMRequest) -> Box<dyn StreamParser> {
         Box::new(ResponsesParser::new(request, &meta_adapter()))
+    }
+    fn supports_effort_updates(&self, request: &LLMRequest) -> bool {
+        base::supports_effort_updates(request)
     }
 }
 

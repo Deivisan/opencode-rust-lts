@@ -579,6 +579,8 @@ impl Parser {
                 let is_str = |v: Option<&Value>| v.map(Value::is_string).unwrap_or(false);
                 let well_formed = match dtype {
                     "text" => is_str(delta.get("text")),
+                    // Citation/annotation metadata is outside this basic text surface.
+                    "text_annotation_delta" => true,
                     "arguments_delta" => is_str(delta.get("arguments")),
                     "thought_signature" => is_str(delta.get("signature")),
                     "thought_summary" => delta
@@ -595,6 +597,7 @@ impl Parser {
                     "text" if step_type == "model_output" && delta.get("text").map(Value::is_string).unwrap_or(false) => {
                         self.lifecycle.text_delta(&mut events, &id, delta["text"].as_str().unwrap(), None);
                     }
+                    "text_annotation_delta" if step_type == "model_output" => {}
                     "thought_summary" if step_type == "thought" && delta.get("content").and_then(|c| c.get("text")).map(Value::is_string).unwrap_or(false) => {
                         self.lifecycle.reasoning_delta(&mut events, &id, delta["content"]["text"].as_str().unwrap(), None);
                     }

@@ -272,14 +272,22 @@ impl AIError {
         }
     }
 
+    /// `retryHint`: the provider's `x-should-retry` answer for a failed response. A successful
+    /// response's header was sent before the failure happened (a connection dropped while the body
+    /// streams), so it says nothing about it.
+    pub fn retry_hint(&self) -> Option<bool> {
+        let http = self.http.as_ref().filter(|h| h.status >= 400)?;
+        match http.headers.iter().find(|(k, _)| k.eq_ignore_ascii_case("x-should-retry")).map(|(_, v)| v.as_str()) {
+            Some("true") => Some(true),
+            Some("false") => Some(false),
+            _ => None,
+        }
+    }
+
     /// `isRetryable(error)` (`provider-error.ts:81-112`).
     pub fn is_retryable(&self) -> bool {
-        if let Some(http) = &self.http {
-            match http.headers.get("x-should-retry").map(String::as_str) {
-                Some("true") => return true,
-                Some("false") => return false,
-                _ => {}
-            }
+        if let Some(hint) = self.retry_hint() {
+            return hint;
         }
         match &self.kind {
             ErrorKind::RateLimit { .. } | ErrorKind::ProviderInternal { .. } => true,
@@ -335,6 +343,8 @@ static OVERFLOW_PATTERNS: Lazy<Vec<Regex>> = Lazy::new(|| {
         r"(?i)input is too long for (?:the )?(?:requested|selected) model",
         // OpenCode Go
         r"(?i)too large for the model'?s configured input limit",
+        // Tencent TokenHub code 400003, which OpenCode Go passes through for Hy models.
+        r"(?i)input tokens exceeds? the model'?s? context limit",
         r"(?i)exceeded this model context window limit",
         r"(?i)exceeds the context window",
         r"(?i)exceeds (?:the )?(?:model'?s )?maximum context length(?: of [\d,]+ tokens?|\s*\([\d,]+\))",
@@ -747,15 +757,24 @@ pub fn rate_limit_details(headers: &IndexMap<String, String>, retry_after: Optio
 const MAX_BODY_CHARS: usize = 2000;
 static HTML_START: Lazy<Regex> = Lazy::new(|| re(r"(?i)^<(?:!doctype|html)"));
 
-/// `providerMessage(status, body)` for HTTP error responses.
-pub fn http_status_message(status: u16, body: Option<&str>) -> String {
+/// `requestTarget(url)`: the origin and path of a request URL, without its query or fragment.
+pub fn request_target(url: &str) -> String {
+    match url::Url::parse(url) {
+        Ok(parsed) if parsed.origin().is_tuple() => format!("{}{}", parsed.origin().ascii_serialization(), parsed.path()),
+        _ => url.split(['?', '#']).next().unwrap_or("").to_string(),
+    }
+}
+
+/// `providerMessage(request, status, body)` for HTTP error responses. An empty body or an HTML
+/// error page names the request (`POST https://host/path`) in place of the body.
+pub fn http_status_message(method: &str, url: &str, status: u16, body: Option<&str>) -> String {
     let fallback = format!("Provider request failed with HTTP {status}");
     let text = body.map(str::trim).unwrap_or("");
     if let Some(message) = provider_error_message(text) {
         return message;
     }
     if text.is_empty() || HTML_START.is_match(text) {
-        return fallback;
+        return format!("{fallback} ({method} {})", request_target(url));
     }
     let chars: Vec<char> = text.chars().collect();
     // JS `slice` counts UTF-16 units; char count is a close approximation.
@@ -840,8 +859,21 @@ mod tests {
     #[test]
     fn error_messages() {
         assert_eq!(provider_error_message(r#"{"error":{"message":"boom"}}"#).as_deref(), Some("boom"));
-        assert_eq!(http_status_message(500, Some("<html>bad</html>")), "Provider request failed with HTTP 500");
-        assert_eq!(http_status_message(500, Some("plain")), "Provider request failed with HTTP 500: plain");
+        let url = "https://provider.test/v1/chat";
+        assert_eq!(
+            http_status_message("POST", url, 502, Some("<!DOCTYPE html><html><body>Bad Gateway</body></html>")),
+            "Provider request failed with HTTP 502 (POST https://provider.test/v1/chat)"
+        );
+        assert_eq!(http_status_message("POST", url, 500, Some("plain")), "Provider request failed with HTTP 500: plain");
+        // executor.test.ts: an empty body names the method and URL without its query.
+        let message = http_status_message("POST", "https://host.test/path?key=secret#fragment", 404, Some(""));
+        assert_eq!(message, "Provider request failed with HTTP 404 (POST https://host.test/path)");
+        assert!(!message.contains("secret"));
+        assert_eq!(
+            http_status_message("POST", url, 404, Some(r#"{"code":"not_found"}"#)),
+            r#"Provider request failed with HTTP 404: {"code":"not_found"}"#
+        );
+        assert_eq!(request_target("http://127.0.0.1:8080/v1?x=1"), "http://127.0.0.1:8080/v1");
     }
 
     #[test]
@@ -860,10 +892,20 @@ mod tests {
             "Prompt exceeds max length",
             "The input is too long for the selected model.",
             "This text request is too large for the model's configured input limit.",
+            "[400003] Input tokens exceed the model context limit.",
+            "The number of input tokens exceeds the model's context limit.",
             "input is too long for requested model",
         ] {
             assert!(is_context_overflow(message), "{message}");
         }
+    }
+
+    #[test]
+    fn tencent_400003_through_opencode_go_is_context_overflow() {
+        let body = r#"{"error":{"type":"server_error","message":"Upstream request failed: [400003] Input tokens exceed the model context limit."}}"#;
+        let error = classify("Upstream request failed: [400003] Input tokens exceed the model context limit.", Some(400), Some(body));
+        assert!(matches!(error.kind, ErrorKind::InvalidRequest { .. }));
+        assert!(error.is_context_overflow());
     }
 
     #[test]

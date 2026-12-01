@@ -794,8 +794,10 @@ fn map_finish_reason(event: &Value, reason: &str) -> Result<FinishReason, AIErro
             return Err(AIError::provider_internal("Provider reported a network error (finish_reason: network_error)").with_body(encode(event)));
         }
         "stop" | "end" => FinishReason::Stop,
-        "length" => FinishReason::Length,
-        "content_filter" => FinishReason::ContentFilter,
+        // Z.AI stops with `model_context_window_exceeded` when the prompt plus the output fill the context window.
+        "length" | "model_context_window_exceeded" => FinishReason::Length,
+        // Z.AI ends a response its safety review blocked with "sensitive".
+        "content_filter" | "sensitive" => FinishReason::ContentFilter,
         "function_call" | "tool_calls" => FinishReason::ToolCalls,
         _ => FinishReason::Unknown,
     })

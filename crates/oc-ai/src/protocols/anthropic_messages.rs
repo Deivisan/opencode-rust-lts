@@ -529,7 +529,12 @@ fn require_thinking_signature(request: &LLMRequest) -> bool {
     true
 }
 
+/// Opus 4.8 and every Claude 5 model accept mid-conversation system messages; later versions inherit support.
+/// `capabilities.systemUpdates` (compatibility `supportsSystemUpdates`) overrides the model-ID detection.
 fn supports_native_system_updates(request: &LLMRequest) -> bool {
+    if let Some(v) = request.model.compatibility.as_ref().and_then(|c| c.supports_system_updates) {
+        return v;
+    }
     match claude_version(&request.model.id) {
         None => false,
         Some(v) if v.family == "opus" && v.major == 4 => v.minor >= 8,
@@ -1083,6 +1088,9 @@ impl Protocol for AlibabaMessages {
     fn parser(&self, request: &LLMRequest) -> Box<dyn StreamParser> {
         Box::new(Parser::new(request))
     }
+    fn supports_effort_updates(&self, request: &LLMRequest) -> bool {
+        supports_effort_updates(request)
+    }
 }
 
 pub fn alibaba_protocol() -> Arc<dyn Protocol> {
@@ -1110,6 +1118,9 @@ impl Protocol for ZaiMessages {
     }
     fn parser(&self, request: &LLMRequest) -> Box<dyn StreamParser> {
         Box::new(Parser::new(request))
+    }
+    fn supports_effort_updates(&self, request: &LLMRequest) -> bool {
+        supports_effort_updates(request)
     }
 }
 
@@ -1172,8 +1183,8 @@ impl Protocol for MetaMessages {
     fn parser(&self, request: &LLMRequest) -> Box<dyn StreamParser> {
         Box::new(Parser::new(request))
     }
-    fn supports_effort_updates(&self, _request: &LLMRequest) -> bool {
-        false
+    fn supports_effort_updates(&self, request: &LLMRequest) -> bool {
+        supports_effort_updates(request)
     }
 }
 

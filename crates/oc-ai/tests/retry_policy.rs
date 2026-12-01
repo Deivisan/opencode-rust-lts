@@ -104,6 +104,26 @@ fn eligibility_rules() {
     assert!(!eligible(&error, false));
 }
 
+// provider-error.test.ts: retryHint applies to failed responses, not streams that drop after a successful one.
+#[test]
+fn retry_hint_only_on_failed_responses() {
+    let failure = |status: u16, hint: &str| {
+        let mut headers = IndexMap::new();
+        headers.insert("x-should-retry".to_string(), hint.to_string());
+        AIError::transport(
+            oc_ai::error::TransportOperation::Read,
+            "Connection lost while reading the response: ECONNRESET",
+            Some("ECONNRESET"),
+            Some("https://api.test/v1"),
+        )
+        .with_http(Some(HttpContext { url: "https://api.test/v1".into(), status, headers }))
+    };
+    assert_eq!([failure(500, "false").retry_hint(), failure(500, "true").retry_hint()], [Some(false), Some(true)]);
+    assert_eq!([failure(200, "false").retry_hint(), failure(200, "true").retry_hint()], [None, None]);
+    assert!(!failure(500, "false").is_retryable());
+    assert!(failure(200, "false").is_retryable());
+}
+
 #[test]
 fn hook_delay_normalization_and_outcomes() {
     assert_eq!(normalize_hook_delay(f64::NAN, 2000), 2000);

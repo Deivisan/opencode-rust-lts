@@ -513,7 +513,7 @@ pub async fn open(
             }
             if status >= 400 {
                 let text = response.text().await.ok();
-                let message = crate::error::http_status_message(status, text.as_deref());
+                let message = crate::error::http_status_message("GET", url, status, text.as_deref());
                 return Err(crate::error::http_failure(message, Some(&final_url), Some(status), &headers, text));
             }
             let http = HttpContext { url: final_url.clone(), status, headers };

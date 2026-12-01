@@ -157,6 +157,9 @@ impl Protocol for OpenRouterResponses {
     fn parser(&self, request: &LLMRequest) -> Box<dyn StreamParser> {
         Box::new(open_responses::ResponsesParser::new(request, &open_responses::Adapter::base()))
     }
+    fn supports_effort_updates(&self, request: &LLMRequest) -> bool {
+        open_responses::supports_effort_updates(request)
+    }
 }
 
 /// Project OpenRouter's reasoning fields onto a lowered assistant message.

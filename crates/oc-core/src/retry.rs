@@ -125,16 +125,10 @@ where
 const ONE_SHOT_RETRIES: u32 = 3;
 const NOT_SENT_CODES: &[&str] = &["ECONNREFUSED", "ENOTFOUND", "EAI_AGAIN"];
 
-/// `notRun`: whether the provider clearly did not run the call (`x-should-retry` decides when present).
+/// `notRun`: whether the provider clearly did not run the call (`x-should-retry` on a failed response decides when present).
 pub fn not_run(error: &AIError) -> bool {
-    let header = error
-        .http
-        .as_ref()
-        .and_then(|h| h.headers.iter().find(|(k, _)| k.eq_ignore_ascii_case("x-should-retry")).map(|(_, v)| v.as_str()));
-    match header {
-        Some("true") => return true,
-        Some("false") => return false,
-        _ => {}
+    if let Some(hint) = error.retry_hint() {
+        return hint;
     }
     match &error.kind {
         ErrorKind::RateLimit { .. } => true,
@@ -279,6 +273,14 @@ mod tests {
         // `x-should-retry` decides when present.
         assert!(!not_run(&http_error(ErrorKind::RateLimit { retry_after_ms: None, rate_limit: None }, 429, &[("x-should-retry", "false")])));
         assert!(not_run(&http_error(internal(), 500, &[("x-should-retry", "true")])));
+        // A stream cut off after a successful response that said to retry is not replayed.
+        let mut cut_off = transport(None, Some("ECONNRESET"));
+        cut_off.http = Some(oc_ai::error::HttpContext {
+            url: "https://example.com".into(),
+            status: 200,
+            headers: [("x-should-retry".to_string(), "true".to_string())].into_iter().collect(),
+        });
+        assert!(!not_run(&cut_off));
     }
 
     #[tokio::test(start_paused = true)]

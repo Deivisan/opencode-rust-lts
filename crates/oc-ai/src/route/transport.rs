@@ -29,6 +29,19 @@ pub struct PreparedRequest {
     pub tls: Option<crate::types::ClientTls>,
 }
 
+/// Bodies over this many characters (UTF-16 units) are gzipped at level 1 (`fastGzipThreshold`).
+const FAST_GZIP_THRESHOLD: usize = 2 * 1024 * 1024;
+
+/// `gzipOptions(text)`: the fastest level for a large body, zlib's default otherwise.
+fn gzip_level(text: &str) -> flate2::Compression {
+    // A byte length at or under the threshold can't hold more UTF-16 units than that.
+    if text.len() > FAST_GZIP_THRESHOLD && text.encode_utf16().count() > FAST_GZIP_THRESHOLD {
+        flate2::Compression::new(1)
+    } else {
+        flate2::Compression::default()
+    }
+}
+
 /// `compressBody`: a `zstd` or `gzip` body with its `content-encoding`. Compression is an
 /// optimization, so a failure (or `none`) sends plain JSON instead of failing the request.
 pub fn compress_body(text: &str, encoding: Option<RequestEncoding>) -> Option<(&'static str, Vec<u8>)> {
@@ -37,7 +50,7 @@ pub fn compress_body(text: &str, encoding: Option<RequestEncoding>) -> Option<(&
         RequestEncoding::None => None,
         RequestEncoding::Zstd => zstd::bulk::compress(text.as_bytes(), 3).ok().map(|body| ("zstd", body)),
         RequestEncoding::Gzip => {
-            let mut encoder = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::default());
+            let mut encoder = flate2::write::GzEncoder::new(Vec::new(), gzip_level(text));
             encoder.write_all(text.as_bytes()).ok()?;
             encoder.finish().ok().map(|body| ("gzip", body))
         }
@@ -335,6 +348,7 @@ pub async fn execute_with(
     let (client, certified) = certified(client, prepared.tls.as_ref(), url)?;
     let mut builder = client.request(reqwest::Method::from_bytes(method.as_bytes()).unwrap_or(reqwest::Method::POST), url);
     let sent_url = url.to_string();
+    let sent_method = method.to_string();
     match &hooked {
         Some(w) => {
             for (k, v) in &w.headers {
@@ -398,7 +412,7 @@ pub async fn execute_with(
     let http = HttpContext { url: url.clone(), status, headers: headers.clone() };
     if status >= 400 {
         let text = response.text().await.ok();
-        let message = http_status_message(status, text.as_deref());
+        let message = http_status_message(&sent_method, &sent_url, status, text.as_deref());
         return Err(http_failure(message, Some(&url), Some(status), &headers, text));
     }
     let read_http = http.clone();
@@ -451,7 +465,7 @@ async fn hooked_response(hook: &dyn HttpHook, sent: &WireRequest, response: reqw
     let headers: IndexMap<String, String> = out.headers.iter().map(|(k, v)| (k.to_ascii_lowercase(), v.clone())).collect();
     let http = HttpContext { url: url.clone(), status: out.status, headers: headers.clone() };
     if out.status >= 400 {
-        let message = http_status_message(out.status, out.body.as_deref());
+        let message = http_status_message(&sent.method, &sent.url, out.status, out.body.as_deref());
         return Err(http_failure(message, Some(&url), Some(out.status), &headers, out.body));
     }
     let body = futures::stream::iter(out.body.map(|b| Ok(Bytes::from(b.into_bytes())))).boxed();

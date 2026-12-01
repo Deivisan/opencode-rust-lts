@@ -452,7 +452,7 @@ pub async fn execute(client: &reqwest::Client, call: &MediaCall) -> Result<Media
     let http = HttpContext { url: url.clone(), status, headers: headers.clone() };
     if status >= 400 {
         let text = read_body(response, &call.timeouts, started, &http).await.ok().map(|b| String::from_utf8_lossy(&b).into_owned());
-        let message = http_status_message(status, text.as_deref());
+        let message = http_status_message(&call.method, &call.url, status, text.as_deref());
         return Err(http_failure(message, Some(&url), Some(status), &headers, text));
     }
     let body = read_body(response, &call.timeouts, started, &http).await?;
