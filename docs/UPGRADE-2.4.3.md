@@ -153,4 +153,31 @@ Filled in as batches land.
   every row between its ends where OpenTUI keeps it inside the renderable it started in, long words wrap by cells
   where OpenTUI also breaks after `/` (R9), ocd writes no OSC 8 hyperlinks, and the opt-in Find in session and speed
   fixes.
-
+- **S3** (done): the AI wire fixes (an empty or HTML error body naming the request, Z.AI's `sensitive` and
+  `model_context_window_exceeded` finishes, Tencent's 400003 overflow, `x-should-retry` only on failed responses,
+  Interactions annotation deltas, Muse commentary after a call without its phase); effort updates to Open Responses
+  and the routes built on it or on Anthropic Messages only for models that opt in, with models.dev's
+  `effort_updates`/`system_updates` setting them (`system_updates` over Anthropic's model-ID check) and Copilot
+  keeping the catalog model's flags; models.dev catalog v4 (`models-dev:v4:catalog`, embedding, transcription and
+  realtime models, the embeddings entrypoints, a tier's own prices for its speed, 2.4.3's snapshot: all 329 providers
+  and 10,464 models normalize exactly as upstream's `decodeSnapshot`, checked with Bun on the 2.4.3 source); gzip of
+  request bodies to OpenCode Zen and Go on `https://*.opencode.ai` (`OPENCODE_DISABLE_GZIP`, level 1 over 2 MiB);
+  freeform tools' `// @options:` line (`Tool.Freeform.field`, the formats a model lists decided in the AI package,
+  the line's grammar and description, `header` replayed as written; 400 request bodies and 71 streams match 2.4.3's
+  own routes); the GPT-6.2 prompt, no Kimi prompt or `opencode.prompt.kimi` (101 built-ins without the browser),
+  Meta's trimmed prompt appended; the Console poll every 5 minutes plus up to a minute of jitter; a second ChatGPT
+  account (`chatgpt-expired-clients`, `login_hint`, the email kept); the local agent CLI stopping an idle subagent's
+  process, wrapping earlier images in documents, tagging tool media `<tool>`, naming images and documents and
+  leaving out unreadable files with a note; web search failing over on MCP tool errors and HTTP 402/432 for 15
+  minutes ("Web search failed: …", JSON-RPC notifications skipped). Side by side with the 2.4.3 binary: the new
+  `providers243` group's model types identical, and the freeform-options and prompt scenarios identical apart from
+  the Code Mode catalog and `execute` text (S2); `claude` 13 of 13 and `claude241` 6 of 6 identical;
+  `providers231_chatgpt_models`, `providers231_storage_busy`, `api243_connected_and_defaults` (the plugin list) and
+  four `wire227` scenarios identical; every `freeform230`, `wire22` and `wire241` scenario and
+  `providers231_reasoning_replay` differ only in `generate_image`/`generate_video` and the `execute` text (S2). Not
+  mine: `console_watches`, `console_watches_poll` and `console_artifacts` (opt-in Console fixes),
+  `auth230_oauth_refresh_ahead` (MCP OAuth, S4), `api243_skill_file` (S1's skill text, before rebasing). Left: no
+  side-by-side check of the ChatGPT second account, the local agent CLI changes or web search failover (unit tests
+  and a stand-in test only: their endpoints are fixed HTTPS hosts or need a stand-in change); a plugin tool call that
+  names a Code Mode tool directly with raw text prints `Arguments provided: {}` where 2.4.3 prints the raw `input`
+  (seen in a draft of `providers243_freeform_options`; input repair, S1/S10).
