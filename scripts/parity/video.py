@@ -3,6 +3,7 @@ an xAI video model served by the mock. A submission answers `req_<n>`; `GET /v1/
 `ctx.mock.routes` holds for it (pending until the scenario sets it done), and the finished video downloads from the
 mock. The server polls a running job every 5 seconds."""
 import base64
+import json
 import time
 
 from parity.image import boot_global, config as image_config
@@ -126,8 +127,9 @@ def video_tool_generate(ctx):
     video, copies it into the project and resumes the session with its `<background-result kind="video">` notice."""
     serve_videos(ctx)
     sid = open_session(ctx, [
-        {"tools": [{"name": TOOL, "args": {"prompt": "a red balloon", "duration": 2, "aspect": "16:9",
-                                           "path": "balloon.mp4"}}]},
+        # A Code Mode tool since 2.4.3 (#66465): the model calls it through `execute`.
+        {"tools": [{"name": "execute", "args": {"code": f"return await tools.{TOOL}(" + json.dumps(
+            {"prompt": "a red balloon", "duration": 2, "aspect": "16:9", "path": "balloon.mp4"}) + ")"}}]},
         {"text": "Started the video."},
         {"match": 'kind=\\"video\\"', "text": "Your video is ready."},
     ])

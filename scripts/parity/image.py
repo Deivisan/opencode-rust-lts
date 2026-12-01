@@ -166,7 +166,8 @@ TOOL = "generate_image"
 
 
 def call(args, id=None):
-    tool = {"name": TOOL, "args": args}
+    # A Code Mode tool since 2.4.3 (#66465): the model calls it through `execute`.
+    tool = {"name": "execute", "args": {"code": f"return await tools.{TOOL}({json.dumps(args)})"}}
     if id:
         tool["id"] = id
     return {"tools": [tool]}

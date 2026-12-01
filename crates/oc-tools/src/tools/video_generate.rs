@@ -203,8 +203,9 @@ impl Tool for VideoGenerateTool {
         NAME
     }
 
+    // A Code Mode tool since 2.4.3 (#66465): it leaves the direct list for the Code Mode catalog.
     fn options(&self) -> ToolOptions {
-        ToolOptions::direct()
+        ToolOptions { codemode: true, ..ToolOptions::default() }
     }
 
     fn definition(&self, _ctx: &DefinitionContext) -> ToolDefinition {
@@ -303,8 +304,9 @@ impl Tool for VideoGenerateTool {
             "Work on other tasks, or briefly tell the user what you started and end your response.".to_string(),
         ]
         .join("\n");
-        Ok(ToolResult::text(content)
-            .with_output(json!({ "id": id, "path": file, "model": reference }))
+        // The output is the start notice (2.4.3, #66465); the job's ID, path and model are in the metadata.
+        Ok(ToolResult::text(content.clone())
+            .with_output(json!(content))
             .with_metadata(meta(vec![("path", json!(file)), ("model", json!(reference)), ("jobID", json!(id))])))
     }
 }
@@ -463,7 +465,12 @@ mod tests {
         let result = run(&ctx, input).await.unwrap();
         let id = "video_0123456789abABCDEFGHIJKLMN";
         let file = dir.path().join("kite.mp4").display().to_string();
-        assert_eq!(result.output, Some(json!({ "id": id, "path": file, "model": "test/director" })));
+        assert_eq!(
+            result.metadata.clone().map(|m| Value::Object(m.into_iter().collect())),
+            Some(json!({ "path": file, "model": "test/director", "jobID": id }))
+        );
+        // A string output since 2.4.3 (#66465): the start notice.
+        assert_eq!(result.output, Some(json!(result.text_content())));
         assert_eq!(
             result.text_content(),
             [
@@ -516,8 +523,8 @@ mod tests {
         let (_dir, ctx) = setup(fake.clone(), Some(ConfiguredModel { provider_id: "test".into(), model: "director".into() }));
         let result = run(&ctx, json!({ "prompt": "waves" })).await.unwrap();
         let file = ctx.global.tmp.join("videos").join("ses_test").join("video_0123456789abABCDEFGHIJKLMN.mp4").display().to_string();
-        assert_eq!(result.output.as_ref().unwrap()["path"], json!(file));
-        assert_eq!(result.output.as_ref().unwrap()["model"], json!("test/director"));
+        assert_eq!(result.metadata.as_ref().unwrap()["path"], json!(file));
+        assert_eq!(result.metadata.as_ref().unwrap()["model"], json!("test/director"));
         let explicit = run(&ctx, json!({ "prompt": "waves", "model": "other/reel" })).await.unwrap();
         assert!(explicit.text_content().starts_with("Video job video_0123456789abABCDEFGHIJKLMN started in the background. It will"));
     }

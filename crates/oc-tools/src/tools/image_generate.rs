@@ -317,8 +317,9 @@ impl Tool for ImageGenerateTool {
         NAME
     }
 
+    // A Code Mode tool since 2.4.3 (#66465): it leaves the direct list for the Code Mode catalog.
     fn options(&self) -> ToolOptions {
-        ToolOptions::direct()
+        ToolOptions { codemode: true, ..ToolOptions::default() }
     }
 
     fn definition(&self, _ctx: &DefinitionContext) -> ToolDefinition {
@@ -421,8 +422,9 @@ impl Tool for ImageGenerateTool {
             "Work on other tasks, or briefly tell the user what you started and end your response.".to_string(),
         ]
         .join("\n");
-        Ok(ToolResult::text(content)
-            .with_output(json!({ "id": id, "path": stem_text, "model": reference }))
+        // The output is the start notice (2.4.3, #66465); the job's ID, path and model are in the metadata.
+        Ok(ToolResult::text(content.clone())
+            .with_output(json!(content))
             .with_metadata(meta(vec![("path", json!(stem_text)), ("model", json!(reference)), ("jobID", json!(id))])))
     }
 }
@@ -592,7 +594,7 @@ mod tests {
     }
 
     async fn notice_of(fake: &Fake, result: &ToolResult) -> String {
-        let id = result.output.as_ref().unwrap()["id"].as_str().unwrap().to_string();
+        let id = result.metadata.as_ref().unwrap()["jobID"].as_str().unwrap().to_string();
         loop {
             if let Some(n) = fake.notices.lock().iter().find(|n| n.metadata["jobID"] == json!(id)) {
                 return n.text.clone();
@@ -614,9 +616,14 @@ mod tests {
         let result = run(&ctx, json!({ "prompt": "make it blue", "images": ["in.png"], "path": "out.png" })).await.unwrap();
         let file = dir.path().join("out.png");
         let stem = dir.path().join("out").display().to_string();
-        let id = result.output.as_ref().unwrap()["id"].as_str().unwrap().to_string();
+        let id = result.metadata.as_ref().unwrap()["jobID"].as_str().unwrap().to_string();
         assert!(id.starts_with("image_"));
-        assert_eq!(result.output, Some(json!({ "id": id, "path": stem, "model": "test/painter" })));
+        assert_eq!(
+            result.metadata.clone().map(|m| Value::Object(m.into_iter().collect())),
+            Some(json!({ "path": stem, "model": "test/painter", "jobID": id }))
+        );
+        // A string output since 2.4.3 (#66465): the start notice.
+        assert_eq!(result.output, Some(json!(result.text_content())));
         assert_eq!(
             result.text_content(),
             [
@@ -654,7 +661,7 @@ mod tests {
         *fake.result.lock() = Some(Ok(json!({ "images": [{ "type": "image", "data": JPEG, "mime": "image/jpeg" }] })));
         let (dir, ctx) = setup(fake.clone(), None);
         let result = run(&ctx, json!({ "prompt": "a cat" })).await.unwrap();
-        let path = result.output.as_ref().unwrap()["path"].as_str().unwrap().to_string();
+        let path = result.metadata.as_ref().unwrap()["path"].as_str().unwrap().to_string();
         assert_eq!(Path::new(&path).parent().unwrap(), ctx.global.tmp.join("images").join("ses_test"));
         assert!(notice_of(&fake, &result).await.contains(&format!("Saved image: {path}.jpg (test/painter).")));
         assert!(Path::new(&format!("{path}.jpg")).exists());
@@ -681,7 +688,7 @@ mod tests {
         *fake.result.lock() = Some(Err("The prompt was rejected".into()));
         let (dir, ctx) = setup(fake.clone(), None);
         let result = run(&ctx, json!({ "prompt": "x", "path": "out.png" })).await.unwrap();
-        let id = result.output.as_ref().unwrap()["id"].as_str().unwrap().to_string();
+        let id = result.metadata.as_ref().unwrap()["jobID"].as_str().unwrap().to_string();
         assert_eq!(
             notice_of(&fake, &result).await,
             format!("<background-result kind=\"image\" id=\"{id}\" state=\"error\">\nImage request failed for {}: The prompt was rejected\n</background-result>", dir.path().join("out").display())
@@ -734,9 +741,9 @@ mod tests {
         assert_eq!(failure(run(&ctx, json!({ "prompt": "x", "images": ["notes.txt"] })).await), "notes.txt is not a PNG, JPEG, WebP or GIF image.");
         assert_eq!(failure(run(&ctx, json!({ "prompt": "x", "images": ["missing.png"] })).await), "File not found: missing.png");
         let steered = run(&ctx, json!({ "prompt": "x", "images": ["in.png"] })).await.unwrap();
-        assert_eq!(steered.output.as_ref().unwrap()["model"], "other/editor");
+        assert_eq!(steered.metadata.as_ref().unwrap()["model"], "other/editor");
         let explicit = run(&ctx, json!({ "prompt": "x", "model": "test/painter#hd" })).await.unwrap();
-        assert_eq!(explicit.output.as_ref().unwrap()["model"], "test/painter#hd");
+        assert_eq!(explicit.metadata.as_ref().unwrap()["model"], "test/painter#hd");
         notice_of(&fake, &steered).await;
         notice_of(&fake, &explicit).await;
         assert_eq!(fake.requests.lock().last().unwrap()["model"], json!({ "providerID": "test", "id": "painter", "variant": "hd" }));
@@ -749,16 +756,16 @@ mod tests {
         let (dir, ctx) = setup(fake.clone(), configured("other", "text-only", None));
         std::fs::write(dir.path().join("in.png"), base64::engine::general_purpose::STANDARD.decode(PNG).unwrap()).unwrap();
         let first = run(&ctx, json!({ "prompt": "x" })).await.unwrap();
-        assert_eq!(first.output.as_ref().unwrap()["model"], "other/text-only");
+        assert_eq!(first.metadata.as_ref().unwrap()["model"], "other/text-only");
         assert!(!first.text_content().contains("used"));
-        assert_eq!(run(&ctx, json!({ "prompt": "x", "model": "test/painter" })).await.unwrap().output.unwrap()["model"], "test/painter");
+        assert_eq!(run(&ctx, json!({ "prompt": "x", "model": "test/painter" })).await.unwrap().metadata.unwrap()["model"], "test/painter");
         let edit = run(&ctx, json!({ "prompt": "x", "images": ["in.png"] })).await.unwrap();
-        assert_eq!(edit.output.as_ref().unwrap()["model"], "test/painter");
+        assert_eq!(edit.metadata.as_ref().unwrap()["model"], "test/painter");
         assert!(edit.text_content().contains("other/text-only doesn't accept input images; used test/painter."));
         let (_dir, ctx) = setup(fake.clone(), configured("gone", "model", None));
         assert!(run(&ctx, json!({ "prompt": "x" })).await.unwrap().text_content().contains("gone/model isn't available; used test/painter."));
         let (_dir, ctx) = setup(fake.clone(), configured("test", "painter", Some("hd")));
-        assert_eq!(run(&ctx, json!({ "prompt": "x" })).await.unwrap().output.unwrap()["model"], "test/painter#hd");
+        assert_eq!(run(&ctx, json!({ "prompt": "x" })).await.unwrap().metadata.unwrap()["model"], "test/painter#hd");
         let (_dir, ctx) = setup(fake.clone(), configured("test", "painter", Some("bogus")));
         assert!(run(&ctx, json!({ "prompt": "x" })).await.unwrap().text_content().contains("test/painter#bogus has no variant \"bogus\"; used "));
     }
