@@ -336,6 +336,31 @@ fn model_ref(m: &ModelSel, variant: Option<&str>) -> Value {
     v
 }
 
+/// Bookkeeping rows (idle, switches, system) render nothing, so they don't count toward the replay limit
+/// (`replayedTypes`).
+const REPLAYED_TYPES: [&str; 5] = ["user", "assistant", "compaction", "skill", "shell"];
+
+/// `projectedMessages`: the newest `limit` rendered messages, oldest first. Pages of at most 200 are read until
+/// enough rendered rows are listed or the transcript ends.
+async fn projected_messages(client: &Client, sid: &str, limit: u32) -> anyhow::Result<Vec<Value>> {
+    let mut listed: Vec<Value> = Vec::new();
+    let mut cursor: Option<String> = None;
+    loop {
+        let size = (limit as usize).saturating_sub(listed.len()).min(200) as u32;
+        let page = client.messages(sid, size, cursor.as_deref()).await?;
+        let read = page.data.len();
+        listed.extend(
+            page.data.into_iter().filter(|m| m.get("type").and_then(Value::as_str).is_some_and(|t| REPLAYED_TYPES.contains(&t))),
+        );
+        let next = page.cursor.next.filter(|n| !n.is_empty());
+        if listed.len() >= limit as usize || read < size as usize || next.is_none() {
+            listed.reverse();
+            return Ok(listed);
+        }
+        cursor = next;
+    }
+}
+
 fn err_text(e: &anyhow::Error) -> String {
     if let Some(api) = e.downcast_ref::<crate::api::ApiError>() {
         if !api.message.is_empty() {
@@ -647,15 +672,14 @@ impl Runtime {
         tokio::spawn(async move {
             let result: Result<Hydration, String> = async {
                 let (messages, inbox, permissions, forms, globals, active) = tokio::join!(
-                    client.messages(&sid, limit, None),
+                    projected_messages(&client, &sid, limit),
                     client.inbox(&sid),
                     client.session_permissions(&sid),
                     client.session_forms(&sid),
                     client.forms(Some(&dir)),
                     client.session_active(),
                 );
-                let mut projected = messages.map_err(|e| err_text(&e))?.data;
-                projected.reverse();
+                let projected = messages.map_err(|e| err_text(&e))?;
                 let permissions = permissions.map_err(|e| err_text(&e))?;
                 // `resolvePermissionSources`: fetch messages of tool-sourced permissions.
                 let mut ids: Vec<String> = Vec::new();
@@ -2076,4 +2100,79 @@ pub async fn run_mini(opts: TuiOptions, mini: MiniOptions) -> anyhow::Result<i32
         return Ok(1);
     }
     Ok(0)
+}
+
+#[cfg(test)]
+mod replay_tests {
+    use super::*;
+    use std::sync::{Arc, Mutex};
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
+    /// Serves `GET /api/session/<id>/message` from `rows` (newest first), a cursor being the offset of the next row,
+    /// and logs each request's query.
+    async fn serve(rows: Vec<Value>, log: Arc<Mutex<Vec<String>>>) -> String {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let url = format!("http://{}", listener.local_addr().unwrap());
+        tokio::spawn(async move {
+            loop {
+                let Ok((mut sock, _)) = listener.accept().await else { return };
+                let (rows, log) = (rows.clone(), log.clone());
+                tokio::spawn(async move {
+                    let mut buf = Vec::new();
+                    let mut chunk = vec![0u8; 4096];
+                    while !buf.windows(4).any(|w| w == b"\r\n\r\n") {
+                        let n = sock.read(&mut chunk).await.unwrap_or(0);
+                        if n == 0 {
+                            return;
+                        }
+                        buf.extend_from_slice(&chunk[..n]);
+                    }
+                    let head = String::from_utf8_lossy(&buf).to_string();
+                    let target = head.lines().next().unwrap_or("").split(' ').nth(1).unwrap_or("").to_string();
+                    let query = target.split_once('?').map(|(_, q)| q.to_string()).unwrap_or_default();
+                    let param = |k: &str| query.split('&').find_map(|p| p.strip_prefix(&format!("{k}=")).map(str::to_string));
+                    log.lock().unwrap().push(query.clone());
+                    let offset: usize = param("cursor").and_then(|c| c.parse().ok()).unwrap_or(0);
+                    let limit: usize = param("limit").and_then(|c| c.parse().ok()).unwrap_or(50);
+                    let data: Vec<Value> = rows.iter().skip(offset).take(limit).cloned().collect();
+                    let body = json!({ "data": data, "cursor": { "next": (offset + data.len()).to_string() } }).to_string();
+                    let resp = format!("HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{body}", body.len());
+                    let _ = sock.write_all(resp.as_bytes()).await;
+                });
+            }
+        });
+        url
+    }
+
+    // stream-v2.transport.test "replay limit counts only rendered messages and pages past bookkeeping rows".
+    #[tokio::test]
+    async fn replay_limit_counts_only_rendered_messages_and_pages_past_bookkeeping_rows() {
+        let rows = vec![
+            json!({ "id": "msg_idle", "type": "idle", "outcome": "succeeded", "time": { "created": 5 } }),
+            json!({ "id": "msg_reply", "type": "assistant", "agent": "build", "model": { "providerID": "test", "id": "model" }, "content": [{ "type": "text", "text": "latest reply" }], "time": { "created": 4, "completed": 4 } }),
+            json!({ "id": "msg_model", "type": "model-switched", "model": { "providerID": "test", "id": "model" }, "time": { "created": 3 } }),
+            json!({ "id": "msg_prompt", "type": "user", "text": "latest prompt", "time": { "created": 2 } }),
+            json!({ "id": "msg_old", "type": "user", "text": "older prompt", "time": { "created": 1 } }),
+        ];
+        let log = Arc::new(Mutex::new(Vec::new()));
+        let url = serve(rows, log.clone()).await;
+        let client = Client::new(&url, None, "/work/proj");
+        let listed = projected_messages(&client, "ses_1", 2).await.unwrap();
+        let ids: Vec<&str> = listed.iter().map(|m| m["id"].as_str().unwrap()).collect();
+        assert_eq!(ids, ["msg_prompt", "msg_reply"]);
+        assert_eq!(*log.lock().unwrap(), ["limit=2&order=desc", "limit=1&cursor=2", "limit=1&cursor=3"]);
+    }
+
+    // A long replay reads pages of at most 200 and stops at the end of the transcript.
+    #[tokio::test]
+    async fn long_replays_read_pages_of_at_most_200() {
+        let rows: Vec<Value> = (0..450).rev().map(|i| json!({ "id": format!("msg_{i:03}"), "type": "user", "text": "x", "time": { "created": i } })).collect();
+        let log = Arc::new(Mutex::new(Vec::new()));
+        let url = serve(rows, log.clone()).await;
+        let client = Client::new(&url, None, "/work/proj");
+        let listed = projected_messages(&client, "ses_1", 1000).await.unwrap();
+        assert_eq!(listed.len(), 450);
+        assert_eq!(listed[0]["id"], "msg_000");
+        assert_eq!(*log.lock().unwrap(), ["limit=200&order=desc", "limit=200&cursor=200", "limit=200&cursor=400"]);
+    }
 }

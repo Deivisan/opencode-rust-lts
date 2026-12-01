@@ -6,6 +6,10 @@ use crate::api::types::*;
 use serde_json::{Value, json};
 use std::collections::{HashMap, HashSet};
 
+pub mod reread;
+#[cfg(test)]
+mod reread_tests;
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Catalog {
     Agents,
@@ -94,6 +98,16 @@ pub struct Store {
     job_updates: HashMap<String, Vec<(String, Option<JobInfo>)>>,
     /// Trees invalidated while their list was in flight: they list again once it settles.
     job_stale: HashSet<String>,
+    /// `anchored`: sessions whose transcript starts at a known place in the server's (a page read, or the session's
+    /// creation). Only these keep their older pages when the newest page is read again; a transcript that events
+    /// alone built has no cursor to the messages before it.
+    anchored: HashSet<String>,
+    /// `stranded`: inputs by session that an inbox read stopped listing (delivered or cancelled while the event was
+    /// missed). Their rows stay where they were admitted until a transcript read places or drops them.
+    stranded: HashMap<String, HashSet<String>>,
+    /// The cursor each session's older page in flight was taken from ([`Store::take_older_cursor`]). A newer read
+    /// that replaces the transcript forgets it, so that page no longer adjoins.
+    paging: HashMap<String, String>,
 }
 
 /// `DELETED_SESSION_LIMIT`.
@@ -266,6 +280,7 @@ impl Store {
         self.active.remove(id);
         self.messages.remove(id);
         self.message_cursor.remove(id);
+        self.forget_reads(id);
         self.pending.remove(id);
         self.permissions.remove(id);
         self.forms.remove(id);
@@ -425,6 +440,7 @@ impl Store {
         self.messages.remove(id);
         self.message_cursor.remove(id);
         self.pending.remove(id);
+        self.forget_reads(id);
         self.loaded.remove(&format!("session.message:{id}"));
         self.loaded.remove(&format!("session.pending:{id}"));
         if !keep_msgs.is_empty() {
@@ -562,7 +578,43 @@ impl Store {
 
     // ---- read results ------------------------------------------------------
 
-    pub fn apply_messages(&mut self, sid: &str, mut fetched: Vec<Message>, next: Option<String>) {
+    /// The session's input IDs (`session.input.list`): pending user and synthetic items; compactions are control
+    /// items.
+    fn input_ids(&self, sid: &str) -> HashSet<String> {
+        self.pending.get(sid).map(|p| p.iter().filter(|i| i.kind != "compaction").map(|i| i.id.clone()).collect()).unwrap_or_default()
+    }
+
+    /// The loaded messages that are where the server has them, oldest first (`history` in `message.sync`). An input's
+    /// row sits where it was admitted until its delivery moves it, so it is not history.
+    pub fn history(&self, sid: &str) -> Vec<&Message> {
+        if !self.anchored.contains(sid) {
+            return Vec::new();
+        }
+        let inputs = self.input_ids(sid);
+        let stranded = self.stranded.get(sid);
+        self.messages(sid)
+            .iter()
+            .filter(|m| !self.outbox.contains(&m.id) && !inputs.contains(&m.id) && !stranded.is_some_and(|s| s.contains(&m.id)))
+            .collect()
+    }
+
+    /// What a re-read of the newest page needs to know about the loaded history: its IDs oldest first, each with
+    /// whether it is [`unsettled`].
+    pub fn history_snapshot(&self, sid: &str) -> Vec<(String, bool)> {
+        self.history(sid).into_iter().map(|m| (m.id.clone(), reread::unsettled(m))).collect()
+    }
+
+    /// A newest-first page read from the start of the transcript, with no kept messages to refresh.
+    pub fn apply_messages(&mut self, sid: &str, fetched: Vec<Message>, next: Option<String>) {
+        self.apply_read(sid, fetched, Vec::new(), next);
+    }
+
+    /// `message.sync`'s publish: `fetched` newest first (the newest page and any older pages that bridged it to the
+    /// loaded history), `refreshed` the kept messages read again, `next` the cursor past the oldest page. The loaded
+    /// history stays when the fetched messages start inside it: the messages before that point cannot have been
+    /// removed, since a revert removes from its boundary to the end. Kept pages keep the cursor to the page before
+    /// them.
+    pub fn apply_read(&mut self, sid: &str, mut fetched: Vec<Message>, refreshed: Vec<Message>, next: Option<String>) {
         fetched.reverse();
         let ids: HashSet<String> = fetched.iter().map(|m| m.id.clone()).collect();
         let admitted: HashSet<String> = self
@@ -576,16 +628,53 @@ impl Store {
             .filter(|m| !ids.contains(&m.id) && (self.outbox.contains(&m.id) || admitted.contains(&m.id)))
             .cloned()
             .collect();
+        let kept: Option<Vec<Message>> = {
+            let history = self.history(sid);
+            reread::before(&history, fetched.first().map(|m| m.id.as_str())).map(|kept| {
+                // (A server lists each message once; a kept row the read also lists is not doubled.)
+                kept.iter()
+                    .filter(|m| !ids.contains(&m.id))
+                    .map(|m| refreshed.iter().find(|r| r.id == m.id).cloned().unwrap_or_else(|| (*m).clone()))
+                    .collect()
+            })
+        };
         // 2.2.7 (#61679): the transcript only holds delivered input, so a pending row it contains missed its
         // `inbox.delivered` event (and maybe its enqueued echo) while the event stream was down.
         for id in admitted.iter().filter(|id| ids.contains(*id)) {
             self.outbox.remove(id);
             self.remove_pending(sid, id);
         }
-        fetched.extend(local);
-        self.messages.insert(sid.to_string(), fetched);
-        self.message_cursor.insert(sid.to_string(), next);
+        self.anchored.insert(sid.to_string());
+        self.stranded.remove(sid);
+        let keep_cursor = kept.is_some();
+        let mut messages = kept.unwrap_or_default();
+        messages.extend(fetched);
+        messages.extend(local);
+        self.messages.insert(sid.to_string(), messages);
+        if !keep_cursor {
+            self.message_cursor.insert(sid.to_string(), next);
+            // A newer read replaced the transcript an older page in flight continues, so that page no longer adjoins it.
+            self.paging.remove(sid);
+        }
         self.loaded.insert(format!("session.message:{sid}"));
+    }
+
+    /// `loadMore`'s cursor: the cursor to the page before the transcript, taken while that page is read (`None` when
+    /// none is left or one is already in flight).
+    pub fn take_older_cursor(&mut self, sid: &str) -> Option<String> {
+        let cursor = self.message_cursor.get_mut(sid)?.take()?;
+        self.paging.insert(sid.to_string(), cursor.clone());
+        Some(cursor)
+    }
+
+    /// `loadMore`'s publish of the page read from `from` (a cursor [`Store::take_older_cursor`] gave). A page whose
+    /// transcript a newer read replaced no longer adjoins it and is dropped.
+    pub fn prepend_page(&mut self, sid: &str, from: &str, older: Vec<Message>, next: Option<String>) {
+        if self.paging.get(sid).map(String::as_str) != Some(from) {
+            return;
+        }
+        self.paging.remove(sid);
+        self.prepend_messages(sid, older, next);
     }
 
     /// Prepend an older page of messages (`loadMore`).
@@ -599,6 +688,13 @@ impl Store {
         self.message_cursor.insert(sid.to_string(), next);
     }
 
+    /// A session's transcript reads are forgotten (eviction, deletion); an older page in flight no longer adjoins.
+    fn forget_reads(&mut self, sid: &str) {
+        self.anchored.remove(sid);
+        self.stranded.remove(sid);
+        self.paging.remove(sid);
+    }
+
     pub fn apply_pending(&mut self, sid: &str, snapshot: Vec<InboxItem>) {
         for i in &snapshot {
             self.outbox.remove(&i.id);
@@ -610,6 +706,11 @@ impl Store {
             .unwrap_or_default();
         let mut merged = snapshot;
         merged.extend(inflight);
+        let listed: HashSet<&str> = merged.iter().map(|i| i.id.as_str()).collect();
+        let dropped: Vec<String> = self.input_ids(sid).into_iter().filter(|id| !listed.contains(id.as_str())).collect();
+        if !dropped.is_empty() {
+            self.stranded.entry(sid.to_string()).or_default().extend(dropped);
+        }
         self.pending.insert(sid.to_string(), merged.clone());
         for item in merged {
             self.materialize(&item);
@@ -661,6 +762,7 @@ impl Store {
                 fx.push(Effect::SessionSync(sid.clone()));
                 self.loaded.insert(format!("session.pending:{sid}"));
                 self.loaded.insert(format!("session.message:{sid}"));
+                self.anchored.insert(sid.clone());
             }
             "session.deleted" => self.mark_deleted(&sid),
             // Session archiving (2.1): only the archive time changes.
@@ -1264,6 +1366,25 @@ impl Store {
             "project.updated" => {}
             _ => {}
         }
+        // A catalog change published outside a Location's context (a plugin's deferred registration) carries no
+        // location, and the catalog publishes no further event once it settles. It may belong to any Location here.
+        if ev.location.is_none() {
+            let cat = match ev.kind.as_str() {
+                "provider.updated" => Some(Catalog::Providers),
+                "model.updated" => Some(Catalog::Models),
+                "agent.updated" => Some(Catalog::Agents),
+                "command.updated" => Some(Catalog::Commands),
+                "skill.updated" => Some(Catalog::Skills),
+                _ => None,
+            };
+            if let Some(c) = cat {
+                let mut dirs: Vec<String> = self.locations.keys().cloned().collect();
+                dirs.sort();
+                for dir in dirs {
+                    self.refresh_catalog(&mut fx, &dir, c);
+                }
+            }
+        }
         // Location-scoped catalog invalidations.
         if let Some(loc) = &ev.location {
             let dir = loc.directory.clone();
@@ -1421,6 +1542,7 @@ impl Store {
         self.loaded.insert(format!("session.family:{id}"));
         self.loaded.insert(format!("session.pending:{id}"));
         self.loaded.insert(format!("session.message:{id}"));
+        self.anchored.insert(id.to_string());
     }
 }
 
