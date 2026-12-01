@@ -872,7 +872,7 @@ async fn json_responses_are_compressed() {
 
 #[test]
 fn every_operation_is_routed_once() {
-    assert_eq!(oc_server::OPS.len(), 178);
+    assert_eq!(oc_server::OPS.len(), 195);
     let mut seen = std::collections::HashSet::new();
     for op in oc_server::OPS {
         assert!(seen.insert((op.method, op.path)), "{} {}", op.method, op.path);
@@ -984,4 +984,93 @@ async fn cross_site_api_requests_are_forbidden() {
     assert_eq!(h.send(send("/api/fs/read/hello.txt", &media, true)).await.status, StatusCode::OK);
     let r = h.send(send("/auth/connect/expired", &[navigate("cross-site")[0], navigate("cross-site")[1], ("accept", "text/html")], false)).await;
     assert_eq!(r.status, StatusCode::UNAUTHORIZED);
+}
+
+/// 2.4.3 `handlers/skill.ts` `skill.file`: the path after `/file/` as `new URL(...).pathname` has it (dot segments
+/// resolved), percent-decoded; a malformed escape is a 404 naming the raw path. The body is the file's bytes as
+/// `application/octet-stream`, and `SkillLoadError` is a 502.
+#[tokio::test]
+async fn skill_file_route() {
+    let h = harness(Some(PASSWORD));
+    h.handle.set_ready();
+    let r = h.get("/api/experimental/skill/pdf/file/references/FORMS%20v2.md").await;
+    assert_eq!(r.status, 200);
+    assert_eq!(r.header("content-type"), Some("application/octet-stream"));
+    assert_eq!(&r.body[..], b"pdf:references/FORMS v2.md");
+    let (op, _, req) = h.mock.last_call();
+    assert_eq!(op, "experimental.skill.file");
+    assert!(req.contains("raw: \"references/FORMS%20v2.md\""), "{req}");
+    let r = h.get("/api/experimental/skill/pdf/file/a/../SKILL.md").await;
+    assert_eq!(&r.body[..], b"pdf:SKILL.md");
+    // A path that does not decode matches no route: an empty 404.
+    let r = h.get("/api/experimental/skill/pdf/file/%E0%A4%A").await;
+    assert_eq!((r.status.as_u16(), r.body.len()), (404, 0));
+    // `/file` and `/file/` name the empty path; a trailing slash stays in it.
+    for path in ["/api/experimental/skill/pdf/file", "/api/experimental/skill/pdf/file/"] {
+        assert_eq!(&h.get(path).await.body[..], b"pdf:", "{path}");
+    }
+    assert_eq!(&h.get("/api/experimental/skill/pdf/file/a.md/").await.body[..], b"pdf:a.md/");
+    let r = h.get("/api/experimental/skill/gone/file/SKILL.md").await;
+    assert_eq!(r.status, 404);
+    assert_eq!(r.json(), json!({"_tag": "SkillNotFoundError", "skill": "gone", "message": "Skill not found: gone"}));
+    let r = h.get("/api/experimental/skill/remote/file/SKILL.md").await;
+    assert_eq!(r.status, 502);
+    assert_eq!(
+        r.json(),
+        json!({"_tag": "SkillLoadError", "skill": "remote", "message": "Failed to load SKILL.md of skill remote: offline"})
+    );
+}
+
+fn tunnel_request(auth: bool, upgrade: bool, ticket: Option<&str>, uri: &str, origin: Option<&str>) -> Request<Body> {
+    let mut b = Request::get(uri);
+    if auth {
+        b = b.header("authorization", basic(PASSWORD));
+    }
+    if upgrade {
+        b = b
+            .header("upgrade", "websocket")
+            .header("connection", "Upgrade")
+            .header("sec-websocket-version", "13")
+            .header("sec-websocket-key", "dGhlIHNhbXBsZSBub25jZQ==");
+    }
+    if let Some(ticket) = ticket {
+        b = b
+            .header("x-opencode-browser-ticket", ticket)
+            .header("x-opencode-browser-session", "ses_1")
+            .header("x-opencode-browser-connection", "c1")
+            .header("x-opencode-browser-protocol", "1");
+    }
+    if let Some(origin) = origin {
+        b = b.header("origin", origin);
+    }
+    b.body(Body::empty()).unwrap()
+}
+
+/// 2.4.3 `experimental.browser.tunnel` with `browser_stream_tunnel` off (a release build): an upgrade carrying a ticket
+/// header skips the credential check, but no ticket is ever issued, so it is an empty 403; a plain request needs
+/// credentials and is an empty 400; a disallowed origin, a ticket in the query or no ticket are 403s.
+#[tokio::test]
+async fn browser_tunnel_route_without_tickets() {
+    let h = harness(Some(PASSWORD));
+    h.handle.set_ready();
+    let path = "/api/experimental/browser/tunnel";
+    let r = h.send(tunnel_request(false, false, None, path, None)).await;
+    assert_eq!(r.status, 401);
+    let r = h.send(tunnel_request(false, true, None, path, None)).await;
+    assert_eq!(r.status, 401);
+    let r = h.send(tunnel_request(false, true, Some("t"), path, None)).await;
+    assert_eq!((r.status.as_u16(), r.body.len()), (403, 0));
+    let r = h.send(tunnel_request(false, true, Some("t"), &format!("{path}?x=1"), None)).await;
+    assert_eq!(r.status, 403);
+    let r = h.send(tunnel_request(true, false, Some("t"), path, None)).await;
+    assert_eq!((r.status.as_u16(), r.body.len()), (400, 0));
+    let r = h.send(tunnel_request(true, true, None, path, None)).await;
+    assert_eq!(r.status, 403);
+    let r = h.send(tunnel_request(true, true, Some("t"), &format!("{path}?ticket=t"), None)).await;
+    assert_eq!(r.status, 403);
+    let r = h.send(tunnel_request(true, false, None, path, Some("https://evil.example"))).await;
+    assert_eq!((r.status.as_u16(), r.body.len()), (403, 0));
+    // The bypass is only for this exact path.
+    let r = h.send(tunnel_request(false, true, Some("t"), &format!("{path}/"), None)).await;
+    assert_eq!(r.status, 401);
 }

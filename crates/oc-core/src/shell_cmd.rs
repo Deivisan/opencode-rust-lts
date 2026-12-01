@@ -10,6 +10,22 @@ use oc_tools::shell::{result, select};
 use crate::bus::Durable1;
 use crate::runner::Engine;
 
+/// `Session.ShellStartError` (2.4.3): a user shell command that could not start. The server answers it with
+/// `503 ServiceUnavailableError{service: "shell"}` instead of a 500 defect.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ShellStartError {
+    pub session_id: String,
+    pub message: String,
+}
+
+impl std::fmt::Display for ShellStartError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.message)
+    }
+}
+
+impl std::error::Error for ShellStartError {}
+
 impl Engine {
     /// Runs a user shell command to completion, recording shell started/ended and the synthetic notice.
     pub async fn session_shell(self: &Arc<Self>, session_id: &str, id: Option<String>, command: &str) -> anyhow::Result<()> {
@@ -45,7 +61,7 @@ impl Engine {
                     .sessions
                     .synthetic(session_id, None, format!("User shell command failed to start:\n{command}\n\n{e}"), Some(command.into()), Some(meta), None)
                     .await?;
-                anyhow::bail!(e);
+                return Err(ShellStartError { session_id: session_id.into(), message: e.to_string() }.into());
             }
         };
         self.app.bus.commit(vec![Durable1 {

@@ -399,6 +399,13 @@ impl Engine {
         Ok((files, skills))
     }
 
+    /// 2.4.3 (#66348): input a person typed (the prompt, command, skill and shell routes) brings an archived session
+    /// back. Automations, plugins and subagents prompt in process and synthetic input is the app's own, so a background
+    /// session stays archived.
+    pub fn unarchive_on_user_input(&self, id: &str) -> Result<(), ApiError> {
+        unlocated(|| self.app.sessions.unarchive(id)).map_err(session_error)
+    }
+
     pub async fn prompt(&self, id: &str, body: api::SessionPromptBody) -> Result<api::SessionInboxUser, ApiError> {
         let (_, loc) = self.session_scope(id).await?;
         // `SessionPrompt.prepare`: `Plugin.awaitActivation`, then the `session.prompt` hook before

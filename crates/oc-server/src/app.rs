@@ -153,7 +153,8 @@ pub(crate) async fn gate(State(app): State<Arc<App>>, req: Request, next: Next) 
         return info_response(&app, status);
     }
     if !is_pairing_connect(&path)
-        && (!ready || !has_pty_ticket(&path, &query))
+        && (!ready
+            || (!has_pty_ticket(&path, &query) && !crate::browser_tunnel::has_upgrade(&path, req.method(), req.headers())))
         && !app.auth.authorized_request(&query, req.headers())
     {
         return unauthorized_response(req.headers());

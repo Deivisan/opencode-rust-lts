@@ -48,8 +48,10 @@ pub(crate) async fn special(
         }
         Op::EventSubscribe => {
             let types = event_types(&call)?;
-            let sub = app.backend.event_subscribe(&call.ctx, EventSubscribeRequest { location: None }).await?;
-            Ok(crate::sse::event_response(sub, types))
+            let stream = uuid::Uuid::new_v4().to_string();
+            let req = EventSubscribeRequest { location: None, stream: stream.clone() };
+            let sub = app.backend.event_subscribe(&call.ctx, req).await?;
+            Ok(crate::sse::event_response(sub, types, &stream))
         }
         Op::ExperimentalMediaGet => {
             let hash = call.path_str("hash", Some("^[0-9a-f]{64}$"))?;
@@ -103,6 +105,19 @@ pub(crate) async fn special(
             let file = app.backend.fs_read(&call.ctx, FsReadRequest { path: path.clone() }).await?;
             Ok(crate::fsread::serve(&call.method, &call.headers, file, &path).await)
         }
+        Op::ExperimentalSkillFile => {
+            let skill_id = call.path_str("skillID", None)?;
+            // `new URL(request.url).pathname.split("/").slice(6)`: the path after `/file/`, dot segments resolved.
+            let pathname = whatwg_pathname(uri.path());
+            let raw = pathname.split('/').skip(6).collect::<Vec<_>>().join("/");
+            let file = decode_uri_component(&raw).ok_or_else(|| ApiError::file_not_found(raw.clone()))?;
+            let req = crate::backend::SkillFileRequest { skill_id, file, raw };
+            let out = app.backend.experimental_skill_file(&call.ctx, req).await?;
+            let mut res = (StatusCode::OK, out.data).into_response();
+            res.headers_mut().insert(header::CONTENT_TYPE, HeaderValue::from_static("application/octet-stream"));
+            Ok(res)
+        }
+        Op::ExperimentalBrowserTunnel => Ok(crate::browser_tunnel::connect(app, &call)),
         Op::PtyConnectToken => {
             let pty_id = call.path_str("ptyID", Some("^pty"))?;
             check_ticket_request(app, &call, "Invalid PTY connect token request")?;

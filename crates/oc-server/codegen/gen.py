@@ -104,6 +104,7 @@ ERROR_STATUS = {
     "UnsupportedModelError": 422, "ProviderRequestError": 502, "AutomationNotFoundError": 404,
     "PtyFeatureUnsupportedError": 501, "ArtifactNotFoundError": 404,
     "VideoNotFoundError": 404, "BlobNotFoundError": 404, "MachineNotFoundError": 404,
+    "SkillLoadError": 502, "PushDeviceNotFoundError": 404,
 }
 
 # Scope per operation (spec 06 §1.1 / §7). Operations with a `location` query parameter are L.
@@ -129,7 +130,9 @@ SCOPE_H = {"session.permission.list", "pty.connect", "experimental.artifacts.pro
 
 # Operations owned by the server itself (not part of the Backend trait).
 SERVER_OWNED = {"server.pair", "server.connect", "pty.connect.token",
-                "experimental.persistentPty.connectToken", "experimental.mcp.client.token"}
+                "experimental.persistentPty.connectToken", "experimental.mcp.client.token",
+                # Ticketed upgrade; tickets exist only with `browser_stream_tunnel`, which a release build leaves off.
+                "experimental.browser.tunnel"}
 
 # Operations whose handlers are hand-written (signature overridden below).
 SPECIAL = {
@@ -145,6 +148,7 @@ SPECIAL = {
                               "crate::backend::PersistentPtyAttachment"),
     "experimental.artifacts.view": ("crate::backend::ArtifactViewRequest", "crate::backend::ArtifactView"),
     "experimental.mcp.client": ("crate::backend::McpClientAttachRequest", "crate::backend::McpClientAttachment"),
+    "experimental.skill.file": ("crate::backend::SkillFileRequest", "crate::backend::SkillFile"),
     "rpc.call": None,      # generated normally, but defects map to RpcInternalError
     "server.info": None,   # generated normally, default impl builds from ctx.server
 }

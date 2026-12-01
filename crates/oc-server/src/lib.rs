@@ -8,6 +8,7 @@
 pub mod app;
 pub mod auth;
 pub mod backend;
+mod browser_tunnel;
 pub mod context;
 pub mod cors;
 pub mod error;

@@ -106,6 +106,12 @@ responses always match `openapi.json` key order and shapes (a mismatch is a defe
   has no `expiresAt`). Every server deletes blobs a week after they were written, at startup and hourly. The machine routes (2.4.1) answer as
   with the `machines` flag off: `machine.list`/`add`/`remove` 403 `Machines are disabled; enable
   experimental.machines` after decoding, `machine.link` an empty 404.
+* **2.4.3 routes**: `experimental.flag.get` answers the `ConfigFlag.ui` flags (`full_codemode`) as the location
+  resolves them. `experimental.skill.file` reads `SKILL.md` (the body without frontmatter) or one of a skill's
+  in-memory files; an unsafe path is `FileNotFoundError` with the path as requested. The prompt, command, skill and
+  shell routes unarchive the session (#66348; shell before it runs, the others after they succeed), and a shell
+  command that fails to start is `503 {service: "shell"}`. The 9 `experimental.push.*` and 5 `experimental.space.*`
+  routes still answer the default "not implemented" (500 `UnknownError`) until their batches.
 * **disabled features**: `plugin.gui` is always 404 `PluginNotFoundError`.
 * **artifacts** (`server/src/handlers/artifact.ts` over `oc_core::artifact`, `experimental.artifacts`): after
   param/body validation the location resolves from an explicit directory, else the session (404), else the stored

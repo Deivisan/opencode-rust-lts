@@ -163,10 +163,13 @@ pub type SessionLogStream = BoxStream<'static, Result<Value, StreamFailure>>;
 
 // ---- event.subscribe ---------------------------------------------------------------------------
 
-/// `GET /api/event` subscription request. `location` is `None` for the global feed.
+/// `GET /api/event` subscription request. `location` is `None` for the global feed. `stream` is the stream's random
+/// ID (a UUID, 2.4.3 `EventFeed.subscribe`), sent to the client in `server.connected`'s `data.stream`; it addresses
+/// the stream, e.g. in `experimental.space.subscribe`.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct EventSubscribeRequest {
     pub location: Option<LocationRef>,
+    pub stream: String,
 }
 
 /// Source of bus events (`Event.Payload` JSON: `{id, created, metadata?, type, durable?,
@@ -238,6 +241,27 @@ pub enum ArtifactView {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct MediaBlob {
     pub mime: String,
+    pub data: Bytes,
+}
+
+// ---- experimental.skill.file -----------------------------------------------------------------
+
+/// `GET /api/experimental/skill/{skillID}/file/*` (2.4.3 `handlers/skill.ts`): the server decodes the path after
+/// `/file/` (`decodeURIComponent`; a malformed escape is `FileNotFoundError` with the raw path) and passes it on.
+/// The backend checks it is a safe relative path (`Skill.parseFilePath`) and answers `SkillNotFoundError`,
+/// `FileNotFoundError` or `SkillLoadError`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SkillFileRequest {
+    pub skill_id: String,
+    /// The decoded path.
+    pub file: String,
+    /// The path as requested, still percent-encoded (what a not-found error names when the path is unsafe).
+    pub raw: String,
+}
+
+/// One file of a skill, answered as `application/octet-stream`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SkillFile {
     pub data: Bytes,
 }
 

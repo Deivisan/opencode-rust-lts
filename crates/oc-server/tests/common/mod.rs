@@ -233,6 +233,15 @@ impl Backend for Mock {
         Ok(self.events.subscribe().into())
     }
 
+    async fn experimental_skill_file(&self, ctx: &RequestContext, req: SkillFileRequest) -> Result<SkillFile, ApiError> {
+        self.record(ctx, &req);
+        match req.skill_id.as_str() {
+            "gone" => Err(ApiError::skill_not_found("gone")),
+            "remote" => Err(ApiError::skill_load("remote", "Failed to load SKILL.md of skill remote: offline")),
+            _ => Ok(SkillFile { data: format!("{}:{}", req.skill_id, req.file).into() }),
+        }
+    }
+
     async fn fs_read(&self, ctx: &RequestContext, req: FsReadRequest) -> Result<FsFile, ApiError> {
         self.record(ctx, &req);
         if req.path != "hello.txt" {

@@ -276,6 +276,11 @@ impl ApiError {
         tagged(404, "SkillNotFoundError", json!({ "skill": s, "message": format!("Skill not found: {s}") }))
     }
 
+    /// `502 SkillLoadError{skill, message}` (2.4.3): a skill or one of its files that loads on demand failed to load.
+    pub fn skill_load(skill: impl Into<String>, message: impl Into<String>) -> Self {
+        tagged(502, "SkillLoadError", json!({ "skill": skill.into(), "message": message.into() }))
+    }
+
     /// `404 McpServerNotFoundError{server, message}`.
     pub fn mcp_server_not_found(server: impl Into<String>, message: impl Into<String>) -> Self {
         tagged(404, "McpServerNotFoundError", json!({ "server": server.into(), "message": message.into() }))

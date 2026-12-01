@@ -325,6 +325,12 @@ pub(crate) fn api_router(app: Arc<App>) -> Router {
                 by_route.push((route, on(method_filter(meta.method), handler)));
             }
         }
+        // Likewise `skill/:skillID/file/*` matches `/file` and `/file/`, both an empty file path (2.4.3).
+        if meta.op == Op::ExperimentalSkillFile {
+            for route in ["/api/experimental/skill/{skillID}/file", "/api/experimental/skill/{skillID}/file/"] {
+                by_route.push((route, on(method_filter(meta.method), handler)));
+            }
+        }
         if let Some((_, existing)) = by_route.iter_mut().find(|(r, _)| *r == meta.route) {
             let prev = std::mem::take(existing);
             *existing = prev.merge(mr);
@@ -381,7 +387,8 @@ async fn handle_op(app: Arc<App>, meta: &'static OpMeta, req: Request) -> Respon
     let (mut parts, body) = req.into_parts();
     let path: HashMap<String, String> = match RawPathParams::from_request_parts(&mut parts, &()).await {
         Ok(params) => params.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect(),
-        Err(_) => return ApiError::schema("Params", "Invalid path parameters").into_response(),
+        // A path parameter that does not decode to UTF-8 (`%E0%A4%A`) matches no route upstream: an empty 404.
+        Err(_) => return StatusCode::NOT_FOUND.into_response(),
     };
     let ws = if matches!(meta.op, Op::PtyConnect | Op::ExperimentalPersistentPtyConnect | Op::ExperimentalMcpClient) {
         axum::extract::ws::WebSocketUpgrade::from_request_parts(&mut parts, &()).await.ok()

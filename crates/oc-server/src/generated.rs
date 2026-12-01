@@ -79,6 +79,13 @@ crate::lit_str!(LitVideo, "video");
 crate::lit_str!(LitLocationNotFoundError, "LocationNotFoundError");
 crate::lit_str!(LitIroh, "iroh");
 crate::lit_str!(LitUrl, "url");
+crate::lit_str!(LitProtocolMismatch, "protocol-mismatch");
+crate::lit_str!(LitProtocolError, "protocol-error");
+crate::lit_str!(LitUnpaired, "unpaired");
+crate::lit_str!(LitOffline, "offline");
+crate::lit_str!(LitOnline, "online");
+crate::lit_str!(LitIncompatible, "incompatible");
+crate::lit_str!(LitWebsocket, "websocket");
 crate::lit_str!(LitMachineNotFoundError, "MachineNotFoundError");
 crate::lit_str!(LitLocal, "local");
 crate::lit_str!(LitRemote, "remote");
@@ -104,6 +111,7 @@ crate::lit_str!(LitProviderNotFoundError, "ProviderNotFoundError");
 crate::lit_str!(LitProviderRequestError, "ProviderRequestError");
 crate::lit_str!(LitPtyFeatureUnsupportedError, "PtyFeatureUnsupportedError");
 crate::lit_str!(LitPtyNotFoundError, "PtyNotFoundError");
+crate::lit_str!(LitPushDeviceNotFoundError, "PushDeviceNotFoundError");
 crate::lit_str!(LitGit, "git");
 crate::lit_str!(LitRpcError, "RpcError");
 crate::lit_str!(LitRpcInternalError, "RpcInternalError");
@@ -131,7 +139,10 @@ crate::lit_str!(LitRetry, "retry");
 crate::lit_str!(LitBusy, "busy");
 crate::lit_str!(LitSessionStatus, "session.status");
 crate::lit_str!(LitShellNotFoundError, "ShellNotFoundError");
+crate::lit_str!(LitSkillLoadError, "SkillLoadError");
 crate::lit_str!(LitSkillNotFoundError, "SkillNotFoundError");
+crate::lit_str!(LitDelta, "delta");
+crate::lit_str!(LitSnapshot, "snapshot");
 crate::lit_str!(LitUnauthorizedError, "UnauthorizedError");
 crate::lit_str!(LitUnknownError, "UnknownError");
 crate::lit_str!(LitUnsupportedModelError, "UnsupportedModelError");
@@ -139,7 +150,6 @@ crate::lit_str!(LitServerConnected, "server.connected");
 crate::lit_str!(LitVcsInitNotSupportedError, "VcsInitNotSupportedError");
 crate::lit_str!(LitVideoNotFoundError, "VideoNotFoundError");
 crate::lit_str!(LitWebrtc, "webrtc");
-crate::lit_str!(LitWebsocket, "websocket");
 crate::lit_str!(LitWorktreeError, "WorktreeError");
 crate::lit_str!(LitAgentUpdated, "agent.updated");
 crate::lit_str!(LitArtifactUpdated, "artifact.updated");
@@ -149,6 +159,10 @@ crate::lit_str!(LitCredentialSwitched, "credential.switched");
 crate::lit_str!(LitCredentialUpdated, "credential.updated");
 crate::lit_str!(LitExperimentalJobUpdated, "experimental.job.updated");
 crate::lit_str!(LitExperimentalMcpEvent, "experimental.mcp.event");
+crate::lit_str!(LitExperimentalPushUpdated, "experimental.push.updated");
+crate::lit_str!(LitExperimentalSpaceDeleted, "experimental.space.deleted");
+crate::lit_str!(LitExperimentalSpaceResync, "experimental.space.resync");
+crate::lit_str!(LitExperimentalSpaceUpdated, "experimental.space.updated");
 crate::lit_str!(LitFilesystemChanged, "filesystem.changed");
 crate::lit_str!(LitFormCancelled, "form.cancelled");
 crate::lit_str!(LitFormCreated, "form.created");
@@ -267,6 +281,8 @@ pub struct AgentInfo {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub system: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub instructions: Option<AgentInfoInstructions>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub description: Option<String>,
     pub mode: AgentInfoMode,
     pub hidden: bool,
@@ -275,6 +291,25 @@ pub struct AgentInfo {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub steps: Option<i64>,
     pub permissions: PermissionRuleset,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum AgentInfoInstructions {
+    String(String),
+    Object(AgentInfoInstructionsObject),
+}
+
+impl From<AgentInfoInstructionsObject> for AgentInfoInstructions {
+    fn from(value: AgentInfoInstructionsObject) -> Self {
+        Self::Object(value)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+pub struct AgentInfoInstructionsObject {
+    pub selected: String,
+    pub unselected: String,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -494,7 +529,7 @@ impl From<AutomationShellActionInput> for AutomationActionInput {
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 pub struct AutomationCodeActionInput {
     pub r#type: LitCode,
-    /// Code Mode JavaScript run on each trigger with no model (32 KB output cap). Call tools statically as tools.<ns>.<tool>(...) or tools["ns-name"].tool(...); each is authorized once at creation to run unattended. Receives input = { state, now, runs, args } (also globals): state starts null, now is epoch ms, runs counts earlier runs. Event triggers also receive input.event = { id, timestamp, data }; data follows the event type's payloadSchema. Return nothing, or { state?, done?, send? }. JSON state is kept for the next run; done: true stops. lastOutput shows the delivery target and any logs. Return at most one send per run. { send: { prompt } } steers the creating session; { send: { prompt, to: { subagent } } } starts a permitted child that does not report back. No session IDs. Omit send to stay quiet. A rejected send commits neither state nor done. Example code string: if (runs < 2) return; return { done: true, send: { prompt: "Three checks elapsed. Review the build." } }
+    /// Code Mode JavaScript run on each trigger with no model (32 KB output cap). Call tools statically as tools.<ns>.<tool>(...) or tools["ns-name"].tool(...); each is authorized once at creation to run unattended. A shell command still running at its timeout is stopped and the call throws; it never moves to the background. Receives input = { state, now, runs, args } (also globals): state starts null, now is epoch ms, runs counts earlier runs. Event triggers also receive input.event = { id, timestamp, data }; data follows the event type's payloadSchema. Return nothing, or { state?, done?, send? }. JSON state is kept for the next run; done: true stops. lastOutput shows the delivery target and any logs. Return at most one send per run. { send: { prompt } } steers the creating session; { send: { prompt, to: { subagent } } } starts a permitted child that does not report back. No session IDs. Omit send to stay quiet. A rejected send commits neither state nor done. Example code string: if (runs < 2) return; return { done: true, send: { prompt: "Three checks elapsed. Review the build." } }
     pub code: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub args: Option<serde_json::Value>,
@@ -1425,6 +1460,8 @@ pub struct ConfigInfoEncodedExperimental {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub full_codemode: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub codemode_agents: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub machines: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub home_memory: Option<bool>,
@@ -1433,7 +1470,13 @@ pub struct ConfigInfoEncodedExperimental {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub opencode_api: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mcp_skills: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub compaction_jobs: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sqlite_fts: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub browser_stream_tunnel: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub video_generate: Option<ConfigInfoEncodedExperimentalVideoGenerate>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -4375,62 +4418,10 @@ pub struct MachineAddPayload {
 }
 
 /// Component schema `Machine.Info`.
-#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct MachineInfo {
     pub id: String,
-    pub online: bool,
-    pub paired: bool,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub os: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub arch: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub connection: Option<MachineInfoConnection>,
-}
-
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct MachineInfoConnection {
-    pub kind: MachineInfoConnectionKind,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub path: Option<MachineInfoConnectionPath>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub rtt: Option<JsNumber>,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
-pub enum MachineInfoConnectionKind {
-    #[serde(rename = "websocket")]
-    Websocket,
-    #[serde(rename = "iroh")]
-    Iroh,
-}
-
-impl MachineInfoConnectionKind {
-    /// Wire value of this variant.
-    pub fn as_str(&self) -> &'static str {
-        match self {
-            Self::Websocket => "websocket",
-            Self::Iroh => "iroh",
-        }
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
-pub enum MachineInfoConnectionPath {
-    #[serde(rename = "direct")]
-    Direct,
-    #[serde(rename = "relayed")]
-    Relayed,
-}
-
-impl MachineInfoConnectionPath {
-    /// Wire value of this variant.
-    pub fn as_str(&self) -> &'static str {
-        match self {
-            Self::Direct => "direct",
-            Self::Relayed => "relayed",
-        }
-    }
+    pub status: MachineStatus,
 }
 
 /// Component schema `Machine.Invite`.
@@ -4471,6 +4462,153 @@ pub struct MachineInviteReachItemIroh {
 pub struct MachineReach {
     pub r#type: LitUrl,
     pub url: String,
+}
+
+/// Component schema `Machine.Refusal`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum MachineRefusal {
+    ProtocolMismatch(MachineRefusalProtocolMismatch),
+    ProtocolError(MachineRefusalProtocolError),
+}
+
+impl From<MachineRefusalProtocolMismatch> for MachineRefusal {
+    fn from(value: MachineRefusalProtocolMismatch) -> Self {
+        Self::ProtocolMismatch(value)
+    }
+}
+
+impl From<MachineRefusalProtocolError> for MachineRefusal {
+    fn from(value: MachineRefusalProtocolError) -> Self {
+        Self::ProtocolError(value)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+pub struct MachineRefusalProtocolMismatch {
+    pub r#type: LitProtocolMismatch,
+    pub worker: i64,
+    pub server: i64,
+}
+
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+pub struct MachineRefusalProtocolError {
+    pub r#type: LitProtocolError,
+}
+
+/// Component schema `Machine.Status`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum MachineStatus {
+    Unpaired(MachineStatusUnpaired),
+    Offline(MachineStatusOffline),
+    Online(MachineStatusOnline),
+    Incompatible(MachineStatusIncompatible),
+}
+
+impl From<MachineStatusUnpaired> for MachineStatus {
+    fn from(value: MachineStatusUnpaired) -> Self {
+        Self::Unpaired(value)
+    }
+}
+
+impl From<MachineStatusOffline> for MachineStatus {
+    fn from(value: MachineStatusOffline) -> Self {
+        Self::Offline(value)
+    }
+}
+
+impl From<MachineStatusOnline> for MachineStatus {
+    fn from(value: MachineStatusOnline) -> Self {
+        Self::Online(value)
+    }
+}
+
+impl From<MachineStatusIncompatible> for MachineStatus {
+    fn from(value: MachineStatusIncompatible) -> Self {
+        Self::Incompatible(value)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+pub struct MachineStatusUnpaired {
+    pub r#type: LitUnpaired,
+}
+
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+pub struct MachineStatusOffline {
+    pub r#type: LitOffline,
+}
+
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+pub struct MachineStatusOnline {
+    pub r#type: LitOnline,
+    pub os: String,
+    pub arch: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub connection: Option<MachineTransport>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct MachineStatusIncompatible {
+    pub r#type: LitIncompatible,
+    pub reason: MachineRefusal,
+}
+
+/// Component schema `Machine.Transport`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum MachineTransport {
+    Websocket(MachineTransportWebsocket),
+    Iroh(MachineTransportIroh),
+}
+
+impl From<MachineTransportWebsocket> for MachineTransport {
+    fn from(value: MachineTransportWebsocket) -> Self {
+        Self::Websocket(value)
+    }
+}
+
+impl From<MachineTransportIroh> for MachineTransport {
+    fn from(value: MachineTransportIroh) -> Self {
+        Self::Iroh(value)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+pub struct MachineTransportWebsocket {
+    pub r#type: LitWebsocket,
+}
+
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+pub struct MachineTransportIroh {
+    pub r#type: LitIroh,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub route: Option<MachineTransportIrohRoute>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct MachineTransportIrohRoute {
+    pub path: MachineTransportIrohRoutePath,
+    pub rtt: JsNumber,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum MachineTransportIrohRoutePath {
+    #[serde(rename = "direct")]
+    Direct,
+    #[serde(rename = "relayed")]
+    Relayed,
+}
+
+impl MachineTransportIrohRoutePath {
+    /// Wire value of this variant.
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            Self::Direct => "direct",
+            Self::Relayed => "relayed",
+        }
+    }
 }
 
 /// Component schema `MachineNotFoundErrorEncoded`.
@@ -4795,6 +4933,8 @@ pub struct ModelCompatibility {
     pub supports_thinking_block_binding: Option<bool>,
     #[serde(rename = "supportsEffortUpdates", default, skip_serializing_if = "Option::is_none")]
     pub supports_effort_updates: Option<bool>,
+    #[serde(rename = "supportsSystemUpdates", default, skip_serializing_if = "Option::is_none")]
+    pub supports_system_updates: Option<bool>,
     #[serde(rename = "mediaInput", default, skip_serializing_if = "Option::is_none")]
     pub media_input: Option<ModelMediaInput>,
 }
@@ -5037,6 +5177,12 @@ pub enum ModelTypeEnum {
     Image,
     #[serde(rename = "video")]
     Video,
+    #[serde(rename = "realtime")]
+    Realtime,
+    #[serde(rename = "embedding")]
+    Embedding,
+    #[serde(rename = "transcription")]
+    Transcription,
 }
 
 impl ModelTypeEnum {
@@ -5047,6 +5193,9 @@ impl ModelTypeEnum {
             Self::Decision => "decision",
             Self::Image => "image",
             Self::Video => "video",
+            Self::Realtime => "realtime",
+            Self::Embedding => "embedding",
+            Self::Transcription => "transcription",
         }
     }
 }
@@ -5577,6 +5726,7 @@ pub struct ProjectNotFoundErrorEncoded {
 }
 
 /// Component schema `Prompt.AgentAttachment`.
+/// An agent @-mentioned in the prompt, such as @explore, to suggest the model use it. Only the @name in text reaches the model; this records which agent it names and doesn't change the session's own agent.
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 pub struct PromptAgentAttachment {
     pub name: String,
@@ -5656,6 +5806,7 @@ pub struct PromptSkillAttachment {
 /// Component schema `PromptInput.FileAttachment`.
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 pub struct PromptInputFileAttachment {
+    /// A file: URL on the server (a file, a directory, or ?start=N&end=M for lines of a text file), a data: URL, or a media: ref from a message. Up to 20 MB.
     pub uri: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub source: Option<PromptFileSource>,
@@ -6057,6 +6208,149 @@ pub struct PtyNotFoundErrorEncoded {
 pub struct PtyTicketConnectToken {
     pub ticket: String,
     pub expires_in: i64,
+}
+
+/// Component schema `Push.Bell`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct PushBell {
+    pub level: PushLevel,
+    /// Milliseconds since the Unix epoch
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub until: Option<i64>,
+}
+
+/// Component schema `Push.Device`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct PushDevice {
+    pub id: PushDeviceID,
+    pub name: String,
+    pub platform: PushPlatform,
+    /// Milliseconds since the Unix epoch
+    #[serde(rename = "expiresAt")]
+    pub expires_at: i64,
+    pub settings: PushDeviceSettings,
+    pub paused: bool,
+    pub sessions: indexmap::IndexMap<String, PushBell>,
+    pub time: PushDeviceTime,
+}
+
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+pub struct PushDeviceTime {
+    /// Milliseconds since the Unix epoch
+    pub created: i64,
+    /// Milliseconds since the Unix epoch
+    pub updated: i64,
+}
+
+/// Component schema `Push.DeviceID`.
+///
+/// A lowercase canonical UUID chosen by the phone
+pub type PushDeviceID = String;
+
+/// Component schema `Push.DevicePatch`.
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+pub struct PushDevicePatch {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub paused: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub settings: Option<PushDeviceSettings>,
+}
+
+/// Component schema `Push.DeviceSettings`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct PushDeviceSettings {
+    pub default: PushLevel,
+}
+
+/// Component schema `Push.Info`.
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+pub struct PushInfo {
+    pub settings: PushSettings,
+    pub devices: Vec<PushDevice>,
+    pub sessions: indexmap::IndexMap<String, PushBell>,
+}
+
+/// Component schema `Push.Level`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum PushLevel {
+    #[serde(rename = "all")]
+    All,
+    #[serde(rename = "attention")]
+    Attention,
+    #[serde(rename = "none")]
+    None,
+}
+
+impl PushLevel {
+    /// Wire value of this variant.
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            Self::All => "all",
+            Self::Attention => "attention",
+            Self::None => "none",
+        }
+    }
+}
+
+/// Component schema `Push.Platform`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum PushPlatform {
+    #[serde(rename = "android")]
+    Android,
+    #[serde(rename = "ios")]
+    Ios,
+}
+
+impl PushPlatform {
+    /// Wire value of this variant.
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            Self::Android => "android",
+            Self::Ios => "ios",
+        }
+    }
+}
+
+/// Component schema `Push.Register`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct PushRegister {
+    #[serde(rename = "callbackURL")]
+    pub callback_url: String,
+    /// Milliseconds since the Unix epoch
+    #[serde(rename = "expiresAt")]
+    pub expires_at: i64,
+    #[serde(rename = "publicKey")]
+    pub public_key: String,
+    pub platform: PushPlatform,
+    pub name: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub settings: Option<PushDeviceSettings>,
+}
+
+/// Component schema `Push.Registered`.
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+pub struct PushRegistered {
+    #[serde(rename = "publicKey")]
+    pub public_key: String,
+}
+
+/// Component schema `Push.Settings`.
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+pub struct PushSettings {
+    pub paused: bool,
+    /// Milliseconds since the Unix epoch
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub until: Option<i64>,
+}
+
+/// Component schema `PushDeviceNotFoundErrorEncoded`.
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+pub struct PushDeviceNotFoundErrorEncoded {
+    #[serde(rename = "_tag")]
+    pub tag: LitPushDeviceNotFoundError,
+    #[serde(rename = "deviceID")]
+    pub device_id: String,
+    pub message: String,
 }
 
 /// Component schema `Reference.GitSource`.
@@ -8052,11 +8346,21 @@ pub struct SkillInfo {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub autoinvoke: Option<bool>,
     pub path: AbsolutePath,
+    /// The SKILL.md body. Empty for a skill whose body loads on demand, such as an MCP skill.
     pub content: String,
 }
 
 /// Component schema `Skill.Name`.
 pub type SkillName = String;
+
+/// Component schema `SkillLoadErrorEncoded`.
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+pub struct SkillLoadErrorEncoded {
+    #[serde(rename = "_tag")]
+    pub tag: LitSkillLoadError,
+    pub skill: SkillID,
+    pub message: String,
+}
 
 /// Component schema `SkillNotFoundErrorEncoded`.
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
@@ -8069,6 +8373,99 @@ pub struct SkillNotFoundErrorEncoded {
 
 /// Component schema `Snapshot.ID`.
 pub type SnapshotID = String;
+
+/// Component schema `Space.Change`.
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+pub struct SpaceChange {
+    pub space: SpaceName,
+    pub key: SpaceKey,
+    #[serde(default)]
+    pub value: Option<SpaceValue>,
+}
+
+/// Component schema `Space.Cursor`.
+///
+/// Covers this write and every change of the space before it.
+pub type SpaceCursor = String;
+
+/// Component schema `Space.Cursor_1`.
+pub type SpaceCursor1 = String;
+
+/// Component schema `Space.Cursor_2`.
+///
+/// Covers every change up to this page; save it to subscribe or sync from.
+pub type SpaceCursor2 = String;
+
+/// Component schema `Space.Delta`.
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+pub struct SpaceDelta {
+    pub r#type: LitDelta,
+    pub space: SpaceName,
+    pub epoch: SpaceEpoch,
+    pub revision: SpaceRevision,
+    pub entries: Vec<SpaceEntry>,
+    pub cursor: SpaceCursor2,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub next: Option<SpaceCursor1>,
+    pub deleted: Vec<SpaceKey>,
+}
+
+/// Component schema `Space.Entry`.
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+pub struct SpaceEntry {
+    pub key: SpaceKey,
+    pub value: SpaceValue,
+}
+
+/// Component schema `Space.Epoch`.
+pub type SpaceEpoch = String;
+
+/// Component schema `Space.Key`.
+pub type SpaceKey = String;
+
+/// Component schema `Space.Name`. Pattern: `^[A-Za-z0-9._-]{1,128}$`.
+///
+/// Client-chosen namespace: 1-128 letters, digits, '.', '_' or '-'.
+pub type SpaceName = String;
+
+/// Component schema `Space.Page`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum SpacePage {
+    Snapshot(SpaceSnapshot),
+    Delta(SpaceDelta),
+}
+
+impl From<SpaceSnapshot> for SpacePage {
+    fn from(value: SpaceSnapshot) -> Self {
+        Self::Snapshot(value)
+    }
+}
+
+impl From<SpaceDelta> for SpacePage {
+    fn from(value: SpaceDelta) -> Self {
+        Self::Delta(value)
+    }
+}
+
+/// Component schema `Space.Revision`.
+pub type SpaceRevision = i64;
+
+/// Component schema `Space.Snapshot`.
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+pub struct SpaceSnapshot {
+    pub r#type: LitSnapshot,
+    pub space: SpaceName,
+    pub epoch: SpaceEpoch,
+    pub revision: SpaceRevision,
+    pub entries: Vec<SpaceEntry>,
+    pub cursor: SpaceCursor2,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub next: Option<SpaceCursor1>,
+}
+
+/// Component schema `Space.Value`.
+pub type SpaceValue = String;
 
 /// Component schema `TokenUsage.Info`.
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
@@ -8395,6 +8792,7 @@ pub enum V2Event {
     FormReplied(FormReplied),
     FormCancelled(FormCancelled),
     WebsearchUpdated(WebsearchUpdated),
+    ExperimentalPushUpdated(ExperimentalPushUpdated),
     ArtifactUpdated(ArtifactUpdated),
     SessionStatusUpdated(SessionStatusUpdated),
     SessionIdle(SessionIdle),
@@ -8408,6 +8806,9 @@ pub enum V2Event {
     McpStatusChanged(McpStatusChanged),
     McpResourcesChanged(McpResourcesChanged),
     ExperimentalMcpEvent(ExperimentalMcpEvent),
+    ExperimentalSpaceResync(ExperimentalSpaceResync),
+    ExperimentalSpaceUpdated(ExperimentalSpaceUpdated),
+    ExperimentalSpaceDeleted(ExperimentalSpaceDeleted),
     Rpc(V2EventRpc),
     ServerConnected(V2EventServerConnected),
 }
@@ -8928,6 +9329,12 @@ impl From<WebsearchUpdated> for V2Event {
     }
 }
 
+impl From<ExperimentalPushUpdated> for V2Event {
+    fn from(value: ExperimentalPushUpdated) -> Self {
+        Self::ExperimentalPushUpdated(value)
+    }
+}
+
 impl From<ArtifactUpdated> for V2Event {
     fn from(value: ArtifactUpdated) -> Self {
         Self::ArtifactUpdated(value)
@@ -9006,6 +9413,24 @@ impl From<ExperimentalMcpEvent> for V2Event {
     }
 }
 
+impl From<ExperimentalSpaceResync> for V2Event {
+    fn from(value: ExperimentalSpaceResync) -> Self {
+        Self::ExperimentalSpaceResync(value)
+    }
+}
+
+impl From<ExperimentalSpaceUpdated> for V2Event {
+    fn from(value: ExperimentalSpaceUpdated) -> Self {
+        Self::ExperimentalSpaceUpdated(value)
+    }
+}
+
+impl From<ExperimentalSpaceDeleted> for V2Event {
+    fn from(value: ExperimentalSpaceDeleted) -> Self {
+        Self::ExperimentalSpaceDeleted(value)
+    }
+}
+
 impl From<V2EventRpc> for V2Event {
     fn from(value: V2EventRpc) -> Self {
         Self::Rpc(value)
@@ -9040,7 +9465,14 @@ pub struct V2EventServerConnected {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub location: Option<LocationPublicRef>,
     pub r#type: LitServerConnected,
-    pub data: serde_json::Value,
+    pub data: V2EventServerConnectedData,
+}
+
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+pub struct V2EventServerConnectedData {
+    /// This stream's random ID, which addresses it, e.g. in experimental.space.subscribe.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stream: Option<String>,
 }
 
 /// Component schema `V2EventEncoded`.
@@ -9550,6 +9982,82 @@ pub struct ExperimentalMcpEventData {
     pub cursor: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub truncated: Option<bool>,
+}
+
+/// Component schema `experimental.push.updated`.
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+pub struct ExperimentalPushUpdated {
+    pub id: EventID,
+    #[serde(serialize_with = "crate::support::ser_f64")]
+    pub created: f64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub metadata: Option<JsonObject>,
+    pub r#type: LitExperimentalPushUpdated,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub location: Option<LocationRef>,
+    pub data: serde_json::Value,
+}
+
+/// Component schema `experimental.space.deleted`.
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+pub struct ExperimentalSpaceDeleted {
+    pub id: EventID,
+    #[serde(serialize_with = "crate::support::ser_f64")]
+    pub created: f64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub metadata: Option<JsonObject>,
+    pub r#type: LitExperimentalSpaceDeleted,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub location: Option<LocationRef>,
+    pub data: ExperimentalSpaceDeletedData,
+}
+
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+pub struct ExperimentalSpaceDeletedData {
+    pub space: SpaceName,
+    pub key: SpaceKey,
+    pub revision: SpaceRevision,
+}
+
+/// Component schema `experimental.space.resync`.
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+pub struct ExperimentalSpaceResync {
+    pub id: EventID,
+    #[serde(serialize_with = "crate::support::ser_f64")]
+    pub created: f64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub metadata: Option<JsonObject>,
+    pub r#type: LitExperimentalSpaceResync,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub location: Option<LocationRef>,
+    pub data: ExperimentalSpaceResyncData,
+}
+
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+pub struct ExperimentalSpaceResyncData {
+    pub space: SpaceName,
+}
+
+/// Component schema `experimental.space.updated`.
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+pub struct ExperimentalSpaceUpdated {
+    pub id: EventID,
+    #[serde(serialize_with = "crate::support::ser_f64")]
+    pub created: f64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub metadata: Option<JsonObject>,
+    pub r#type: LitExperimentalSpaceUpdated,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub location: Option<LocationRef>,
+    pub data: ExperimentalSpaceUpdatedData,
+}
+
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+pub struct ExperimentalSpaceUpdatedData {
+    pub space: SpaceName,
+    pub key: SpaceKey,
+    pub value: SpaceValue,
+    pub revision: SpaceRevision,
 }
 
 /// Component schema `filesystem.changed`.
@@ -12377,9 +12885,10 @@ impl From<LitNull> for SessionListParentID {
 
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 pub struct SessionCreateBody {
+    /// If a session with this ID already exists, it is returned unchanged, so retries are safe.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub id: Option<SessionID>,
-    /// Set parentID to create a subagent session at the parent's location; set agent to choose its agent (otherwise it uses the default) and start it with session.prompt. After each completed round, the child sends a `<background-result kind="subagent">` report to the parent's inbox and wakes the parent unless it has a staged revert.
+    /// Creates a child session at the parent's location. Each time the child finishes running, it sends its last reply to the parent as a `<background-result kind="subagent">` message and wakes the parent, unless the parent has a staged revert.
     #[serde(rename = "parentID", default, skip_serializing_if = "Option::is_none")]
     pub parent_id: Option<SessionID>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -12388,10 +12897,13 @@ pub struct SessionCreateBody {
     pub agent: Option<AgentID>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub model: Option<ModelRef>,
+    /// Defaults to the server's working directory. Ignored when parentID is set.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub location: Option<LocationPublicRef>,
+    /// Opaque to OpenCode. Child sessions inherit the parent's metadata unless you pass your own.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub metadata: Option<SessionMetadata>,
+    /// Applied on top of the agent's rules. Child sessions inherit the parent's rules unless you pass your own.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub permissions: Option<PermissionRuleset>,
 }
@@ -12463,6 +12975,7 @@ pub struct SessionMoveBody {
 
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 pub struct SessionPromptBody {
+    /// Sending the same ID again returns the original item instead of adding a second one, so retries are safe. Reusing it in another session or for another kind of item fails with 409.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub id: Option<SessionMessageID>,
     pub text: String,
@@ -12472,10 +12985,12 @@ pub struct SessionPromptBody {
     pub agents: Option<Vec<PromptAgentAttachment>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub skills: Option<Vec<PromptInputSkillAttachment>>,
+    /// Stored on the message. The model doesn't see it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub metadata: Option<JsonObject>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub delivery: Option<SessionInboxDelivery>,
+    /// false adds the message to the inbox without starting the agent; it is delivered the next time the session runs.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub resume: Option<bool>,
 }
@@ -12483,6 +12998,7 @@ pub struct SessionPromptBody {
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 pub struct SessionCommandBody {
     pub name: String,
+    /// The command's arguments.
     pub text: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub files: Option<Vec<PromptInputFileAttachment>>,
@@ -12503,15 +13019,19 @@ pub struct ExperimentalSessionSkillBody {
 
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 pub struct SessionSyntheticBody {
+    /// Sending the same ID again returns the original item instead of adding a second one, so retries are safe. Reusing it in another session or for another kind of item fails with 409.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub id: Option<SessionMessageID>,
     pub text: String,
+    /// Short label shown in the transcript instead of the full text.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub description: Option<String>,
+    /// Stored on the message. The model doesn't see it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub metadata: Option<JsonObject>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub delivery: Option<SessionInboxDelivery>,
+    /// false adds the message to the inbox without starting the agent; it is delivered the next time the session runs.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub resume: Option<bool>,
 }
@@ -12993,6 +13513,8 @@ pub enum EventSubscribeTypesItemEnum {
     FormCancelled,
     #[serde(rename = "websearch.updated")]
     WebsearchUpdated,
+    #[serde(rename = "experimental.push.updated")]
+    ExperimentalPushUpdated,
     #[serde(rename = "artifact.updated")]
     ArtifactUpdated,
     #[serde(rename = "session.status")]
@@ -13111,6 +13633,7 @@ impl EventSubscribeTypesItemEnum {
             Self::FormReplied => "form.replied",
             Self::FormCancelled => "form.cancelled",
             Self::WebsearchUpdated => "websearch.updated",
+            Self::ExperimentalPushUpdated => "experimental.push.updated",
             Self::ArtifactUpdated => "artifact.updated",
             Self::SessionStatus => "session.status",
             Self::SessionIdle => "session.idle",
@@ -13160,6 +13683,60 @@ pub struct PtyUpdateBodySize {
 pub struct ExperimentalPersistentPtyHandoffResponse {
     #[serde(default)]
     pub handoff: Option<PersistentPtyHandoff>,
+}
+
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+pub struct ExperimentalSpaceWriteResponse {
+    pub spaces: Vec<ExperimentalSpaceWriteResponseSpacesItem>,
+}
+
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+pub struct ExperimentalSpaceWriteResponseSpacesItem {
+    pub space: SpaceName,
+    pub revision: SpaceRevision,
+    pub cursor: SpaceCursor,
+}
+
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+pub struct ExperimentalSpaceWriteBody {
+    pub changes: Vec<SpaceChange>,
+}
+
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+pub struct ExperimentalSpaceSyncResponse {
+    pub pages: Vec<SpacePage>,
+}
+
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+pub struct ExperimentalSpaceSyncBody {
+    pub spaces: Vec<ExperimentalSpaceSyncBodySpacesItem>,
+}
+
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+pub struct ExperimentalSpaceSyncBodySpacesItem {
+    pub space: SpaceName,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cursor: Option<SpaceCursor1>,
+}
+
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+pub struct ExperimentalSpaceSubscribeBody {
+    /// The stream ID from the stream's server.connected event.
+    pub stream: String,
+    pub spaces: Vec<ExperimentalSpaceSubscribeBodySpacesItem>,
+}
+
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+pub struct ExperimentalSpaceSubscribeBodySpacesItem {
+    pub space: SpaceName,
+    pub cursor: SpaceCursor1,
+}
+
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+pub struct ExperimentalSpaceUnsubscribeBody {
+    /// The stream ID from the stream's server.connected event.
+    pub stream: String,
+    pub spaces: Vec<SpaceName>,
 }
 
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
@@ -13450,6 +14027,11 @@ impl ErrorEncoded for PtyNotFoundErrorEncoded {
     const STATUS: u16 = 404;
 }
 
+impl ErrorEncoded for PushDeviceNotFoundErrorEncoded {
+    const TAG: &'static str = "PushDeviceNotFoundError";
+    const STATUS: u16 = 404;
+}
+
 impl ErrorEncoded for RpcErrorEncoded {
     const TAG: &'static str = "RpcError";
     const STATUS: u16 = 400;
@@ -13478,6 +14060,11 @@ impl ErrorEncoded for SessionNotFoundErrorEncoded {
 impl ErrorEncoded for ShellNotFoundErrorEncoded {
     const TAG: &'static str = "ShellNotFoundError";
     const STATUS: u16 = 404;
+}
+
+impl ErrorEncoded for SkillLoadErrorEncoded {
+    const TAG: &'static str = "SkillLoadError";
+    const STATUS: u16 = 502;
 }
 
 impl ErrorEncoded for SkillNotFoundErrorEncoded {
@@ -13561,6 +14148,8 @@ pub const ERROR_STATUS: &[(&str, u16)] = &[
     ("VideoNotFoundError", 404),
     ("BlobNotFoundError", 404),
     ("MachineNotFoundError", 404),
+    ("SkillLoadError", 502),
+    ("PushDeviceNotFoundError", 404),
 ];
 
 // ---- operation requests -------------------------------------------------------------------
@@ -13628,15 +14217,15 @@ pub struct SessionCreateRequest {
 /// Request for `experimental.session.stats` (`GET /api/experimental/session/stats`).
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct ExperimentalSessionStatsRequest {
-    /// query parameter `from`.
+    /// query parameter `from`. Start of the range in Unix milliseconds, inclusive. Defaults to the earliest recorded message.
     pub from: Option<f64>,
-    /// query parameter `to`.
+    /// query parameter `to`. End of the range in Unix milliseconds, exclusive. Defaults to now.
     pub to: Option<f64>,
     /// query parameter `project`.
     pub project: Option<ProjectID>,
-    /// query parameter `timezone`.
+    /// query parameter `timezone`. IANA time zone used to group activity by day. Defaults to UTC.
     pub timezone: Option<String>,
-    /// query parameter `tools`.
+    /// query parameter `tools`. How much tool usage to report: none, summary totals, or per-tool detail. Defaults to summary.
     pub tools: Option<ExperimentalSessionStatsTools>,
 }
 
@@ -13652,7 +14241,7 @@ pub struct ExperimentalSessionImportRequest {
 pub struct ExperimentalSessionExportRequest {
     /// path parameter `sessionID`.
     pub session_id: SessionID,
-    /// query parameter `sanitize`.
+    /// query parameter `sanitize`. Set to true to redact titles, message text, file data, paths and metadata from the export.
     pub sanitize: Option<bool>,
 }
 
@@ -13892,9 +14481,9 @@ pub struct SessionGenerateRequest {
 pub struct ExperimentalSessionLogRequest {
     /// path parameter `sessionID`.
     pub session_id: SessionID,
-    /// query parameter `after`.
+    /// query parameter `after`. Only return events after this sequence number.
     pub after: Option<i64>,
-    /// query parameter `follow`.
+    /// query parameter `follow`. Set to true to keep the stream open and send live events after the stored ones.
     pub follow: Option<bool>,
 }
 
@@ -13903,7 +14492,7 @@ pub struct ExperimentalSessionLogRequest {
 pub struct SessionInterruptRequest {
     /// path parameter `sessionID`.
     pub session_id: SessionID,
-    /// query parameter `resume`.
+    /// query parameter `resume`. Set to true to resume pending steering input and next-in-line control items after interrupting.
     pub resume: Option<bool>,
 }
 
@@ -13955,7 +14544,7 @@ pub struct SessionFormCancelRequest {
     pub session_id: String,
     /// path parameter `formID`.
     pub form_id: FormID,
-    /// query parameter `message`.
+    /// query parameter `message`. Why the form was not answered, passed on to the asker.
     pub message: Option<String>,
 }
 
@@ -14246,7 +14835,7 @@ pub struct CredentialActivateRequest {
 /// Request for `project.list` (`GET /api/project`).
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct ProjectListRequest {
-    /// query parameter `archived`.
+    /// query parameter `archived`. Set to true to include archived projects.
     pub archived: Option<bool>,
 }
 
@@ -14272,7 +14861,7 @@ pub struct PermissionRequestListRequest {
 /// Request for `permission.saved.list` (`GET /api/permission/saved`).
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct PermissionSavedListRequest {
-    /// query parameter `projectID`.
+    /// query parameter `projectID`. Project whose saved permissions to list. Defaults to the project of the requested location.
     pub project_id: Option<ProjectID>,
 }
 
@@ -14379,6 +14968,13 @@ pub struct CommandListRequest {
 pub struct SkillListRequest {
 }
 
+/// Request for `experimental.skill.file` (`GET /api/experimental/skill/{skillID}/file/*`).
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct ExperimentalSkillFileRequest {
+    /// path parameter `skillID`.
+    pub skill_id: SkillID,
+}
+
 /// Request for `rpc.call` (`POST /api/rpc/{rpcID}/{method}`).
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct RpcCallRequest {
@@ -14430,7 +15026,7 @@ pub struct PtyRemoveRequest {
 pub struct ExperimentalPersistentPtyReadRequest {
     /// path parameter `sessionID`.
     pub session_id: SessionID,
-    /// query parameter `lines`.
+    /// query parameter `lines`. Number of trailing rows to read, up to 65535. Defaults to the live terminal height; larger counts include retained history.
     pub lines: Option<i64>,
 }
 
@@ -14643,6 +15239,112 @@ pub struct ExperimentalMachineRemoveRequest {
     pub name: String,
 }
 
+/// Request for `experimental.push.get` (`GET /api/experimental/push`).
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct ExperimentalPushGetRequest {
+}
+
+/// Request for `experimental.push.device.register` (`PUT /api/experimental/push/device/{deviceID}`).
+#[derive(Debug, Clone, PartialEq)]
+pub struct ExperimentalPushDeviceRegisterRequest {
+    /// path parameter `deviceID`.
+    pub device_id: PushDeviceID,
+    /// Request body.
+    pub body: PushRegister,
+}
+
+/// Request for `experimental.push.device.remove` (`DELETE /api/experimental/push/device/{deviceID}`).
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct ExperimentalPushDeviceRemoveRequest {
+    /// path parameter `deviceID`.
+    pub device_id: PushDeviceID,
+}
+
+/// Request for `experimental.push.device.update` (`PATCH /api/experimental/push/device/{deviceID}`).
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct ExperimentalPushDeviceUpdateRequest {
+    /// path parameter `deviceID`.
+    pub device_id: PushDeviceID,
+    /// Request body.
+    pub body: PushDevicePatch,
+}
+
+/// Request for `experimental.push.device.session.set` (`PUT /api/experimental/push/device/{deviceID}/session/{sessionID}`).
+#[derive(Debug, Clone, PartialEq)]
+pub struct ExperimentalPushDeviceSessionSetRequest {
+    /// path parameter `deviceID`.
+    pub device_id: PushDeviceID,
+    /// path parameter `sessionID`.
+    pub session_id: SessionID,
+    /// Request body.
+    pub body: PushBell,
+}
+
+/// Request for `experimental.push.device.session.remove` (`DELETE /api/experimental/push/device/{deviceID}/session/{sessionID}`).
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct ExperimentalPushDeviceSessionRemoveRequest {
+    /// path parameter `deviceID`.
+    pub device_id: PushDeviceID,
+    /// path parameter `sessionID`.
+    pub session_id: SessionID,
+}
+
+/// Request for `experimental.push.session.set` (`PUT /api/experimental/push/session/{sessionID}`).
+#[derive(Debug, Clone, PartialEq)]
+pub struct ExperimentalPushSessionSetRequest {
+    /// path parameter `sessionID`.
+    pub session_id: SessionID,
+    /// Request body.
+    pub body: PushBell,
+}
+
+/// Request for `experimental.push.session.remove` (`DELETE /api/experimental/push/session/{sessionID}`).
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct ExperimentalPushSessionRemoveRequest {
+    /// path parameter `sessionID`.
+    pub session_id: SessionID,
+}
+
+/// Request for `experimental.push.settings.set` (`PUT /api/experimental/push/settings`).
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct ExperimentalPushSettingsSetRequest {
+    /// Request body.
+    pub body: PushSettings,
+}
+
+/// Request for `experimental.space.write` (`POST /api/experimental/space/write`).
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct ExperimentalSpaceWriteRequest {
+    /// Request body.
+    pub body: ExperimentalSpaceWriteBody,
+}
+
+/// Request for `experimental.space.sync` (`POST /api/experimental/space/sync`).
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct ExperimentalSpaceSyncRequest {
+    /// Request body.
+    pub body: ExperimentalSpaceSyncBody,
+}
+
+/// Request for `experimental.space.subscribe` (`POST /api/experimental/space/subscribe`).
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct ExperimentalSpaceSubscribeRequest {
+    /// Request body.
+    pub body: ExperimentalSpaceSubscribeBody,
+}
+
+/// Request for `experimental.space.unsubscribe` (`POST /api/experimental/space/unsubscribe`).
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct ExperimentalSpaceUnsubscribeRequest {
+    /// Request body.
+    pub body: ExperimentalSpaceUnsubscribeBody,
+}
+
+/// Request for `experimental.space.reset` (`POST /api/experimental/space/reset`).
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct ExperimentalSpaceResetRequest {
+}
+
 /// Request for `shell.list` (`GET /api/shell`).
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct ShellListRequest {
@@ -14674,9 +15376,9 @@ pub struct ShellRemoveRequest {
 pub struct ShellOutputRequest {
     /// path parameter `id`.
     pub id: ShellID,
-    /// query parameter `cursor`.
+    /// query parameter `cursor`. Byte offset to read from, such as the cursor of the previous page. Defaults to 0.
     pub cursor: Option<i64>,
-    /// query parameter `limit`.
+    /// query parameter `limit`. Maximum number of bytes to return. Defaults to 65536.
     pub limit: Option<i64>,
 }
 
@@ -14716,7 +15418,7 @@ pub struct WorktreeRefreshRequest {
 /// Request for `vcs.init` (`POST /api/vcs/init`).
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct VcsInitRequest {
-    /// query parameter `provider`.
+    /// query parameter `provider`. VCS provider to initialize. Defaults to git.
     pub provider: Option<String>,
 }
 
@@ -14794,6 +15496,11 @@ pub struct WebsearchQueryRequest {
 /// Request for `experimental.usage.limits` (`GET /api/experimental/usage/limits`).
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct ExperimentalUsageLimitsRequest {
+}
+
+/// Request for `experimental.flag.get` (`GET /api/experimental/flag`).
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct ExperimentalFlagGetRequest {
 }
 
 /// Request for `config.get` (`GET /api/config`).
@@ -15070,6 +15777,8 @@ pub enum Op {
     CommandList,
     /// `skill.list`
     SkillList,
+    /// `experimental.skill.file`
+    ExperimentalSkillFile,
     /// `rpc.call`
     RpcCall,
     /// `event.subscribe`
@@ -15114,6 +15823,8 @@ pub enum Op {
     ExperimentalMediaGet,
     /// `experimental.blob.get`
     ExperimentalBlobGet,
+    /// `experimental.browser.tunnel`
+    ExperimentalBrowserTunnel,
     /// `experimental.automation.create`
     ExperimentalAutomationCreate,
     /// `experimental.automation.list`
@@ -15152,6 +15863,34 @@ pub enum Op {
     ExperimentalMachineAdd,
     /// `experimental.machine.remove`
     ExperimentalMachineRemove,
+    /// `experimental.push.get`
+    ExperimentalPushGet,
+    /// `experimental.push.device.register`
+    ExperimentalPushDeviceRegister,
+    /// `experimental.push.device.remove`
+    ExperimentalPushDeviceRemove,
+    /// `experimental.push.device.update`
+    ExperimentalPushDeviceUpdate,
+    /// `experimental.push.device.session.set`
+    ExperimentalPushDeviceSessionSet,
+    /// `experimental.push.device.session.remove`
+    ExperimentalPushDeviceSessionRemove,
+    /// `experimental.push.session.set`
+    ExperimentalPushSessionSet,
+    /// `experimental.push.session.remove`
+    ExperimentalPushSessionRemove,
+    /// `experimental.push.settings.set`
+    ExperimentalPushSettingsSet,
+    /// `experimental.space.write`
+    ExperimentalSpaceWrite,
+    /// `experimental.space.sync`
+    ExperimentalSpaceSync,
+    /// `experimental.space.subscribe`
+    ExperimentalSpaceSubscribe,
+    /// `experimental.space.unsubscribe`
+    ExperimentalSpaceUnsubscribe,
+    /// `experimental.space.reset`
+    ExperimentalSpaceReset,
     /// `shell.list`
     ShellList,
     /// `shell.create`
@@ -15198,6 +15937,8 @@ pub enum Op {
     WebsearchQuery,
     /// `experimental.usage.limits`
     ExperimentalUsageLimits,
+    /// `experimental.flag.get`
+    ExperimentalFlagGet,
     /// `config.get`
     ConfigGet,
     /// `config.shells`
@@ -15337,6 +16078,7 @@ pub const OPS: &[OpMeta] = &[
     OpMeta { op: Op::ExperimentalFsUnwatch, id: "experimental.fs.unwatch", method: "DELETE", path: "/api/experimental/fs/watch", route: "/api/experimental/fs/watch", scope: Scope::L, envelope: Envelope::NoContent, special: false },
     OpMeta { op: Op::CommandList, id: "command.list", method: "GET", path: "/api/command", route: "/api/command", scope: Scope::L, envelope: Envelope::Location, special: false },
     OpMeta { op: Op::SkillList, id: "skill.list", method: "GET", path: "/api/skill", route: "/api/skill", scope: Scope::L, envelope: Envelope::Location, special: false },
+    OpMeta { op: Op::ExperimentalSkillFile, id: "experimental.skill.file", method: "GET", path: "/api/experimental/skill/{skillID}/file/*", route: "/api/experimental/skill/{skillID}/file/{*path}", scope: Scope::L, envelope: Envelope::Raw, special: true },
     OpMeta { op: Op::RpcCall, id: "rpc.call", method: "POST", path: "/api/rpc/{rpcID}/{method}", route: "/api/rpc/{rpcID}/{method}", scope: Scope::L, envelope: Envelope::Bare, special: false },
     OpMeta { op: Op::EventSubscribe, id: "event.subscribe", method: "GET", path: "/api/event", route: "/api/event", scope: Scope::G, envelope: Envelope::Raw, special: true },
     OpMeta { op: Op::PtyList, id: "pty.list", method: "GET", path: "/api/pty", route: "/api/pty", scope: Scope::L, envelope: Envelope::Location, special: false },
@@ -15359,6 +16101,7 @@ pub const OPS: &[OpMeta] = &[
     OpMeta { op: Op::ExperimentalPersistentPtyConnect, id: "experimental.persistentPty.connect", method: "GET", path: "/api/experimental/persistent-pty/{ptyID}/connect", route: "/api/experimental/persistent-pty/{ptyID}/connect", scope: Scope::G, envelope: Envelope::Raw, special: true },
     OpMeta { op: Op::ExperimentalMediaGet, id: "experimental.media.get", method: "GET", path: "/api/experimental/media/{hash}", route: "/api/experimental/media/{hash}", scope: Scope::G, envelope: Envelope::Raw, special: true },
     OpMeta { op: Op::ExperimentalBlobGet, id: "experimental.blob.get", method: "GET", path: "/api/experimental/blob/{id}", route: "/api/experimental/blob/{id}", scope: Scope::G, envelope: Envelope::Raw, special: true },
+    OpMeta { op: Op::ExperimentalBrowserTunnel, id: "experimental.browser.tunnel", method: "GET", path: "/api/experimental/browser/tunnel", route: "/api/experimental/browser/tunnel", scope: Scope::G, envelope: Envelope::Raw, special: true },
     OpMeta { op: Op::ExperimentalAutomationCreate, id: "experimental.automation.create", method: "POST", path: "/api/experimental/automation", route: "/api/experimental/automation", scope: Scope::G, envelope: Envelope::Data, special: false },
     OpMeta { op: Op::ExperimentalAutomationList, id: "experimental.automation.list", method: "GET", path: "/api/experimental/automation", route: "/api/experimental/automation", scope: Scope::G, envelope: Envelope::Data, special: false },
     OpMeta { op: Op::ExperimentalAutomationGet, id: "experimental.automation.get", method: "GET", path: "/api/experimental/automation/{automationID}", route: "/api/experimental/automation/{automationID}", scope: Scope::G, envelope: Envelope::Data, special: false },
@@ -15378,6 +16121,20 @@ pub const OPS: &[OpMeta] = &[
     OpMeta { op: Op::ExperimentalMachineList, id: "experimental.machine.list", method: "GET", path: "/api/experimental/machine", route: "/api/experimental/machine", scope: Scope::G, envelope: Envelope::Data, special: false },
     OpMeta { op: Op::ExperimentalMachineAdd, id: "experimental.machine.add", method: "POST", path: "/api/experimental/machine", route: "/api/experimental/machine", scope: Scope::G, envelope: Envelope::Data, special: false },
     OpMeta { op: Op::ExperimentalMachineRemove, id: "experimental.machine.remove", method: "DELETE", path: "/api/experimental/machine/{name}", route: "/api/experimental/machine/{name}", scope: Scope::G, envelope: Envelope::NoContent, special: false },
+    OpMeta { op: Op::ExperimentalPushGet, id: "experimental.push.get", method: "GET", path: "/api/experimental/push", route: "/api/experimental/push", scope: Scope::G, envelope: Envelope::Data, special: false },
+    OpMeta { op: Op::ExperimentalPushDeviceRegister, id: "experimental.push.device.register", method: "PUT", path: "/api/experimental/push/device/{deviceID}", route: "/api/experimental/push/device/{deviceID}", scope: Scope::G, envelope: Envelope::Data, special: false },
+    OpMeta { op: Op::ExperimentalPushDeviceRemove, id: "experimental.push.device.remove", method: "DELETE", path: "/api/experimental/push/device/{deviceID}", route: "/api/experimental/push/device/{deviceID}", scope: Scope::G, envelope: Envelope::NoContent, special: false },
+    OpMeta { op: Op::ExperimentalPushDeviceUpdate, id: "experimental.push.device.update", method: "PATCH", path: "/api/experimental/push/device/{deviceID}", route: "/api/experimental/push/device/{deviceID}", scope: Scope::G, envelope: Envelope::Data, special: false },
+    OpMeta { op: Op::ExperimentalPushDeviceSessionSet, id: "experimental.push.device.session.set", method: "PUT", path: "/api/experimental/push/device/{deviceID}/session/{sessionID}", route: "/api/experimental/push/device/{deviceID}/session/{sessionID}", scope: Scope::G, envelope: Envelope::Data, special: false },
+    OpMeta { op: Op::ExperimentalPushDeviceSessionRemove, id: "experimental.push.device.session.remove", method: "DELETE", path: "/api/experimental/push/device/{deviceID}/session/{sessionID}", route: "/api/experimental/push/device/{deviceID}/session/{sessionID}", scope: Scope::G, envelope: Envelope::NoContent, special: false },
+    OpMeta { op: Op::ExperimentalPushSessionSet, id: "experimental.push.session.set", method: "PUT", path: "/api/experimental/push/session/{sessionID}", route: "/api/experimental/push/session/{sessionID}", scope: Scope::G, envelope: Envelope::Data, special: false },
+    OpMeta { op: Op::ExperimentalPushSessionRemove, id: "experimental.push.session.remove", method: "DELETE", path: "/api/experimental/push/session/{sessionID}", route: "/api/experimental/push/session/{sessionID}", scope: Scope::G, envelope: Envelope::NoContent, special: false },
+    OpMeta { op: Op::ExperimentalPushSettingsSet, id: "experimental.push.settings.set", method: "PUT", path: "/api/experimental/push/settings", route: "/api/experimental/push/settings", scope: Scope::G, envelope: Envelope::Data, special: false },
+    OpMeta { op: Op::ExperimentalSpaceWrite, id: "experimental.space.write", method: "POST", path: "/api/experimental/space/write", route: "/api/experimental/space/write", scope: Scope::G, envelope: Envelope::Bare, special: false },
+    OpMeta { op: Op::ExperimentalSpaceSync, id: "experimental.space.sync", method: "POST", path: "/api/experimental/space/sync", route: "/api/experimental/space/sync", scope: Scope::G, envelope: Envelope::Bare, special: false },
+    OpMeta { op: Op::ExperimentalSpaceSubscribe, id: "experimental.space.subscribe", method: "POST", path: "/api/experimental/space/subscribe", route: "/api/experimental/space/subscribe", scope: Scope::G, envelope: Envelope::NoContent, special: false },
+    OpMeta { op: Op::ExperimentalSpaceUnsubscribe, id: "experimental.space.unsubscribe", method: "POST", path: "/api/experimental/space/unsubscribe", route: "/api/experimental/space/unsubscribe", scope: Scope::G, envelope: Envelope::NoContent, special: false },
+    OpMeta { op: Op::ExperimentalSpaceReset, id: "experimental.space.reset", method: "POST", path: "/api/experimental/space/reset", route: "/api/experimental/space/reset", scope: Scope::G, envelope: Envelope::NoContent, special: false },
     OpMeta { op: Op::ShellList, id: "shell.list", method: "GET", path: "/api/shell", route: "/api/shell", scope: Scope::L, envelope: Envelope::Location, special: false },
     OpMeta { op: Op::ShellCreate, id: "shell.create", method: "POST", path: "/api/shell", route: "/api/shell", scope: Scope::L, envelope: Envelope::Location, special: false },
     OpMeta { op: Op::ShellGet, id: "shell.get", method: "GET", path: "/api/shell/{id}", route: "/api/shell/{id}", scope: Scope::L, envelope: Envelope::Location, special: false },
@@ -15401,6 +16158,7 @@ pub const OPS: &[OpMeta] = &[
     OpMeta { op: Op::WebsearchProviders, id: "websearch.providers", method: "GET", path: "/api/websearch/provider", route: "/api/websearch/provider", scope: Scope::L, envelope: Envelope::Location, special: false },
     OpMeta { op: Op::WebsearchQuery, id: "websearch.query", method: "POST", path: "/api/websearch", route: "/api/websearch", scope: Scope::L, envelope: Envelope::Location, special: false },
     OpMeta { op: Op::ExperimentalUsageLimits, id: "experimental.usage.limits", method: "GET", path: "/api/experimental/usage/limits", route: "/api/experimental/usage/limits", scope: Scope::L, envelope: Envelope::Location, special: false },
+    OpMeta { op: Op::ExperimentalFlagGet, id: "experimental.flag.get", method: "GET", path: "/api/experimental/flag", route: "/api/experimental/flag", scope: Scope::L, envelope: Envelope::Location, special: false },
     OpMeta { op: Op::ConfigGet, id: "config.get", method: "GET", path: "/api/config", route: "/api/config", scope: Scope::L, envelope: Envelope::Bare, special: false },
     OpMeta { op: Op::ConfigShells, id: "config.shells", method: "GET", path: "/api/config/shell", route: "/api/config/shell", scope: Scope::G, envelope: Envelope::Bare, special: false },
     OpMeta { op: Op::ExperimentalConfigUpdate, id: "experimental.config.update", method: "PATCH", path: "/api/experimental/config", route: "/api/experimental/config", scope: Scope::G, envelope: Envelope::NoContent, special: false },
@@ -15547,7 +16305,7 @@ pub trait Backend: Send + Sync + 'static {
     }
     /// `GET /api/session/active` — `session.active`: List active sessions.
     ///
-    /// Retrieve foreground Session drains currently owned by this OpenCode process. Sessions absent from the result are inactive.
+    /// List the sessions whose agent is running right now in this server process. Sessions missing from the result are idle.
     ///
     /// Scope `G`, envelope `Data`.
     async fn session_active(&self, ctx: &RequestContext, req: SessionActiveRequest) -> Result<JsonObject, ApiError> {
@@ -15583,7 +16341,7 @@ pub trait Backend: Send + Sync + 'static {
     }
     /// `POST /api/session/{sessionID}/fork` — `session.fork`: Fork session.
     ///
-    /// Create a child session by copying projected history before a message. Omit before to copy the full history.
+    /// Create a child session with this session's history before a message. Omit before to copy the full history.
     ///
     /// Scope `S`, envelope `Data`.
     async fn session_fork(&self, ctx: &RequestContext, req: SessionForkRequest) -> Result<SessionInfo, ApiError> {
@@ -15592,7 +16350,7 @@ pub trait Backend: Send + Sync + 'static {
     }
     /// `POST /api/session/{sessionID}/agent` — `session.switchAgent`: Switch session agent.
     ///
-    /// Switch the agent used by subsequent provider turns.
+    /// Change the agent the session uses from its next model call on.
     ///
     /// Scope `S`, envelope `NoContent`.
     async fn session_switch_agent(&self, ctx: &RequestContext, req: SessionSwitchAgentRequest) -> Result<(), ApiError> {
@@ -15601,7 +16359,7 @@ pub trait Backend: Send + Sync + 'static {
     }
     /// `POST /api/session/{sessionID}/model` — `session.switchModel`: Switch session model.
     ///
-    /// Switch the model used by subsequent provider turns.
+    /// Change the model the session uses from its next model call on.
     ///
     /// Scope `S`, envelope `NoContent`.
     async fn session_switch_model(&self, ctx: &RequestContext, req: SessionSwitchModelRequest) -> Result<(), ApiError> {
@@ -15619,7 +16377,7 @@ pub trait Backend: Send + Sync + 'static {
     }
     /// `POST /api/session/{sessionID}/prompt` — `session.prompt`: Send message.
     ///
-    /// Durably admit one session input and schedule agent-loop execution unless resume is false.
+    /// Send a user message and start the agent unless resume is false. Returns once the message is queued, not when the agent finishes: wait with POST /api/experimental/session/:sessionID/wait or the session.execution.* events, then read the reply with GET /api/session/:sessionID/message. An archived session is unarchived.
     ///
     /// Scope `S`, envelope `Data`.
     async fn session_prompt(&self, ctx: &RequestContext, req: SessionPromptRequest) -> Result<SessionInboxUser, ApiError> {
@@ -15628,7 +16386,7 @@ pub trait Backend: Send + Sync + 'static {
     }
     /// `POST /api/session/{sessionID}/command` — `session.command`: Run command.
     ///
-    /// Execute a slash command callback immediately.
+    /// Run a named command in the session. Most commands send a prompt, so like session.prompt this returns before the agent finishes. An archived session is unarchived.
     ///
     /// Scope `S`, envelope `NoContent`.
     async fn session_command(&self, ctx: &RequestContext, req: SessionCommandRequest) -> Result<(), ApiError> {
@@ -15637,7 +16395,7 @@ pub trait Backend: Send + Sync + 'static {
     }
     /// `POST /api/experimental/session/{sessionID}/skill` — `experimental.session.skill`: Activate skill.
     ///
-    /// Activate a skill for a session by appending a skill message and resuming execution.
+    /// Activate a skill for a session by appending a skill message and resuming execution. An archived session is unarchived.
     ///
     /// Scope `S`, envelope `NoContent`.
     async fn experimental_session_skill(&self, ctx: &RequestContext, req: ExperimentalSessionSkillRequest) -> Result<(), ApiError> {
@@ -15646,7 +16404,7 @@ pub trait Backend: Send + Sync + 'static {
     }
     /// `POST /api/session/{sessionID}/synthetic` — `session.synthetic`: Add synthetic message.
     ///
-    /// Durably admit synthetic session input and schedule execution unless resume is false.
+    /// Add a message the model reads as user input but the user didn't type, such as a notification. Starts the agent unless resume is false or the session has a staged revert.
     ///
     /// Scope `S`, envelope `Data`.
     async fn session_synthetic(&self, ctx: &RequestContext, req: SessionSyntheticRequest) -> Result<SessionInboxSynthetic, ApiError> {
@@ -15655,7 +16413,7 @@ pub trait Backend: Send + Sync + 'static {
     }
     /// `POST /api/session/{sessionID}/shell` — `session.shell`: Run shell command.
     ///
-    /// Execute one shell command in the session's working directory. Emits a shell.started event before execution and a shell.ended event with the merged output after.
+    /// Execute one shell command in the session's working directory. Emits a shell.started event before execution and a shell.ended event with the merged output after. An archived session is unarchived.
     ///
     /// Scope `S`, envelope `NoContent`.
     async fn session_shell(&self, ctx: &RequestContext, req: SessionShellRequest) -> Result<(), ApiError> {
@@ -15664,7 +16422,7 @@ pub trait Backend: Send + Sync + 'static {
     }
     /// `POST /api/session/{sessionID}/compact` — `session.compact`: Compact session.
     ///
-    /// Durably admit a session compaction request. Steers by default: it runs at the next step boundary instead of waiting behind queued prompts.
+    /// Queue a summary of the session's history. Steers by default: it runs before the next model call, ahead of queued messages.
     ///
     /// Scope `S`, envelope `Data`.
     async fn session_compact(&self, ctx: &RequestContext, req: SessionCompactRequest) -> Result<SessionInboxCompaction, ApiError> {
@@ -15673,7 +16431,7 @@ pub trait Backend: Send + Sync + 'static {
     }
     /// `POST /api/experimental/session/{sessionID}/wait` — `experimental.session.wait`: Wait for session.
     ///
-    /// Wait for a session agent loop to become idle.
+    /// Wait until the session's agent stops running in this server process. Returns at once when idle. Experimental: may change without compatibility guarantees.
     ///
     /// Scope `S`, envelope `NoContent`.
     async fn experimental_session_wait(&self, ctx: &RequestContext, req: ExperimentalSessionWaitRequest) -> Result<(), ApiError> {
@@ -15723,7 +16481,7 @@ pub trait Backend: Send + Sync + 'static {
     }
     /// `GET /api/session/{sessionID}/inbox` — `session.inbox.list`: List session inbox.
     ///
-    /// List durable enqueued session work not yet delivered, ordered by enqueue sequence. Includes user, synthetic, compaction, and move items.
+    /// List user, synthetic, compaction and move items not yet delivered to the agent, oldest first. Delivered user and synthetic items move to session.message.list.
     ///
     /// Scope `G`, envelope `Data`.
     async fn session_inbox_list(&self, ctx: &RequestContext, req: SessionInboxListRequest) -> Result<Vec<SessionInboxInfo>, ApiError> {
@@ -15795,7 +16553,7 @@ pub trait Backend: Send + Sync + 'static {
     }
     /// `POST /api/session/{sessionID}/interrupt` — `session.interrupt`: Interrupt session execution.
     ///
-    /// Interrupt active execution owned by this OpenCode process. Returns interrupted=true when an active execution was interrupted and false for the idle no-op. When resume=true, execution resumes pending steering input and next-in-line control items (manual compaction, moves) while queued prompts remain parked.
+    /// Stop the session's agent if it is running in this server process; interrupted=false means nothing was running. With resume=true it continues with pending steer items, compaction and moves, while queued messages keep waiting.
     ///
     /// Scope `S`, envelope `Bare`.
     async fn session_interrupt(&self, ctx: &RequestContext, req: SessionInterruptRequest) -> Result<SessionInterruptResponse, ApiError> {
@@ -15813,7 +16571,7 @@ pub trait Backend: Send + Sync + 'static {
     }
     /// `GET /api/session/{sessionID}/message/{messageID}` — `session.message.get`: Get session message.
     ///
-    /// Retrieve one projected message owned by the Session.
+    /// Retrieve one message of the session by ID.
     ///
     /// Scope `G`, envelope `Data`.
     async fn session_message_get(&self, ctx: &RequestContext, req: SessionMessageGetRequest) -> Result<SessionMessageInfo, ApiError> {
@@ -15885,7 +16643,7 @@ pub trait Backend: Send + Sync + 'static {
     }
     /// `GET /api/session/{sessionID}/message` — `session.message.list`: Get session messages.
     ///
-    /// Retrieve projected messages for a session, optionally filtered by type. Items keep the requested order across pages; use cursor.next or cursor.previous to move through the ordered timeline, passing the same type filter on each page.
+    /// List a session's messages, optionally filtered by type. Follow cursor.next or cursor.previous with the same type filter. Items still in the inbox aren't included.
     ///
     /// Scope `G`, envelope `Bare`.
     async fn session_message_list(&self, ctx: &RequestContext, req: crate::backend::SessionMessageListRequest) -> Result<Vec<SessionMessageInfo>, ApiError> {
@@ -16387,6 +17145,15 @@ pub trait Backend: Send + Sync + 'static {
         let _ = (ctx, req);
         Err(ApiError::not_implemented("skill.list"))
     }
+    /// `GET /api/experimental/skill/{skillID}/file/*` — `experimental.skill.file`: Read skill file.
+    ///
+    /// Read one file of a skill, loading it when the skill serves it on demand. SKILL.md returns the body without frontmatter. Experimental: may change without compatibility guarantees.
+    ///
+    /// Scope `L`, envelope `Raw`.
+    async fn experimental_skill_file(&self, ctx: &RequestContext, req: crate::backend::SkillFileRequest) -> Result<crate::backend::SkillFile, ApiError> {
+        let _ = (ctx, req);
+        Err(ApiError::not_implemented("experimental.skill.file"))
+    }
     /// `POST /api/rpc/{rpcID}/{method}` — `rpc.call`: Call a plugin RPC.
     ///
     /// Dispatch a method to the currently registered RPC at the requested location.
@@ -16699,7 +17466,7 @@ pub trait Backend: Send + Sync + 'static {
     }
     /// `GET /api/experimental/machine` — `experimental.machine.list`: List machines.
     ///
-    /// List known machines and whether each is paired and online. Behind the machines flag. Experimental: may change without compatibility guarantees.
+    /// List known machines and the status of each. Behind the machines flag. Experimental: may change without compatibility guarantees.
     ///
     /// Scope `G`, envelope `Data`.
     async fn experimental_machine_list(&self, ctx: &RequestContext, req: ExperimentalMachineListRequest) -> Result<Vec<MachineInfo>, ApiError> {
@@ -16723,6 +17490,132 @@ pub trait Backend: Send + Sync + 'static {
     async fn experimental_machine_remove(&self, ctx: &RequestContext, req: ExperimentalMachineRemoveRequest) -> Result<(), ApiError> {
         let _ = (ctx, req);
         Err(ApiError::not_implemented("experimental.machine.remove"))
+    }
+    /// `GET /api/experimental/push` — `experimental.push.get`: Get push settings.
+    ///
+    /// List the registered phones with their choices, bells and pauses, the server-wide pause and the shared session bells. Never returns callback URLs or keys. Experimental: may change without compatibility guarantees.
+    ///
+    /// Scope `G`, envelope `Data`.
+    async fn experimental_push_get(&self, ctx: &RequestContext, req: ExperimentalPushGetRequest) -> Result<PushInfo, ApiError> {
+        let _ = (ctx, req);
+        Err(ApiError::not_implemented("experimental.push.get"))
+    }
+    /// `PUT /api/experimental/push/device/{deviceID}` — `experimental.push.device.register`: Register a phone.
+    ///
+    /// Register or renew a phone's relay callback URL and public key, and answer with the server's public key for it. Keeps the phone's pause, session bells and, unless given, its level. Experimental: may change without compatibility guarantees.
+    ///
+    /// Scope `G`, envelope `Data`.
+    async fn experimental_push_device_register(&self, ctx: &RequestContext, req: ExperimentalPushDeviceRegisterRequest) -> Result<PushRegistered, ApiError> {
+        let _ = (ctx, req);
+        Err(ApiError::not_implemented("experimental.push.device.register"))
+    }
+    /// `DELETE /api/experimental/push/device/{deviceID}` — `experimental.push.device.remove`: Remove a phone.
+    ///
+    /// Stop sending notifications to a phone. Experimental: may change without compatibility guarantees.
+    ///
+    /// Scope `G`, envelope `NoContent`.
+    async fn experimental_push_device_remove(&self, ctx: &RequestContext, req: ExperimentalPushDeviceRemoveRequest) -> Result<(), ApiError> {
+        let _ = (ctx, req);
+        Err(ApiError::not_implemented("experimental.push.device.remove"))
+    }
+    /// `PATCH /api/experimental/push/device/{deviceID}` — `experimental.push.device.update`: Update a phone.
+    ///
+    /// Pause or resume notifications to one phone, or change the level it gets by default. Experimental: may change without compatibility guarantees.
+    ///
+    /// Scope `G`, envelope `Data`.
+    async fn experimental_push_device_update(&self, ctx: &RequestContext, req: ExperimentalPushDeviceUpdateRequest) -> Result<PushDevice, ApiError> {
+        let _ = (ctx, req);
+        Err(ApiError::not_implemented("experimental.push.device.update"))
+    }
+    /// `PUT /api/experimental/push/device/{deviceID}/session/{sessionID}` — `experimental.push.device.session.set`: Set a phone's session bell.
+    ///
+    /// Choose what one phone gets for one session. Experimental: may change without compatibility guarantees.
+    ///
+    /// Scope `G`, envelope `Data`.
+    async fn experimental_push_device_session_set(&self, ctx: &RequestContext, req: ExperimentalPushDeviceSessionSetRequest) -> Result<PushBell, ApiError> {
+        let _ = (ctx, req);
+        Err(ApiError::not_implemented("experimental.push.device.session.set"))
+    }
+    /// `DELETE /api/experimental/push/device/{deviceID}/session/{sessionID}` — `experimental.push.device.session.remove`: Clear a phone's session bell.
+    ///
+    /// Let one phone follow the shared bell or its default for one session again. Experimental: may change without compatibility guarantees.
+    ///
+    /// Scope `G`, envelope `NoContent`.
+    async fn experimental_push_device_session_remove(&self, ctx: &RequestContext, req: ExperimentalPushDeviceSessionRemoveRequest) -> Result<(), ApiError> {
+        let _ = (ctx, req);
+        Err(ApiError::not_implemented("experimental.push.device.session.remove"))
+    }
+    /// `PUT /api/experimental/push/session/{sessionID}` — `experimental.push.session.set`: Set a session bell.
+    ///
+    /// Choose what every phone gets for one session. Experimental: may change without compatibility guarantees.
+    ///
+    /// Scope `G`, envelope `Data`.
+    async fn experimental_push_session_set(&self, ctx: &RequestContext, req: ExperimentalPushSessionSetRequest) -> Result<PushBell, ApiError> {
+        let _ = (ctx, req);
+        Err(ApiError::not_implemented("experimental.push.session.set"))
+    }
+    /// `DELETE /api/experimental/push/session/{sessionID}` — `experimental.push.session.remove`: Clear a session bell.
+    ///
+    /// Let every phone follow its default for one session again. Experimental: may change without compatibility guarantees.
+    ///
+    /// Scope `G`, envelope `NoContent`.
+    async fn experimental_push_session_remove(&self, ctx: &RequestContext, req: ExperimentalPushSessionRemoveRequest) -> Result<(), ApiError> {
+        let _ = (ctx, req);
+        Err(ApiError::not_implemented("experimental.push.session.remove"))
+    }
+    /// `PUT /api/experimental/push/settings` — `experimental.push.settings.set`: Pause all notifications.
+    ///
+    /// Pause or resume notifications to every phone. Experimental: may change without compatibility guarantees.
+    ///
+    /// Scope `G`, envelope `Data`.
+    async fn experimental_push_settings_set(&self, ctx: &RequestContext, req: ExperimentalPushSettingsSetRequest) -> Result<PushSettings, ApiError> {
+        let _ = (ctx, req);
+        Err(ApiError::not_implemented("experimental.push.settings.set"))
+    }
+    /// `POST /api/experimental/space/write` — `experimental.space.write`: Write values.
+    ///
+    /// Commit 1 to 1024 changes, across any spaces, in one transaction, their values at most 1 MiB of UTF-8 in total. A string value sets the space's key, replacing any previous value; null deletes it, and deleting an unset key changes nothing. In request order, each change that changes a key takes its space's next revision and goes to that space's subscribers as its own experimental.space.updated or experimental.space.deleted event, so a key that appears twice keeps its last value. Values are client-defined, such as JSON text, and sent back unchanged. Returns each space's revision after the write, in the order the spaces first appear. To follow a space, a client opens /api/event and reads its stream ID from server.connected, syncs with experimental.space.sync until no space has a `next` or is left without a page, then subscribes the stream with the saved cursor through experimental.space.subscribe and applies the stream's events in order. On experimental.space.resync it syncs and subscribes that space again; after a reconnect it subscribes again with its latest cursor. Experimental: may change without compatibility guarantees.
+    ///
+    /// Scope `G`, envelope `Bare`.
+    async fn experimental_space_write(&self, ctx: &RequestContext, req: ExperimentalSpaceWriteRequest) -> Result<ExperimentalSpaceWriteResponse, ApiError> {
+        let _ = (ctx, req);
+        Err(ApiError::not_implemented("experimental.space.write"))
+    }
+    /// `POST /api/experimental/space/sync` — `experimental.space.sync`: Sync spaces.
+    ///
+    /// Read one page for each of 1 to 100 distinct spaces, in request order, with at most 500 keys across all pages: a snapshot page, or a delta of the keys changed and deleted since the cursor. A delta whose deletions were purged comes back as a snapshot. Apply a delta page at once; apply a snapshot page's entries at once, and remove the keys none of the snapshot's pages held after its last one, the page without `next` or the one before a delta. Once the 500 keys are used up, the remaining spaces get no page: sync them again with the same cursor, together with the `next` of the pages that have one. To follow a space, a client opens /api/event and reads its stream ID from server.connected, syncs with experimental.space.sync until no space has a `next` or is left without a page, then subscribes the stream with the saved cursor through experimental.space.subscribe and applies the stream's events in order. On experimental.space.resync it syncs and subscribes that space again; after a reconnect it subscribes again with its latest cursor. Experimental: may change without compatibility guarantees.
+    ///
+    /// Scope `G`, envelope `Bare`.
+    async fn experimental_space_sync(&self, ctx: &RequestContext, req: ExperimentalSpaceSyncRequest) -> Result<ExperimentalSpaceSyncResponse, ApiError> {
+        let _ = (ctx, req);
+        Err(ApiError::not_implemented("experimental.space.sync"))
+    }
+    /// `POST /api/experimental/space/subscribe` — `experimental.space.subscribe`: Subscribe stream.
+    ///
+    /// Send 1 to 100 distinct spaces' changes to an open event stream, replacing any earlier subscription of those spaces on it: first the changes since each cursor as experimental.space.updated and experimental.space.deleted events in revision order, then every later change the same way, none missed or repeated. The catch-ups read at most 500 changes together, in request order: a space whose changes do not fit what is left, every space after they are used up, and one whose cursor is unusable get experimental.space.resync instead. To follow a space, a client opens /api/event and reads its stream ID from server.connected, syncs with experimental.space.sync until no space has a `next` or is left without a page, then subscribes the stream with the saved cursor through experimental.space.subscribe and applies the stream's events in order. On experimental.space.resync it syncs and subscribes that space again; after a reconnect it subscribes again with its latest cursor. Experimental: may change without compatibility guarantees.
+    ///
+    /// Scope `G`, envelope `NoContent`.
+    async fn experimental_space_subscribe(&self, ctx: &RequestContext, req: ExperimentalSpaceSubscribeRequest) -> Result<(), ApiError> {
+        let _ = (ctx, req);
+        Err(ApiError::not_implemented("experimental.space.subscribe"))
+    }
+    /// `POST /api/experimental/space/unsubscribe` — `experimental.space.unsubscribe`: Unsubscribe stream.
+    ///
+    /// Stop sending these 1 to 100 distinct spaces' changes to an open event stream, including a catch-up still going out. Spaces it does not follow are ignored. To follow a space, a client opens /api/event and reads its stream ID from server.connected, syncs with experimental.space.sync until no space has a `next` or is left without a page, then subscribes the stream with the saved cursor through experimental.space.subscribe and applies the stream's events in order. On experimental.space.resync it syncs and subscribes that space again; after a reconnect it subscribes again with its latest cursor. Experimental: may change without compatibility guarantees.
+    ///
+    /// Scope `G`, envelope `NoContent`.
+    async fn experimental_space_unsubscribe(&self, ctx: &RequestContext, req: ExperimentalSpaceUnsubscribeRequest) -> Result<(), ApiError> {
+        let _ = (ctx, req);
+        Err(ApiError::not_implemented("experimental.space.unsubscribe"))
+    }
+    /// `POST /api/experimental/space/reset` — `experimental.space.reset`: Reset revisions.
+    ///
+    /// Replace the epoch, so every client's saved cursor becomes unusable and its next sync starts from a snapshot. A restored backup brings back its old epoch, and cursors issued after the backup would then get wrong deltas: after restoring one, call this before clients reconnect, and do not serve writes or subscribers until it has run. To follow a space, a client opens /api/event and reads its stream ID from server.connected, syncs with experimental.space.sync until no space has a `next` or is left without a page, then subscribes the stream with the saved cursor through experimental.space.subscribe and applies the stream's events in order. On experimental.space.resync it syncs and subscribes that space again; after a reconnect it subscribes again with its latest cursor. Experimental: may change without compatibility guarantees.
+    ///
+    /// Scope `G`, envelope `NoContent`.
+    async fn experimental_space_reset(&self, ctx: &RequestContext, req: ExperimentalSpaceResetRequest) -> Result<(), ApiError> {
+        let _ = (ctx, req);
+        Err(ApiError::not_implemented("experimental.space.reset"))
     }
     /// `GET /api/shell` — `shell.list`: List running shell commands.
     ///
@@ -16930,6 +17823,15 @@ pub trait Backend: Send + Sync + 'static {
     async fn experimental_usage_limits(&self, ctx: &RequestContext, req: ExperimentalUsageLimitsRequest) -> Result<Option<UsageLimitsInfo>, ApiError> {
         let _ = (ctx, req);
         Err(ApiError::not_implemented("experimental.usage.limits"))
+    }
+    /// `GET /api/experimental/flag` — `experimental.flag.get`: Get feature flags.
+    ///
+    /// Experimental. Return the resolved feature flags the location's clients may act on, keyed by flag name. Flags not listed are off.
+    ///
+    /// Scope `L`, envelope `Location`.
+    async fn experimental_flag_get(&self, ctx: &RequestContext, req: ExperimentalFlagGetRequest) -> Result<indexmap::IndexMap<String, bool>, ApiError> {
+        let _ = (ctx, req);
+        Err(ApiError::not_implemented("experimental.flag.get"))
     }
     /// `GET /api/config` — `config.get`: Get configuration.
     ///
@@ -18017,6 +18919,112 @@ pub(crate) async fn dispatch(
             let () = out;
             Ok(respond::no_content())
         }
+        Op::ExperimentalPushGet => {
+            let req = ExperimentalPushGetRequest {};
+            let out = backend.experimental_push_get(&call.ctx, req).await?;
+            Ok(respond::data(&out))
+        }
+        Op::ExperimentalPushDeviceRegister => {
+            let req = ExperimentalPushDeviceRegisterRequest {
+                device_id: call.path_str("deviceID", None)?,
+                body: call.json_body_for("experimental.push.device.register")?,
+            };
+            let out = backend.experimental_push_device_register(&call.ctx, req).await?;
+            Ok(respond::data(&out))
+        }
+        Op::ExperimentalPushDeviceRemove => {
+            let req = ExperimentalPushDeviceRemoveRequest {
+                device_id: call.path_str("deviceID", None)?,
+            };
+            let out = backend.experimental_push_device_remove(&call.ctx, req).await?;
+            let () = out;
+            Ok(respond::no_content())
+        }
+        Op::ExperimentalPushDeviceUpdate => {
+            let req = ExperimentalPushDeviceUpdateRequest {
+                device_id: call.path_str("deviceID", None)?,
+                body: call.json_body_for("experimental.push.device.update")?,
+            };
+            let out = backend.experimental_push_device_update(&call.ctx, req).await?;
+            Ok(respond::data(&out))
+        }
+        Op::ExperimentalPushDeviceSessionSet => {
+            let req = ExperimentalPushDeviceSessionSetRequest {
+                device_id: call.path_str("deviceID", None)?,
+                session_id: call.path_str("sessionID", Some("^ses"))?,
+                body: call.json_body_for("experimental.push.device.session.set")?,
+            };
+            let out = backend.experimental_push_device_session_set(&call.ctx, req).await?;
+            Ok(respond::data(&out))
+        }
+        Op::ExperimentalPushDeviceSessionRemove => {
+            let req = ExperimentalPushDeviceSessionRemoveRequest {
+                device_id: call.path_str("deviceID", None)?,
+                session_id: call.path_str("sessionID", Some("^ses"))?,
+            };
+            let out = backend.experimental_push_device_session_remove(&call.ctx, req).await?;
+            let () = out;
+            Ok(respond::no_content())
+        }
+        Op::ExperimentalPushSessionSet => {
+            let req = ExperimentalPushSessionSetRequest {
+                session_id: call.path_str("sessionID", Some("^ses"))?,
+                body: call.json_body_for("experimental.push.session.set")?,
+            };
+            let out = backend.experimental_push_session_set(&call.ctx, req).await?;
+            Ok(respond::data(&out))
+        }
+        Op::ExperimentalPushSessionRemove => {
+            let req = ExperimentalPushSessionRemoveRequest {
+                session_id: call.path_str("sessionID", Some("^ses"))?,
+            };
+            let out = backend.experimental_push_session_remove(&call.ctx, req).await?;
+            let () = out;
+            Ok(respond::no_content())
+        }
+        Op::ExperimentalPushSettingsSet => {
+            let req = ExperimentalPushSettingsSetRequest {
+                body: call.json_body_for("experimental.push.settings.set")?,
+            };
+            let out = backend.experimental_push_settings_set(&call.ctx, req).await?;
+            Ok(respond::data(&out))
+        }
+        Op::ExperimentalSpaceWrite => {
+            let req = ExperimentalSpaceWriteRequest {
+                body: call.json_body_for("experimental.space.write")?,
+            };
+            let out = backend.experimental_space_write(&call.ctx, req).await?;
+            Ok(respond::bare(&out))
+        }
+        Op::ExperimentalSpaceSync => {
+            let req = ExperimentalSpaceSyncRequest {
+                body: call.json_body_for("experimental.space.sync")?,
+            };
+            let out = backend.experimental_space_sync(&call.ctx, req).await?;
+            Ok(respond::bare(&out))
+        }
+        Op::ExperimentalSpaceSubscribe => {
+            let req = ExperimentalSpaceSubscribeRequest {
+                body: call.json_body_for("experimental.space.subscribe")?,
+            };
+            let out = backend.experimental_space_subscribe(&call.ctx, req).await?;
+            let () = out;
+            Ok(respond::no_content())
+        }
+        Op::ExperimentalSpaceUnsubscribe => {
+            let req = ExperimentalSpaceUnsubscribeRequest {
+                body: call.json_body_for("experimental.space.unsubscribe")?,
+            };
+            let out = backend.experimental_space_unsubscribe(&call.ctx, req).await?;
+            let () = out;
+            Ok(respond::no_content())
+        }
+        Op::ExperimentalSpaceReset => {
+            let req = ExperimentalSpaceResetRequest {};
+            let out = backend.experimental_space_reset(&call.ctx, req).await?;
+            let () = out;
+            Ok(respond::no_content())
+        }
         Op::ShellList => {
             let req = ShellListRequest {};
             let out = backend.shell_list(&call.ctx, req).await?;
@@ -18167,6 +19175,11 @@ pub(crate) async fn dispatch(
         Op::ExperimentalUsageLimits => {
             let req = ExperimentalUsageLimitsRequest {};
             let out = backend.experimental_usage_limits(&call.ctx, req).await?;
+            Ok(respond::location(&call.ctx, &out))
+        }
+        Op::ExperimentalFlagGet => {
+            let req = ExperimentalFlagGetRequest {};
+            let out = backend.experimental_flag_get(&call.ctx, req).await?;
             Ok(respond::location(&call.ctx, &out))
         }
         Op::ConfigGet => {

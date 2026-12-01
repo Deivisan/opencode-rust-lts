@@ -111,6 +111,7 @@ pub const PUBLIC_EVENT_TYPES: &[&str] = &[
     "form.replied",
     "form.cancelled",
     "websearch.updated",
+    "experimental.push.updated",
     "artifact.updated",
     "session.status",
     "session.idle",
@@ -166,13 +167,14 @@ impl std::error::Error for Overflow {}
 ///
 /// `types` (`?types=`): when non-empty, only events of these types are sent after
 /// `server.connected` (`EventFeed.subscribe(types)`).
-pub fn event_response(subscription: EventSubscription, types: Option<Vec<String>>) -> Response {
-    event_response_with(subscription, types, SUBSCRIBER_CAPACITY, HEARTBEAT)
+pub fn event_response(subscription: EventSubscription, types: Option<Vec<String>>, stream: &str) -> Response {
+    event_response_with(subscription, types, stream, SUBSCRIBER_CAPACITY, HEARTBEAT)
 }
 
 pub(crate) fn event_response_with(
     subscription: EventSubscription,
     types: Option<Vec<String>>,
+    stream: &str,
     capacity: usize,
     heartbeat: Duration,
 ) -> Response {
@@ -180,7 +182,7 @@ pub(crate) fn event_response_with(
         types.filter(|t| !t.is_empty()).map(|t| t.into_iter().collect());
     let (tx, rx) = mpsc::channel::<Bytes>(capacity);
     let overflow = Arc::new(AtomicBool::new(false));
-    let connected = serde_json::json!({ "id": crate::ids::event_id(), "type": "server.connected", "data": {} });
+    let connected = serde_json::json!({ "id": crate::ids::event_id(), "type": "server.connected", "data": { "stream": stream } });
     if let Some(f) = frame(&connected) {
         let _ = tx.try_send(f);
     }
@@ -343,7 +345,7 @@ mod tests {
     #[tokio::test]
     async fn overflowing_subscriber_is_dropped() {
         let (tx, rx) = broadcast::channel(64);
-        let res = event_response_with(EventSubscription::Broadcast(rx), None, 3, Duration::from_secs(60));
+        let res = event_response_with(EventSubscription::Broadcast(rx), None, "s", 3, Duration::from_secs(60));
         for i in 0..10 {
             tx.send(serde_json::json!({"id": i, "type": "session.idle", "data": {}})).unwrap();
         }
@@ -360,7 +362,7 @@ mod tests {
         for i in 0..5 {
             tx.send(serde_json::json!({"id": i, "type": "session.idle", "data": {}})).unwrap();
         }
-        let res = event_response_with(EventSubscription::Broadcast(rx), None, 100, Duration::from_secs(60));
+        let res = event_response_with(EventSubscription::Broadcast(rx), None, "s", 100, Duration::from_secs(60));
         let (_, errored) = collect(res, 100).await;
         assert!(errored);
     }
@@ -368,7 +370,7 @@ mod tests {
     #[tokio::test]
     async fn heartbeat_comments() {
         let (_tx, rx) = broadcast::channel::<Value>(4);
-        let res = event_response_with(EventSubscription::Broadcast(rx), None, 10, Duration::from_millis(30));
+        let res = event_response_with(EventSubscription::Broadcast(rx), None, "s", 10, Duration::from_millis(30));
         let (frames, _) = collect(res, 3).await;
         assert!(frames[0].starts_with("data: {\"id\":\"evt_"));
         assert_eq!(frames[1], ": heartbeat\n\n");
@@ -377,7 +379,7 @@ mod tests {
 
     #[tokio::test]
     async fn stream_ends_when_source_closes() {
-        let res = event_response_with(EventSubscription::Stream(futures::stream::empty().boxed()), None, 10, Duration::from_secs(60));
+        let res = event_response_with(EventSubscription::Stream(futures::stream::empty().boxed()), None, "s", 10, Duration::from_secs(60));
         let (frames, errored) = collect(res, 10).await;
         assert_eq!(frames.len(), 1);
         assert!(!errored);

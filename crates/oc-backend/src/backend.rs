@@ -185,15 +185,19 @@ impl Backend for Engine {
     }
 
     async fn session_prompt(&self, _ctx: &RequestContext, req: SessionPromptRequest) -> Result<SessionInboxUser, ApiError> {
-        self.prompt(&req.session_id, req.body).await
+        let data = self.prompt(&req.session_id, req.body).await?;
+        self.unarchive_on_user_input(&req.session_id)?;
+        Ok(data)
     }
 
     async fn session_command(&self, _ctx: &RequestContext, req: SessionCommandRequest) -> Result<(), ApiError> {
-        self.command(&req.session_id, req.body).await
+        self.command(&req.session_id, req.body).await?;
+        self.unarchive_on_user_input(&req.session_id)
     }
 
     async fn experimental_session_skill(&self, _ctx: &RequestContext, req: ExperimentalSessionSkillRequest) -> Result<(), ApiError> {
-        self.activate_skill(&req.session_id, &req.body.id, req.body.resume).await
+        self.activate_skill(&req.session_id, &req.body.id, req.body.resume).await?;
+        self.unarchive_on_user_input(&req.session_id)
     }
 
     async fn session_synthetic(&self, _ctx: &RequestContext, req: SessionSyntheticRequest) -> Result<SessionInboxSynthetic, ApiError> {
@@ -202,6 +206,8 @@ impl Backend for Engine {
 
     async fn session_shell(&self, _ctx: &RequestContext, req: SessionShellRequest) -> Result<(), ApiError> {
         self.session_scope(&req.session_id).await?;
+        // The shell call returns when the command ends, so the session comes back as it starts (2.4.3).
+        self.unarchive_on_user_input(&req.session_id)?;
         let Some(runner) = &self.runner else {
             return Err(ApiError::defect("session shell requires the session runner"));
         };
@@ -210,7 +216,11 @@ impl Backend for Engine {
             .await
             .map_err(|e| match self.session(&req.session_id) {
                 Err(nf) => nf,
-                Ok(_) => defect_chain(e),
+                Ok(_) => match e.downcast_ref::<oc_core::shell_cmd::ShellStartError>() {
+                    // `Session.ShellStartError` → `503 {service: "shell"}` (2.4.3).
+                    Some(start) => ApiError::service_unavailable(start.message.clone(), Some("shell".into())),
+                    None => defect_chain(e),
+                },
             })
     }
 
@@ -1320,6 +1330,31 @@ impl Backend for Engine {
         let loc = self.locations.get(&ctx.location.directory).await?;
         let skills = self.skills(&loc).await;
         skills.iter().map(|s| from_json(crate::catalog::skill_json(s))).collect()
+    }
+
+    /// `experimental.skill.file` (2.4.3 `handlers/skill.ts`): `SKILL.md` is the body without frontmatter; any other path
+    /// is one of the skill's in-memory files. An unsafe path is not found before the skill is looked up.
+    async fn experimental_skill_file(&self, ctx: &RequestContext, req: oc_server::SkillFileRequest) -> Result<oc_server::SkillFile, ApiError> {
+        let loc = self.locations.get(&ctx.location.directory).await?;
+        if !oc_core::skill_discovery::is_safe_relative_path(&req.file) {
+            return Err(ApiError::file_not_found(req.raw));
+        }
+        let skills = self.skills(&loc).await;
+        let skill = skills.iter().find(|s| s.id == req.skill_id).ok_or_else(|| ApiError::skill_not_found(&req.skill_id))?;
+        let data = if req.file == "SKILL.md" {
+            skill.content.clone()
+        } else {
+            let file = skill.files.iter().find(|(path, _)| *path == req.file);
+            file.map(|(_, text)| text.clone()).ok_or_else(|| ApiError::file_not_found(&req.file))?
+        };
+        Ok(oc_server::SkillFile { data: data.into() })
+    }
+
+    /// `experimental.flag.get` (2.4.3 `handlers/flag.ts`): the `ConfigFlag.ui` flags as the location resolves them.
+    async fn experimental_flag_get(&self, ctx: &RequestContext, _req: ExperimentalFlagGetRequest) -> Result<indexmap::IndexMap<String, bool>, ApiError> {
+        let loc = self.locations.get(&ctx.location.directory).await?;
+        let entries = &loc.location.entries;
+        Ok(oc_config::flag::UI.iter().map(|key| (key.to_string(), oc_config::flag::enabled(entries, key))).collect())
     }
 
     async fn reference_list(&self, ctx: &RequestContext, _req: ReferenceListRequest) -> Result<Vec<ReferenceInfo>, ApiError> {

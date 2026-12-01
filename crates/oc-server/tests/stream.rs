@@ -60,7 +60,14 @@ async fn event_feed_framing() {
     let first = frames.next().await.unwrap();
     let v: Value = serde_json::from_str(first.strip_prefix("data: ").unwrap()).unwrap();
     assert_eq!(v["type"], "server.connected");
-    assert_eq!(v["data"], json!({}));
+    // 2.4.3: the stream's random ID (a UUID v4) addresses it, e.g. in experimental.space.subscribe.
+    let stream = v["data"]["stream"].as_str().unwrap().to_string();
+    assert_eq!(v["data"].as_object().unwrap().len(), 1);
+    let parsed = uuid::Uuid::parse_str(&stream).unwrap();
+    assert_eq!(parsed.get_version_num(), 4);
+    assert_eq!(parsed.hyphenated().to_string(), stream);
+    // The backend's subscription saw the same ID.
+    assert!(mock.calls.lock().iter().any(|(op, _, req)| op == "event.subscribe" && req.contains(&format!("stream: {stream:?}"))));
     assert!(v["id"].as_str().unwrap().starts_with("evt_"));
     assert_eq!(v.as_object().unwrap().keys().collect::<Vec<_>>(), vec!["id", "type", "data"]);
 

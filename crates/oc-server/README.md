@@ -1,7 +1,7 @@
 # oc-server
 
 The opencode v2 HTTP API server, wire-compatible with `assets/openapi.json` (OpenAPI 3.1,
-178 operations, 528 component schemas; v2.4.1's document) so the upstream TypeScript client/SDK/TUI and the Rust
+195 operations, 561 component schemas; v2.4.3's document) so the upstream TypeScript client/SDK/TUI and the Rust
 TUI work unchanged. Behaviour follows `docs/spec/06-http-api.md`.
 
 The engine is **not** a dependency: everything it must do is expressed by the generated
@@ -56,9 +56,10 @@ server.shutdown().await;            // or server.wait().await
 
 Generated in `src/generated.rs`: **one async method per operationId** (snake_case of the dotted
 id, e.g. `session.revert.stage` → `session_revert_stage`,
-`experimental.persistentPty.read` → `experimental_persistent_pty_read`), 173 in
-total (178 operations minus 5 the server owns: `server.pair`, `server.connect`,
-`pty.connect.token`, `experimental.persistentPty.connectToken`, `experimental.mcp.client.token`).
+`experimental.persistentPty.read` → `experimental_persistent_pty_read`), 189 in
+total (195 operations minus 6 the server owns: `server.pair`, `server.connect`,
+`pty.connect.token`, `experimental.persistentPty.connectToken`, `experimental.mcp.client.token`,
+`experimental.browser.tunnel`).
 
 ```rust
 #[async_trait::async_trait]
@@ -122,6 +123,8 @@ pub trait Backend: Send + Sync + 'static {
 | `pty.connect` | `(ctx, PtyAttachRequest{pty_id, cursor}) -> PtyAttachment{replay, cursor, output, control}` | `Err(ApiError::pty_not_found)` → close 4404 "session not found"; `Err(ApiError::pty_exited())` → 4404 "session exited" |
 | `experimental.persistentPty.connect` | `(ctx, PersistentPtyAttachRequest{pty_id, cursor, attachment_id, role, takeover}) -> PersistentPtyAttachment{info, role, generation, replay, events, control}` | any `Err` → close 4404 "terminal unavailable" |
 | `rpc.call` | generated | a `Defect` maps to `500 RpcInternalError{type:"rpc.internal",message:"RPC call failed"}` |
+| `experimental.skill.file` | `(ctx, SkillFileRequest{skill_id, file, raw}) -> SkillFile{data}` | 2.4.3: also routed at `/file` and `/file/` (the empty path); `file` is the path after `/file/` with dot segments resolved, percent-decoded (`raw` keeps the escapes); the answer is `application/octet-stream`; `SkillLoadError` is a 502 |
+| `experimental.browser.tunnel` | server-owned | 2.4.3: tickets come only from the browser RPC with `browser_stream_tunnel` on, which a release build leaves off, so: a disallowed origin 403, no upgrade 400, otherwise 403 (all empty). An upgrade carrying `x-opencode-browser-ticket` skips the credential check once the server is ready |
 
 ### Errors (`ApiError`)
 
@@ -222,7 +225,8 @@ deterministic). Regenerate with `python3 crates/oc-server/codegen/gen.py`.
   `input_protocol=1` framed input `[type][cols BE][rows BE][payload]`.
 * **SSE `/api/event`**: `content-type: text/event-stream`, `cache-control: no-cache,
   no-transform`, `x-accel-buffering: no`, `x-content-type-options: nosniff`; only
-  `data: <JSON>\n\n` frames; first `server.connected` (`evt_` ascending id); only public event
+  `data: <JSON>\n\n` frames; first `server.connected` (`evt_` ascending id, `data.stream` the stream's UUID, which
+  `EventSubscribeRequest.stream` passes to the backend, 2.4.3); only public event
   types (`ServerDefinitions`, `server.connected`, `rpc.*`) are forwarded; `: heartbeat` every
   15 s; a subscriber 4096 frames behind (or lagging its broadcast channel) is dropped and its
   response aborted.
