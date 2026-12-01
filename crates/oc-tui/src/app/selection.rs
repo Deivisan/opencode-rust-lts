@@ -4,7 +4,6 @@
 use super::App;
 use crate::keymap::Stroke;
 use ratatui::buffer::Buffer;
-use ratatui::style::Modifier;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Selection {
@@ -221,15 +220,20 @@ impl App {
         false
     }
 
+    /// The selection in the theme's colors (2.4.3, `renderer.setSelectionColors(background.selection,
+    /// text.selection)`): each selected cell takes `background.selection` behind `text.selection`.
     pub fn draw_selection(&self, buf: &mut Buffer) {
         let Some(s) = self.selection.as_ref().filter(|s| s.dragged) else { return };
+        let t = self.theme();
+        let (bg, fg) = (t.background.selection.tui(), t.text.selection.tui());
         let area = buf.area;
         let ((_, y0), (_, y1)) = s.range();
         for y in y0..=y1.min(area.bottom().saturating_sub(1)) {
             for x in area.x..area.right() {
                 if s.contains(x, y) {
                     let cell = &mut buf[(x, y)];
-                    cell.modifier.insert(Modifier::REVERSED);
+                    cell.bg = bg;
+                    cell.fg = fg;
                 }
             }
         }

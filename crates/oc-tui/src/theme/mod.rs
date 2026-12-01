@@ -768,6 +768,71 @@ mod tests {
         assert_eq!(SyntaxStyle::from_theme(&t).get("extmark.paste").fg, Some(t.text.action.primary.focused));
     }
 
+    /// `resolve.test.ts` "defaults the text selection to the focused primary action unless a theme sets it" (2.4.3).
+    #[test]
+    fn selection_defaults_to_the_focused_primary_action() {
+        let fallback = opencode(Mode::Light);
+        assert_eq!(fallback.text.selection, fallback.text.action.primary.focused);
+        assert_eq!(fallback.background.selection, fallback.background.action.primary.focused);
+        assert!(!fallback.background.selection.same_value(&fallback.text.selection));
+        let mut doc: Value = serde_json::from_str(OPENCODE_V2).unwrap();
+        doc["base"]["text"]["selection"] = Value::String("#123456".into());
+        doc["base"]["background"]["selection"] = Value::String("#abcdef".into());
+        let explicit = resolve::resolve_document(&doc, Mode::Light).unwrap();
+        assert_eq!((explicit.text.selection.r, explicit.text.selection.g, explicit.text.selection.b, explicit.text.selection.a), (18, 52, 86, 255));
+        let bg = explicit.background.selection;
+        assert_eq!((bg.r, bg.g, bg.b, bg.a), (171, 205, 239, 255));
+        // The classic theme: its focused primary action, like a selected list row.
+        let t = classic(Mode::Dark);
+        assert_eq!(t.background.selection.hex(), "#fab283");
+        assert_eq!(t.text.selection.hex(), "#0a0a0a");
+    }
+
+    /// `resolve.test.ts` "resolves an opaque text selection in every built-in theme, readable in the default ones".
+    #[test]
+    fn every_builtin_selection_is_opaque_and_the_defaults_readable() {
+        let contrast = |a: Rgba, b: Rgba| {
+            let lum = |c: Rgba| {
+                let (r, g, b, _) = c.floats();
+                [r, g, b]
+                    .iter()
+                    .map(|v| if *v <= 0.03928 { v / 12.92 } else { ((v + 0.055) / 1.055).powf(2.4) })
+                    .zip([0.2126, 0.7152, 0.0722])
+                    .map(|(v, w)| v * w)
+                    .sum::<f64>()
+            };
+            let (x, y) = (lum(a), lum(b));
+            (x.max(y) + 0.05) / (x.min(y) + 0.05)
+        };
+        let mut m = ThemeManager::new(None, Mode::Dark, None);
+        let mut failures = Vec::new();
+        for name in m.names() {
+            let Ok(doc) = m.document(&name) else { continue };
+            for mode in resolve::modes(&doc) {
+                let t = resolve::resolve_document(&doc, mode).unwrap();
+                let ratio = contrast(t.text.selection, t.background.selection);
+                let readable = name != "opencode" || ratio >= 4.5;
+                if t.background.selection.a != 255 || !readable {
+                    failures.push(format!("{name} {mode:?}: {ratio:.2}"));
+                }
+            }
+        }
+        // The system theme, from a terminal palette.
+        let colors = TerminalColors {
+            palette: ["#000000", "#cc0000", "#00cc00", "#cccc00", "#0000cc", "#cc00cc", "#00cccc", "#cccccc"].iter().map(|c| Some(c.to_string())).collect(),
+            default_foreground: Some("#dddddd".into()),
+            default_background: Some("#101010".into()),
+        };
+        let mut m = ThemeManager::new(Some("system"), Mode::Dark, None);
+        m.set_system_palette(Some(colors));
+        let t = &m.current;
+        let ratio = contrast(t.text.selection, t.background.selection);
+        if t.background.selection.a != 255 || ratio < 4.5 {
+            failures.push(format!("system: {ratio:.2}"));
+        }
+        assert_eq!(failures, Vec::<String>::new());
+    }
+
     #[test]
     fn syntax_fallback() {
         let t = opencode(Mode::Dark);

@@ -58,7 +58,7 @@ fn reasoning_follows_the_markdown_setting() {
     }
 }
 
-/// The open thought's rows: the reasoning bar, then the Markdown in `text.muted` (its table borders `#888888`).
+/// The open thought's rows: the reasoning bar, then the Markdown in `text.muted` (its table borders in `border.base`).
 #[test]
 fn reasoning_rows_are_markdown_in_the_reasoning_colors() {
     let mut a = app();

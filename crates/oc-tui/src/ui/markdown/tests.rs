@@ -166,7 +166,7 @@ fn style_at(lines: &[SLine], row: usize, text: &str) -> Style {
 }
 
 /// The styles 2.4.1 draws: setext headings in the heading style, rules in the Markdown color, quote bars in the
-/// `default` color with quote text in `markup.quote`, task boxes in the list color, `#888888` table borders and a
+/// `default` color with quote text in `markup.quote`, task boxes in the list color, table borders in `border.base` (2.4.3) and a
 /// header in the heading style, links as label + `(url)`, autolinks in the label style, escapes in `string.escape`,
 /// inline code in `markup.raw` without its background.
 #[test]
@@ -189,7 +189,8 @@ fn styles_follow_the_syntax_groups() {
     assert!(b.add_modifier.contains(Modifier::BOLD | Modifier::ITALIC));
     assert_eq!(out[7].text(), "- ☐ task");
     assert_eq!(style_at(&out, 7, "☐").fg, fg(t.markdown.list_item));
-    assert_eq!(style_at(&out, 9, "┌").fg, Some(TABLE_BORDER.tui()));
+    assert_eq!(style_at(&out, 9, "┌").fg, fg(t.border));
+    assert_eq!(style_at(&out, 11, "├").fg, fg(t.border));
     let h = style_at(&out, 10, "h");
     assert_eq!(h.fg, fg(t.markdown.heading));
     assert!(h.add_modifier.contains(Modifier::BOLD));
@@ -252,4 +253,17 @@ fn deep_nesting_and_long_streams_stay_bounded() {
     let _ = render(&pipes, 80, &o);
     let lists = format!("{}x", "- ".repeat(5000));
     let _ = render(&lists, 80, &o);
+}
+
+/// `markdown-table-border.test.tsx` (2.4.3): a reasoning table's grid lines take the theme's `border.base`, not the
+/// thinking syntax's muted text or OpenTUI's `#888888` fallback.
+#[test]
+fn reasoning_table_grid_lines_use_the_theme_border_color() {
+    let t = theme();
+    let st = SyntaxStyle::muted(&t);
+    let o = MdOpts { theme: &t, syntax: &st, conceal: true, fg: t.text.muted, streaming: false, links: None };
+    let out = render("| name | value |\n| --- | --- |\n| alpha | 1 |", 60, &o);
+    assert!(out.iter().any(|l| l.text().contains("alpha")));
+    assert_eq!(style_at(&out, 0, "┌").fg, Some(t.border.tui()));
+    assert_ne!(t.border, Rgba::rgb(0x88, 0x88, 0x88));
 }

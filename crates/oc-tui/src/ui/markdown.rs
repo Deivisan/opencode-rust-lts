@@ -1,11 +1,12 @@
 //! Markdown → styled lines: OpenTUI 0.9.4's `<markdown>` (`renderables/Markdown.ts` over the native engine) as
-//! opencode's `TextPart` and `ReasoningBody` use it (`tableOptions: { style: "grid", cellPaddingX: 1 }`).
+//! opencode's `TextPart` and `ReasoningBody` use it (`tableOptions: { style: "grid", cellPaddingX: 1, borderColor:
+//! theme.border.base }`).
 //!
 //! Top-level blocks are separated by one blank row. A paragraph or heading keeps its line breaks and wraps by word; a
 //! setext heading keeps its underline row. A block quote is a `│` bar (the `default` style's color) with its blocks a
 //! row apart, its text in `markup.quote`. A list's items are a marker column (`-`, or numbers aligned on their right,
 //! then a task box) and a content column; a loose list puts a row between items and between an item's blocks. A
-//! table fills the width (`widthMode: "full"`, proportional fitting), with `#888888` borders, a header in the heading
+//! table fills the width (`widthMode: "full"`, proportional fitting), with `border.base` borders, a header in the heading
 //! style and each column aligned as its delimiter row says. A rule is `─` in the Markdown color. Code blocks wrap by
 //! word and never show their fences.
 //!
@@ -64,9 +65,6 @@ impl<'a> SessionLinks<'a> {
         std::mem::take(&mut *self.used.borrow_mut())
     }
 }
-
-/// The table border color when the syntax has no `conceal` group (`resolveTableRenderableOptions`).
-const TABLE_BORDER: Rgba = Rgba::rgb(0x88, 0x88, 0x88);
 
 type Rows = Vec<Vec<Seg>>;
 
@@ -353,7 +351,8 @@ impl<'a> Lay<'a> {
         } else {
             allocate_proportional(&intrinsic, max_content, 1 + pad)
         };
-        let border = Style::default().fg(TABLE_BORDER.tui());
+        // `tableOptions.borderColor` (2.4.3): the theme's `border.base`.
+        let border = Style::default().fg(self.o.theme.border.tui());
         let rule = |l: &str, m: &str, r: &str| -> Vec<Seg> {
             let mut s = l.to_string();
             for (i, w) in widths.iter().enumerate() {
