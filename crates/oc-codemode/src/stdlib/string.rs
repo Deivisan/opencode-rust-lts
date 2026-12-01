@@ -59,7 +59,7 @@ fn str_arg(name: &str, args: &[Value], index: usize) -> JsResult<JsStr> {
 }
 
 fn num_arg(name: &str, args: &[Value], index: usize) -> JsResult<f64> {
-    Ok(coerce_to_number(&require_data(name, index, &arg(args, index))?))
+    coerce_to_number(&require_data(name, index, &arg(args, index))?)
 }
 
 fn opt_num(name: &str, args: &[Value], index: usize) -> JsResult<Option<f64>> {
@@ -1072,7 +1072,7 @@ fn substr(value: &JsStr, start: f64, length: Option<f64>) -> JsStr {
 fn from_code_point(args: &[Value]) -> JsResult<Value> {
     let mut out: Vec<u16> = Vec::with_capacity(args.len());
     for a in args {
-        let n = coerce_to_number(a);
+        let n = coerce_to_number(a)?;
         if n.fract() != 0.0 || !n.is_finite() || !(0.0..=1_114_111.0).contains(&n) {
             return Err(range_error("Arguments contain a value that is out of range of code points"));
         }
@@ -1103,7 +1103,7 @@ fn string_raw(rt: &Rt, site: Site, args: Vec<Value>) -> NResult {
     let Value::Object(raw) = raw else {
         return NResult::err(type_error("String.raw expects a template object with a raw array."));
     };
-    let count = tri!(get(&raw, &PropKey::str("length")).map(|l| coerce_to_integer(&l))).max(0.0);
+    let count = tri!(get(&raw, &PropKey::str("length")).and_then(|l| coerce_to_integer(&l))).max(0.0);
     tri!(check_array_length(count));
     let count = count as usize;
     // Each literal is followed by its substitution, except the last literal, or when substitutions run out.
@@ -1145,8 +1145,9 @@ pub fn string_global(rt: &Rt) -> Value {
         &string,
         vec![
             method("fromCharCode", 1, |_, _, _, args| {
-                let units: Vec<u16> = args.iter().map(|a| to_uint32(coerce_to_number(a)) as u16).collect();
-                NResult::ok(units_value(units))
+                let units: JsResult<Vec<u16>> =
+                    args.iter().map(|a| coerce_to_number(a).map(|n| to_uint32(n) as u16)).collect();
+                NResult::from(units.map(units_value))
             }),
             method("fromCodePoint", 1, |_, _, _, args| ready(from_code_point(&args))),
             method("raw", 1, |rt, site, _, args| string_raw(rt, site, args)),

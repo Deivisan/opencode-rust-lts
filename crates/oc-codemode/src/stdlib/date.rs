@@ -1206,7 +1206,7 @@ fn construct_date(rt: &Rt, site: Site, args: Vec<Value>, proto: Obj) -> NResult 
 /// ToNumber of a primitive (opaque values such as functions pass ToPrimitive unchanged and read as NaN).
 fn number_of(value: &Value) -> JsResult<f64> {
     match value {
-        Value::Object(_) | Value::Tool(_) => Ok(coerce_to_number(value)),
+        Value::Object(_) | Value::Tool(_) => coerce_to_number(value),
         other => to_number(other),
     }
 }

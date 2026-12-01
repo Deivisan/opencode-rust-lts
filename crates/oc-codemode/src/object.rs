@@ -671,7 +671,7 @@ pub fn reject_addition(target: &Obj, key: &str) -> JsResult<()> {
 }
 
 /// ToNumber for writes into a Uint8Array and array `length` (no program-defined methods).
-fn number_for_write(value: &Value) -> f64 {
+fn number_for_write(value: &Value) -> JsResult<f64> {
     crate::interp::coerce::coerce_to_number(value)
 }
 
@@ -690,7 +690,7 @@ fn write_element(target: &Obj, key: &PropKey, value: &Value) -> JsResult<Option<
     match &target.0.kind {
         ObjKind::Bytes(b) => {
             if let Some(at) = parse_array_index_key(key) {
-                b.set(at, to_uint8(number_for_write(value)));
+                b.set(at, to_uint8(number_for_write(value)?));
                 return Ok(Some(true));
             }
             Ok(None)
@@ -716,7 +716,7 @@ fn write_element(target: &Obj, key: &PropKey, value: &Value) -> JsResult<Option<
             }
             let length = match value {
                 Value::Number(n) => *n,
-                other => number_for_write(other),
+                other => number_for_write(other)?,
             };
             if !(length.fract() == 0.0 && length.is_finite()) || length < 0.0 {
                 return Err(crate::interp::errors::range_error("Invalid array length"));
@@ -1109,7 +1109,7 @@ fn define_element(target: &Obj, at: usize, current: Option<Slot>, desc: &Descrip
     if current.is_none() || desc.value.is_some() {
         let value = desc.value.clone().unwrap_or_default();
         match &target.0.kind {
-            ObjKind::Bytes(b) => b.set(at, to_uint8(number_for_write(&value))),
+            ObjKind::Bytes(b) => b.set(at, to_uint8(number_for_write(&value)?)),
             ObjKind::Array(a) => {
                 if at >= crate::interp::limits::MAX_ARRAY_LENGTH {
                     return Err(crate::interp::errors::range_error("Invalid array length"));
@@ -1136,7 +1136,7 @@ fn define_length(target: &Obj, desc: &Descriptor) -> JsResult<bool> {
         return Err(type_error("Making an array's length read-only is not supported; use Object.freeze."));
     }
     if let Some(value) = &desc.value {
-        let length = number_for_write(value);
+        let length = number_for_write(value)?;
         if length != target.array_len() as f64
             && write_element(target, &PropKey::str("length"), &Value::Number(length))? == Some(false)
         {

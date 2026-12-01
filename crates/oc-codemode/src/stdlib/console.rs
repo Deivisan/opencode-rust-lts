@@ -201,6 +201,8 @@ fn format_console_value(value: &Value, seen: &mut HashSet<usize>, depth: usize) 
         Value::Undefined => return "undefined".into(),
         Value::String(s) => return json_string(s),
         Value::Tool(_) => return "[opaque reference]".into(),
+        // 2.4.3: a BigInt shows as its literal.
+        Value::BigInt(n) => return format!("{n}n"),
         Value::Object(o) => o.clone(),
         other => return coerce_to_string(other).to_rust(),
     };

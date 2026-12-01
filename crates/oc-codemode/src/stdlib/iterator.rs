@@ -143,7 +143,7 @@ async fn flattenable(rt: &Rt, value: Value, name: &str, strings: bool, site: Sit
 }
 
 fn limit(value: &Value, name: &str) -> JsResult<f64> {
-    let count = coerce_to_number(value).trunc();
+    let count = coerce_to_number(value)?.trunc();
     if count.is_nan() || count < 0.0 {
         return Err(range_error(format!(
             "{} expects a non-negative count, received {}.",

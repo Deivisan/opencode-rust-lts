@@ -525,7 +525,7 @@ fn stringify(rt: &Rt, site: Site, args: Vec<Value>) -> NResult {
     };
     let rt = rt.clone();
     NResult::future(async move {
-        let json = to_json(&rt, arg(&args, 0), callback.as_ref(), site).await?;
+        let json = to_json(&rt, arg(&args, 0), callback.as_ref(), properties.as_deref(), site).await?;
         let Some(json) = json else { return Ok(Value::Undefined) };
         let json = match &properties {
             Some(p) => filter_properties(json, p),

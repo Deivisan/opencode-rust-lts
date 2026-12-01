@@ -22,7 +22,7 @@ pub fn coerce(rt: &Rt, site: Site, name: &str, args: Vec<Value>) -> NResult {
     }
     if name == "parseInt" {
         return with_primitives(rt, site, vec![Hint::String, Hint::Number], vec![raw, arg(&args, 1)], |p| {
-            Ok(Value::Number(number::parse_int(coerce_to_string(&p[0]).units(), coerce_to_number(&p[1]))))
+            Ok(Value::Number(number::parse_int(coerce_to_string(&p[0]).units(), coerce_to_number(&p[1])?)))
         });
     }
     let hint = if name == "String" || name == "parseFloat" { Hint::String } else { Hint::Number };
@@ -30,9 +30,13 @@ pub fn coerce(rt: &Rt, site: Site, name: &str, args: Vec<Value>) -> NResult {
     with_primitives(rt, site, vec![hint], vec![raw], move |p| {
         let v = &p[0];
         Ok(match name.as_str() {
-            "Number" => Value::Number(coerce_to_number(v)),
-            "isFinite" => Value::Bool(coerce_to_number(v).is_finite()),
-            "isNaN" => Value::Bool(coerce_to_number(v).is_nan()),
+            // `Number(10n)` is 10, unlike every other ToNumber of a BigInt (2.4.3).
+            "Number" => Value::Number(match v {
+                Value::BigInt(n) => crate::bigint::to_f64(n),
+                other => coerce_to_number(other)?,
+            }),
+            "isFinite" => Value::Bool(coerce_to_number(v)?.is_finite()),
+            "isNaN" => Value::Bool(coerce_to_number(v)?.is_nan()),
             "parseFloat" => Value::Number(number::parse_float(coerce_to_string(v).units())),
             _ => Value::String(coerce_to_string(v)),
         })

@@ -1,6 +1,7 @@
 //! Rust port of `@opencode/codemode`: a confined interpreter for a JavaScript subset that scripts host tools.
 
 pub mod ast;
+pub mod bigint;
 pub mod catalog;
 pub mod codemode;
 pub mod data;

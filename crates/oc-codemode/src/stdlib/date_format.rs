@@ -192,7 +192,7 @@ pub fn format(t: f64, method: &str, tags: &[String], options: &[Value]) -> JsRes
     match get("fractionalSecondDigits") {
         Value::Undefined => {}
         value => {
-            let n = coerce_to_number(&value).floor();
+            let n = coerce_to_number(&value)?.floor();
             if !(1.0..=3.0).contains(&n) {
                 return Err(range_error("fractionalSecondDigits is out of range"));
             }

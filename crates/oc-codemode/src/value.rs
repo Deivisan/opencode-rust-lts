@@ -1,4 +1,4 @@
-//! Program values: JS primitives (UTF-16 strings, f64 numbers), the two confined symbols, objects, and tool
+//! Program values: JS primitives (UTF-16 strings, f64 numbers, BigInts), the well-known symbols, objects, and tool
 //! references.
 
 use std::cell::RefCell;
@@ -202,6 +202,8 @@ pub enum Value {
     Number(f64),
     String(JsStr),
     Symbol(Sym),
+    /// A BigInt (2.4.3, psychoscript 0.3.0), at most [`crate::bigint::MAX_BITS`] bits.
+    BigInt(Rc<num_bigint::BigInt>),
     Object(Obj),
     Tool(ToolRef),
 }
@@ -215,6 +217,7 @@ impl fmt::Debug for Value {
             Value::Number(n) => write!(f, "{}", crate::number::to_string(*n)),
             Value::String(s) => write!(f, "{s:?}"),
             Value::Symbol(s) => write!(f, "{}", s.description()),
+            Value::BigInt(n) => write!(f, "{n}n"),
             Value::Object(o) => write!(f, "[object {}]", o.tag()),
             Value::Tool(t) => write!(f, "[tool {}]", t.path().join(".")),
         }
@@ -227,6 +230,9 @@ impl Value {
     }
     pub fn num(n: f64) -> Value {
         Value::Number(n)
+    }
+    pub fn bigint(n: num_bigint::BigInt) -> Value {
+        Value::BigInt(Rc::new(n))
     }
     pub fn is_nullish(&self) -> bool {
         matches!(self, Value::Undefined | Value::Null)
@@ -259,6 +265,7 @@ impl Value {
             Value::Bool(b) => *b,
             Value::Number(n) => !(*n == 0.0 || n.is_nan()),
             Value::String(s) => !s.is_empty(),
+            Value::BigInt(n) => !num_traits::Zero::is_zero(&**n),
             Value::Symbol(_) | Value::Object(_) | Value::Tool(_) => true,
         }
     }
@@ -270,6 +277,7 @@ impl Value {
             (Value::Number(a), Value::Number(b)) => a == b,
             (Value::String(a), Value::String(b)) => a == b,
             (Value::Symbol(a), Value::Symbol(b)) => a == b,
+            (Value::BigInt(a), Value::BigInt(b)) => a == b,
             (Value::Object(a), Value::Object(b)) => Obj::ptr_eq(a, b),
             (Value::Tool(a), Value::Tool(b)) => Rc::ptr_eq(&a.0, &b.0),
             _ => false,
@@ -303,6 +311,7 @@ impl Value {
             Value::Number(_) => "number",
             Value::String(_) => "string",
             Value::Symbol(_) => "symbol",
+            Value::BigInt(_) => "bigint",
             Value::Object(o) => {
                 if o.is_callable() {
                     "function"
@@ -409,6 +418,7 @@ pub enum MapKey {
     Number(u64),
     String(JsStr),
     Symbol(Sym),
+    BigInt(Rc<num_bigint::BigInt>),
     Ptr(usize),
 }
 
@@ -424,6 +434,7 @@ impl MapKey {
             }
             Value::String(s) => MapKey::String(s.clone()),
             Value::Symbol(s) => MapKey::Symbol(*s),
+            Value::BigInt(n) => MapKey::BigInt(n.clone()),
             Value::Object(o) => MapKey::Ptr(o.addr()),
             Value::Tool(t) => MapKey::Ptr(Rc::as_ptr(&t.0) as *const u8 as usize),
         }

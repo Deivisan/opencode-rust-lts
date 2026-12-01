@@ -136,8 +136,7 @@
     "writeUintLE"
    ],
    "toolCalls": []
-  },
-  "gap": "S9b: the BigInt read and write methods (readBigInt64LE, ...)"
+  }
  },
  {
   "code": "return Object.getOwnPropertyNames(Buffer).sort()",
@@ -5923,8 +5922,7 @@
     "function"
    ],
    "toolCalls": []
-  },
-  "gap": "S9b: the BigInt read and write methods (readBigUInt64LE, ...)"
+  }
  },
  {
   "code": "return Buffer.from(new Uint8Array([1, 2, 3]), 1, 1)",

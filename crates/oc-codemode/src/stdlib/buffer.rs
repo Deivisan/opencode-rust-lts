@@ -16,6 +16,7 @@ use crate::interp::function::{Method, NResult, NativeFn, arg, constructor, metho
 use crate::interp::globals::create_error_value;
 use crate::interp::{Rt, describe_value};
 use crate::number;
+use num_traits::ToPrimitive;
 use crate::object::{BytesData, HIDDEN, Obj, ObjKind, define, define_data, get_str, record, to_uint8};
 use crate::stdlib::bytes::encode_base64;
 use crate::value::{JsStr, Value};
@@ -238,6 +239,7 @@ enum Arg {
     Number(f64),
     String(JsStr),
     Symbol(String),
+    BigInt(Rc<num_bigint::BigInt>),
     Bytes(BytesData),
 }
 
@@ -249,8 +251,9 @@ fn argument(value: &Value) -> Arg {
         Value::Number(n) => Arg::Number(*n),
         Value::String(s) => Arg::String(s.clone()),
         Value::Symbol(s) => Arg::Symbol(s.description().to_string()),
+        Value::BigInt(n) => Arg::BigInt(n.clone()),
         Value::Object(o) if o.bytes().is_some() => Arg::Bytes(o.bytes().unwrap().clone()),
-        other => Arg::Number(coerce_to_number(other)),
+        other => Arg::Number(crate::interp::coerce::coerce_to_number_lossy(other)),
     }
 }
 
@@ -263,6 +266,9 @@ fn to_number(value: &Arg) -> JsResult<f64> {
         Arg::Number(n) => *n,
         Arg::String(s) => number::string_to_number(s.units()),
         Arg::Symbol(_) => return Err(type_error("Cannot convert a symbol to a number")),
+        Arg::BigInt(_) => {
+            return Err(fail(ErrorType::TypeError, "Conversion from 'BigInt' to 'number' is not allowed.", None));
+        }
         Arg::Bytes(b) => number::string_to_number(utf8_text(&b.to_vec()).units()),
     })
 }
@@ -279,6 +285,7 @@ fn specific_type(value: &Arg) -> String {
         Arg::Bool(b) => format!("type boolean ({b})"),
         Arg::Number(n) => format!("type number ({})", number::to_string(*n)),
         Arg::Symbol(d) => format!("type symbol ({d})"),
+        Arg::BigInt(n) => format!("type bigint ({n}n)"),
         Arg::Bytes(_) => "an instance of Buffer".into(),
         Arg::String(s) => {
             let mut text = s.to_rust();
@@ -290,12 +297,8 @@ fn specific_type(value: &Arg) -> String {
     }
 }
 
-/// Node's numbers in "Received ...": integers past 2^32 with `_` separators.
-fn received_number(n: f64) -> String {
-    let text = number_text(n);
-    if n.fract() != 0.0 || n.abs() <= 4_294_967_296.0 || !n.is_finite() {
-        return text;
-    }
+/// Node's `addNumericalSeparator`: digits grouped by three with `_`.
+fn numerical_separator(text: &str) -> String {
     let (sign, digits) = text.split_at(if text.starts_with('-') { 1 } else { 0 });
     let mut out = String::new();
     for (i, c) in digits.chars().enumerate() {
@@ -307,9 +310,29 @@ fn received_number(n: f64) -> String {
     format!("{sign}{out}")
 }
 
+/// Node's numbers in "Received ...": integers past 2^32 with `_` separators.
+fn received_number(n: f64) -> String {
+    let text = number_text(n);
+    if n.fract() != 0.0 || n.abs() <= 4_294_967_296.0 || !n.is_finite() {
+        return text;
+    }
+    numerical_separator(&text)
+}
+
+/// Node's BigInts in "Received ...": past 2^32 with `_` separators, and an `n`.
+fn received_bigint(n: &num_bigint::BigInt) -> String {
+    let text = n.to_string();
+    if *n.magnitude() > num_bigint::BigUint::from(1u64 << 32) {
+        format!("{}n", numerical_separator(&text))
+    } else {
+        format!("{text}n")
+    }
+}
+
 fn received(value: &Arg) -> String {
     match value {
         Arg::Number(n) => received_number(*n),
+        Arg::BigInt(n) => received_bigint(n),
         Arg::String(s) => format!("'{}'", s.to_rust()),
         other => specific_type(other).trim_start_matches("type ").to_string(),
     }
@@ -556,6 +579,58 @@ fn write_number(name: &str, buf: &BytesData, args: &[Arg]) -> JsResult<Value> {
     }
     write_bytes(buf, start, &bytes);
     Ok(Value::Number((start + size) as f64))
+}
+
+/// `readBigInt64LE`/`readBigUInt64BE`/... (and the `Uint` spellings): 8 bytes at `offset` as a BigInt.
+fn read_bigint(name: &str, buf: &BytesData, args: &[Arg]) -> JsResult<Value> {
+    let bytes = view(buf);
+    let len = bytes.len();
+    let offset = offset_or_zero(args.first());
+    let n = number_arg(&offset, "offset")?;
+    let start = match (index(n, len), index(n + 7.0, len)) {
+        (Some(i), Some(_)) => i,
+        _ => return Err(bounds_error(&offset, len as f64 - 8.0, None)),
+    };
+    let mut chunk: [u8; 8] = bytes[start..start + 8].try_into().unwrap();
+    if name.ends_with("BE") {
+        chunk.reverse();
+    }
+    let value = if name.starts_with("readBigInt") {
+        num_bigint::BigInt::from(i64::from_le_bytes(chunk))
+    } else {
+        num_bigint::BigInt::from(u64::from_le_bytes(chunk))
+    };
+    Ok(Value::bigint(value))
+}
+
+/// `writeBigInt64LE`/`writeBigUInt64BE`/... (and the `Uint` spellings): a BigInt as 8 bytes at `offset`, as Bun checks
+/// them (the value's type, then its range, then the offset).
+fn write_bigint(name: &str, buf: &BytesData, args: &[Arg]) -> JsResult<Value> {
+    let signed = name.starts_with("writeBigInt");
+    let value = match arg_at(args, 0) {
+        Arg::BigInt(n) => n,
+        other => return Err(invalid_type("value", "of type bigint", &other)),
+    };
+    let bits = if signed {
+        let fits = value.to_i64();
+        if fits.is_none() {
+            return Err(out_of_range("value", ">= -(2n ** 63n) and < 2n ** 63n", &Arg::BigInt(value)));
+        }
+        fits.unwrap() as u64
+    } else {
+        match value.to_u64() {
+            Some(bits) => bits,
+            None => return Err(out_of_range("value", ">= 0n and < 2n ** 64n", &Arg::BigInt(value))),
+        }
+    };
+    let offset = offset_or_zero(args.get(1));
+    let start = check_bounds(&offset, buf.length, 7)?;
+    let mut bytes = bits.to_le_bytes();
+    if name.ends_with("BE") {
+        bytes.reverse();
+    }
+    write_bytes(buf, start, &bytes);
+    Ok(Value::Number((start + 8) as f64))
 }
 
 /// A number's low 64 bits as JS integer conversion gives them (NaN and infinities are 0).
@@ -1033,20 +1108,25 @@ fn host_method(name: &str, buf: &BytesData, args: &[Arg]) -> JsResult<Out> {
             swap(buf, name[4..].parse::<usize>().unwrap() / 8)?;
             return Ok(Out::This);
         }
+        n if n.starts_with("readBig") => read_bigint(n, buf, args)?,
+        n if n.starts_with("writeBig") => write_bigint(n, buf, args)?,
         n if n.starts_with("read") => read_number(n, buf, args)?,
         n => write_number(n, buf, args)?,
     }))
 }
 
-// Read and write methods that take only numbers, delegated to the host Buffer as is.
+// Read and write methods that take only numbers (or BigInts, for the 64-bit ones, 2.4.3), delegated to the host
+// Buffer as is.
 const NUMERIC: &[&str] = &[
     "readUInt8", "readUint8", "readInt8", "readUInt16LE", "readUint16LE", "readUInt16BE", "readUint16BE", "readInt16LE",
     "readInt16BE", "readUInt32LE", "readUint32LE", "readUInt32BE", "readUint32BE", "readInt32LE", "readInt32BE",
     "readFloatLE", "readFloatBE", "readDoubleLE", "readDoubleBE", "readUIntLE", "readUintLE", "readUIntBE", "readUintBE", "readIntLE", "readIntBE",
+    "readBigInt64LE", "readBigInt64BE", "readBigUInt64LE", "readBigUint64LE", "readBigUInt64BE", "readBigUint64BE",
     "writeUInt8", "writeUint8", "writeInt8", "writeUInt16LE", "writeUint16LE", "writeUInt16BE", "writeUint16BE",
     "writeInt16LE", "writeInt16BE", "writeUInt32LE", "writeUint32LE", "writeUInt32BE", "writeUint32BE", "writeInt32LE",
     "writeInt32BE", "writeFloatLE", "writeFloatBE", "writeDoubleLE", "writeDoubleBE", "writeUIntLE", "writeUintLE", "writeUIntBE",
-    "writeUintBE", "writeIntLE", "writeIntBE", "swap16", "swap32", "swap64",
+    "writeUintBE", "writeIntLE", "writeIntBE", "writeBigInt64LE", "writeBigInt64BE", "writeBigUInt64LE",
+    "writeBigUint64LE", "writeBigUInt64BE", "writeBigUint64BE", "swap16", "swap32", "swap64",
 ];
 
 // --- The global ---
@@ -1125,7 +1205,7 @@ fn copy_bytes_from(bytes: &[u8], offset: &Value, length: &Value) -> JsResult<Vec
 fn num(value: &Value) -> JsResult<f64> {
     match value {
         Value::Symbol(_) => Err(type_error("Cannot convert a symbol to a number")),
-        other => Ok(coerce_to_number(other)),
+        other => coerce_to_number(other),
     }
 }
 
@@ -1189,7 +1269,8 @@ pub fn buffer_global(rt: &Rt) -> Value {
         &ctor,
         vec![
             method("of", 0, |rt, _, _, args| {
-                NResult::ok(buffer_value(rt, args.iter().map(|v| to_uint8(coerce_to_number(v))).collect()))
+                let bytes: JsResult<Vec<u8>> = args.iter().map(|v| coerce_to_number(v).map(to_uint8)).collect();
+                NResult::from(bytes.map(|bytes| buffer_value(rt, bytes)))
             }),
             method("copyBytesFrom", 3, |rt, _, _, args| {
                 let view = arg(&args, 0);

@@ -72,8 +72,8 @@ fn wrap_dense(rt: &Rt, items: Vec<Value>) -> Value {
 }
 
 /// `optNumber`: ToIntegerOrInfinity, keeping `undefined` absent.
-fn opt_number(value: &Value) -> Option<f64> {
-    if value.is_undefined() { None } else { Some(coerce_to_integer(value)) }
+fn opt_number(value: &Value) -> JsResult<Option<f64>> {
+    if value.is_undefined() { Ok(None) } else { coerce_to_integer(value).map(Some) }
 }
 
 /// A relative index clamped to `0..=len` (slice, fill, splice, copyWithin).
@@ -113,7 +113,7 @@ fn array_like_source(source: &Value) -> JsResult<(usize, Obj)> {
     if let Value::Object(o) = source
         && !o.is_promise()
     {
-        let length = coerce_to_integer(&get_str(o, "length")?).max(0.0);
+        let length = coerce_to_integer(&get_str(o, "length")?)?.max(0.0);
         check_array_length(length)?;
         return Ok((length as usize, o.clone()));
     }
@@ -447,7 +447,7 @@ pub fn array_global(rt: &Rt) -> Value {
         method("includes", 1, |_, _, this, args| {
             let target = tri!(this_array(&this, "includes"));
             let needle = arg(&args, 0);
-            let from = opt_number(&arg(&args, 1)).unwrap_or(0.0);
+            let from = tri!(opt_number(&arg(&args, 1))).unwrap_or(0.0);
             NResult::ok(read_items(&target, |items| {
                 let len = items.len();
                 if len == 0 || from == f64::INFINITY {
@@ -463,7 +463,7 @@ pub fn array_global(rt: &Rt) -> Value {
         method("indexOf", 1, |_, _, this, args| {
             let target = tri!(this_array(&this, "indexOf"));
             let needle = arg(&args, 0);
-            let from = opt_number(&arg(&args, 1)).unwrap_or(0.0);
+            let from = tri!(opt_number(&arg(&args, 1))).unwrap_or(0.0);
             NResult::ok(read_items(&target, |items| {
                 let len = items.len();
                 if len == 0 || from == f64::INFINITY {
@@ -484,7 +484,7 @@ pub fn array_global(rt: &Rt) -> Value {
             let target = tri!(this_array(&this, "lastIndexOf"));
             let needle = arg(&args, 0);
             // An explicit undefined is a fromIndex of 0, unlike omitting it.
-            let from = if args.len() < 2 { None } else { Some(opt_number(&arg(&args, 1)).unwrap_or(0.0)) };
+            let from = if args.len() < 2 { None } else { Some(tri!(opt_number(&arg(&args, 1))).unwrap_or(0.0)) };
             NResult::ok(read_items(&target, |items| {
                 let len = items.len();
                 if len == 0 {
@@ -512,7 +512,7 @@ pub fn array_global(rt: &Rt) -> Value {
         }),
         method("at", 1, |_, _, this, args| {
             let target = tri!(this_array(&this, "at"));
-            let n = opt_number(&arg(&args, 0)).unwrap_or(0.0);
+            let n = tri!(opt_number(&arg(&args, 0))).unwrap_or(0.0);
             NResult::ok(read_items(&target, |items| {
                 let len = items.len() as f64;
                 let k = if n >= 0.0 { n } else { len + n };
@@ -521,8 +521,8 @@ pub fn array_global(rt: &Rt) -> Value {
         }),
         method("slice", 2, |rt, _, this, args| {
             let target = tri!(this_array(&this, "slice"));
-            let start = opt_number(&arg(&args, 0));
-            let end = opt_number(&arg(&args, 1));
+            let start = tri!(opt_number(&arg(&args, 0)));
+            let end = tri!(opt_number(&arg(&args, 1)));
             let sliced = read_items(&target, |items| {
                 let len = items.len();
                 let from = relative(start.unwrap_or(0.0), len);
@@ -553,7 +553,7 @@ pub fn array_global(rt: &Rt) -> Value {
         }),
         method("flat", 0, |rt, _, this, args| {
             let target = tri!(this_array(&this, "flat"));
-            let depth = opt_number(&arg(&args, 0)).unwrap_or(1.0);
+            let depth = tri!(opt_number(&arg(&args, 0))).unwrap_or(1.0);
             let mut out = Vec::new();
             tri!(flatten(&items_of(&target), depth, &mut out));
             tri!(check_array_length(out.len() as f64));
@@ -615,7 +615,7 @@ pub fn array_global(rt: &Rt) -> Value {
         method("with", 2, |rt, _, this, args| {
             let target = tri!(this_array(&this, "with"));
             let mut copied = dense_of(&target);
-            let index = opt_number(&arg(&args, 0)).unwrap_or(0.0);
+            let index = tri!(opt_number(&arg(&args, 0))).unwrap_or(0.0);
             let len = copied.len() as f64;
             let resolved = if index < 0.0 { len + index } else { index };
             if resolved < 0.0 || resolved >= len {
@@ -664,12 +664,12 @@ pub fn array_global(rt: &Rt) -> Value {
         method("splice", 2, |rt, _, this, args| {
             let target = tri!(this_array(&this, "splice"));
             let length = target.array_len();
-            let start = opt_number(&arg(&args, 0)).unwrap_or(0.0);
+            let start = tri!(opt_number(&arg(&args, 0))).unwrap_or(0.0);
             let from = relative(start, length);
             let delete_count = if args.len() == 1 {
                 length - from
             } else {
-                opt_number(&arg(&args, 1)).unwrap_or(0.0).max(0.0).min((length - from) as f64) as usize
+                tri!(opt_number(&arg(&args, 1))).unwrap_or(0.0).max(0.0).min((length - from) as f64) as usize
             };
             let inserted: Vec<Value> = args.get(2..).map(|s| s.to_vec()).unwrap_or_default();
             for item in &inserted {
@@ -690,11 +690,11 @@ pub fn array_global(rt: &Rt) -> Value {
             if args.is_empty() {
                 return NResult::ok(wrap_dense(rt, copied));
             }
-            let start = opt_number(&arg(&args, 0)).unwrap_or(0.0);
+            let start = tri!(opt_number(&arg(&args, 0))).unwrap_or(0.0);
             if args.len() == 1 {
                 splice_list(&mut copied, start, None, Vec::new());
             } else {
-                let count = opt_number(&arg(&args, 1)).unwrap_or(0.0);
+                let count = tri!(opt_number(&arg(&args, 1))).unwrap_or(0.0);
                 splice_list(&mut copied, start, Some(count), args[2..].to_vec());
             }
             NResult::ok(wrap_dense(rt, copied))
@@ -704,8 +704,8 @@ pub fn array_global(rt: &Rt) -> Value {
             tri!(mutable(&target, None));
             let value = arg(&args, 0);
             tri!(reject_circular_insertion(&target, &value, "Array.fill result"));
-            let start = opt_number(&arg(&args, 1));
-            let end = opt_number(&arg(&args, 2));
+            let start = tri!(opt_number(&arg(&args, 1)));
+            let end = tri!(opt_number(&arg(&args, 2)));
             with_items(&target, |items| {
                 let len = items.len();
                 let from = relative(start.unwrap_or(0.0), len);
@@ -719,9 +719,9 @@ pub fn array_global(rt: &Rt) -> Value {
         method("copyWithin", 2, |_, _, this, args| {
             let target = tri!(this_array(&this, "copyWithin"));
             tri!(mutable(&target, None));
-            let to = opt_number(&arg(&args, 0)).unwrap_or(0.0);
-            let start = opt_number(&arg(&args, 1)).unwrap_or(0.0);
-            let end = opt_number(&arg(&args, 2));
+            let to = tri!(opt_number(&arg(&args, 0))).unwrap_or(0.0);
+            let start = tri!(opt_number(&arg(&args, 1))).unwrap_or(0.0);
+            let end = tri!(opt_number(&arg(&args, 2)));
             with_items(&target, |items| {
                 let len = items.len();
                 let to = relative(to, len);

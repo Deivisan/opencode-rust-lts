@@ -137,7 +137,12 @@ fn literal(node: &Lit) -> JsResult<Value> {
         LitValue::Bool(b) => Value::Bool(*b),
         LitValue::Number(n) => Value::Number(*n),
         LitValue::String(s) => Value::String(JsStr::from_rc(s.clone())),
-        LitValue::BigInt(_) => return Err(type_error_at("BigInt literals are not supported.", node.loc)),
+        LitValue::BigInt(digits) => {
+            let Some(n) = crate::bigint::literal_within_limit(digits) else {
+                return Err(range_error_at("Maximum BigInt size exceeded", node.loc));
+            };
+            Value::bigint(n)
+        }
         LitValue::Regex { .. } => return Err(unsupported_syntax("RegExpLiteral", node.loc)),
     })
 }
@@ -1415,7 +1420,7 @@ impl Frame {
             crate::ast::PropKey::Lit(l) => Ok(PropKey::Str(match &l.value {
                 LitValue::String(s) => JsStr::from_rc(s.clone()),
                 LitValue::Number(n) => JsStr::from(crate::number::to_string(*n)),
-                LitValue::BigInt(b) => JsStr::from(&**b),
+                LitValue::BigInt(b) => JsStr::from(crate::bigint::literal(b).to_string()),
                 LitValue::Bool(b) => JsStr::from(if *b { "true" } else { "false" }),
                 LitValue::Null => JsStr::from("null"),
                 LitValue::Regex { pattern, flags } => JsStr::from(format!("/{pattern}/{flags}")),
@@ -2347,6 +2352,11 @@ impl Frame {
         if super::references::is_opaque(&operand) {
             return Err(invalid_data_at("Unary operators require data values.", node));
         }
+        // Unary plus is ToNumber, which a BigInt refuses; `-` and `~` keep one.
+        if let (Value::BigInt(n), UnaryOp::Minus | UnaryOp::BitNot) = (&operand, op) {
+            let result = if op == UnaryOp::Minus { Ok(-&**n) } else { crate::bigint::not(n) };
+            return result.map(Value::bigint).map_err(|e| locate(e, Some(node)));
+        }
         let n = to_number_at(&operand, node)?;
         Ok(Value::Number(match op {
             UnaryOp::Plus => n,
@@ -2434,13 +2444,19 @@ impl Frame {
     }
 
     async fn update(&self, env: &Env, op: UpdateOp, prefix: bool, argument: &Expr, _node: Loc) -> JsResult<Value> {
-        let increment = if op == UpdateOp::Increment { 1.0 } else { -1.0 };
+        let increment = if op == UpdateOp::Increment { 1 } else { -1 };
         let symbol = if op == UpdateOp::Increment { "++" } else { "--" };
-        let operand = move |current: &Value, loc: Loc| -> JsResult<f64> {
+        // ToNumeric, then the step: a BigInt stays one (and may pass the size limit).
+        let operand = move |current: &Value, loc: Loc| -> JsResult<(Value, Value)> {
             if super::references::is_opaque(current) {
                 return Err(invalid_data_at(format!("'{symbol}' requires a data value."), loc));
             }
-            to_number_at(current, loc)
+            if let Value::BigInt(n) = current {
+                let next = crate::bigint::step(n, increment).map_err(|e| locate(e, Some(loc)))?;
+                return Ok((current.clone(), Value::bigint(next)));
+            }
+            let before = to_number_at(current, loc)?;
+            Ok((Value::Number(before), Value::Number(before + increment as f64)))
         };
         match argument {
             Expr::Ident(i) => {
@@ -2450,19 +2466,18 @@ impl Frame {
                 } else {
                     current
                 };
-                let before = operand(&current, i.loc)?;
-                let next = before + increment;
-                self.assign_var(env, &i.name, Value::Number(next), i.loc)?;
-                Ok(Value::Number(if prefix { next } else { before }))
+                let (before, next) = operand(&current, i.loc)?;
+                self.assign_var(env, &i.name, next.clone(), i.loc)?;
+                Ok(if prefix { next } else { before })
             }
             Expr::Member(m) => {
                 let loc = m.loc;
                 self.modify_member(env, m, true, move |current| {
                     Box::pin(async move {
                         let primitive = self.to_primitive_at(&current, Hint::Number, loc).await?;
-                        let value = operand(&primitive, loc)?;
-                        let next = value + increment;
-                        Ok((true, Value::Number(next), Value::Number(if prefix { next } else { value })))
+                        let (before, next) = operand(&primitive, loc)?;
+                        let result = if prefix { next.clone() } else { before };
+                        Ok((true, next, result))
                     })
                 })
                 .await
@@ -2904,26 +2919,64 @@ fn loosely_equal(lhs: &Value, rhs: &Value, node: Loc) -> JsResult<bool> {
 }
 
 fn primitive_loose_equal(a: &Value, b: &Value) -> bool {
+    let number = |v: &Value| coerce_to_number(v).unwrap_or(f64::NAN);
     match (a, b) {
         (Value::Undefined | Value::Null, Value::Undefined | Value::Null) => true,
         (Value::Undefined | Value::Null, _) | (_, Value::Undefined | Value::Null) => false,
-        (Value::Number(x), Value::String(_)) => *x == coerce_to_number(b),
-        (Value::String(_), Value::Number(y)) => coerce_to_number(a) == *y,
-        (Value::Bool(_), _) => primitive_loose_equal(&Value::Number(coerce_to_number(a)), b),
-        (_, Value::Bool(_)) => primitive_loose_equal(a, &Value::Number(coerce_to_number(b))),
+        (Value::Number(x), Value::String(_)) => *x == number(b),
+        (Value::String(_), Value::Number(y)) => number(a) == *y,
+        // A BigInt equals the number or string that spells the same integer, exactly.
+        (Value::BigInt(x), Value::Number(y)) | (Value::Number(y), Value::BigInt(x)) => {
+            crate::bigint::compare_number(x, *y) == Some(std::cmp::Ordering::Equal)
+        }
+        (Value::BigInt(x), Value::String(t)) | (Value::String(t), Value::BigInt(x)) => {
+            matches!(crate::bigint::spelled(t.units()), crate::bigint::Spelled::Int(y) if **x == y)
+        }
+        (Value::Bool(_), _) => primitive_loose_equal(&Value::Number(number(a)), b),
+        (_, Value::Bool(_)) => primitive_loose_equal(a, &Value::Number(number(b))),
         _ => a.strict_equals(b),
     }
 }
 
-/// Binary operators on primitives (or opaque values, which only the identity operators accept).
-/// ToNumber on a primitive operand, which a symbol refuses as the host does.
+/// ToNumber on a primitive operand, which a symbol and a BigInt refuse as the host does.
 fn to_number_at(value: &Value, node: Loc) -> JsResult<f64> {
     match value {
         Value::Symbol(_) => Err(type_error_at("Cannot convert a symbol to a number", node)),
-        other => Ok(coerce_to_number(other)),
+        other => coerce_to_number(other).map_err(|e| locate(e, Some(node))),
     }
 }
 
+/// The BigInt operator for a numeric binary operator, if it has one.
+fn bigint_op(op: BinaryOp) -> Option<crate::bigint::Op> {
+    use crate::bigint::Op;
+    Some(match op {
+        BinaryOp::Add => Op::Add,
+        BinaryOp::Sub => Op::Sub,
+        BinaryOp::Mul => Op::Mul,
+        BinaryOp::Div => Op::Div,
+        BinaryOp::Mod => Op::Mod,
+        BinaryOp::Exp => Op::Exp,
+        BinaryOp::BitAnd => Op::BitAnd,
+        BinaryOp::BitOr => Op::BitOr,
+        BinaryOp::BitXor => Op::BitXor,
+        BinaryOp::Shl => Op::Shl,
+        BinaryOp::Shr => Op::Shr,
+        _ => return None,
+    })
+}
+
+// BigInt arithmetic: both operands must be BigInts (2.4.3, psychoscript 0.3.0).
+fn apply_bigint_operator(op: BinaryOp, lhs: &Value, rhs: &Value, node: Loc) -> JsResult<Value> {
+    let (Value::BigInt(a), Value::BigInt(b)) = (lhs, rhs) else {
+        return Err(type_error_at("Cannot mix BigInt and other types, use explicit conversions.", node));
+    };
+    let Some(op) = bigint_op(op) else {
+        return Err(type_error_at("BigInts have no unsigned right shift, use >> instead.", node));
+    };
+    crate::bigint::apply(op, a, b).map(Value::bigint).map_err(|e| locate(e, Some(node)))
+}
+
+/// Binary operators on primitives (or opaque values, which only the identity operators accept).
 pub fn apply_binary_operator(op: BinaryOp, lhs: &Value, rhs: &Value, node: Loc) -> JsResult<Value> {
     use BinaryOp::*;
     match op {
@@ -2942,16 +2995,22 @@ pub fn apply_binary_operator(op: BinaryOp, lhs: &Value, rhs: &Value, node: Loc) 
     if super::references::is_opaque(lhs) || super::references::is_opaque(rhs) {
         return Err(invalid_data_at("Binary operators require data values.", node));
     }
+    let text = matches!(lhs, Value::String(_)) || matches!(rhs, Value::String(_));
+    if (matches!(lhs, Value::BigInt(_)) || matches!(rhs, Value::BigInt(_)))
+        && matches!(op, Add | Sub | Mul | Div | Mod | Exp | BitAnd | BitOr | BitXor | Shl | Shr | UShr)
+        && !(op == Add && text)
+    {
+        return apply_bigint_operator(op, lhs, rhs, node);
+    }
     // The host's ToString and ToNumber refuse a symbol.
     if matches!(lhs, Value::Symbol(_)) || matches!(rhs, Value::Symbol(_)) {
-        let text = op == Add && (matches!(lhs, Value::String(_)) || matches!(rhs, Value::String(_)));
-        let what = if text { "string" } else { "number" };
+        let what = if op == Add && text { "string" } else { "number" };
         return Err(type_error_at(format!("Cannot convert a symbol to a {what}"), node));
     }
-    let num = |v: &Value| coerce_to_number(v);
+    let num = |v: &Value| coerce_to_number(v).unwrap_or(f64::NAN);
     Ok(match op {
         Add => {
-            if matches!(lhs, Value::String(_)) || matches!(rhs, Value::String(_)) {
+            if text {
                 let l = coerce_to_string(lhs);
                 let r = coerce_to_string(rhs);
                 check_string_length(l.len() + r.len())?;
@@ -2981,7 +3040,28 @@ pub fn apply_binary_operator(op: BinaryOp, lhs: &Value, rhs: &Value, node: Loc) 
     })
 }
 
+/// A relational operand as JS compares it with a BigInt: a BigInt, a number, or a string read as a BigInt.
+enum Numeric {
+    Big(num_bigint::BigInt),
+    Number(f64),
+}
+
+fn bigint_operand(value: &Value) -> Numeric {
+    match value {
+        Value::BigInt(n) => Numeric::Big((**n).clone()),
+        Value::String(s) => match crate::bigint::spelled(s.units()) {
+            crate::bigint::Spelled::Int(n) => Numeric::Big(n),
+            crate::bigint::Spelled::Infinite(negative) => {
+                Numeric::Number(if negative { f64::NEG_INFINITY } else { f64::INFINITY })
+            }
+            crate::bigint::Spelled::NaN => Numeric::Number(f64::NAN),
+        },
+        other => Numeric::Number(coerce_to_number(other).unwrap_or(f64::NAN)),
+    }
+}
+
 fn compare(op: BinaryOp, lhs: &Value, rhs: &Value) -> bool {
+    use std::cmp::Ordering;
     if let (Value::String(a), Value::String(b)) = (lhs, rhs) {
         return match op {
             BinaryOp::Lt => a < b,
@@ -2990,7 +3070,22 @@ fn compare(op: BinaryOp, lhs: &Value, rhs: &Value) -> bool {
             _ => a >= b,
         };
     }
-    let (a, b) = (coerce_to_number(lhs), coerce_to_number(rhs));
+    if matches!(lhs, Value::BigInt(_)) || matches!(rhs, Value::BigInt(_)) {
+        let ordering = match (bigint_operand(lhs), bigint_operand(rhs)) {
+            (Numeric::Big(a), Numeric::Big(b)) => Some(a.cmp(&b)),
+            (Numeric::Big(a), Numeric::Number(b)) => crate::bigint::compare_number(&a, b),
+            (Numeric::Number(a), Numeric::Big(b)) => crate::bigint::compare_number(&b, a).map(Ordering::reverse),
+            (Numeric::Number(a), Numeric::Number(b)) => a.partial_cmp(&b),
+        };
+        return match (op, ordering) {
+            (_, None) => false,
+            (BinaryOp::Lt, Some(o)) => o == Ordering::Less,
+            (BinaryOp::LtEq, Some(o)) => o != Ordering::Greater,
+            (BinaryOp::Gt, Some(o)) => o == Ordering::Greater,
+            (_, Some(o)) => o != Ordering::Less,
+        };
+    }
+    let (a, b) = (coerce_to_number(lhs).unwrap_or(f64::NAN), coerce_to_number(rhs).unwrap_or(f64::NAN));
     match op {
         BinaryOp::Lt => a < b,
         BinaryOp::LtEq => a <= b,

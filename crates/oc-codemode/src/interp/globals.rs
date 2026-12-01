@@ -196,7 +196,7 @@ fn list_from_array_like(value: &Value) -> JsResult<Vec<Value>> {
         Value::Undefined | Value::Null => Ok(Vec::new()),
         Value::Object(o) if o.is_array() => Ok(o.array_values()),
         Value::Object(o) => {
-            let length = coerce_to_integer(&get_str(o, "length")?).max(0.0);
+            let length = coerce_to_integer(&get_str(o, "length")?)?.max(0.0);
             check_array_length(length)?;
             let mut out = Vec::new();
             for i in 0..length as usize {
@@ -373,6 +373,7 @@ pub const GLOBAL_NAMES: &[&str] = &[
     "Symbol",
     "Iterator",
     "Number",
+    "BigInt",
     "String",
     "Boolean",
     "parseInt",
@@ -463,6 +464,7 @@ pub fn globals(rt: &Rt) -> Vec<(&'static str, Value)> {
             "Symbol" => symbol_global(rt),
             "Iterator" => stdlib::iterator::iterator_globals(rt),
             "Number" => stdlib::number::number_global(rt),
+            "BigInt" => stdlib::number::bigint_global(rt),
             "String" => stdlib::string::string_global(rt),
             "Boolean" => stdlib::number::boolean_global(rt),
             "parseInt" => stdlib::value::coercion(rt, "parseInt", 2),

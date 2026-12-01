@@ -26,27 +26,42 @@ pub fn json_number(n: f64) -> Json {
     Number::from_f64(n).map(Json::Number).unwrap_or(Json::Null)
 }
 
-/// What `JSON.stringify` would serialize for a program value, as host JSON.
-pub async fn to_json(rt: &Rt, value: Value, replacer: Option<&Callback>, site: Site) -> JsResult<Option<Json>> {
-    walk(rt, value, replacer, false, site).await
+/// What `JSON.stringify` would serialize for a program value, as host JSON. With `properties` (a replacer array),
+/// the walk visits only those keys of an object.
+pub async fn to_json(
+    rt: &Rt,
+    value: Value,
+    replacer: Option<&Callback>,
+    properties: Option<&[String]>,
+    site: Site,
+) -> JsResult<Option<Json>> {
+    walk(rt, value, replacer, properties, false, site).await
 }
 
 /// The host boundary: `to_json`, plus what a program most likely meant when a value cannot be JSON.
 pub async fn to_boundary(rt: &Rt, value: Value, site: Site) -> JsResult<Option<Json>> {
-    walk(rt, value, None, true, site).await
+    walk(rt, value, None, None, true, site).await
 }
 
 struct Walk<'a> {
     rt: &'a Rt,
     replacer: Option<&'a Callback>,
+    properties: Option<&'a [String]>,
     boundary: bool,
     site: Site,
     stack: HashSet<usize>,
 }
 
-async fn walk(rt: &Rt, value: Value, replacer: Option<&Callback>, boundary: bool, site: Site) -> JsResult<Option<Json>> {
+async fn walk(
+    rt: &Rt,
+    value: Value,
+    replacer: Option<&Callback>,
+    properties: Option<&[String]>,
+    boundary: bool,
+    site: Site,
+) -> JsResult<Option<Json>> {
     let holder = record(&rt.builtins.object, vec![("", value)]);
-    let mut w = Walk { rt, replacer, boundary, site, stack: HashSet::new() };
+    let mut w = Walk { rt, replacer, properties, boundary, site, stack: HashSet::new() };
     w.visit(holder, PropKey::str(""), 0).await
 }
 
@@ -81,6 +96,16 @@ impl Walk<'_> {
                         settled
                     }
                 }
+                // A BigInt serializes only through a program's `BigInt.prototype.toJSON` (2.4.3).
+                Value::BigInt(_) => {
+                    let proto = &self.rt.builtins.bigint;
+                    let to_json = crate::object::get_with_receiver(proto, &PropKey::str("toJSON"), &settled)?;
+                    if matches!(&to_json, Value::Object(f) if f.is_callable()) {
+                        call_value(self.rt, &to_json, settled.clone(), vec![key_value.clone()], self.site).await?
+                    } else {
+                        settled
+                    }
+                }
                 _ => settled,
             };
             let value = match self.replacer {
@@ -98,6 +123,14 @@ impl Walk<'_> {
                     return Ok(Some(Json::String(if self.boundary { s.to_rust() } else { marked_string(s.units()) })));
                 }
                 Value::Object(o) => o.clone(),
+                Value::BigInt(_) if self.boundary => {
+                    return Err(invalid_data("A BigInt cannot cross to the host; pass text instead, e.g. `String(n)`."));
+                }
+                Value::BigInt(_) => {
+                    return Err(type_error(
+                        "Do not know how to serialize a BigInt; convert it first, e.g. `String(n)`.",
+                    ));
+                }
                 _ => return Ok(Some(Json::Object(Map::new()))),
             };
             if self.boundary && o.bytes().is_some() {
@@ -155,6 +188,11 @@ impl Walk<'_> {
             }
             for name in keys(&target) {
                 if self.boundary && name.eq_str("__proto__") {
+                    continue;
+                }
+                if let Some(properties) = self.properties
+                    && !properties.iter().any(|p| name.eq_str(p))
+                {
                     continue;
                 }
                 let item = self.visit(target.clone(), PropKey::Str(name.clone()), depth + 1).await?;

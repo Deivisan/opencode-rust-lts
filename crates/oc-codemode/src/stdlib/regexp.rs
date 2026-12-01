@@ -1153,7 +1153,7 @@ pub fn regexp_global(rt: &Rt) -> Value {
         Some(Rc::new(|this: &Value| Ok(Value::Number(regexp_of(&this_regexp(this, "lastIndex")?).last_index())))),
         Some(Rc::new(|this: &Value, value: Value| {
             let o = this_regexp(this, "lastIndex")?;
-            regexp_of(&o).set_last_index(coerce_to_number(&value));
+            regexp_of(&o).set_last_index(coerce_to_number(&value)?);
             Ok(())
         })),
     );

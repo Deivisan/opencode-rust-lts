@@ -51,6 +51,8 @@ pub struct Builtins {
     pub array: Obj,
     pub string: Obj,
     pub number: Obj,
+    /// `BigInt.prototype` (2.4.3).
+    pub bigint: Obj,
     pub boolean: Obj,
     /// `Symbol.prototype` (2.4.3).
     pub symbol: Obj,
@@ -109,6 +111,7 @@ impl Builtins {
             array: Obj::array(&object, Vec::new()),
             string: plain(),
             number: plain(),
+            bigint: plain(),
             boolean: plain(),
             symbol: plain(),
             date: plain(),
@@ -145,6 +148,7 @@ impl Builtins {
         match value {
             Value::String(_) => Some(&self.string),
             Value::Number(_) => Some(&self.number),
+            Value::BigInt(_) => Some(&self.bigint),
             Value::Bool(_) => Some(&self.boolean),
             Value::Symbol(_) => Some(&self.symbol),
             _ => None,

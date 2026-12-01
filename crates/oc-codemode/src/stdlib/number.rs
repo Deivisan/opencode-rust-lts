@@ -1,8 +1,10 @@
-//! `Number` and `Boolean`: constants, predicates, parsers, and the formatting methods. Port of `stdlib/number.ts`.
+//! `Number`, `BigInt` and `Boolean`: constants, predicates, parsers, and the formatting methods. Port of
+//! `stdlib/number.ts`.
 
 use std::rc::Rc;
 
-use crate::interp::coerce::{coerce_to_number, with_primitives, Hint};
+use crate::bigint;
+use crate::interp::coerce::{coerce_to_integer, coerce_to_number, with_primitives, Hint};
 use crate::interp::errors::{host_error, type_error, ErrorType, JsResult};
 use crate::interp::function::{arg, constants, constructor, method, methods, Method, NResult, NativeFn};
 use crate::interp::Rt;
@@ -15,7 +17,7 @@ pub fn to_number(value: &Value) -> JsResult<f64> {
     if let Value::Symbol(_) = value {
         return Err(host_error(ErrorType::TypeError, "Cannot convert a symbol to a number"));
     }
-    Ok(coerce_to_number(value))
+    coerce_to_number(value)
 }
 
 /// Number.isInteger without coercion.
@@ -187,6 +189,109 @@ pub fn boolean_global(rt: &Rt) -> Value {
                 NResult::Ready(this_bool(&this, "toString").map(|b| Value::str(if b { "true" } else { "false" })))
             }),
             method("valueOf", 0, move |_, _, this, _| NResult::Ready(this_bool(&this, "valueOf").map(Value::Bool))),
+        ],
+    );
+    Value::Object(ctor)
+}
+
+fn this_bigint(this: &Value, name: &str) -> JsResult<Rc<num_bigint::BigInt>> {
+    match this {
+        Value::BigInt(n) => Ok(n.clone()),
+        _ => Err(type_error(format!("BigInt.prototype.{name} requires that 'this' be a BigInt."))),
+    }
+}
+
+/// ToBigInt on a primitive: numbers are refused, unlike `BigInt(n)`.
+fn to_bigint(value: &Value) -> JsResult<num_bigint::BigInt> {
+    match value {
+        Value::BigInt(n) => Ok((**n).clone()),
+        Value::Bool(b) => Ok(num_bigint::BigInt::from(*b as u8)),
+        Value::String(s) => bigint::from_text(s.units()),
+        other => Err(type_error(format!("Cannot convert {} to a BigInt.", crate::interp::describe_value(other)))),
+    }
+}
+
+fn number_to_bigint(n: f64) -> JsResult<num_bigint::BigInt> {
+    if n.is_finite() && n.trunc() == n {
+        return Ok(bigint::from_integral_f64(n));
+    }
+    Err(range(&format!(
+        "The number {} cannot be converted to a BigInt because it is not an integer.",
+        number::to_string(n)
+    )))
+}
+
+/// ToIndex: an integer from 0 to 2^53 - 1.
+fn to_index(value: &Value) -> JsResult<f64> {
+    let index = if value.is_undefined() { 0.0 } else { coerce_to_integer(value)? };
+    if !(0.0..=9007199254740991.0).contains(&index) {
+        return Err(range("Invalid value: not (convertible to) a safe integer."));
+    }
+    Ok(index)
+}
+
+/// `BigInt.asIntN`/`asUintN`. Past the size limit every BigInt already fits, except a negative one made unsigned.
+fn wrap(name: &'static str, op: fn(u64, &num_bigint::BigInt) -> num_bigint::BigInt) -> Method {
+    method(name, 2, move |rt, site, _, args| {
+        with_primitives(rt, site, vec![Hint::Number], vec![arg(&args, 0), arg(&args, 1)], move |p| {
+            let width = to_index(&p[0])?;
+            let n = to_bigint(&p[1])?;
+            if width <= bigint::MAX_BITS as f64 {
+                return Ok(Value::bigint(op(width as u64, &n)));
+            }
+            if name == "asUintN" && n.sign() == num_bigint::Sign::Minus {
+                return Err(bigint::size_exceeded());
+            }
+            Ok(Value::bigint(n))
+        })
+    })
+}
+
+/// `BigInt` (2.4.3, psychoscript 0.3.0): the conversion function, `asIntN`/`asUintN`, and `BigInt.prototype` with
+/// `toLocaleString` (en-US), `toString(radix)` and `valueOf`.
+pub fn bigint_global(rt: &Rt) -> Value {
+    let b = &rt.builtins;
+    let ctor = constructor(
+        &b.function,
+        &b.bigint,
+        "BigInt",
+        1,
+        NativeFn {
+            call: Rc::new(|rt, site, _, args| {
+                with_primitives(rt, site, vec![Hint::Number], vec![arg(&args, 0)], |p| {
+                    match &p[0] {
+                        Value::Number(n) => number_to_bigint(*n),
+                        other => to_bigint(other),
+                    }
+                    .map(Value::bigint)
+                })
+            }),
+            construct: None,
+            callback: true,
+        },
+    );
+    methods(&b.function, &ctor, vec![wrap("asIntN", bigint::as_int_n), wrap("asUintN", bigint::as_uint_n)]);
+    methods(
+        &b.function,
+        &b.bigint,
+        vec![
+            method("toLocaleString", 0, |_, _, this, _| {
+                NResult::Ready(this_bigint(&this, "toLocaleString").map(|n| Value::from(bigint::to_locale_string(&n))))
+            }),
+            method("toString", 0, |rt, site, this, args| {
+                let value = match this_bigint(&this, "toString") {
+                    Ok(v) => v,
+                    Err(e) => return NResult::err(e),
+                };
+                with_primitives(rt, site, vec![Hint::Number], vec![arg(&args, 0)], move |p| {
+                    let radix = if p[0].is_undefined() { 10.0 } else { coerce_to_integer(&p[0])? };
+                    if !(2.0..=36.0).contains(&radix) {
+                        return Err(range("toString() radix must be between 2 and 36."));
+                    }
+                    Ok(Value::from(bigint::to_string_radix(&value, radix as u32)))
+                })
+            }),
+            method("valueOf", 0, |_, _, this, _| NResult::Ready(this_bigint(&this, "valueOf").map(Value::BigInt))),
         ],
     );
     Value::Object(ctor)

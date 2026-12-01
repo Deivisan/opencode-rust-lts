@@ -81,6 +81,7 @@ pub fn class_tag(rt: &Rt, value: &Value) -> &'static str {
         Value::Number(_) => "Number",
         Value::Bool(_) => "Boolean",
         Value::Symbol(_) => "Symbol",
+        Value::BigInt(_) => "BigInt",
         Value::Tool(_) => "Object",
     }
 }

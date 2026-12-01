@@ -531,7 +531,8 @@
     "TypeError: BigInt literals are not supported."
    ],
    "toolCalls": []
-  }
+  },
+  "gap": "2.4.3 has BigInt: a comparator returning 1n fails ToNumber (TypeError: Cannot convert a BigInt value to a number.)"
  },
  {
   "code": "const t = (f) => { try { return f() } catch (e) { return e.name + \": \" + e.message } }\nreturn [t(() => [3, 1, 2].sort(5)), t(() => [3, 1, 2].sort(null)), t(() => [3, undefined, , 1].sort((a, b) => a - b)), t(() => [3, 1, 2].sort(() => { throw new Error(\"cmp\") })), t(() => [3, 1, 2].toSorted(() => NaN)), t(() => [2, 1].sort((a, b) => ({ valueOf() { throw new RangeError(\"v\") } })))]",

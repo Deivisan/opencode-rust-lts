@@ -23,7 +23,7 @@ pub async fn read_locales(rt: &Rt, locales: &Value, site: Site, label: &str) -> 
     let list = match locales {
         Value::Undefined => return Ok(None),
         Value::Object(o) => {
-            let length = coerce_to_integer(&get(o, &PropKey::str("length"))?).max(0.0);
+            let length = coerce_to_integer(&get(o, &PropKey::str("length"))?)?.max(0.0);
             check_array_length(length)?;
             let mut out = Vec::new();
             for index in 0..length as usize {

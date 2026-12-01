@@ -426,7 +426,7 @@ fn lit(l: &Lit) -> Value {
             n.insert("regex".into(), json!({ "pattern": &**pattern, "flags": &**flags }));
         }
         LitValue::BigInt(b) => {
-            n.insert("bigint".into(), json!(&**b));
+            n.insert("bigint".into(), json!(crate::bigint::literal(b).to_string()));
         }
     }
     Value::Object(n)

@@ -23,7 +23,8 @@ pub(super) enum TokVal {
     /// Operators: their source text.
     Op(&'static str),
     Num(f64),
-    /// A BigInt literal's decimal digits.
+    /// A BigInt literal's digits as written, without separators or the `n`, after a lowercase `0x`/`0o`/`0b` when it
+    /// has one (see [`crate::bigint::literal`]).
     BigInt(Rc<str>),
     Str(Rc<[u16]>),
     Regex {

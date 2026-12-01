@@ -4,7 +4,7 @@ use super::chars::{
     EOF_CODE, has_line_break, is_identifier_char, is_identifier_start, is_new_line, is_non_ascii_whitespace,
     next_line_break, push_code_point,
 };
-use super::node::{big_digits_to_decimal, f64_from_radix_digits};
+use super::node::f64_from_radix_digits;
 use super::regexp::validate_regexp_pattern;
 use super::state::{PErr, Parser, R, TokVal};
 use super::tokentype::{Ctx, TT};
@@ -601,14 +601,19 @@ impl Parser {
             return Err(self.raise(self.start + 2, &format!("Expected number in radix {radix}")));
         };
         if self.cc(self.pos) == 110 {
-            let digits: Vec<u32> = self.input[start + 2..self.pos]
+            // The digits stay as written (converting a long literal to decimal here would be quadratic).
+            let prefix = match radix {
+                16 => "0x",
+                8 => "0o",
+                _ => "0b",
+            };
+            let digits: String = self.input[start + 2..self.pos]
                 .iter()
                 .filter(|&&c| c != b'_' as u16)
-                .map(|&c| (c as u8 as char).to_digit(16).unwrap_or(0))
+                .map(|&c| (c as u8 as char).to_ascii_lowercase())
                 .collect();
-            let decimal = big_digits_to_decimal(&digits, radix);
             self.pos += 1;
-            return self.finish_token(TT::Num, TokVal::BigInt(Rc::from(decimal)));
+            return self.finish_token(TT::Num, TokVal::BigInt(Rc::from(format!("{prefix}{digits}"))));
         } else if is_identifier_start(self.full_char_code_at_pos(), true) {
             return Err(self.raise(self.pos, "Identifier directly after number"));
         }
