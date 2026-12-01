@@ -159,8 +159,9 @@ Filled in as batches land.
   and the routes built on it or on Anthropic Messages only for models that opt in, with models.dev's
   `effort_updates`/`system_updates` setting them (`system_updates` over Anthropic's model-ID check) and Copilot
   keeping the catalog model's flags; models.dev catalog v4 (`models-dev:v4:catalog`, embedding, transcription and
-  realtime models, the embeddings entrypoints, a tier's own prices for its speed, 2.4.3's snapshot: all 329 providers
-  and 10,464 models normalize exactly as upstream's `decodeSnapshot`, checked with Bun on the 2.4.3 source); gzip of
+  realtime models, the embeddings entrypoints, a tier's own prices for its speed, and the snapshot the 2.4.3 release binary embeds,
+  which its build fetched from models.dev and which has one provider more than the source tree's: all 330 providers
+  and 10,526 models normalize exactly as upstream's `decodeSnapshot`, checked with Bun on the 2.4.3 source); gzip of
   request bodies to OpenCode Zen and Go on `https://*.opencode.ai` (`OPENCODE_DISABLE_GZIP`, level 1 over 2 MiB);
   freeform tools' `// @options:` line (`Tool.Freeform.field`, the formats a model lists decided in the AI package,
   the line's grammar and description, `header` replayed as written; 400 request bodies and 71 streams match 2.4.3's
@@ -172,11 +173,11 @@ Filled in as batches land.
   minutes ("Web search failed: …", JSON-RPC notifications skipped). Side by side with the 2.4.3 binary: the new
   `providers243` group's model types identical, and the freeform-options and prompt scenarios identical apart from
   the Code Mode catalog and `execute` text (S2); `claude` 13 of 13 and `claude241` 6 of 6 identical;
-  `providers231_chatgpt_models`, `providers231_storage_busy`, `api243_connected_and_defaults` (the plugin list) and
-  four `wire227` scenarios identical; every `freeform230`, `wire22` and `wire241` scenario and
+  `providers231_chatgpt_models`, `providers231_storage_busy`, `readonly_server` (the catalog's integrations), every
+  `api243` scenario after rebasing on S1 (the plugin list among them) and four `wire227` scenarios identical; every `freeform230`, `wire22` and `wire241` scenario and
   `providers231_reasoning_replay` differ only in `generate_image`/`generate_video` and the `execute` text (S2). Not
   mine: `console_watches`, `console_watches_poll` and `console_artifacts` (opt-in Console fixes),
-  `auth230_oauth_refresh_ahead` (MCP OAuth, S4), `api243_skill_file` (S1's skill text, before rebasing). Left: no
+  `auth230_oauth_refresh_ahead` (MCP OAuth, S4). Left: no
   side-by-side check of the ChatGPT second account, the local agent CLI changes or web search failover (unit tests
   and a stand-in test only: their endpoints are fixed HTTPS hosts or need a stand-in change); a plugin tool call that
   names a Code Mode tool directly with raw text prints `Arguments provided: {}` where 2.4.3 prints the raw `input`
