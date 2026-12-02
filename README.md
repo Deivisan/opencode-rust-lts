@@ -5,7 +5,7 @@ It has the same CLI, TUI, HTTP API, config files and data folders, and it starts
 
 - **Drop-in:** it reads your `opencode.json`, `.opencode/`, `~/.config/opencode`, sessions, credentials, plugins
   and `OPENCODE_*` variables. Only the program is renamed: the binary is `ocd` and the logo reads `opencode-d`.
-- **Up to date:** it tracks opencode **2.4.1** (tag `v2.4.1`, commit `6f05140`) and is compared against it side by
+- **Up to date:** it tracks opencode **2.4.3** (tag `v2.4.3`, commit `4e517ca`) and is compared against it side by
   side ([how](docs/COMPATIBILITY.md#how-it-is-compared)).
 - **One self-contained binary:** TUI, server and web UI. It upgrades itself from its own releases with `ocd upgrade`.
 
@@ -65,12 +65,12 @@ isolated folders; medians of 9 runs (5 server starts), measured 2026-11-29:
 
 | Status | Areas |
 |---|---|
-| ✅ **Same as upstream** | Sessions and history, the agent loop, permissions, built-in tools, Code Mode, agents/commands/skills, config and policies, all chat providers and sign-in methods (API keys, OAuth, ChatGPT, GitHub Copilot, Azure, AWS and Google cloud credentials, the Claude Agent provider), MCP servers, server plugins and AI SDK packages, the editor integration (ACP), the full TUI and `ocd mini`, web UI, HTTP API (178 endpoints), `/goal`, session warming, background compaction, background service, git and worktrees, Mercurial, the desktop browser attachment, `--wizard`, v1 history import |
+| ✅ **Same as upstream** | Sessions and history, the agent loop, permissions, built-in tools, Code Mode, agents/commands/skills, config and policies, all chat providers and sign-in methods (API keys, OAuth, ChatGPT, GitHub Copilot, Azure, AWS and Google cloud credentials, the Claude Agent provider), MCP servers, server plugins and AI SDK packages, the editor integration (ACP), the full TUI and `ocd mini`, web UI, HTTP API (195 endpoints), `/goal`, session warming, background compaction, background service, push notifications for the mobile apps, git and worktrees, Mercurial, the desktop browser attachment, `--wizard`, v1 history import |
 | 🟡 **Small differences** | Plugins run in a Bun helper that is downloaded on first use; a few error texts; code-block colours in `ocd mini` |
-| ⛔ **Not yet** | TUI plugins, speech models, a few other experimental features |
+| ⛔ **Not yet** | TUI plugins, speech models, 2.4.3's opt-in features (Code Mode agents, MCP skills and others), a few other experimental features |
 | ✨ **Different on purpose** | A working status line in the TUI, `ocd upgrade` from ocd's own releases, `ocd --version` shows ocd's own version |
 
-295 of 314 side-by-side scenarios produce identical output against opencode 2.4.1; the others differ by the renames,
+321 of 340 side-by-side scenarios produce identical output against opencode 2.4.3; the others differ by the renames,
 timing and event order and partly ported opt-in features. Details: **[docs/COMPATIBILITY.md](docs/COMPATIBILITY.md)**.
 
 CI runs the whole test suite on macOS, Windows and Linux ARM on every push to main; the side-by-side comparison with

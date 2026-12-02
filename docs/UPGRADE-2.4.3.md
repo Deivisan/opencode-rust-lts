@@ -2,8 +2,9 @@
 
 [← Compatibility](COMPATIBILITY.md)
 
-Status: planned (2026-11-30), in progress. ocd tracks opencode 2.4.1 ([UPGRADE-2.4.1.md](UPGRADE-2.4.1.md)) until
-this is done. Upstream released 2.4.2 (commit `fc31a48`) on Nov 26 and 2.4.3 (commit `4e517ca`) on Nov 29.
+Status: done (2026-12-01); ocd now reports 2.4.3, and its releases, web UI and plugin helper are built from the
+`v2.4.3` tag (commit `4e517ca`). Before, ocd tracked opencode 2.4.1 ([UPGRADE-2.4.1.md](UPGRADE-2.4.1.md)). Upstream
+released 2.4.2 (commit `fc31a48`) on Nov 26 and 2.4.3 (commit `4e517ca`) on Nov 29.
 
 How it was planned: six read-only reviews of the tree diff `v2.4.1..v2.4.3` (391 commits), one each for core, Code
 Mode and automations, providers and MCP, the TUI and CLI, machines and the rest, and the Code Mode language
@@ -370,3 +371,45 @@ Filled in as batches land.
   this" notes each still differ and point at `psychoscript-0.3.0.json`, which keeps its copies of the 18; S9b's
   comparator returning `1n` gives 2.4.3's ToNumber TypeError, checked through 2.4.3. `cargo test -p oc-codemode`: 200
   passed.
+- **S10** (done): ocd reports 2.4.3 (`--version`, the service registration, the User-Agent); the release workflows,
+  the web UI build and `host.js` use the `v2.4.3` tag, and the web UI built from it serves. The plugin helper bundles
+  2.4.3's plugin package: a Promise plugin's API call with an already aborted signal rejects with its reason before it
+  starts (#65980; #66041 and #66102 were reverted before the release), an agent a plugin adds starts from 2.4.3's
+  `Agent.Info.default` with the `skill *@sha256:*` ask (S0's carry-over), and plugin event subscriptions leave out
+  space events. `context.tool.call(name, input)` (#66919): a plugin tool calls another tool the request offers,
+  directly or inside Code Mode, by registry ID or Code Mode path, as a call nested in its own under an ID of its own,
+  with that tool's input checks, `execute` hooks (whose `info` names the called tool) and permission rules; the
+  progress and stop stay the outer call's, and tools such as shell record their work under the call the transcript
+  shows. A tool it can't reach (one the agent denies, an unknown name) fails with `No tool named "…" is available to
+  this call.`, and a decline still ends the outer call. `Permission.nested` maps a call nested in a nested call to the
+  outermost call's row (S1's carry-over). Tests: upstream's `tool.call` registry tests, the plugin agent default, the
+  aborted automation delete and the refused empty automation target against the real helper
+  (`oc-backend/tests/plugins.rs`, 4), the doubly nested row as a permission unit test. Side by side with the 2.4.3
+  binary, every group (340 scenarios; `fcm231_all_flags` is not run, since `all_flags` turns on `machines`, whose
+  iroh endpoint is not plain HTTP; no scenario registers a phone, so no push is ever sent), shards rerun alone where
+  they differed: **321 of 340 identical**. Fixed: a subagent's `experimental.job.updated` has no location (2.4.3
+  runs the job in the global context), and `plugin_copilot_unsynced` waits up to 180 s for its first turn. Left, 19,
+  recorded in [PARITY.md](PARITY.md): the shell job event order (`loop_shell_tool`, `tools227_shell`,
+  `tools22_repair_builtin`, `session225_tool_misses`, `session241_tool_repair`, `stop_long_run_compaction`); timing
+  (`run227_signal`, `video_tool_generate`'s extra progress update, `stop_retry_exhausted`); the order of instantly
+  failing calls (`loop_tool_error`) and of tied fuzzy matches (`readonly_fs`); the renames (`cli_help`); the web UI
+  the debug build is not pointed at (`errors_not_found`); and opt-in features ported in part: full Code Mode
+  (`fcm231_tools`, `fcm231_env_flag`, `fcm231_slow_script`, `session241_structured_order`) and the Console's
+  artifacts and watches (`console_artifacts`, `console_watches`). Tests: 3,728 passed, none failed (14 ignored).
+
+## Left after the catch-up
+
+- **Opt-in in a release build, not ported or ported in part:** `codemode_agents` (`agent()`, `llm()`, structured
+  output), `mcp_skills` (MCP skills, `mcp.skills.changed`), `model_speeds`, `compaction_jobs` (checkpoint subagent and
+  background lists), `browser_stream_tunnel` (the ticketed tunnel; the route answers as a release build does), find in
+  session, the rest of `full_codemode` (automation code's shell timeouts, the Bun services), the Console watch and
+  artifact fixes, and what 2.4.1 left opt-in. `opencode_api` is never on in a release build.
+- **Machines** (`machines`, off in release): the wire protocol is 3 and there is still no upstream worker; ocd keeps
+  answering as a release build does.
+- **Default-on, not compared side by side:** sending push notifications (upstream would post to its relays; its tests
+  stand in), the second ChatGPT account, the local agent CLI changes and web search failover (unit tests and a
+  stand-in), and ACP's switch echo tracking and MCP re-add after a Location shutdown (unit tests).
+- **Small known differences:** a TUI selection spans every row between its ends, long words wrap by cells where
+  OpenTUI also breaks after `/`, ocd writes no OSC 8 hyperlinks, a plugin tool call that names a Code Mode tool
+  directly with raw text shows `Arguments provided: {}` where 2.4.3 shows the raw input, and the event-order and
+  timing differences above.

@@ -1,9 +1,11 @@
 # Differential parity: upstream opencode v2 vs ocd
 
-Upstream reference: since the 2.4.1 catch-up, a local build of `anomalyco/opencode` at tag `v2.4.1` (commit
-`6f05140`, built in `packages/cli` with `OPENCODE_CHANNEL=detached bun run script/build.ts --single`; reports
-`0.0.0-detached-<timestamp>`, channel `detached`, and serves its web UI). Port: `target/debug/ocd` (workspace version
-2.4.1, channel `latest`). From 2026-11-22 to 2026-11-25 the reference was the same kind of build at tag `v2.3.2`
+Upstream reference: since the 2.4.3 catch-up, the official opencode 2.4.3 release binary for Linux x64 (tag
+`v2.4.3`, commit `4e517ca`, checksum-verified; reports `2.4.3`, channel `latest`, and serves its web UI). Port:
+`target/debug/ocd` (workspace version 2.4.3, channel `latest`). From 2026-11-26 to 2026-11-30 the reference was a local
+build of `anomalyco/opencode` at tag `v2.4.1` (commit `6f05140`, built in `packages/cli` with
+`OPENCODE_CHANNEL=detached bun run script/build.ts --single`; reports `0.0.0-detached-<timestamp>`, channel
+`detached`, and serves its web UI). From 2026-11-22 to 2026-11-25 the reference was the same kind of build at tag `v2.3.2`
 (commit `c0ad18b`, without the web UI); from 2026-11-18 to 2026-11-21 it was the same kind of build at tag `v2.3.1` (commit
 `c769de8`); from 2026-11-17 to 2026-11-18 the reference was the same kind of build at tag `v2.3.0` (commit
 `a6b15d3`); from 2026-11-11 to 2026-11-16 the reference was the same kind of build at tag `v2.2.7` (commit
@@ -113,7 +115,7 @@ find VM differences: the VM's standard library is partly program code, so some e
 imports changed. ocd follows them (`crates/oc-codemode/tests/upstream_2_3_0.rs`) except the VM's lazy check of an
 iterator's `next`.
 
-## Scenarios (323)
+## Scenarios (341)
 
 | group | scenarios |
 |---|---|
@@ -180,6 +182,29 @@ iterator's `next`.
 | fcm231 | 2.3.1 opt-in `full_codemode` (`scripts/parity/fullcodemode231.py`): with `experimental.full_codemode` the tool definitions and Code Mode catalog the model sees (shell, read, edit, write, patch and websearch in Code Mode, the first five pinned; grep, glob and webfetch gone), two parallel `tools.shell` calls, a read, a write and an edit through Code Mode, a `background` input (ignored), Node's `path` (both flavours, `node:path`, `require("path")`); `OPENCODE_FLAGS=full_codemode`; `experimental.all_flags` leaving the tools direct and programs without `path`; a script still running after 10 s returning its receipt, listed as a running `codemode` job, and its `<codemode>` result waking the session; a session-wide background request moving a script at once (only the parts are recorded: where the request's own notice lands relative to the receipt is a race) |
 
 ## Results
+
+**Run after the 2.4.3 catch-up (batch S10; debug build, 2026-12-01):** 340 of the 341 scenarios against the official
+2.4.3 binary (`fcm231_all_flags` left out: `experimental.all_flags` turns on `machines`, which opens an iroh endpoint,
+not plain HTTP; no scenario registers a phone, so the push watcher never sends): **321 of 340 identical**. The run (two
+parallel shards, every difference then rerun alone) found one difference that is fixed: 2.4.3 publishes a
+subagent's `experimental.job.updated` (started, finished, cancelled) with no location, since the job runs in the
+global context `SubagentJob.start` captured (`subagent_report_per_idle`, `subagent_report_running_work`,
+`subagent_stopped_child`). `plugin_copilot_unsynced` now waits up to 180 s for its first turn, which waits out the
+retries against the unreachable Copilot host in both binaries and came close to the old 90 s limit in the debug build;
+`plugin_copilot_auto` and `image_tool_models` differed only in the loaded shard run. Left, 19:
+- a foreground shell command's `experimental.job.updated` arriving before the step's `session.usage.updated`
+  (2.4.3 publishes it after resuming the call): `loop_shell_tool`, `tools227_shell`, `tools22_repair_builtin`,
+  `session225_tool_misses`, `session241_tool_repair`, `stop_long_run_compaction`;
+- timing: `run227_signal` (the SIGTERM after 1 s reaches the debug build before it prints that it waits for the
+  background job), `video_tool_generate` (an ephemeral progress update the debug build sends because the call took
+  over 100 ms), `stop_retry_exhausted` (upstream's extra ephemeral `project.updated`);
+- `loop_tool_error` (the order of instantly failing calls) and `readonly_fs` (two directories with the same fuzzy
+  score);
+- `cli_help` (the renames and `upgrade`'s own help);
+- `errors_not_found`: the reference serves its web UI for an unknown root path, and the harness points ocd at an
+  empty web UI;
+- opt-in features ported only partly: `fcm231_tools`, `fcm231_env_flag`, `fcm231_slow_script` and
+  `session241_structured_order` (full Code Mode), `console_artifacts` and `console_watches` (the Console's fixes).
 
 **2.4.3 ACP (batch S6; debug build, 2026-12-01):** against the official 2.4.3 binary, the `acp` group with the three
 new `acp243` scenarios is **7 of 7 identical**: provider display names in the model options, skills among the
