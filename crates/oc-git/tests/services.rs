@@ -137,10 +137,56 @@ async fn captures_concurrently_from_independent_services() {
     assert!(results.into_iter().flat_map(|r| r.unwrap()).all(|tree| tree.is_some()));
 }
 
-/// A service that finds the store missing and then loses the race to create it initializes the winner's store in
-/// place. That must never leave a file half-written for another service's capture to read.
+/// Services that found the store missing and lost the race to create it adopt the winner's store untouched, so the
+/// winner's captures never read a file being rewritten.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn captures_while_another_service_initializes_the_store_in_place() {
+async fn captures_while_other_services_lose_the_race_to_create_the_store() {
+    let root = tmp();
+    let base = real(root.path());
+    let project = base.join("project");
+    for index in 0..200 {
+        write(project.join(format!("f{index}.txt")), format!("{index}\n"));
+    }
+    init_git(&project, true);
+    let snapshot = snapshots(&base, &project, &project);
+    let store = snapshot.repository().await.expect("store");
+    let stop = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let losers = {
+        let stop = stop.clone();
+        let store = store.clone();
+        tokio::spawn(async move {
+            let git = Git::new();
+            while !stop.load(std::sync::atomic::Ordering::SeqCst) {
+                let adopted = git
+                    .create_new(&store.worktree, &store.snapshot_repository.git_directory, Some(&store.source))
+                    .await
+                    .expect("adopt the existing store");
+                assert_eq!(adopted.git_directory, store.snapshot_repository.git_directory);
+            }
+        })
+    };
+    let mut trees = Vec::new();
+    for index in 0..40 {
+        write(project.join(format!("f{index}.txt")), format!("changed {index}\n"));
+        trees.push(snapshot.capture().await);
+    }
+    stop.store(true, std::sync::atomic::Ordering::SeqCst);
+    losers.await.unwrap();
+    assert!(trees.iter().all(Option::is_some), "{trees:?}");
+    let leftovers: Vec<_> = std::fs::read_dir(store.snapshot_repository.git_directory.parent().unwrap())
+        .unwrap()
+        .flatten()
+        .filter(|entry| entry.file_name().to_string_lossy().contains(".init-"))
+        .collect();
+    assert!(leftovers.is_empty(), "{leftovers:?}");
+}
+
+/// Re-initializing a live store in place replaces each file whole, so a capture running meanwhile never reads a
+/// truncated one. Windows refuses to replace a file another process holds open, which is why racing services use
+/// `create_new` instead.
+#[cfg(unix)]
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn captures_while_the_store_is_initialized_again_in_place() {
     let root = tmp();
     let base = real(root.path());
     let project = base.join("project");

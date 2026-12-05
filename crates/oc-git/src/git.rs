@@ -719,6 +719,24 @@ impl Git {
             self.init_repository(worktree, git_directory, git_directory, seed).await?;
             return Ok(repository);
         }
+        self.create_new(worktree, git_directory, seed).await
+    }
+
+    /// Initialize a store in a temporary sibling directory and rename it into place. When another process got there
+    /// first, its store is adopted untouched: a service that found the store missing and lost the race to create it
+    /// never rewrites files the winner's captures are reading (Windows cannot replace a file another process holds
+    /// open). `create` re-initializes an existing store in place instead.
+    pub async fn create_new(
+        &self,
+        worktree: &Path,
+        git_directory: &Path,
+        seed: Option<&Repository>,
+    ) -> Result<Repository, OperationError> {
+        let repository = Repository {
+            worktree: worktree.to_path_buf(),
+            git_directory: git_directory.to_path_buf(),
+            common_directory: git_directory.to_path_buf(),
+        };
         let temporary = PathBuf::from(format!("{}.init-{}", git_directory.display(), unique_suffix()));
         let _guard = TempDirGuard(temporary.clone());
         self.init_repository(worktree, git_directory, &temporary, seed).await?;

@@ -304,7 +304,7 @@ async fn initialize(git: &Git, location: &SnapshotLocation) -> Result<SnapshotRe
     let snapshot_repository = if tokio::fs::try_exists(git_directory.join("HEAD")).await.unwrap_or(false) {
         Repository { worktree: worktree.clone(), git_directory: git_directory.clone(), common_directory: git_directory }
     } else {
-        git.create(&worktree, &git_directory, Some(&source))
+        git.create_new(&worktree, &git_directory, Some(&source))
             .await
             .map_err(|cause| failure_from_git(SnapshotOperation::Capture, &cause))?
     };
