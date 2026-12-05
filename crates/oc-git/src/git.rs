@@ -489,6 +489,33 @@ async fn remove_file_force(path: &Path) {
     let _ = tokio::fs::remove_file(path).await;
 }
 
+/// Rename `from` over `to`, retrying briefly: Windows refuses while another process has `to` open.
+async fn rename_over(from: &Path, to: &Path) -> std::io::Result<()> {
+    let mut attempt = 0;
+    loop {
+        match tokio::fs::rename(from, to).await {
+            Ok(()) => return Ok(()),
+            Err(_) if attempt < 3 => {
+                attempt += 1;
+                tokio::time::sleep(Duration::from_millis(20)).await;
+            }
+            Err(error) => return Err(error),
+        }
+    }
+}
+
+/// Write a file through a sibling and a rename, so a concurrent Git process reads the old or the new content,
+/// never a truncated one. A file that already holds `contents` is left alone.
+async fn replace_file(path: &Path, contents: &[u8]) -> std::io::Result<()> {
+    if tokio::fs::read(path).await.is_ok_and(|current| current == contents) {
+        return Ok(());
+    }
+    let temporary = PathBuf::from(format!("{}.{}", path.display(), unique_suffix()));
+    let _guard = TempGuard(temporary.clone());
+    tokio::fs::write(&temporary, contents).await?;
+    rename_over(&temporary, path).await
+}
+
 /// A copied index must keep the timestamp Git uses to detect racily clean entries.
 fn copy_index(from: &Path, to: &Path) -> std::io::Result<()> {
     let info = std::fs::metadata(from)?;
@@ -720,8 +747,10 @@ impl Git {
             common_directory: directory.to_path_buf(),
         };
         self.repository_operation(Operation::Create, &temp, vec![s("init")], RepoOptions::default()).await?;
+        // A service that lost the race to create the store initializes the winner's in place, while the winner's
+        // captures may be reading these files, so each one is replaced whole.
         async {
-            tokio::fs::write(directory.join(SNAPSHOT_CONFIG_FILE), SNAPSHOT_CONFIG).await?;
+            replace_file(&directory.join(SNAPSHOT_CONFIG_FILE), SNAPSHOT_CONFIG.as_bytes()).await?;
             let config = directory.join("config");
             let current = tokio::fs::read_to_string(&config).await?;
             if current.contains(SNAPSHOT_CONFIG_INCLUDE) {
@@ -739,17 +768,19 @@ impl Git {
         let Some(seed) = seed else { return Ok(()) };
         let info = directory.join("objects").join("info");
         tokio::fs::create_dir_all(&info).await.map_err(error("Failed to configure shared Git objects"))?;
-        tokio::fs::write(info.join("alternates"), format!("{}\n", p(&seed.common_directory.join("objects"))))
+        replace_file(&info.join("alternates"), format!("{}\n", p(&seed.common_directory.join("objects"))).as_bytes())
             .await
             .map_err(error("Failed to configure shared Git objects"))?;
-        let index = directory.join("index");
         let store = Repository {
             worktree: worktree.to_path_buf(),
             git_directory: directory.to_path_buf(),
             common_directory: directory.to_path_buf(),
         };
-        if self.seed_index(&store, seed, &index).await.is_err() {
-            remove_file_force(&index).await;
+        // Seeded beside the index and renamed over it; a failed seed leaves no index behind, as before.
+        let seeded = Self::temporary_index(&store);
+        let _guard = TempGuard(seeded.clone());
+        if self.seed_index(&store, seed, &seeded).await.is_ok() {
+            let _ = rename_over(&seeded, &directory.join("index")).await;
         }
         Ok(())
     }

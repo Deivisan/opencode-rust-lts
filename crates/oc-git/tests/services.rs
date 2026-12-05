@@ -137,6 +137,42 @@ async fn captures_concurrently_from_independent_services() {
     assert!(results.into_iter().flat_map(|r| r.unwrap()).all(|tree| tree.is_some()));
 }
 
+/// A service that finds the store missing and then loses the race to create it initializes the winner's store in
+/// place. That must never leave a file half-written for another service's capture to read.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn captures_while_another_service_initializes_the_store_in_place() {
+    let root = tmp();
+    let base = real(root.path());
+    let project = base.join("project");
+    for index in 0..200 {
+        write(project.join(format!("f{index}.txt")), format!("{index}\n"));
+    }
+    init_git(&project, true);
+    let snapshot = snapshots(&base, &project, &project);
+    let store = snapshot.repository().await.expect("store");
+    let stop = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let creator = {
+        let stop = stop.clone();
+        let store = store.clone();
+        tokio::spawn(async move {
+            let git = Git::new();
+            while !stop.load(std::sync::atomic::Ordering::SeqCst) {
+                git.create(&store.worktree, &store.snapshot_repository.git_directory, Some(&store.source))
+                    .await
+                    .expect("create in place");
+            }
+        })
+    };
+    let mut trees = Vec::new();
+    for index in 0..40 {
+        write(project.join(format!("f{index}.txt")), format!("changed {index}\n"));
+        trees.push(snapshot.capture().await);
+    }
+    stop.store(true, std::sync::atomic::Ordering::SeqCst);
+    creator.await.unwrap();
+    assert!(trees.iter().all(Option::is_some), "{trees:?}");
+}
+
 #[tokio::test]
 async fn captures_a_location_whose_name_starts_with_two_dots() {
     let root = tmp();
