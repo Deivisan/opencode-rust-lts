@@ -199,6 +199,29 @@ impl BackendApi {
         })
     }
 
+    /// `ctx.experimental.push.send` / `.clear` (2.4.5, #67461): `send` runs the calling location's `push.send` hooks
+    /// and fails with `Session.NotFoundError` for a missing session.
+    async fn push(&self, request: &ApiRequest) -> Result<Value, ApiError> {
+        let engine = self.engine()?;
+        if request.method == "push.clear" {
+            let ids: Vec<String> = request
+                .input
+                .get("ids")
+                .and_then(Value::as_array)
+                .map(|ids| ids.iter().filter_map(|id| id.as_str().map(String::from)).collect())
+                .unwrap_or_default();
+            engine.push.plugin_clear(&ids);
+            return Ok(Value::Null);
+        }
+        match engine.push.plugin_send(&engine.app, &request.location.directory, &request.input).await {
+            Ok(()) => Ok(Value::Null),
+            Err(oc_core::push::PluginSendError::SessionNotFound(id)) => {
+                Err(ApiError::named("Session.NotFoundError", format!("Session not found: {id}")))
+            }
+            Err(oc_core::push::PluginSendError::Failed(message)) => Err(ApiError::new(message)),
+        }
+    }
+
     /// `ctx.permission.assert` (core/src/plugin/host.ts): evaluates the session's rules and, when approval is
     /// required, asks and waits. Failures carry the upstream error tag as the name; the plugin host turns a
     /// deny rule, feedback or a missing session into a `Tool.Error` and a plain rejection into a defect.
@@ -276,6 +299,9 @@ impl PluginApi for BackendApi {
         }
         if matches!(request.method.as_str(), "generate.image" | "generate.decisions") {
             return self.generate(&request).await;
+        }
+        if matches!(request.method.as_str(), "push.send" | "push.clear") {
+            return self.push(&request).await;
         }
         if let Some(engine) = self.engine.upgrade()
             && let Some(result) = engine.app.plugins.core_call(&request).await

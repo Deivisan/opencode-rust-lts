@@ -184,3 +184,29 @@ Filled in as batches land.
   identical, and the earlier MCP groups 20 of 21 (the other differs only in which Code Mode tools the catalog
   shows, S4's change). Left for S12: `mcp_skills` (skills are saved and retained as an
   empty list until then).
+- **S3** (done): tools, policy and plugins. Shell output keeps the first and last lines of a long result with a note
+  naming the cut part and its size, an empty result reads `(no output, exit code N)` to the model, the structured
+  output's `outputPath` is `fullOutputPath`, and a command evicted past 25 keeps its output file. ripgrep 16.0.0 with
+  its hashes (the musl build on musl arm64), downloaded into `<bin>/ripgrep/16.0.0/` through private folders and a
+  temporary file, `OPENCODE_RIPGREP_PATH` honoured; an rg already there goes on the shell tool's PATH, and the shell
+  never downloads one. Input repair renames a shell `cwd` to `workdir`, a denial keeps the policy's reason or the
+  user's feedback, a `tool.execute.after` hook's plain error is normalized, and write takes the file lock like edit.
+  The policy actions `experimental.tool.auto` (a deny asks every time with `metadata.required`, no Allow always, and
+  denies when nobody is present) and `experimental.permission.save` (a deny neither saves nor replays approvals);
+  `tool.use` is decided in the evaluation. File rules ignore case for Windows paths on any host and never for a POSIX
+  workspace sandbox, other actions only on Windows, and the wildcard's case flag overrides the Windows default; a
+  project-relative resource whose first segment is reserved (`local:`, `wrk_…:`) stays escaped with machines off. The
+  global config folder as cwd reads its own nested `.opencode` only. The automation scheduler logs a failed iteration
+  and tries again; a worktree whose start command fails is rolled back, one whose project checkout is gone needs a
+  forced removal, and refresh still prunes rows that are gone; shared cache freshness counts from delivery. Plugins
+  get `ctx.session.form` and `ctx.experimental.push.{hook,send,clear}`; `push.send` hooks also run on OpenCode's own
+  notifications (a clear while one runs stops the send); an `http.request` hook may answer with `response`, which skips
+  the provider on the native and AI SDK routes while `http.response` still runs (the plugin helper is rebuilt). A
+  phone registers with any https callback URL without credentials. `POST /api/shell` resolves its cwd like a file
+  path and answers 503 `{service: "shell"}` when the command can't start. `Patch.derive` keeps a trailing blank line.
+  Upstream's case-rule, push registration, policy and worktree cases are ported; focused tests cover the rest (push
+  hooks through the local mock relay only). Side by side with the 2.4.5 binary (new `tools245` group): 4 of 4
+  identical; `push243` differs only by the random server key of the URLs now accepted. Left: shell `retain` (full
+  Code Mode only); promise-plugin adapters for forms and push (S17); `run --auto` and the ACP filter (S7); the
+  provider refresh loop (S5); a stream cut on the AI SDK route settles as interrupted instead of being retried, a gap
+  S2 exposed in oc-ai (S5).

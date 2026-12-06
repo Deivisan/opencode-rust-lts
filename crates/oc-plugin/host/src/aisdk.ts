@@ -180,13 +180,20 @@ async function throughMiddleware(store: Middleware, send: Fetch, input: any, ini
     headers,
     body: bytes ? new TextDecoder().decode(bytes) : null,
   }
-  const sent = await store.io.request("aisdk.http.request", { stream: store.stream, request: wire })
-  const response = await send(sent.url, {
-    ...init,
-    method: sent.method,
-    headers: sent.headers,
-    body: sent.body === null || sent.body === undefined ? undefined : sent.body,
-  })
+  const { response: answer, ...sent } = await store.io.request("aisdk.http.request", { stream: store.stream, request: wire })
+  // A `session.http.request` hook may answer itself (2.4.5, #67635): nothing is sent, and `http.response` still runs.
+  const response = answer
+    ? new Response([204, 205, 304].includes(answer.status ?? 200) ? null : (answer.body ?? null), {
+        status: answer.status ?? 200,
+        statusText: answer.statusText ?? "",
+        headers: answer.headers ?? {},
+      })
+    : await send(sent.url, {
+        ...init,
+        method: sent.method,
+        headers: sent.headers,
+        body: sent.body === null || sent.body === undefined ? undefined : sent.body,
+      })
   if (!store.response) return response
   const text = [204, 205, 304].includes(response.status) ? null : await response.text()
   const received = await store.io.request("aisdk.http.response", {

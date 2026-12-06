@@ -1844,9 +1844,13 @@ impl Backend for Engine {
         let mut env: std::collections::HashMap<String, String> = session_env.unwrap_or_else(|| std::env::vars().collect());
         env.insert("TERM".into(), "xterm-256color".into());
         env.insert("OPENCODE_TERMINAL".into(), "1".into());
+        // `FileAccess.resolve({path: cwd, kind: "directory"})` (2.4.5, #68368): a relative cwd is the location's, and
+        // `~` is the home folder.
+        let cwd = b.cwd.filter(|c| !c.is_empty()).unwrap_or_else(|| loc.key.clone());
+        let cwd = oc_tools::file_access::resolve_path(&loc.location.directory, &cwd, &self.app.global.home);
         let mut invocation = oc_tools::host::ShellInvocation {
             command: b.command,
-            cwd: b.cwd.filter(|c| !c.is_empty()).unwrap_or_else(|| loc.key.clone()),
+            cwd: cwd.to_string_lossy().into_owned(),
             timeout: b.timeout.unwrap_or(0).max(0) as u64,
             shell: oc_tools::shell::select::resolve(
                 oc_tools::shell::select::Priority::Config,
@@ -1855,8 +1859,9 @@ impl Backend for Engine {
             ),
             env,
         };
-        self.app.plugins.shell_before(&loc.key, &mut invocation).await.map_err(ApiError::defect)?;
-        // Core errors become defects (500), like upstream's `Effect.orDie`.
+        // A command that can't start answers 503 `{service: "shell"}` (2.4.5, #67211), hooks included.
+        let unavailable = |message: String| ApiError::service_unavailable(message, Some("shell".into()));
+        self.app.plugins.shell_before(&loc.key, &mut invocation).await.map_err(unavailable)?;
         let placement = oc_tools::shell::daemon::Placement {
             project_id: loc.project_id().to_string(),
             directory: loc.location.directory.to_string_lossy().into_owned(),
@@ -1864,7 +1869,7 @@ impl Backend for Engine {
             tool_call: None,
             waited: false,
         };
-        let info = self.shell().create(&invocation, metadata, &placement).await.map_err(ApiError::defect)?;
+        let info = self.shell().create(&invocation, metadata, &placement).await.map_err(|e| unavailable(e.to_string()))?;
         self.shell_owner.lock().insert(info.id.clone(), loc.key.clone());
         conv(info)
     }

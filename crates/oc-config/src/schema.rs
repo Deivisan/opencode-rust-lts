@@ -94,7 +94,10 @@ literal_enum!(
     MediaInput { Assets = "assets", State = "state", Root = "root" }
 );
 literal_enum!(
-    /// `ConfigPolicy.Action`: `provider.use` (a provider ID), `tool.use` (`<tool>:<input>`), `integration.connect`
+    /// `ConfigPolicy.Action`: `provider.use` (a provider ID), `tool.use` (`<tool>:<input>`), `experimental.tool.auto`
+    /// (as `tool.use`; `deny` asks every time: no Allow always, never approved unattended) and
+    /// `experimental.permission.save` (as `tool.use`; `deny` turns off Allow always and ignores saved approvals, 2.4.5
+    /// #67687), `integration.connect`
     /// (an integration ID: which integrations are listed and connectable), `integration.use`
     /// (`<integration>#<account>`, or the bare integration ID for connectionless use), and `mcp.use`, `skill.use`,
     /// `plugin.use` (an MCP server name, skill ID or plugin target), and `websearch.use` (a web search provider ID,
@@ -102,6 +105,8 @@ literal_enum!(
     PolicyAction {
         ProviderUse = "provider.use",
         ToolUse = "tool.use",
+        ExperimentalToolAuto = "experimental.tool.auto",
+        ExperimentalPermissionSave = "experimental.permission.save",
         IntegrationConnect = "integration.connect",
         IntegrationUse = "integration.use",
         McpUse = "mcp.use",

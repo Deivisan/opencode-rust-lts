@@ -32,7 +32,7 @@ pub const STOP_GRACE: Duration = Duration::from_secs(3);
 /// `LOST`: what a command reports when the daemon went away (and its processes with it) or forgot it.
 pub const LOST: &str = "Command was killed: the process daemon stopped";
 /// `COUNT_NEWLINES_LIMIT`: the largest file whose lines a result counts when the daemon did not report them.
-pub const COUNT_NEWLINES_LIMIT: u64 = 16 * 1024 * 1024;
+pub use super::result::COUNT_NEWLINES_LIMIT;
 
 /// The tool call that started a command, so a server that took it over can settle it (`Shell.ToolCall`).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -370,6 +370,12 @@ impl Place {
 
     /// `remove(id)`: forgets the command in the daemon (killing it if it still runs) before deleting its file.
     pub async fn remove(self: &Arc<Self>, id: &str) {
+        self.forget(id, true).await
+    }
+
+    /// `forget(id, removeFile)`: eviction keeps the output file, since the model may still read the path it was given;
+    /// the age sweep deletes it later (2.4.5, #67666). Only an explicit remove deletes it now.
+    async fn forget(self: &Arc<Self>, id: &str, remove_file: bool) {
         self.exit_order.lock().retain(|x| x != id);
         let Some(run) = self.runs.lock().shift_remove(id) else { return };
         {
@@ -380,7 +386,9 @@ impl Place {
             }
         }
         let _ = self.pty.terminate_pipe(run.process).await;
-        let _ = std::fs::remove_file(run.file());
+        if remove_file {
+            let _ = std::fs::remove_file(run.file());
+        }
         run.done.send_if_modified(|done| {
             if done.is_none() {
                 *done = Some(Err(NotFound { id: id.to_string() }));
@@ -405,7 +413,7 @@ impl Place {
                 }
                 order[0].clone()
             };
-            self.remove(&oldest).await;
+            self.forget(&oldest, false).await;
         }
     }
 

@@ -334,9 +334,9 @@ pub fn derive(path: &str, chunks: &[UpdateFileChunk], original: &str) -> Result<
         let start = start.min(lines.len());
         lines.splice(start..end, insert);
     }
-    if lines.last().map(String::as_str) != Some("") {
-        lines.push(String::new());
-    }
+    // The split removed the file's terminating newline, so restore exactly one and keep any trailing blank line
+    // (2.4.5, #68106).
+    lines.push(String::new());
     let next = bom::split(&lines.join("\n"));
     Ok(FileUpdate { content: next.text, bom: source.bom || next.bom })
 }
@@ -570,6 +570,17 @@ mod tests {
         // CRLF keeps \r on untouched lines
         let chunk = UpdateFileChunk { old_lines: s(&["b"]), new_lines: s(&["B"]), change_context: None, end_of_file: false };
         assert_eq!(derive("f", &[chunk], "a\r\nb\r\nc\r\n").unwrap().content, "a\r\nB\nc\r\n");
+    }
+
+    /// patch.test.ts "preserves a trailing blank line" (2.4.5, #68106).
+    #[test]
+    fn derive_preserves_a_trailing_blank_line() {
+        let chunk = || UpdateFileChunk { old_lines: s(&["a"]), new_lines: s(&["b"]), change_context: None, end_of_file: false };
+        assert_eq!(derive("untouched.txt", &[], "a\n\n").unwrap().content, "a\n\n");
+        assert_eq!(derive("update.txt", &[chunk()], "a\n\n").unwrap().content, "b\n\n");
+        assert_eq!(derive("multiple.txt", &[chunk()], "a\n\n\n").unwrap().content, "b\n\n\n");
+        let chunk = UpdateFileChunk { old_lines: s(&["old"]), new_lines: s(&["new"]), change_context: None, end_of_file: false };
+        assert_eq!(derive("no-newline.txt", &[chunk], "old").unwrap().content, "new\n");
     }
 
     #[test]

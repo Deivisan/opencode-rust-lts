@@ -11,32 +11,76 @@ use crate::schema::{Entry, PolicyAction, PolicyEffect, UpdatePolicy};
 /// `Wildcard.match(input, pattern)`: `*` → `.*`, `?` → `.`, a trailing `" *"` also matches
 /// nothing; backslashes normalized to `/`; case-insensitive on Windows; dot matches newlines.
 pub fn wildcard_match(input: &str, pattern: &str) -> bool {
-    wildcard_match_case(input, pattern, false)
+    wildcard_match_case(input, pattern, cfg!(windows))
 }
 
 /// Actions whose resources are file paths (`Permission.pathActions`).
 pub const PATH_ACTIONS: [&str; 3] = ["external_directory", "read", "edit"];
 
-/// `Permission.ignoresCase(action, resource)` (2.4.1, #64626): macOS volumes ignore case by default, so `.OPENCODE/x`
-/// opens `.opencode/x`; rules for file paths must match it too. 2.4.3 (#66912): a Windows machine's paths
-/// (`win:C:/…`, `win://server/…`) ignore case too, whatever this server runs on.
+/// `Permission.ignoresCase(action, resource)` (2.4.5, #67211, #67632): macOS and Windows volumes ignore case by
+/// default, so `.OPENCODE/x` opens `.opencode/x`; rules for file paths must match it too. Windows paths ignore case on
+/// any host: server paths (`C:/…`, `//server/…`, `\\server\…`), machine- and `local:`-prefixed ones (`win:C:/…`,
+/// `local:C:/…`) and `wrk_…:C:/…`; POSIX workspace sandboxes (`wrk_…:/…`) never do. Other actions ignore case only
+/// on Windows.
 pub fn ignores_case(action: &str, resource: &str) -> bool {
-    PATH_ACTIONS.contains(&action) && (cfg!(target_os = "macos") || windows_machine_path(resource))
+    let host = cfg!(target_os = "macos") || cfg!(windows);
+    if !PATH_ACTIONS.contains(&action) {
+        return cfg!(windows);
+    }
+    if windows_rest(resource) {
+        return true;
+    }
+    if let Some(colon) = resource.find(':').filter(|colon| *colon > 1) {
+        let (prefix, rest) = (&resource[..colon], &resource[colon + 1..]);
+        if (prefix == "local" || machine_name(prefix) || workspace_id(prefix)) && windows_rest(rest) {
+            return true;
+        }
+        if workspace_id(prefix) {
+            return false;
+        }
+        // Without a paired machine's hello, its case follows this server's default.
+        if machine_name(prefix) && machine_rest(rest) {
+            return host;
+        }
+    }
+    host
 }
 
-/// `/^[a-z][a-z0-9-]{1,62}:(?:[A-Za-z]:\/|\/\/)/`
-fn windows_machine_path(resource: &str) -> bool {
-    let Some((name, rest)) = resource.split_once(':') else { return false };
-    let mut chars = name.chars();
-    let name_ok = chars.next().is_some_and(|c| c.is_ascii_lowercase())
-        && (2..=63).contains(&name.len())
-        && chars.all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-');
+/// `WINDOWS_REST`: `/^(?:[A-Za-z]:[\\/]|\/\/|\\\\)/`
+fn windows_rest(rest: &str) -> bool {
     let b = rest.as_bytes();
-    name_ok && (rest.starts_with("//") || (b.len() >= 2 && b[0].is_ascii_alphabetic() && b[1] == b':' && b.get(2) == Some(&b'/')))
+    rest.starts_with("//")
+        || rest.starts_with("\\\\")
+        || (b.len() >= 3 && b[0].is_ascii_alphabetic() && b[1] == b':' && (b[2] == b'/' || b[2] == b'\\'))
 }
 
-/// `Wildcard.match(input, pattern, ignoreCase)`: Windows always matches without case; `ignore_case` extends that to
-/// other callers, such as file rules on macOS.
+/// `MACHINE_REST`: `/^(?:\/(?!\/)|~|[A-Za-z]:[\\/]|\\|\*$)/`
+fn machine_rest(rest: &str) -> bool {
+    let b = rest.as_bytes();
+    (rest.starts_with('/') && !rest.starts_with("//"))
+        || rest.starts_with('~')
+        || rest.starts_with('\\')
+        || rest == "*"
+        || (b.len() >= 3 && b[0].is_ascii_alphabetic() && b[1] == b':' && (b[2] == b'/' || b[2] == b'\\'))
+}
+
+/// `Machine.Name`: `/^[a-z][a-z0-9-]{1,62}$/`, not `local`.
+pub fn machine_name(name: &str) -> bool {
+    let mut chars = name.chars();
+    name != "local"
+        && chars.next().is_some_and(|c| c.is_ascii_lowercase())
+        && (2..=63).contains(&name.len())
+        && chars.all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
+}
+
+/// `Workspace.ID`: `/^wrk_[A-Za-z0-9_-]+$/`
+pub fn workspace_id(id: &str) -> bool {
+    id.strip_prefix("wrk_")
+        .is_some_and(|rest| !rest.is_empty() && rest.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-'))
+}
+
+/// `Wildcard.match(input, pattern, ignoreCase)`: Windows matches without case by default; `ignore_case` overrides
+/// that per call (2.4.5).
 pub fn wildcard_match_case(input: &str, pattern: &str, ignore_case: bool) -> bool {
     let normalized = input.replace('\\', "/");
     let mut escaped = String::new();
@@ -59,7 +103,7 @@ pub fn wildcard_match_case(input: &str, pattern: &str, ignore_case: bool) -> boo
     if let Some(stripped) = escaped.strip_suffix(" .*") {
         escaped = format!("{stripped}( .*)?");
     }
-    let flags = if cfg!(windows) || ignore_case { "(?si)" } else { "(?s)" };
+    let flags = if ignore_case { "(?si)" } else { "(?s)" };
     regex::Regex::new(&format!("{flags}^{escaped}$")).is_ok_and(|re| re.is_match(&normalized))
 }
 
@@ -193,6 +237,68 @@ pub fn tool_denial<'a>(policies: &'a [Statement], action: &str, resources: &[Str
         })
         .find(|p| p.is_some_and(|p| p.effect == PolicyEffect::Deny))
         .flatten()
+}
+
+/// The last statement for `action` matching `` `${tool}:${resource}` ``, without case where file systems ignore it.
+fn tool_match<'a>(policies: &'a [Statement], action: PolicyAction, tool: &str, resource: &str) -> Option<&'a Statement> {
+    let ignore_case = ignores_case(tool, resource);
+    let input = format!("{tool}:{resource}");
+    policies.iter().rev().find(|p| p.action == action && wildcard_match_case(&input, &p.resource, ignore_case))
+}
+
+/// What the managed policy decides for a permission request (`ManagedPolicy.toolPolicy`, 2.4.5 #67687).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ToolPolicy {
+    /// `tool.use` denies, with the statement's message.
+    Deny(String),
+    /// `experimental.tool.auto` denies: a fresh decision every time.
+    Ask,
+}
+
+/// `ManagedPolicy.toolPolicy`: a `tool.use` deny outranks an `experimental.tool.auto` deny. A shell command the
+/// scanner could not analyze (`metadata.reason`) needs approval unless a later broad allow lifts earlier shell denies.
+pub fn tool_policy(policies: &[Statement], action: &str, resources: &[String], unanalyzed: bool) -> Option<ToolPolicy> {
+    if let Some(denied) = tool_denial(policies, action, resources) {
+        return Some(ToolPolicy::Deny(denied.message.clone()));
+    }
+    let auto_denied = resources
+        .iter()
+        .any(|r| tool_match(policies, PolicyAction::ExperimentalToolAuto, action, r).is_some_and(|p| p.effect == PolicyEffect::Deny));
+    if auto_denied {
+        return Some(ToolPolicy::Ask);
+    }
+    if action == "shell"
+        && unanalyzed
+        && (opaque_shell_denied(policies, PolicyAction::ToolUse) || opaque_shell_denied(policies, PolicyAction::ExperimentalToolAuto))
+    {
+        return Some(ToolPolicy::Ask);
+    }
+    None
+}
+
+/// `opaqueShellDenied`: the last statement for `action` that reaches every shell command (an allow of `*` or
+/// `shell:*`, a deny of `*` or any `shell:` resource) denies.
+fn opaque_shell_denied(policies: &[Statement], action: PolicyAction) -> bool {
+    policies
+        .iter()
+        .rev()
+        .find(|p| {
+            p.action == action
+                && match p.effect {
+                    PolicyEffect::Allow => p.resource == "*" || p.resource == "shell:*",
+                    PolicyEffect::Deny => p.resource == "*" || p.resource.starts_with("shell:"),
+                }
+        })
+        .is_some_and(|p| p.effect == PolicyEffect::Deny)
+}
+
+/// `ManagedPolicy.saveDenied`: `experimental.permission.save` denies saving or replaying approvals for one of the
+/// request's resources or the patterns it would save.
+pub fn save_denied(policies: &[Statement], action: &str, resources: &[String], save: &[String]) -> bool {
+    resources
+        .iter()
+        .chain(save)
+        .any(|r| tool_match(policies, PolicyAction::ExperimentalPermissionSave, action, r).is_some_and(|p| p.effect == PolicyEffect::Deny))
 }
 
 /// `decodePolicy(text)` from the CLI updater.

@@ -1,7 +1,8 @@
 //! The configuration policy plugin (`core/src/config/plugin/policy.ts`, `opencode.config.policy`):
 //! top-level `policies` (with the deprecated `experimental.policies` and V1 provider lists merged
-//! in by normalization) remove denied providers, web search providers, MCP servers and skills, and deny
-//! matching tool use. A Console organization's statements arrive with its integration document.
+//! in by normalization) remove denied providers, web search providers, MCP servers and skills. Tool use
+//! (`tool.use`, `experimental.tool.auto`, `experimental.permission.save`) is decided by the permission
+//! evaluation itself since 2.4.5 (#67687). A Console organization's statements arrive with its integration document.
 //!
 //! `integration.use` names `<integration>#<account>`, the account behind the integration's active stored
 //! credential ([`accounts`]); a provider belongs to the well-known origin that defines it, else to its
@@ -87,29 +88,6 @@ pub fn skill_allowed(statements: &[Statement], id: &str) -> bool {
     policy::skill_allowed(statements, id)
 }
 
-/// The `permission.evaluate` hook: the first resource whose last matching `tool.use` statement
-/// denies turns the evaluation into `deny` with the statement's message.
-pub fn evaluate(statements: &[Statement], event: &mut serde_json::Value) {
-    let Some(action) = event.get("action").and_then(serde_json::Value::as_str) else {
-        return;
-    };
-    let resources: Vec<String> = event
-        .get("resources")
-        .and_then(serde_json::Value::as_array)
-        .map(|items| {
-            items
-                .iter()
-                .filter_map(|r| r.as_str().map(String::from))
-                .collect()
-        })
-        .unwrap_or_default();
-    let Some(denied) = policy::tool_denial(statements, action, &resources) else {
-        return;
-    };
-    event["effect"] = serde_json::Value::String("deny".into());
-    event["message"] = serde_json::Value::String(denied.message.clone());
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -125,21 +103,23 @@ mod tests {
         }
     }
 
+    /// `tool.use` denies with the statement's message; since 2.4.5 (#67687) the permission evaluation applies it
+    /// before the evaluate hooks, through `ManagedPolicy.toolPolicy`.
     #[test]
     fn denies_tool_use_with_the_statement_message() {
+        use oc_config::policy::{tool_policy, ToolPolicy};
         let entries = vec![doc(
             json!([{ "action": "tool.use", "resource": "shell:rm *", "effect": "deny" }]),
         )];
         let statements = statements(&entries);
-        let mut event =
-            json!({ "action": "shell", "resources": ["ls", "rm -rf x"], "effect": "ask" });
-        evaluate(&statements, &mut event);
-        assert_eq!(event["effect"], "deny");
-        assert_eq!(event["message"], "Blocked by configuration policy");
-        let mut event = json!({ "action": "shell", "resources": ["ls"], "effect": "ask" });
-        evaluate(&statements, &mut event);
-        assert_eq!(event["effect"], "ask");
-        assert!(event.get("message").is_none());
+        let resources = |r: &[&str]| r.iter().map(|r| r.to_string()).collect::<Vec<_>>();
+        assert_eq!(
+            tool_policy(&statements, "shell", &resources(&["ls", "rm -rf x"]), false),
+            Some(ToolPolicy::Deny("Blocked by configuration policy".into()))
+        );
+        assert_eq!(tool_policy(&statements, "shell", &resources(&["ls"]), false), None);
+        // An unanalyzable shell command asks while a shell deny exists.
+        assert_eq!(tool_policy(&statements, "shell", &resources(&["eval $CMD"]), true), Some(ToolPolicy::Ask));
     }
 
     #[test]

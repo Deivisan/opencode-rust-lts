@@ -99,7 +99,7 @@ pub fn builtin(services: &Services) -> (Vec<Arc<dyn crate::tool::Tool>>, Vec<cra
     tools.extend(mcp_resource::tools());
     tools.push(Arc::new(question::QuestionTool));
     tools.push(Arc::new(read::ReadTool));
-    tools.push(Arc::new(shell::ShellTool::new(services.shell.clone())));
+    tools.push(Arc::new(shell::ShellTool::new(services.shell.clone()).with_ripgrep(services.ripgrep.clone())));
     tools.push(Arc::new(skill::SkillTool));
     tools.push(Arc::new(subagent::SubagentTool));
     tools.push(Arc::new(todo::TodoTool));

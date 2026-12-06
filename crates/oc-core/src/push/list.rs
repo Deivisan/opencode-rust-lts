@@ -12,9 +12,6 @@ use serde_json::{json, Value};
 
 use crate::bus::Bus;
 
-/// The production and dev notification relays, the only origins a phone's callback URL may be on.
-pub const RELAYS: [&str; 2] = ["https://opencode-notify-relay.anomalyco.workers.dev", "https://notify.dev.opencode.ai"];
-
 pub const UPDATED: &str = "experimental.push.updated";
 
 const DEVICE_PREFIX: &str = "push:device:";
@@ -190,25 +187,11 @@ pub fn valid_device_id(id: &str) -> bool {
         })
 }
 
-/// A callback URL a phone may register: an https `/v2/notify/<token>` URL on one of the [`RELAYS`], written the way
-/// the WHATWG URL parser writes it back, with no credentials, query or fragment. The token is base64url, the only
-/// characters the relay routes.
+/// A callback URL a phone may register: any https URL without a username or password, so a phone app may run its
+/// own relay (2.4.5, #68153).
 pub fn valid_url(callback_url: &str) -> bool {
     let Ok(url) = url::Url::parse(callback_url) else { return false };
-    if url.as_str() != callback_url || url.scheme() != "https" {
-        return false;
-    }
-    // `url.search` and `url.hash` are empty for a bare `?` or `#`, which the check lets through.
-    let set = |part: Option<&str>| part.is_some_and(|part| !part.is_empty());
-    if !url.username().is_empty() || set(url.password()) || set(url.query()) || set(url.fragment()) {
-        return false;
-    }
-    if !RELAYS.contains(&url.origin().ascii_serialization().as_str()) {
-        return false;
-    }
-    url.path()
-        .strip_prefix("/v2/notify/")
-        .is_some_and(|token| !token.is_empty() && token.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-'))
+    url.scheme() == "https" && url.username().is_empty() && url.password().is_none_or(str::is_empty)
 }
 
 fn decode_stored(value: Option<Value>) -> Option<Stored> {
@@ -314,7 +297,7 @@ impl PushList {
         let _guard = self.lock.lock();
         let now = self.now();
         if !valid_url(&input.callback_url) {
-            return Ok(Err(invalid("callbackURL must be a /v2/notify/ URL on a notification relay")));
+            return Ok(Err(invalid("callbackURL must be an https URL with no username or password")));
         }
         if input.expires_at <= now {
             return Ok(Err(invalid("expiresAt must be in the future")));

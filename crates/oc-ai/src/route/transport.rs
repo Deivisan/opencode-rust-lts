@@ -91,6 +91,11 @@ pub struct WireResponse {
 #[async_trait]
 pub trait HttpHook: Send + Sync {
     async fn request(&self, request: WireRequest) -> Result<WireRequest, String>;
+    /// [`HttpHook::request`], plus the response a request hook answered with instead of sending (2.4.5, #67635). The
+    /// answer still goes through [`HttpHook::response`].
+    async fn request_or_answer(&self, request: WireRequest) -> Result<(WireRequest, Option<WireResponse>), String> {
+        Ok((self.request(request).await?, None))
+    }
     async fn response(&self, request: &WireRequest, response: WireResponse) -> Result<WireResponse, String>;
     /// False when nothing observes responses: the body then streams through untouched.
     fn wants_response(&self) -> bool {
@@ -335,11 +340,17 @@ pub async fn execute_with(
 ) -> Result<HttpExecution, AIError> {
     let hooked = match hook {
         None => None,
-        Some(hook) => Some(
-            hook.request(WireRequest::from_prepared(prepared))
+        Some(hook) => {
+            let (request, answer) = hook
+                .request_or_answer(WireRequest::from_prepared(prepared))
                 .await
-                .map_err(|message| AIError::transport(TransportOperation::Request, message, None, Some(&prepared.url)))?,
-        ),
+                .map_err(|message| AIError::transport(TransportOperation::Request, message, None, Some(&prepared.url)))?;
+            // A hook that answered skips the provider; `http.response` still sees the answer.
+            if let Some(answer) = answer {
+                return answered(hook, &request, answer).await;
+            }
+            Some(request)
+        }
     };
     let (method, url) = match &hooked {
         Some(w) => (w.method.as_str(), w.url.as_str()),
@@ -458,6 +469,12 @@ async fn hooked_response(hook: &dyn HttpHook, sent: &WireRequest, response: reqw
         body: if [204, 205, 304].contains(&wire.status) { None } else { Some(String::from_utf8_lossy(&bytes).into_owned()) },
         ..wire
     };
+    answered(hook, sent, wire).await
+}
+
+/// A response for `sent` through the `session.http.response` hook, then status-checked and streamed.
+async fn answered(hook: &dyn HttpHook, sent: &WireRequest, wire: WireResponse) -> Result<HttpExecution, AIError> {
+    let url = sent.url.clone();
     let out = hook
         .response(sent, wire)
         .await

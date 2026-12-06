@@ -207,12 +207,32 @@ pub async fn create(
             .stdin(std::process::Stdio::null())
             .status()
             .await
-            .map_err(|e| WorktreeError::StartCommand(e.to_string()))?;
-        if !status.success() {
-            return Err(WorktreeError::StartCommand(format!("Worktree start command failed with exit code {}", status.code().unwrap_or(-1))));
+            .map_err(|e| WorktreeError::StartCommand(e.to_string()))
+            .and_then(|status| {
+                if status.success() {
+                    return Ok(());
+                }
+                Err(WorktreeError::StartCommand(format!("Worktree start command failed with exit code {}", status.code().unwrap_or(-1))))
+            });
+        // A worktree whose start command failed is rolled back: removed by force, with its row (2.4.5, #68108).
+        if let Err(error) = status {
+            let _ = selected.remove(&created, true).await;
+            forget(bus, project_id, &dir);
+            return Err(error);
         }
     }
     Ok(created)
+}
+
+/// Drops a worktree's row, announcing the change.
+fn forget(bus: &Bus, project_id: &str, directory: &str) {
+    let removed = bus
+        .db()
+        .with(|c| c.execute("DELETE FROM worktree WHERE project_id = ? AND directory = ?", params![project_id, directory]))
+        .unwrap_or(0);
+    if removed > 0 {
+        bus.publish("worktree.updated", json!({"projectID": project_id}), None);
+    }
 }
 
 pub async fn remove(bus: &Bus, project_id: &str, directory: &str, force: bool, strategies: &Strategies) -> Result<(), WorktreeError> {
@@ -228,16 +248,36 @@ pub async fn remove(bus: &Bus, project_id: &str, directory: &str, force: bool, s
     let Some(Some(stored)) = strategy else {
         return Err(WorktreeError::InvalidDirectory(dir));
     };
+    // Without the project checkout, or a repository the strategy can still find, git can neither check the worktree
+    // for changes nor remove it: like a dirty worktree, only a forced removal deletes the folder and its row (2.4.5,
+    // #67891).
+    let discard = || -> Result<(), WorktreeError> {
+        if !force {
+            return Err(WorktreeError::Git {
+                message: format!("Cannot check {dir} for changes because its repository is missing"),
+                force_required: Some(true),
+            });
+        }
+        match std::fs::remove_dir_all(&dir) {
+            Ok(()) => {}
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+            Err(error) => return Err(WorktreeError::Operation(error.to_string())),
+        }
+        forget(bus, project_id, &dir);
+        Ok(())
+    };
+    let checkout = project_row(bus, project_id).ok().flatten().map(|(worktree, _)| worktree);
+    if checkout.is_none_or(|worktree| !Path::new(&worktree).is_dir()) {
+        return discard();
+    }
     // The strategy that created it, not the selected one.
     let strategy = strategies.get(&stored)?;
-    strategy.remove(Path::new(&dir), force).await.map_err(|e| e.into_error(strategy.id(), "remove"))?;
-    let removed = bus
-        .db()
-        .with(|c| c.execute("DELETE FROM worktree WHERE project_id = ? AND directory = ?", params![project_id, dir]))
-        .unwrap_or(0);
-    if removed > 0 {
-        bus.publish("worktree.updated", json!({"projectID": project_id}), None);
+    match strategy.remove(Path::new(&dir), force).await {
+        Ok(()) => {}
+        Err(StrategyError::DirectoryUnavailable(_)) => return discard(),
+        Err(error) => return Err(error.into_error(strategy.id(), "remove")),
     }
+    forget(bus, project_id, &dir);
     Ok(())
 }
 
@@ -246,9 +286,10 @@ pub async fn remove(bus: &Bus, project_id: &str, directory: &str, force: bool, s
 pub async fn refresh(bus: &Bus, project_id: &str, strategies: &Strategies) -> Result<(), WorktreeError> {
     let (worktree, _) =
         project_row(bus, project_id).ok().flatten().ok_or_else(|| WorktreeError::ProjectNotFound(project_id.into()))?;
-    if !Path::new(&worktree).is_dir() {
-        return Err(WorktreeError::DirectoryUnavailable(worktree));
-    }
+    // A missing project checkout has no strategies to discover with; the rows that are gone are still pruned (2.4.5,
+    // #67891).
+    let no_strategies = Strategies { strategies: vec![], selected: String::new() };
+    let strategies = if Path::new(&worktree).is_dir() { strategies } else { &no_strategies };
     let stored: Vec<(String, Option<String>, bool)> = list(bus, project_id)
         .unwrap_or_default()
         .into_iter()

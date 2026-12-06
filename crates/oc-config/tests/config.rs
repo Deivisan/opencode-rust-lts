@@ -416,9 +416,11 @@ fn loads_system_configuration_at_highest_priority() {
     let (_, entries) = block_on(l.entries()).unwrap();
     let shells: Vec<&str> = entries.iter().filter_map(Entry::info).filter_map(|i| i.shell.as_deref()).collect();
     assert_eq!(shells, vec!["global", "project"]);
-    // A location at the system directory skips the project walk.
+    // A location at the system directory skips the project walk: only its own nested entries are read (2.4.5, #68342).
     let sources = discover(&global, &global.join("home"), &system, &Options { system: System::Path(system.clone()), ..Default::default() });
-    assert!(sources.direct.is_empty() && sources.project.is_empty());
+    assert!(!sources.project.is_empty());
+    assert!(sources.project.iter().all(|r| r.path.parent() == Some(system.as_path()) && !r.present), "{:?}", sources.project);
+    assert!(sources.direct.iter().all(|path| path.parent() == Some(system.as_path())), "{:?}", sources.direct);
     // `global: false` skips the system directory too.
     let sources = discover(&global, &global.join("home"), &project, &Options { system: System::Path(system.clone()), global: Some(false), ..Default::default() });
     assert!(sources.system.is_none());
@@ -466,7 +468,31 @@ fn global_directory_as_location_skips_the_walk() {
     let tmp = Tmp::new();
     let global = tmp.mkdir("global");
     let sources = discover(&global, &global.join("home"), &global, &Options::default());
-    assert!(sources.direct.is_empty() && sources.project.is_empty());
+    // Only its own nested `.opencode` (2.4.5, #68342); its files are the global ones.
+    assert!(sources.direct.is_empty());
+    assert_eq!(sources.project, vec![ProjectRoot { path: global.join(".opencode"), present: false }]);
+}
+
+// config.test.ts "loads the project .opencode inside the global config directory when it is the location" (2.4.5,
+// #68342): the global dir is also the server's base configuration, so its ancestors stay out.
+#[test]
+fn loads_the_project_opencode_inside_the_global_config_directory() {
+    let tmp = Tmp::new();
+    let global = tmp.mkdir("global");
+    let project = tmp.mkdir("global/.opencode");
+    tmp.mkdir(".opencode");
+    tmp.write("global/opencode.json", r#"{"$schema":"global"}"#);
+    tmp.write("global/.opencode/opencode.json", r#"{"$schema":"project"}"#);
+    tmp.write("opencode.json", r#"{"$schema":"ancestor"}"#);
+    tmp.write(".opencode/opencode.json", r#"{"$schema":"ancestor"}"#);
+    let l = loader(&tmp, &global, &global, Options::default());
+    let (_, entries) = block_on(l.entries()).unwrap();
+    let entries: Vec<_> = entries.into_iter().filter(|e| in_fixture(&tmp, e)).collect();
+    let directories: Vec<PathBuf> =
+        entries.iter().filter(|e| matches!(e, Entry::Directory { .. })).map(|e| e.path().unwrap().clone()).collect();
+    assert_eq!(directories, vec![global.clone(), project]);
+    let documents: Vec<String> = entries.iter().filter(|e| matches!(e, Entry::Document { .. })).map(schema_or_path).collect();
+    assert_eq!(documents, vec!["global", "project"]);
 }
 
 // --- watch.test.ts -------------------------------------------------------------------------------

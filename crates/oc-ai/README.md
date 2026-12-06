@@ -146,7 +146,8 @@ Endpoints)` lets tests point the fixed Google URLs at local servers.
   core builds from the `session.http.request` / `session.http.response` plugin hooks). Pass it to
   `Client::stream_with` / `generate_with`. The request hook sees a `WireRequest` (prepared headers incl.
   `content-length`, body); the response hook a `WireResponse` (status, empty status text, headers, body read in
-  full, only when `wants_response()`), and the status check runs on its result.
+  full, only when `wants_response()`), and the status check runs on its result. `request_or_answer` (2.4.5) may also
+  return a `WireResponse` that answers the request: nothing is sent, and the response hook still sees it.
 - Every request carries Effect's trace propagation headers (`b3`, `traceparent`) from `oc_util::trace`, set after
   the `HttpHook` request hook: the caller's trace (each session drain is a root of its own and its forked work
   inherits it; outside one, the process trace), a fresh span, and a fresh parent span unless the caller groups

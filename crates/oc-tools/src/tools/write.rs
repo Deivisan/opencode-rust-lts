@@ -63,6 +63,8 @@ impl Tool for WriteTool {
         let leaf = format!("Unable to write {}", input.path);
         let target = file_access::resolve(&ctx, &input.path, Some(Kind::File));
         file_access::authorize_external(&ctx, &[&target], None).await.map_err(super::perm(leaf.clone()))?;
+        // The read, the approval and the write hold the file's mutation lock, like edit (2.4.5, #67091).
+        let _guard = file_mutation::with_lock(std::slice::from_ref(&target.absolute)).await;
         let current = match file_mutation::read_text(&target.absolute) {
             Ok(text) => Some(text),
             Err(FileError::NotFound) => None,

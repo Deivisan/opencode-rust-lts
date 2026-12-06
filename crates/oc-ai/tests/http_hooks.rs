@@ -175,3 +175,37 @@ async fn hook_failure_is_a_transport_error_and_status_is_checked_after_the_hook(
     assert_eq!(hook.responses.lock()[0].status, 500);
     assert_eq!(err.message, "boom");
 }
+
+/// A request hook that answers the request itself (2.4.5, #67635).
+struct Answering {
+    responses: Mutex<Vec<WireResponse>>,
+}
+
+#[async_trait]
+impl HttpHook for Answering {
+    async fn request(&self, request: WireRequest) -> Result<WireRequest, String> {
+        Ok(request)
+    }
+
+    async fn request_or_answer(&self, request: WireRequest) -> Result<(WireRequest, Option<WireResponse>), String> {
+        let headers = [("content-type".to_string(), "text/event-stream".to_string())].into_iter().collect();
+        Ok((request, Some(WireResponse { status: 200, status_text: String::new(), headers, body: Some(SSE.to_string()) })))
+    }
+
+    async fn response(&self, _request: &WireRequest, mut response: WireResponse) -> Result<WireResponse, String> {
+        self.responses.lock().push(response.clone());
+        response.body = response.body.map(|b| b.replace("ORIGINAL", "ANSWERED"));
+        Ok(response)
+    }
+}
+
+// session-model-request-hooks.test.ts "answers a request with a response an http.request hook supplies, without
+// sending it": nothing reaches the provider
+// (port 9 refuses), and the http.response hook still sees the answer.
+#[tokio::test]
+async fn a_request_hook_answer_skips_the_provider_and_still_runs_the_response_hook() {
+    let hook = Arc::new(Answering { responses: Mutex::new(vec![]) });
+    let stream = Client::new().stream_with(request("http://127.0.0.1:9/v1"), CancellationToken::new(), Some(hook.clone())).await.unwrap();
+    assert_eq!(text(stream).await.unwrap(), "Say ANSWERED");
+    assert_eq!(hook.responses.lock().len(), 1);
+}

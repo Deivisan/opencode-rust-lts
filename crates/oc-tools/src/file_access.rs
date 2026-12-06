@@ -80,6 +80,26 @@ fn is_fs_root(path: &Path) -> bool {
     path.parent().is_none()
 }
 
+/// `EnvironmentPath.local(relative, {reservedOnly: true})` (2.4.5, #67211): with `machines` off, a project-relative
+/// resource that reads as a reserved environment path (`local:/x`, `wrk_…:/x`) is kept local by a leading `./`, so a
+/// rule saved now never names another environment once the flag turns on.
+fn escape_reserved(relative: String) -> String {
+    let Some(colon) = relative.find(':').filter(|colon| *colon > 1) else { return relative };
+    let (prefix, rest) = (&relative[..colon], &relative[colon + 1..]);
+    let workspace = prefix
+        .strip_prefix("wrk_")
+        .is_some_and(|id| !id.is_empty() && id.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-'));
+    let local = prefix == "local";
+    let b = rest.as_bytes();
+    let windows_rooted = cfg!(windows)
+        && (rest.starts_with("\\\\") || (b.len() >= 3 && b[0].is_ascii_alphabetic() && b[1] == b':' && (b[2] == b'/' || b[2] == b'\\')));
+    let rooted = rest.starts_with('/') || rest.starts_with('~') || (local && windows_rooted);
+    if (local || workspace) && !rest.starts_with("//") && rooted {
+        return format!("./{relative}");
+    }
+    relative
+}
+
 /// `FileAccess.resolve({path, kind?})`.
 pub fn resolve(ctx: &ToolContext, path: &str, kind: Option<Kind>) -> Target {
     resolve_in(&ctx.directory, &ctx.worktree, &ctx.global.home, path, kind)
@@ -92,7 +112,7 @@ pub fn resolve_in(directory: &Path, worktree: &Path, home: &Path, path: &str, ki
     if internal {
         let rel = util::relative(directory, &absolute);
         return Target {
-            resource: util::slash(if rel.is_empty() { "." } else { &rel }),
+            resource: escape_reserved(util::slash(if rel.is_empty() { "." } else { &rel })),
             absolute,
             external_directory: None,
         };
@@ -178,6 +198,29 @@ mod tests {
         assert_eq!(t.external_directory.unwrap().resource, format!("{outside_slash}/deep/*"));
         let t = resolve_in(&root, &root, &home, "~/x", None);
         assert_eq!(t.absolute, home.join("x"));
+    }
+
+    #[test]
+    fn reserved_environment_paths_stay_local() {
+        assert_eq!(escape_reserved("local:/x".into()), "./local:/x");
+        assert_eq!(escape_reserved("wrk_other:/x".into()), "./wrk_other:/x");
+        assert_eq!(escape_reserved("local:~/x".into()), "./local:~/x");
+        // Machine-shaped names stay as written while `machines` is off; so do relative rests and URLs.
+        assert_eq!(escape_reserved("gpu:/x".into()), "gpu:/x");
+        assert_eq!(escape_reserved("local:x".into()), "local:x");
+        assert_eq!(escape_reserved("local://x".into()), "local://x");
+        assert_eq!(escape_reserved("src/a.ts".into()), "src/a.ts");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn resolves_reserved_prefixes_as_escaped_local_resources() {
+        let root = Path::new("/repo");
+        let t = resolve_in(root, root, Path::new("/home"), "local:/x", Some(Kind::File));
+        assert_eq!(t.absolute, Path::new("/repo/local:/x"));
+        assert_eq!(t.resource, "./local:/x");
+        let t = resolve_in(root, root, Path::new("/home"), "wrk_other:/x", Some(Kind::File));
+        assert_eq!(t.resource, "./wrk_other:/x");
     }
 
     #[test]

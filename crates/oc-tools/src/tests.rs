@@ -344,6 +344,28 @@ async fn skill_tool_returns_directory_and_content() {
     assert_eq!(ok.metadata, Some(crate::tool::meta(vec![("name", json!("Effect")), ("directory", json!("skill://effect"))])));
 }
 
+/// file-write.test.ts (2.4.5, #67091): a whole-file write waits for the file's mutation lock an edit holds.
+#[tokio::test]
+async fn write_waits_for_the_file_mutation_lock() {
+    let dir = tempfile::tempdir().unwrap();
+    let host = Arc::new(MockHost::default());
+    let ctx = context(dir.path(), host.clone());
+    let path = dir.path().join("x.txt");
+    std::fs::write(&path, "before\n").unwrap();
+    let guard = crate::file_mutation::with_lock(std::slice::from_ref(&path)).await;
+    let tool: Arc<dyn Tool> = Arc::new(tools::write::WriteTool::new(Arc::new(Formatter::new())));
+    let write = tokio::spawn({
+        let tool = tool.clone();
+        async move { run(tool.as_ref(), json!({"path": "x.txt", "content": "after\n"}), ctx).await }
+    });
+    tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), "before\n");
+    assert!(host.requests.lock().is_empty(), "the write asked before it held the lock");
+    drop(guard);
+    write.await.unwrap().unwrap();
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), "after\n");
+}
+
 #[tokio::test]
 async fn permission_outcomes() {
     let dir = tempfile::tempdir().unwrap();
@@ -352,7 +374,8 @@ async fn permission_outcomes() {
     let tool = tools::write::WriteTool::new(Arc::new(Formatter::new()));
     *host.deny.lock() = Some(PermissionError::Corrected { feedback: "use a different name".into() });
     let err = run(&tool, json!({"path": "x.txt", "content": "hi"}), ctx.clone()).await.unwrap_err();
-    assert_eq!(err.message, "Unable to write x.txt");
+    // 2.4.5 (#67098): the failure carries the user's feedback, not the leaf's message.
+    assert_eq!(err.message, "use a different name");
     assert_eq!(err.to_session_error().kind, "permission.rejected");
     assert_eq!(err.model_message(), "use a different name");
     *host.deny.lock() = Some(PermissionError::Declined);
@@ -457,6 +480,8 @@ async fn read_skill_uris() {
     *host.denied_resource.lock() = Some("guide".into());
     let error = read(json!({"path": "skill://guide/SKILL.md"})).await.unwrap_err();
     assert_eq!((error.to_session_error().kind.as_str(), error.model_message().as_str()), ("permission.rejected", "Permission denied: skill"));
+    // tool-skill.test.ts (2.4.5, #67098): the failure itself carries the policy reason, not the leaf's message.
+    assert_eq!(error.message, "Permission denied: skill");
     *host.denied_resource.lock() = Some("skill://guide/SKILL.md".into());
     for path in ["skill://guide/SKILL.md", "skill://guide/SKILL.md/"] {
         let error = read(json!({"path": path})).await.unwrap_err();
@@ -780,7 +805,7 @@ async fn todo_flow() {
     assert!(err.message.starts_with("Invalid arguments for tool \"todowrite\":\n- todos[0].status: "), "{}", err.message);
     *host.deny.lock() = Some(PermissionError::Corrected { feedback: "not now".into() });
     let err = run(&tools::todo::TodoTool, json!({ "todos": [] }), ctx.clone()).await.unwrap_err();
-    assert_eq!(err.message, "Unable to update todos");
+    assert_eq!(err.message, "not now");
     assert_eq!(err.model_message(), "not now");
 }
 
@@ -870,6 +895,39 @@ async fn shell_tool_interrupted_stops_its_command() {
     assert_eq!(*host.cancelled_jobs.lock(), vec![info.id.clone()]);
 }
 
+// tool-shell.test.ts "appends the ripgrep directory to PATH" (2.4.5, #67392), with a stand-in rg: nothing downloads.
+#[cfg(unix)]
+#[tokio::test]
+async fn shell_tool_appends_the_ripgrep_directory_to_path() {
+    let dir = tempfile::tempdir().unwrap();
+    let host = Arc::new(MockHost::default());
+    let mut ctx = context(dir.path(), host.clone());
+    ctx.config = Arc::new(ToolConfig { shell: Some("/bin/sh".into()), ..ToolConfig::default() });
+    let rg_dir = dir.path().join("rg-bin");
+    std::fs::create_dir_all(&rg_dir).unwrap();
+    std::fs::write(rg_dir.join("rg"), "").unwrap();
+    let mut ripgrep = crate::ripgrep::Ripgrep::new(dir.path().join("bin"), reqwest::Client::new());
+    ripgrep.override_path = Some(rg_dir.join("rg"));
+    let service = crate::shell::service::ShellService::new(dir.path().join(".data"), None);
+    let tool = tools::shell::ShellTool::new(service).with_ripgrep(Arc::new(ripgrep));
+    let ok = run(&tool, json!({"command": "printf %s \"$PATH\""}), ctx.clone()).await.unwrap();
+    let ToolContent::Text { text } = &ok.content[0] else { panic!("{:?}", ok.content) };
+    assert_eq!(text.rsplit(':').next(), Some(rg_dir.to_string_lossy().as_ref()));
+}
+
+#[test]
+fn append_path_finds_the_variable_whatever_its_case() {
+    let rg = std::path::Path::new("/opt/rg/rg");
+    let delimiter = if cfg!(windows) { ";" } else { ":" };
+    let mut env = std::collections::HashMap::from([("Path".to_string(), "/usr/bin".to_string())]);
+    tools::shell::append_path(&mut env, rg);
+    assert_eq!(env["Path"], format!("/usr/bin{delimiter}/opt/rg"));
+    assert!(!env.contains_key("PATH"));
+    let mut empty = std::collections::HashMap::new();
+    tools::shell::append_path(&mut empty, rg);
+    assert_eq!(empty["PATH"], "/opt/rg");
+}
+
 #[cfg(unix)]
 #[tokio::test]
 async fn shell_tool_flow() {
@@ -899,8 +957,8 @@ async fn shell_tool_flow() {
     assert_eq!((metadata["status"].clone(), metadata["truncated"].clone()), (json!("running"), json!(false)));
     assert!(metadata.get("timeout").is_none());
     let output = ok.output.clone().unwrap();
-    let file = output["outputPath"].as_str().unwrap().to_string();
-    assert_eq!(output.as_object().unwrap().keys().collect::<Vec<_>>(), ["shellID", "exitCode", "outputPath", "pid", "wallTimeSeconds", "output"]);
+    let file = output["fullOutputPath"].as_str().unwrap().to_string();
+    assert_eq!(output.as_object().unwrap().keys().collect::<Vec<_>>(), ["shellID", "exitCode", "fullOutputPath", "pid", "wallTimeSeconds", "output"]);
     assert!(output["wallTimeSeconds"].as_f64().unwrap() >= 0.01);
     assert_eq!(
         ok.content,
@@ -932,8 +990,8 @@ async fn shell_tool_flow() {
     assert!(pid > 0);
     assert_eq!((metadata["status"].clone(), metadata["truncated"].clone()), (json!("running"), json!(false)));
     let output = ok.output.clone().unwrap();
-    let file = output["outputPath"].as_str().unwrap().to_string();
-    assert_eq!(output.as_object().unwrap().keys().collect::<Vec<_>>(), ["shellID", "exitCode", "outputPath", "pid", "wallTimeSeconds", "output"]);
+    let file = output["fullOutputPath"].as_str().unwrap().to_string();
+    assert_eq!(output.as_object().unwrap().keys().collect::<Vec<_>>(), ["shellID", "exitCode", "fullOutputPath", "pid", "wallTimeSeconds", "output"]);
     assert_eq!((output["exitCode"].clone(), output["pid"].clone(), output["shellID"].clone()), (json!(null), json!(pid), metadata["shellID"].clone()));
     assert_eq!(
         ok.content[0],

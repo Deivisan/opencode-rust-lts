@@ -656,7 +656,8 @@ async function hydrateEvent(key: string, wire: unknown, runtime: LocationRuntime
   }
   if (key === "session.http.request" || key === "session.http.response") {
     if (event?.request) event.request = toRequest(event.request)
-    if (key === "session.http.response" && event?.response) event.response = toResponse(event.response)
+    // A `session.http.request` hook may answer with `response` (2.4.5, #67635); Rust sends none in.
+    if (event?.response) event.response = toResponse(event.response)
   }
   // `info` (2.4.1): the called tool's registration. A plugin's own tool is its original Tool.Info.
   if ((key === "tool.execute.before" || key === "tool.execute.after") && event?.info && typeof event.info === "object")
@@ -673,16 +674,21 @@ async function dehydrateEvent(key: string, event: any, runtime: LocationRuntime)
   if (key === "session.http.request" || key === "session.http.response") {
     const out = { ...event }
     if (event.request instanceof Request) out.request = await fromRequest(event.request)
-    if (key === "session.http.response" && event.response instanceof Response) out.response = await fromResponse(event.response)
+    if (event.response instanceof Response) out.response = await fromResponse(event.response)
     return toWire(out, undefined)
   }
-  if (key === "tool.execute.after" && event?.status === "error" && isToolError(event.error)) {
+  if (key === "tool.execute.after" && event?.status === "error" && event.error !== undefined) {
+    // `normalizeToolError` (2.4.5, #67223): a hook can replace event.error with a plain Error or an object spread.
+    const error = event.error
+    const record = typeof error === "object" && error !== null
+    const message = record && typeof error.message === "string" ? error.message : error instanceof Error ? error.message : String(error)
+    const metadata = record && (isToolError(error) || typeof error.message === "string") ? error.metadata : undefined
     return toWire(
       {
         ...event,
         error: {
-          message: event.error.message,
-          ...(event.error.metadata === undefined ? {} : { metadata: event.error.metadata }),
+          message,
+          ...(metadata !== null && typeof metadata === "object" ? { metadata } : {}),
         },
       },
       undefined,

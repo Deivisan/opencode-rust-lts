@@ -235,8 +235,12 @@ pub fn discover(global_config: &Path, home: &Path, directory: &Path, options: &O
     let global_roots: Vec<PathBuf> =
         config_directories.iter().chain([&global_claude, &global_agents]).map(|p| resolve(p)).collect();
     let current = resolve(directory);
-    let directories = if global_roots[..config_directories.len()].contains(&current) || options.project == Some(false) {
+    // The global config dir is also the server's base configuration location, so it reads its own nested project
+    // entries but never its ancestors' (2.4.5, #68342).
+    let directories = if options.project == Some(false) {
         vec![]
+    } else if global_roots[..config_directories.len()].contains(&current) {
+        vec![directory.to_path_buf()]
     } else {
         walk_up(directory)
     };

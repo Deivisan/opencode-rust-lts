@@ -1282,6 +1282,63 @@ async fn worktrees() {
     assert_eq!(r.status, 204, "{:?}", String::from_utf8_lossy(&r.body));
 }
 
+// worktree.test.ts (2.4.5): "rolls back a worktree when the start command fails" (#68108), "requires force to remove a
+// worktree whose project checkout is gone" and "refresh prunes missing rows when the project checkout is gone"
+// (#67891). The start command runs in bash.
+#[cfg(unix)]
+#[tokio::test]
+async fn worktrees_roll_back_a_failed_start_and_outlive_their_checkout() {
+    if !git_available() {
+        return;
+    }
+    let h = harness();
+    git(&h.cwd, &["init", "-q"]);
+    std::fs::write(h.cwd.join("a.txt"), "one\n").unwrap();
+    git(&h.cwd, &["add", "."]);
+    git(&h.cwd, &["commit", "-qm", "init"]);
+    let loc = h.get("/api/location").await.json();
+    let pid = loc["project"]["id"].as_str().unwrap().to_string();
+    let url = format!("/api/worktree?projectID={pid}");
+    let before = h.get(&url).await.json();
+
+    h.app.db.with(|c| c.execute("UPDATE project SET commands = ? WHERE id = ?", rusqlite::params![r#"{"start":"exit 23"}"#, pid])).unwrap();
+    let parent = h.cwd.parent().unwrap().join("wt-setup-failed");
+    let r = h.post("/api/worktree", json!({"projectID": pid, "directory": parent.display().to_string(), "name": "worktree"})).await;
+    assert!(r.status.as_u16() >= 400, "{:?}", String::from_utf8_lossy(&r.body));
+    assert_eq!(h.get(&url).await.json(), before);
+    assert!(!parent.join("worktree").exists());
+    h.app.db.with(|c| c.execute("UPDATE project SET commands = NULL WHERE id = ?", [&pid])).unwrap();
+
+    let parent = h.cwd.parent().unwrap().join("wt-orphan");
+    let r = h.post("/api/worktree", json!({"projectID": pid, "directory": parent.display().to_string(), "name": "wt"})).await;
+    assert_eq!(r.status, 200, "{:?}", String::from_utf8_lossy(&r.body));
+    let dir = r.json()["directory"].as_str().unwrap().to_string();
+    std::fs::write(std::path::Path::new(&dir).join("notes.txt"), "uncommitted").unwrap();
+    let moved = h.cwd.parent().unwrap().join("checkout-moved");
+    std::fs::rename(&h.cwd, &moved).unwrap();
+    let r = h.req("DELETE", "/api/worktree", Some(json!({"projectID": pid, "directory": dir, "force": false}))).await;
+    assert_eq!(r.status, 400);
+    assert_eq!(
+        r.json()["data"],
+        json!({"message": format!("Cannot check {dir} for changes because its repository is missing"), "forceRequired": true})
+    );
+    assert!(std::path::Path::new(&dir).join("notes.txt").exists());
+    let r = h.req("DELETE", "/api/worktree", Some(json!({"projectID": pid, "directory": dir, "force": true}))).await;
+    assert_eq!(r.status, 204, "{:?}", String::from_utf8_lossy(&r.body));
+    assert!(!std::path::Path::new(&dir).exists());
+    assert!(h.get(&url).await.json().as_array().unwrap().iter().all(|w| w["directory"] != json!(dir)));
+
+    let linked = h.cwd.parent().unwrap().join("linked-gone").display().to_string();
+    h.app
+        .db
+        .with(|c| c.execute("INSERT INTO worktree (project_id, directory, strategy, time_created) VALUES (?, ?, 'git', 0)", rusqlite::params![pid, linked]))
+        .unwrap();
+    let r = h.post("/api/worktree/refresh", json!({"projectID": pid})).await;
+    assert_eq!(r.status, 204, "{:?}", String::from_utf8_lossy(&r.body));
+    assert!(h.get(&url).await.json().as_array().unwrap().iter().all(|w| w["directory"] != json!(linked)), "{}", h.get(&url).await.json());
+    std::fs::rename(&moved, &h.cwd).unwrap();
+}
+
 #[tokio::test]
 async fn persistent_pty_without_daemon() {
     let h = harness();
@@ -1392,6 +1449,22 @@ async fn shell_commands() {
     assert_eq!(h.req("DELETE", &format!("/api/shell/{id}"), None).await.status, 204);
     assert_eq!(h.get(&format!("/api/shell/{id}")).await.status, 404);
     assert_eq!(h.req("DELETE", &format!("/api/shell/{}", oc_schema::id::shell()), None).await.status, 204);
+}
+
+// shell-machine-cwd.test.ts (2.4.5, #68368, #67211): the cwd resolves like a file path, and a command that can't start
+// answers 503 instead of failing as a defect. With `machines` off, `nope:/tmp` is a folder of the location.
+#[tokio::test]
+async fn shell_create_resolves_its_cwd_and_answers_503_when_it_cannot_start() {
+    let h = harness();
+    std::fs::create_dir_all(h.cwd.join("sub")).unwrap();
+    let command = if cfg!(windows) { "exit 0" } else { "true" };
+    let r = h.post("/api/shell", json!({"command": command, "cwd": "sub"})).await;
+    assert_eq!(r.status, 200, "{:?}", String::from_utf8_lossy(&r.body));
+    assert_eq!(r.json()["data"]["cwd"], json!(std::path::Path::new(&h.dir()).join("sub").to_string_lossy()));
+    let r = h.post("/api/shell", json!({"command": command, "cwd": "nope:/tmp"})).await;
+    assert_eq!(r.status, 503, "{:?}", String::from_utf8_lossy(&r.body));
+    let body = r.json();
+    assert_eq!((body["_tag"].as_str(), body["service"].as_str()), (Some("ServiceUnavailableError"), Some("shell")), "{body}");
 }
 
 #[tokio::test]

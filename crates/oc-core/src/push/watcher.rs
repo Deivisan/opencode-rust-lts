@@ -13,7 +13,10 @@
 //! Nothing is built while no phone is registered.
 
 use std::collections::{HashMap, HashSet};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Weak};
+
+use parking_lot::Mutex;
 
 use indexmap::IndexSet;
 use serde_json::{json, Map, Value};
@@ -46,8 +49,78 @@ const EVENTS: [&str; 13] = [
     "session.execution.interrupted",
 ];
 
+/// A notification whose push hooks still run. Nothing has been sent for it yet, so the sender can't clear it; a clear
+/// marks it instead, and a marked one isn't sent when its hook returns.
+struct Hooking {
+    notification: Notification,
+    cleared: AtomicBool,
+}
+
+/// The notifications whose hooks still run, shared with their tasks.
+#[derive(Clone, Default)]
+pub(crate) struct Hooks(Arc<Mutex<Vec<Arc<Hooking>>>>);
+
+impl Hooks {
+    fn clear(&self, push: &Push, ids: &[String], time: u64) {
+        for entry in self.0.lock().iter() {
+            if ids.contains(&entry.notification.id) {
+                entry.cleared.store(true, Ordering::SeqCst);
+            }
+        }
+        push.sender.clear(ids, time);
+    }
+
+    fn clear_session(&self, push: &Push, session_id: &str, time: u64) {
+        for entry in self.0.lock().iter() {
+            if entry.notification.session_id == session_id {
+                entry.cleared.store(true, Ordering::SeqCst);
+            }
+        }
+        push.sender.clear_session(session_id, time);
+    }
+
+    /// `sendThroughHooks` (2.4.5, #67460): lets the `push.send` hooks of the session's location edit or drop the
+    /// notification, when that location runs one, then sends it. A hook runs on its own task, so a slow one doesn't
+    /// hold up other notifications; a clear that comes while it runs stops the send. Without a hook the send stays
+    /// inline, so a clear that follows still finds what was sent.
+    fn send(&self, push: &Arc<Push>, app: &App, location: &str, notification: Notification) {
+        let plugins = app.plugins.clone();
+        let Ok(handle) = tokio::runtime::Handle::try_current() else { return push.sender.send(&notification) };
+        if !plugins.has_hook(location, "push.send", None) {
+            return push.sender.send(&notification);
+        }
+        let entry = Arc::new(Hooking { notification, cleared: AtomicBool::new(false) });
+        self.0.lock().push(entry.clone());
+        let (hooks, push, location) = (self.clone(), push.clone(), location.to_string());
+        handle.spawn(async move {
+            let mut event = super::sender::notification_json(&entry.notification);
+            event.insert("skip".into(), json!(false));
+            match plugins.trigger(&location, "push.send", Value::Object(event)).await {
+                Ok(event) if event.get("skip").and_then(Value::as_bool) != Some(true) && !entry.cleared.load(Ordering::SeqCst) => {
+                    push.sender.send(&hooked(&entry.notification, &event));
+                }
+                Ok(_) => {}
+                Err(error) => tracing::warn!(%error, "Failed to notify phones"),
+            }
+            hooks.0.lock().retain(|item| !Arc::ptr_eq(item, &entry));
+        });
+    }
+}
+
+/// Only the title, body, attention and data are a hook's to change; whatever it writes to the others is ignored.
+pub(crate) fn hooked(notification: &Notification, event: &Value) -> Notification {
+    Notification {
+        title: event.get("title").and_then(Value::as_str).map(String::from).unwrap_or_default(),
+        body: event.get("body").and_then(Value::as_str).map(String::from).unwrap_or_default(),
+        attention: event.get("attention").and_then(Value::as_bool).unwrap_or(false),
+        data: event.get("data").and_then(Value::as_object).cloned().unwrap_or_default(),
+        ..notification.clone()
+    }
+}
+
 #[derive(Default)]
 struct State {
+    hooks: Hooks,
     /// Sessions whose current execution ran a model step.
     stepped: HashSet<String>,
     /// Permission requests each session waits on. An interrupted request gets no reply, so the end of the session's
@@ -86,16 +159,16 @@ pub fn watch(push: &Arc<Push>, app: &Arc<App>) {
 }
 
 impl State {
-    fn handle(&mut self, push: &Push, app: &App, kind: &str, id: &str, created: u64, data: &Value) {
-        let sender = &push.sender;
+    fn handle(&mut self, push: &Arc<Push>, app: &App, kind: &str, id: &str, created: u64, data: &Value) {
+        let hooks = self.hooks.clone();
         let session_id = str_of(data, "sessionID").unwrap_or_default().to_string();
         match kind {
             "form.created" => {
-                if let Err(error) = question(push, app, data.get("form").unwrap_or(&Value::Null), created) {
+                if let Err(error) = question(push, &hooks, app, data.get("form").unwrap_or(&Value::Null), created) {
                     tracing::warn!(%error, "Failed to notify phones");
                 }
             }
-            "permission.asked" => match permission(push, app, data, created) {
+            "permission.asked" => match permission(push, &hooks, app, data, created) {
                 Ok(true) => {
                     let request = str_of(data, "id").unwrap_or_default().to_string();
                     self.asking.entry(session_id).or_default().insert(request);
@@ -108,12 +181,12 @@ impl State {
                 if let Some(asking) = self.asking.get_mut(&session_id) {
                     asking.shift_remove(&request);
                 }
-                sender.clear(&[request], created);
+                hooks.clear(push, &[request], created);
             }
-            "form.replied" | "form.cancelled" => sender.clear(&[str_of(data, "id").unwrap_or_default().to_string()], created),
+            "form.replied" | "form.cancelled" => hooks.clear(push, &[str_of(data, "id").unwrap_or_default().to_string()], created),
             "session.inbox.enqueued" => {
                 if data.get("item").and_then(|item| str_of(item, "type")) == Some("user") {
-                    sender.clear(&[session_id], created);
+                    hooks.clear(push, &[session_id], created);
                 }
             }
             "session.viewed" => {
@@ -121,9 +194,9 @@ impl State {
                 if created.saturating_sub(idle) < VIEWED_AFTER {
                     return;
                 }
-                sender.clear(&[session_id], created);
+                hooks.clear(push, &[session_id], created);
             }
-            "session.archived" => sender.clear_session(&session_id, created),
+            "session.archived" => hooks.clear_session(push, &session_id, created),
             "session.deleted" => {
                 self.stepped.remove(&session_id);
                 self.asking.remove(&session_id);
@@ -131,7 +204,7 @@ impl State {
                 if let Err(error) = push.list.forget_session(&session_id) {
                     tracing::warn!(%error, "Failed to drop push bells for a deleted session");
                 }
-                sender.clear_session(&session_id, created);
+                hooks.clear_session(push, &session_id, created);
             }
             "session.step.started" => {
                 self.stepped.insert(session_id);
@@ -139,14 +212,14 @@ impl State {
             "session.execution.succeeded" | "session.execution.failed" | "session.execution.interrupted" => {
                 let ran = self.stepped.remove(&session_id);
                 let unanswered: Vec<String> = self.asking.remove(&session_id).map(|set| set.into_iter().collect()).unwrap_or_default();
-                sender.clear(&unanswered, created);
+                hooks.clear(push, &unanswered, created);
                 if kind == "session.execution.interrupted" || (kind == "session.execution.succeeded" && !ran) {
                     return;
                 }
                 let failed = kind == "session.execution.failed";
                 let error = if failed { data.get("error").cloned() } else { None };
                 let idle_message_id = oc_schema::id::message_from_event(id);
-                if let Err(error) = finished(push, app, &session_id, !failed, ran, created, &idle_message_id, error) {
+                if let Err(error) = finished(push, &hooks, app, &session_id, !failed, ran, created, &idle_message_id, error) {
                     tracing::warn!(%error, "Failed to notify phones");
                 }
             }
@@ -198,7 +271,8 @@ fn last_assistant(app: &App, session_id: &str) -> anyhow::Result<Option<(String,
 
 #[allow(clippy::too_many_arguments)]
 fn finished(
-    push: &Push,
+    push: &Arc<Push>,
+    hooks: &Hooks,
     app: &App,
     session_id: &str,
     succeeded: bool,
@@ -258,7 +332,7 @@ fn finished(
     if !running.is_empty() {
         data.insert("background".into(), Value::Object(background));
     }
-    push.sender.send(&Notification {
+    hooks.send(push, app, &session.location.directory, Notification {
         id: session_id.to_string(),
         kind: "turn",
         session_id: session_id.to_string(),
@@ -272,7 +346,7 @@ fn finished(
     Ok(())
 }
 
-fn question(push: &Push, app: &App, form: &Value, time: u64) -> anyhow::Result<()> {
+fn question(push: &Arc<Push>, hooks: &Hooks, app: &App, form: &Value, time: u64) -> anyhow::Result<()> {
     let kind = form.get("metadata").and_then(|metadata| str_of(metadata, "kind"));
     if kind != Some("question") {
         return Ok(());
@@ -339,7 +413,7 @@ fn question(push: &Push, app: &App, form: &Value, time: u64) -> anyhow::Result<(
         data.insert("source".into(), tool);
     }
     data.insert("fields".into(), json!([Value::Object(first)]));
-    push.sender.send(&Notification {
+    hooks.send(push, app, &session.location.directory, Notification {
         id: form_id.to_string(),
         kind: "form",
         session_id: session.id.clone(),
@@ -354,7 +428,7 @@ fn question(push: &Push, app: &App, form: &Value, time: u64) -> anyhow::Result<(
 }
 
 /// Sends a permission request; whether it was built (a phone is registered), so the watcher tracks it.
-fn permission(push: &Push, app: &App, request: &Value, time: u64) -> anyhow::Result<bool> {
+fn permission(push: &Arc<Push>, hooks: &Hooks, app: &App, request: &Value, time: u64) -> anyhow::Result<bool> {
     if !push.list.has_devices()? {
         return Ok(false);
     }
@@ -377,7 +451,7 @@ fn permission(push: &Push, app: &App, request: &Value, time: u64) -> anyhow::Res
             data.insert(key.into(), value.clone());
         }
     }
-    push.sender.send(&Notification {
+    hooks.send(push, app, &session.location.directory, Notification {
         id: id.to_string(),
         kind: "permission",
         session_id: session.id.clone(),

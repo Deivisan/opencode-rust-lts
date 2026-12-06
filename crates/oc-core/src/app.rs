@@ -121,10 +121,14 @@ impl PermissionContext for PermCtx {
             if plugins.builtin_enabled(&key, crate::browser::PLUGIN_ID) {
                 plugins.browsers.evaluate(&mut out);
             }
-            // opencode.config.policy registers its hook last (a `post` plugin): policies deny last.
-            crate::policy::evaluate(&plugins.policies_at(&key), &mut out);
             out
         })
+    }
+
+    fn policies(&self, session_id: &str) -> Vec<oc_config::policy::Statement> {
+        // `ManagedPolicy.statements(config.entries())`: the location's config, whichever plugins run.
+        let key = self.plugins.session_key(session_id);
+        key.and_then(|key| self.plugins.entries(&key)).map(|entries| crate::policy::statements(&entries)).unwrap_or_default()
     }
 
     fn publish(&self, kind: &str, data: Value) {

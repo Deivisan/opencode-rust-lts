@@ -175,7 +175,11 @@ async fn counts_lines_like_the_spawner_and_reads_only_what_reached_the_file_afte
     env.fake.output(1, &lines(3000));
     env.fake.exit(1, Some(0), None);
     let capture = service.result(&long, 2000, 51200).await.capture.unwrap();
-    assert!(capture.output.ends_with(&format!("line 3000\n\n[showing lines 1001-3000 of 3000; full output saved to {}]", long.file)));
+    // shell-daemon.test.ts (2.4.5, #67159): the start and the end, around what was cut.
+    assert!(capture.output.contains(&format!(
+        "line 1000\n\n[lines 1001-2000 of 3000 cut (10 KB); full output saved to {}]\n\nline 2001\n",
+        long.file
+    )));
 
     let failed = create(&service, &env, "failed", 0).await;
     env.fake.output(2, "kept\n");
@@ -189,13 +193,31 @@ async fn counts_lines_like_the_spawner_and_reads_only_what_reached_the_file_afte
         format!("kept\n\n[output file {} stopped early: No space left on device]", failed.file)
     );
 
-    // A single line longer than the window is sized from the file, which the daemon does not track.
-    let wide = create(&service, &env, "wide", 0).await;
-    env.fake.output(3, &format!("short\n{}\n", "x".repeat(60 * 1024)));
+    // The start ends just before a line break, so its line is whole.
+    let exact = create(&service, &env, "exact", 0).await;
+    env.fake.output(3, &format!("{}\n{}\n{}\n", "a".repeat(25 * 1024), "b".repeat(100), "c".repeat(25 * 1024 - 1)));
     env.fake.exit(3, Some(0), None);
-    assert!(service.result(&wide, 2000, 51200).await.capture.unwrap().output.ends_with(&format!(
-        "\n\n[showing the last 50 KB of line 2 (60 KB); full output saved to {}]",
-        wide.file
+    let output = service.result(&exact, 2000, 51200).await.capture.unwrap().output;
+    assert!(output.contains(&format!("a\n\n[line 2 of 3 cut (101 bytes); full output saved to {}]\n\nc", exact.file)), "{output}");
+
+    // A blank first and last line stay, and CRLF line ends are trimmed whole next to the note.
+    let crlf = create(&service, &env, "crlf", 0).await;
+    env.fake.output(4, &format!("\n{}\n", "line\r\n".repeat(3000)));
+    env.fake.exit(4, Some(0), None);
+    let ends = service.result(&crlf, 2000, 51200).await.capture.unwrap().output;
+    assert!(ends.starts_with("\nline\r\n"));
+    assert!(ends.contains(&format!("line\n\n[lines 1001-2002 of 3002 cut (6 KB); full output saved to {}]\n\nline\r\n", crlf.file)));
+    assert!(ends.ends_with("line\r\n"));
+
+    // A line longer than both ends together keeps its start and its end.
+    let wide = create(&service, &env, "wide", 0).await;
+    env.fake.output(5, &format!("short\n{}\n", "x".repeat(60 * 1024)));
+    env.fake.exit(5, Some(0), None);
+    let output = service.result(&wide, 2000, 51200).await.capture.unwrap().output;
+    assert!(output.ends_with(&format!(
+        "x\n\n[part of line 2 of 2 cut (10 KB); full output saved to {}]\n\n{}",
+        wide.file,
+        "x".repeat(25 * 1024 - 1)
     )));
 }
 
@@ -208,19 +230,8 @@ async fn bounds_what_it_reads_to_number_lines_the_daemon_has_not_counted_yet() {
     let big = create(&service, &env, "big", 0).await;
     env.fake.output(1, &format!("{}\n{}", "y".repeat(17 * 1024 * 1024), lines(10)));
     let output = service.result_within(&big, now, 2000, 51200).await.capture.unwrap().output;
-    assert!(output.ends_with(&format!("line 10\n\n[showing the last 10 lines; full output saved to {}]", big.file)));
-
-    // A cut-off line that started too far back to look for, with or without a final newline.
-    for (id, end) in [(2, ""), (3, "\n")] {
-        let wide = create(&service, &env, "wide", 0).await;
-        env.fake.output(id, &format!("short\n{}{end}", "x".repeat(2 * 1024 * 1024)));
-        let output = service.result_within(&wide, now, 2000, 51200).await.capture.unwrap().output;
-        assert!(
-            output.ends_with(&format!("\n\n[showing the last 50 KB of line 2 (over 1024 KB); full output saved to {}]", wide.file)),
-            "{}",
-            &output[output.len() - 200..]
-        );
-    }
+    assert!(output.contains(&format!("y\n\n[17.0 MB cut; full output saved to {}]\n\ny", big.file)));
+    assert!(output.ends_with("line 10"));
 }
 
 #[tokio::test]
@@ -319,13 +330,14 @@ async fn stops_a_timed_out_command_with_sigterm_then_sigkill_after_the_grace_per
     let result = service.result(&info, 2000, 51200).await;
     assert_eq!(result.info.status, ShellStatus::Timeout);
     assert_eq!(result.info.signal.as_deref(), Some("SIGKILL"));
-    assert_eq!(result.capture.unwrap().output, "(no output)");
+    // An empty result stays empty (2.4.5, #68162).
+    assert_eq!(result.capture.unwrap().output, "");
     assert!(env.fake.ops("terminate").is_empty());
     assert!(Path::new(&info.file).exists());
 }
 
 #[tokio::test]
-async fn forgets_a_command_in_the_daemon_before_deleting_its_file_on_remove_and_on_eviction() {
+async fn forgets_a_command_in_the_daemon_deleting_its_file_on_remove_but_not_on_eviction() {
     let env = env().await;
     let service = env.server();
     let running = create(&service, &env, "sleep 60", 0).await;
@@ -357,10 +369,11 @@ async fn forgets_a_command_in_the_daemon_before_deleting_its_file_on_remove_and_
         service.wait(&info.id).await.unwrap();
         finished.push(info);
     }
-    // Waiters resolve before retention runs, which forgets the process and then deletes its file.
-    until(|| !Path::new(&finished[0].file).exists()).await;
-    assert!(service.get(&finished[0].id).is_err());
-    assert!(env.fake.process(2).is_none());
+    // Waiters resolve before retention runs, which forgets the process but keeps its file for the model to read
+    // (2.4.5, #67666); the age sweep deletes it later.
+    until(|| service.get(&finished[0].id).is_err()).await;
+    until(|| env.fake.process(2).is_none()).await;
+    assert!(Path::new(&finished[0].file).exists());
     assert!(Path::new(&finished[1].file).exists());
 }
 

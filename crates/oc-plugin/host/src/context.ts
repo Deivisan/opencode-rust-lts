@@ -145,6 +145,13 @@ export function makeContext(runtime: LocationRuntime, slot: Slot): Plugin.Contex
         list: api("automation.list"),
         delete: api("automation.delete"),
       },
+      // Phone notifications (2.4.5, #67460, #67461): `push.send` hooks edit or drop what goes out; `send` runs this
+      // location's hooks and sends to the phones that want it; `clear` removes what was sent under the ids.
+      push: {
+        hook: hook("push"),
+        send: (input: unknown) => call("push.send", JSON.parse(JSON.stringify(input ?? {}))).pipe(Effect.asVoid),
+        clear: (ids: ReadonlyArray<string>) => call("push.clear", { ids: [...ids] }).pipe(Effect.asVoid, Effect.orDie),
+      },
     },
     // Deprecated since 2.2: `experimental.generate.text`.
     generate: {
@@ -270,6 +277,14 @@ export function makeContext(runtime: LocationRuntime, slot: Slot): Plugin.Contex
       interrupt: api("session.interrupt"),
       wait: api("session.wait"),
       context: api("session.context"),
+      // Forms in the session's own Location (2.4.5, #67863), like the HTTP routes.
+      form: {
+        list: api("session.form.list"),
+        create: api("session.form.create"),
+        get: api("session.form.get"),
+        reply: api("session.form.reply"),
+        cancel: api("session.form.cancel"),
+      },
       // Keyed session instructions (2.2): the session must exist and the key must be a valid entry key.
       instructions: {
         entry: {

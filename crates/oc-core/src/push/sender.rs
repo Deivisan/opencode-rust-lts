@@ -76,7 +76,7 @@ impl Relay for HttpRelay {
 pub struct Notification {
     /// What a later clear names: the permission request, the form, or the session for a finished turn.
     pub id: String,
-    /// `turn`, `form` or `permission`.
+    /// `turn`, `form` or `permission`, or `plugin` for one a plugin sent (2.4.5).
     pub kind: &'static str,
     /// The top-level session, and the folder it works in.
     pub session_id: String,
@@ -88,6 +88,21 @@ pub struct Notification {
     pub data: Map<String, Value>,
     /// The session waits on the person, so phones at level `attention` get it.
     pub attention: bool,
+}
+
+/// The notification as a `push.send` hook sees it (`PushSender.Notification`).
+pub fn notification_json(notification: &Notification) -> Map<String, Value> {
+    let mut out = Map::new();
+    out.insert("id".into(), json!(notification.id));
+    out.insert("type".into(), json!(notification.kind));
+    out.insert("sessionID".into(), json!(notification.session_id));
+    out.insert("directory".into(), json!(notification.directory));
+    out.insert("time".into(), json!(notification.time));
+    out.insert("title".into(), json!(notification.title));
+    out.insert("body".into(), json!(notification.body));
+    out.insert("data".into(), Value::Object(notification.data.clone()));
+    out.insert("attention".into(), json!(notification.attention));
+    out
 }
 
 /// A phone's level for a session: its own bell, else the shared bell, else its default.

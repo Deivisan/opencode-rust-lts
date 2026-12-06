@@ -1389,8 +1389,16 @@ impl Automations {
                 me.claim_leader(me.clock.now());
             }
         });
+        // Aborted on the way out, also when the tick panics.
+        struct Abort(tokio::task::JoinHandle<()>);
+        impl Drop for Abort {
+            fn drop(&mut self) {
+                self.0.abort();
+            }
+        }
+        let heartbeat = Abort(heartbeat);
         self.tick_at(now).await;
-        heartbeat.abort();
+        drop(heartbeat);
         if !self.has_active_rows(false) {
             self.release_leader();
             self.doorbell.wait(MAX_SLEEP).await;
@@ -1413,7 +1421,14 @@ impl Automations {
         }
         let _release = Release(self.clone());
         loop {
-            self.iteration().await;
+            // A storage failure (a full disk, a lock held past busy_timeout) that ends an iteration is logged and tried
+            // again after MAX_SLEEP instead of ending the scheduler for the life of the process (2.4.5, #68145).
+            let iteration = std::panic::AssertUnwindSafe(self.iteration());
+            if let Err(panic) = futures::FutureExt::catch_unwind(iteration).await {
+                let cause = panic.downcast_ref::<&str>().map(|s| s.to_string()).or_else(|| panic.downcast_ref::<String>().cloned());
+                tracing::error!(cause = cause.as_deref().unwrap_or("panic"), "automation scheduler failed");
+                tokio::time::sleep(Duration::from_millis(MAX_SLEEP as u64)).await;
+            }
         }
     }
 

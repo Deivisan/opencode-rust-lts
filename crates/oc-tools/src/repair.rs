@@ -34,6 +34,18 @@ pub fn repair_input(input: &Value, schema: &Value) -> Value {
     repair(input, schema, schema, 0)
 }
 
+/// `renameCwd` (2.4.5, #68184): models pass `cwd` for shell's `workdir`, which the closed-object repair would otherwise
+/// drop, running the command in the wrong directory. Renamed unless the call passed `workdir` too.
+pub fn rename_cwd(input: &mut Value) {
+    let Some(map) = input.as_object_mut() else { return };
+    if !map.contains_key("cwd") || map.contains_key("workdir") {
+        return;
+    }
+    if let Some(cwd) = map.remove("cwd") {
+        map.insert("workdir".into(), cwd);
+    }
+}
+
 /// `Predicate.isObject`: a non-null, non-array object.
 fn object(value: &Value) -> Option<&Map<String, Value>> {
     value.as_object()
@@ -397,6 +409,19 @@ mod tests {
             repair_input(&json!({ "path": "a.ts", "oldString": "a", "newString": "b", "extra": true }), &schema),
             json!({ "path": "a.ts", "oldString": "a", "newString": "b" })
         );
+    }
+
+    /// tool-input-repair.test.ts (2.4.5, #68184): only shell keeps a `cwd` as its `workdir`.
+    #[test]
+    fn renames_a_shell_cwd_to_workdir() {
+        let shell = with(object(json!({"command": {"type": "string"}, "workdir": {"type": "string"}}), None), json!({"additionalProperties": false}));
+        let mut input = json!({"command": "pwd", "cwd": "/w"});
+        rename_cwd(&mut input);
+        assert_eq!(repair_input(&input, &shell), json!({"command": "pwd", "workdir": "/w"}));
+        assert_eq!(repair_input(&json!({"command": "pwd", "cwd": "/w"}), &shell), json!({"command": "pwd"}));
+        let mut both = json!({"command": "pwd", "cwd": "/w", "workdir": "/x"});
+        rename_cwd(&mut both);
+        assert_eq!(both, json!({"command": "pwd", "cwd": "/w", "workdir": "/x"}));
     }
 
     #[test]

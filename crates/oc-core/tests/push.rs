@@ -9,7 +9,7 @@ use std::time::Duration;
 use oc_core::app::App;
 use oc_core::bus::Bus;
 use oc_core::push::crypto::{self, PhoneKey};
-use oc_core::push::list::{Bell, DevicePatch, DeviceSettings, Level, ListError, Platform, PushList, Register, Settings, RELAYS};
+use oc_core::push::list::{Bell, DevicePatch, DeviceSettings, Level, ListError, Platform, PushList, Register, Settings};
 use oc_core::push::sender::{self, Notification, Relay};
 use oc_core::push::Push;
 use oc_schema::event::SessionEvent;
@@ -22,7 +22,7 @@ const ID: &str = "12345678-1234-1234-1234-123456789abc";
 const SESSION: &str = "ses_push_bells";
 
 fn callback() -> String {
-    format!("{}/v2/notify/sealed-ref", RELAYS[0])
+    "https://relay.example.com/v2/notify/sealed-ref".to_string()
 }
 
 /// A clock the tests move by hand (`TestClock`), from 0.
@@ -121,38 +121,21 @@ fn keeps_the_server_key_for_the_same_phone_key_and_makes_a_new_one_for_a_new_pho
 }
 
 #[test]
-fn accepts_callback_urls_on_the_production_and_dev_relays() {
+fn accepts_an_https_callback_url_on_any_relay() {
     let (list, ..) = list();
-    assert_eq!(RELAYS.len(), 2);
-    for relay in RELAYS {
-        register(&list, ID, &Register { callback_url: format!("{relay}/v2/notify/x"), ..input(&phone_key()) }).unwrap();
-    }
-    // A bare `?` or `#` leaves the search and hash empty.
-    for url in [format!("{}/v2/notify/x?", RELAYS[0]), format!("{}/v2/notify/x#", RELAYS[1])] {
-        register(&list, ID, &Register { callback_url: url, ..input(&phone_key()) }).unwrap();
+    for url in ["https://relay.example.com/v2/notify/x", "https://other.example.com:443?device=x"] {
+        register(&list, ID, &Register { callback_url: url.into(), ..input(&phone_key()) }).unwrap();
     }
 }
 
 #[test]
-fn rejects_callback_urls_off_the_relays_and_bad_phone_keys() {
+fn rejects_callback_urls_that_are_not_https_and_bad_phone_keys() {
     let (list, ..) = list();
     let key = phone_key();
-    let urls = [
-        "http://opencode-notify-relay.anomalyco.workers.dev/v2/notify/x".to_string(),
-        "https://relay.example.com/v2/notify/x".to_string(),
-        format!("{}/v1/notify/x", RELAYS[0]),
-        format!("{}/v2/notify/x?debug=1", RELAYS[0]),
-        format!("{}/v2/notify/x.", RELAYS[0]),
-        "https://user:pass@opencode-notify-relay.anomalyco.workers.dev/v2/notify/x".to_string(),
-        // Not written the way the URL parser writes it back.
-        "HTTPS://opencode-notify-relay.anomalyco.workers.dev/v2/notify/x".to_string(),
-        "https://opencode-notify-relay.anomalyco.workers.dev:443/v2/notify/x".to_string(),
-        format!("{}/v2/notify/", RELAYS[0]),
-        format!("{}/v2/notify/x#frag", RELAYS[0]),
-    ];
+    let urls = ["http://relay.example.com/v2/notify/x", "https://user:pass@relay.example.com/v2/notify/x", "relay.example.com/v2/notify/x"];
     for url in urls {
-        let refused = register(&list, ID, &Register { callback_url: url.clone(), ..input(&key) });
-        assert_eq!(refused, Err(ListError::Invalid("callbackURL must be a /v2/notify/ URL on a notification relay".into())), "{url}");
+        let refused = register(&list, ID, &Register { callback_url: url.into(), ..input(&key) });
+        assert_eq!(refused, Err(ListError::Invalid("callbackURL must be an https URL with no username or password".into())), "{url}");
     }
     use base64::Engine as _;
     let bad = base64::engine::general_purpose::STANDARD.encode([4u8; 65]);
@@ -390,7 +373,7 @@ impl Phone {
 fn phone(push: &Push, id: &str, path: &str, settings: Option<DeviceSettings>) -> Phone {
     let key = PhoneKey::generate();
     let input = Register {
-        callback_url: format!("{}/v2/notify/{path}", RELAYS[0]),
+        callback_url: format!("https://relay.example.com/v2/notify/{path}"),
         expires_at: oc_schema::id::now_ms() + 86_400_000,
         public_key: key.public.clone(),
         platform: Platform::Android,

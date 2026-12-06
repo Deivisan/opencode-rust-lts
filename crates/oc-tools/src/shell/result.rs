@@ -6,6 +6,12 @@ use serde_json::{Value, json};
 
 pub const MISSING: &str = "Shell command output is no longer available.";
 
+/// `ShellResult.noOutput`: what the model reads for a command that printed nothing; the output itself stays empty
+/// (2.4.5, #68162). A failed exit has its own notice.
+pub fn no_output(exit: Option<i64>) -> &'static str {
+    if exit == Some(0) { "(no output, exit code 0)" } else { "(no output)" }
+}
+
 /// Captured tail (`capture`).
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Capture {
@@ -61,7 +67,7 @@ pub fn interrupted(result: &ShellResult) -> Interrupted {
     let (output, notice) = match &result.capture {
         None => (MISSING.to_string(), stopped),
         Some(capture) if capture.truncated => (capture.output.clone(), stopped),
-        Some(capture) if capture.output == "(no output)" => {
+        Some(capture) if capture.output.is_empty() => {
             (String::new(), format!("[no output; output file: {}]\n\n{stopped}", result.info.file))
         }
         Some(capture) => (
@@ -235,50 +241,38 @@ pub fn user_notification(result: &ShellResult) -> Notification {
     } else {
         Some(notice(&captured, None).unwrap_or_else(|| "Exit code: unknown".into()))
     };
-    let text = [Some(captured.output.clone()), status].into_iter().flatten().filter(|s| !s.is_empty()).collect::<Vec<_>>().join("\n\n");
+    let shown = if captured.output.is_empty() { no_output(captured.exit).to_string() } else { captured.output.clone() };
+    let text = [Some(shown), status].into_iter().flatten().filter(|s| !s.is_empty()).collect::<Vec<_>>().join("\n\n");
     let message = notification(&result.info.id, None, &result.info.command, if killed { "cancelled" } else { "completed" }, &text, Some(&captured));
     Notification { text: format!("The following shell command was executed by the user:\n{}", message.text), metadata: message.metadata }
 }
 
-/// What a command's output file looked like when its capture was taken.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Written {
-    /// Bytes written.
-    pub size: u64,
-    /// Newlines written.
-    pub newlines: u64,
-    /// Byte offsets where the last two lines start (`lineStarts`), so a notice can size a cut-off line.
-    pub line_starts: [u64; 2],
-}
+/// `ShellCapture.MAX_RESULT_BYTES`: the most of an output one result reads, whatever `tool_output.max_bytes` says.
+pub const MAX_RESULT_BYTES: usize = 64 * 1024 * 1024;
 
-/// What is known of a daemon command's output file: its newlines and last line starts can be unknown (a file too
-/// large to count, a line starting further back than the scan), and the daemon can have stopped writing it early.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Tail {
-    pub size: u64,
+/// `COUNT_NEWLINES_LIMIT`: the largest file whose lines a result counts when nothing reported them.
+pub const COUNT_NEWLINES_LIMIT: u64 = 16 * 1024 * 1024;
+
+/// What is known of a command's output file when its capture is taken (`ShellCapture.OutputStore`).
+pub struct Store<'a> {
+    /// Bytes written so far.
+    pub written: u64,
+    /// Newlines written, when known (a daemon command reports them only at its exit).
     pub newlines: Option<u64>,
-    pub line_starts: [Option<u64>; 2],
     /// `outputError`: why the file stopped early.
-    pub stopped_early: Option<String>,
+    pub error: Option<String>,
+    /// Whether the command is still running, so its output may stop mid-character.
+    pub running: bool,
+    /// The file's bytes in `[start, start + length)`.
+    pub read: &'a dyn Fn(u64, u64) -> Vec<u8>,
 }
 
-/// `LINE_START_SCAN_LIMIT`: how far back a line start is looked for.
-pub const LINE_START_SCAN_LIMIT: u64 = 1024 * 1024;
-
-/// The first byte of the bounded tail: the last `max_bytes` of the file.
-pub fn capture_start(size: u64, max_bytes: usize) -> u64 {
-    size.saturating_sub(max_bytes as u64)
-}
-
-/// Moves past UTF-8 continuation bytes (at most 3) so a byte cut never splits a character (`charBoundary`).
-fn char_boundary(bytes: &[u8], offset: usize) -> usize {
-    let limit = bytes.len().min(offset + 3);
-    (offset..limit).find(|&index| bytes[index] & 0xc0 != 0x80).unwrap_or(limit)
-}
-
-/// `formatSize`: whole KB, or MB with one decimal (JS `toFixed(1)`, which rounds ties up).
+/// `formatSize`: bytes under 1 KB, whole KB, or MB with one decimal (JS `toFixed(1)`, which rounds ties up).
 fn format_size(bytes: u64) -> String {
     let kb = bytes as f64 / 1024.0;
+    if kb < 1.0 {
+        return if bytes == 1 { "1 byte".into() } else { format!("{bytes} bytes") };
+    }
     if kb > 1024.0 {
         let mb = kb / 1024.0;
         // Rust rounds an exact tie (x.x5, only exact for quarters) to even, toFixed upwards; other values round alike.
@@ -289,78 +283,189 @@ fn format_size(bytes: u64) -> String {
     }
 }
 
-/// Bounded tail of an output file (the `Shell.result` capture). `window` holds the file's bytes from one byte before
-/// [`capture_start`] (or from 0) to its end; that byte tells whether the tail starts on a line boundary. A tail that
-/// starts mid-line drops that partial line so the line numbers stay exact, or names how much of it is shown when it is
-/// the only line.
-pub fn capture_tail(window: &[u8], written: Written, max_lines: usize, max_bytes: usize, file: &str) -> Capture {
-    let tail = Tail {
-        size: written.size,
-        newlines: Some(written.newlines),
-        line_starts: written.line_starts.map(Some),
-        stopped_early: None,
-    };
-    capture_tail_of(window, &tail, max_lines, max_bytes, file)
+fn newlines_in(bytes: &[u8]) -> u64 {
+    bytes.iter().filter(|b| **b == b'\n').count() as u64
 }
 
-/// [`capture_tail`] over what is known of a daemon command's file.
-pub fn capture_tail_of(window: &[u8], tail: &Tail, max_lines: usize, max_bytes: usize, file: &str) -> Capture {
-    let start = capture_start(tail.size, max_bytes);
-    let before = start.saturating_sub(1);
-    let page = String::from_utf8_lossy(&window[char_boundary(window, (start - before) as usize).min(window.len())..]).into_owned();
-    let partial = start > 0 && window.first() != Some(&b'\n');
-    let ends_with_newline = page.ends_with('\n');
-    let mut lines: Vec<&str> = page.split('\n').collect();
-    if ends_with_newline {
-        lines.pop();
+/// `countNewlines`: only when nothing reported the line count. Gives up on files over [`COUNT_NEWLINES_LIMIT`].
+fn count_newlines(read: &dyn Fn(u64, u64) -> Vec<u8>, size: u64) -> Option<u64> {
+    if size == 0 {
+        return Some(0);
     }
-    let total = tail.newlines.map(|newlines| newlines + u64::from(!ends_with_newline));
-    let suffix = format!("full output saved to {file}]");
-    // After a write error the daemon kept running the command, but its file stopped early.
-    let stopped_early = match &tail.stopped_early {
+    if size > COUNT_NEWLINES_LIMIT {
+        return None;
+    }
+    let mut count = 0;
+    let mut offset = 0;
+    while offset < size {
+        let chunk = read(offset, (256 * 1024).min(size - offset));
+        if chunk.is_empty() {
+            return None;
+        }
+        count += newlines_in(&chunk);
+        offset += 256 * 1024;
+    }
+    Some(count)
+}
+
+/// The capture of a command's output (the `Shell.result` capture, 2.4.5 #67159): output within the limits whole, and
+/// longer output as its start and its end, each up to half of both limits, around a note on what was cut and where
+/// the full output is. A command that printed nothing captures nothing (#68162).
+pub fn capture(store: &Store<'_>, max_lines: usize, max_bytes: usize, file: &str) -> Capture {
+    let read = store.read;
+    let max_bytes = max_bytes.min(MAX_RESULT_BYTES) as u64;
+    let written = store.written;
+    // Output within the byte limit is read once; longer output only at its two ends.
+    let all = (written <= max_bytes + 3).then(|| read(0, written));
+    // A running command can stop mid-character; the rest of it is still to come, so leave it out.
+    let size = if store.running {
+        let ending = match &all {
+            Some(all) => all.clone(),
+            None => read(written.saturating_sub(4), written.min(4)),
+        };
+        let kept = super::service::split_character(&ending, ending.len(), true).map_or(ending.len(), |split| split.start);
+        (written + kept as u64).saturating_sub(ending.len() as u64)
+    } else {
+        written
+    };
+    let whole = all.as_deref().filter(|_| size <= max_bytes).map(|all| &all[..(size as usize).min(all.len())]);
+    let stopped_early = || match &store.error {
         Some(error) => format!("\n\n[output file {file} stopped early: {error}]"),
         None => String::new(),
     };
-    if partial && lines.len() == 1 {
-        let line_start = if ends_with_newline { tail.line_starts[0] } else { tail.line_starts[1] };
-        let end = tail.size - u64::from(ends_with_newline);
-        let line_size = match line_start {
-            Some(line_start) => format_size(end - line_start),
-            None => format!("over {}", format_size(end.min(LINE_START_SCAN_LIMIT))),
-        };
-        let shown = lines[0].len() as u64;
-        let line = match total {
-            Some(total) => format!("line {total}"),
-            None => "the last line".to_string(),
-        };
-        return Capture {
-            output: format!("{}\n\n[showing the last {} of {line} ({line_size}); {suffix}{stopped_early}", lines[0], format_size(shown)),
-            truncated: true,
-            killed: None,
-        };
+    if let Some(whole) = whole
+        && newlines_in(whole) + u64::from(!(whole.last() == Some(&b'\n') || whole.is_empty())) <= max_lines as u64
+    {
+        let stopped_early = stopped_early();
+        let text = String::from_utf8_lossy(whole);
+        // One blank line before the notice, whether or not the output ended with a newline.
+        let shown = if !stopped_early.is_empty() { text.strip_suffix('\n').unwrap_or(&text) } else { &text };
+        let output = if shown.is_empty() { stopped_early.trim_start().to_string() } else { format!("{shown}{stopped_early}") };
+        return Capture { output, truncated: false, killed: None };
     }
-    if start > 0 || lines.len() > max_lines {
-        // JS `lines.slice(-count)`: a count of 0 keeps every line.
-        let count = (max_lines as i64).min(lines.len() as i64 - i64::from(partial));
-        let kept: &[&str] = match count {
-            0 => &lines[..],
-            n if n > 0 => &lines[lines.len() - n as usize..],
-            n => &lines[(n.unsigned_abs() as usize).min(lines.len())..],
-        };
-        let output = match total {
-            Some(total) => format!(
-                "{}\n\n[showing lines {}-{total} of {total}; {suffix}{stopped_early}",
-                kept.join("\n"),
-                total + 1 - kept.len() as u64
-            ),
-            None => format!("{}\n\n[showing the last {} lines; {suffix}{stopped_early}", kept.join("\n"), kept.len()),
-        };
-        return Capture { output, truncated: true, killed: None };
+    let newlines = store.newlines.or_else(|| match whole {
+        Some(whole) => Some(newlines_in(whole)),
+        None => count_newlines(read, size),
+    });
+    // Each end is read with up to 3 bytes more, to cut on whole characters and see the line breaks next to the cut.
+    let tail_from = size.saturating_sub(max_bytes / 2 + 3);
+    let (head, tail) = match whole {
+        Some(whole) => (whole.to_vec(), whole[(tail_from as usize).min(whole.len())..].to_vec()),
+        None => (read(0, size.min(max_bytes.div_ceil(2) + 3)), read(tail_from, size - tail_from)),
+    };
+    let stopped_early = stopped_early();
+    let ends = keep_ends(&head, &tail, tail_from, size, max_bytes, max_lines as u64);
+    let total = match newlines {
+        Some(newlines) if !(size > 0 && tail.is_empty()) => Some(newlines + u64::from(tail.last() != Some(&b'\n'))),
+        _ => None,
+    };
+    let output = [String::from_utf8_lossy(ends.start).into_owned(), cut_note(&ends, total, file), String::from_utf8_lossy(ends.end).into_owned()]
+        .into_iter()
+        .filter(|part| !part.is_empty())
+        .map(|part| {
+            let part = part.strip_suffix('\n').map_or(part.as_str(), |rest| rest.strip_suffix('\r').unwrap_or(rest));
+            part.to_string()
+        })
+        .collect::<Vec<_>>()
+        .join("\n\n");
+    Capture { output: output + &stopped_early, truncated: true, killed: None }
+}
+
+/// The kept ends of an output too long for the limits (`keepEnds`).
+struct Ends<'a> {
+    start: &'a [u8],
+    end: &'a [u8],
+    /// Whether the end starts inside a line, part of which was cut.
+    end_cuts_line: bool,
+    /// The bytes cut between them.
+    cut: u64,
+}
+
+/// `keepEnds`: the start and end of an output too long for the limits, each up to half of both. `head` holds its first
+/// bytes and `tail` its last ones from `tail_from`.
+fn keep_ends<'a>(head: &'a [u8], tail: &'a [u8], tail_from: u64, size: u64, max_bytes: u64, max_lines: u64) -> Ends<'a> {
+    let head_size = size.min(max_bytes.div_ceil(2));
+    let tail_start = size.saturating_sub(max_bytes / 2);
+    let start = &head[..start_end(head, head_size as usize, max_lines.div_ceil(2), head_size == size, tail_start as usize)];
+    let from = end_start(tail, tail_start.saturating_sub(tail_from) as usize, max_lines / 2);
+    let end = &tail[from..];
+    let end_cuts_line = !end.is_empty() && tail_from + from as u64 > 0 && (from == 0 || tail[from - 1] != b'\n');
+    Ends { start, end, end_cuts_line, cut: size.saturating_sub((start.len() + end.len()) as u64) }
+}
+
+/// `cutNote`: "[lines 1001-2000 of 3000 cut (10 KB); …]", "part of …" when a cut falls inside a line, or only the size
+/// when the line count is unknown.
+fn cut_note(ends: &Ends<'_>, total: Option<u64>, file: &str) -> String {
+    let size = format_size(ends.cut);
+    let Some(total) = total else { return format!("[{size} cut; full output saved to {file}]") };
+    let first = newlines_in(ends.start) as i64 + 1;
+    let end_lines = newlines_in(ends.end) as i64 + i64::from(!ends.end.is_empty() && ends.end.last() != Some(&b'\n'));
+    let last = total as i64 - end_lines + i64::from(ends.end_cuts_line);
+    let partly = (!ends.start.is_empty() && ends.start.last() != Some(&b'\n')) || ends.end_cuts_line;
+    let range = if first == last { format!("line {first}") } else { format!("lines {first}-{last}") };
+    format!("[{}{range} of {total} cut ({size}); full output saved to {file}]", if partly { "part of " } else { "" })
+}
+
+/// `startEnd`: where the kept start of an output ends: after its first `count` lines, within `limit` bytes of `bytes`.
+/// A longer start ends after a line break, or a whole character when that would drop more than half of it.
+/// `tail_start` is where the kept end can start, so a line break just past the limit can join the start without
+/// overlapping it.
+fn start_end(bytes: &[u8], limit: usize, count: u64, whole: bool, tail_start: usize) -> usize {
+    let bound = limit.min(bytes.len());
+    if bound == 0 {
+        return 0;
     }
-    // One blank line before the notice, whether or not the output ended with a newline.
-    let shown = if !stopped_early.is_empty() { page.strip_suffix('\n').unwrap_or(&page) } else { &page };
-    let shown = if shown.is_empty() { "(no output)" } else { shown };
-    Capture { output: format!("{shown}{stopped_early}"), truncated: false, killed: None }
+    let mut end = 0;
+    for _ in 0..count {
+        let next = bytes.get(end..).and_then(|rest| rest.iter().position(|b| *b == b'\n')).map(|index| end + index);
+        match next {
+            Some(next) if next < bound => end = next + 1,
+            _ => {
+                if whole {
+                    return bound;
+                }
+                if bytes.get(bound) == Some(&b'\n') && bound + 1 < tail_start {
+                    return bound + 1;
+                }
+                let line_end = bytes[..bound].iter().rposition(|b| *b == b'\n').map_or(0, |index| index + 1);
+                if line_end as f64 > bound as f64 / 2.0 {
+                    return line_end;
+                }
+                if bytes[bound - 1] == b'\r' && bytes.get(bound) == Some(&b'\n') {
+                    return bound - 1;
+                }
+                return super::service::split_character(bytes, bound, false).map_or(bound, |split| split.start);
+            }
+        }
+    }
+    end
+}
+
+/// `endStart`: where the kept end of an output starts, at `from` or later in `bytes`: before its last `count` lines. A
+/// longer end starts after a line break, or a whole character when that would drop more than half of it.
+fn end_start(bytes: &[u8], from: usize, count: u64) -> usize {
+    let min_from = from.min(bytes.len());
+    if count == 0 || min_from >= bytes.len() {
+        return bytes.len();
+    }
+    let mut start = bytes.len() as i64 - i64::from(bytes.last() == Some(&b'\n'));
+    for _ in 0..count {
+        let previous = if start > 0 { bytes[..start as usize].iter().rposition(|b| *b == b'\n').map_or(-1, |i| i as i64) } else { -1 };
+        if previous < min_from as i64 - 1 {
+            if min_from == 0 || bytes[min_from - 1] == b'\n' {
+                return min_from;
+            }
+            if let Some(index) = bytes[min_from..].iter().position(|b| *b == b'\n') {
+                let line_start = min_from + index + 1;
+                if line_start < bytes.len() && ((line_start - min_from) as f64) < (bytes.len() - min_from) as f64 / 2.0 {
+                    return line_start;
+                }
+            }
+            return super::service::split_character(bytes, min_from, false).and_then(|split| split.end).unwrap_or(min_from);
+        }
+        start = previous;
+    }
+    (start + 1) as usize
 }
 
 pub fn value(output: &Output) -> Value {
@@ -381,68 +486,55 @@ pub fn value(output: &Output) -> Value {
 mod tests {
     use super::*;
 
-    /// The capture of a whole file `content` (as the service reads it), with its line starts tracked.
+    /// The capture of a whole file `content` of an exited command, as the service reads it.
     fn capture_of(content: &[u8], max_lines: usize, max_bytes: usize) -> Capture {
-        let mut line_starts = [0u64; 2];
-        for (index, byte) in content.iter().enumerate() {
-            if *byte == b'\n' {
-                line_starts = [line_starts[1], index as u64 + 1];
-            }
-        }
-        let written = Written {
-            size: content.len() as u64,
-            newlines: content.iter().filter(|b| **b == b'\n').count() as u64,
-            line_starts,
-        };
-        let before = capture_start(written.size, max_bytes).saturating_sub(1) as usize;
-        capture_tail(&content[before..], written, max_lines, max_bytes, "/f")
+        let read = |start: u64, length: u64| content[start as usize..(start + length) as usize].to_vec();
+        let store = Store { written: content.len() as u64, newlines: Some(newlines_in(content)), error: None, running: false, read: &read };
+        capture(&store, max_lines, max_bytes, "/f")
     }
 
     #[test]
-    fn tail_truncation() {
+    fn whole_and_empty_output() {
         assert_eq!(capture_of(b"a\nb\n", 2000, 51200), Capture { output: "a\nb\n".into(), truncated: false, killed: None });
-        assert_eq!(capture_of(b"", 2000, 51200), Capture { output: "(no output)".into(), truncated: false, killed: None });
+        // An empty result stays empty; the model reads `noOutput` instead (2.4.5, #68162).
+        assert_eq!(capture_of(b"", 2000, 51200), Capture { output: String::new(), truncated: false, killed: None });
+        assert_eq!((no_output(Some(0)), no_output(Some(1)), no_output(None)), ("(no output, exit code 0)", "(no output)", "(no output)"));
         let c = capture_of(b"1\n2\n3\n4\n", 2, 51200);
-        assert_eq!(c, Capture { output: "3\n4\n\n[showing lines 3-4 of 4; full output saved to /f]".into(), truncated: true, killed: None });
-        // A window that starts on a line boundary keeps its first line.
-        let c = capture_of(b"aaaa\nx\ny", 2000, 3);
-        assert_eq!(c.output, "x\ny\n\n[showing lines 2-3 of 3; full output saved to /f]");
-        // One that starts mid-line drops the partial line so the numbers stay exact.
-        let c = capture_of(b"aaaa\nbbx\ny", 2000, 3);
-        assert_eq!(c.output, "y\n\n[showing lines 3-3 of 3; full output saved to /f]");
+        assert_eq!(c, Capture { output: "1\n\n[lines 2-3 of 4 cut (4 bytes); full output saved to /f]\n\n4".into(), truncated: true, killed: None });
+        // tool-shell.test.ts "truncates by line count": one line kept at each end.
+        assert_eq!(capture_of(b"one\ntwo\nthree\n", 2, 51200).output, "one\n\n[line 2 of 3 cut (4 bytes); full output saved to /f]\n\nthree");
+        assert_eq!(capture_of(b"x", 0, 51200).output, "[line 1 of 1 cut (1 byte); full output saved to /f]");
     }
 
-    /// tool-shell.test.ts "drops the partial first line so the truncation note counts only whole lines" (#62141).
+    /// tool-shell.test.ts "keeps whole lines at both ends so the truncation note counts only whole lines" (#67159).
     #[test]
-    fn drops_the_partial_first_line() {
+    fn keeps_whole_lines_at_both_ends() {
         let lines: Vec<String> = (1..=10).map(|i| format!("{i}{}", "x".repeat(10 * 1024 - i.to_string().len()))).collect();
         let c = capture_of((lines.join("\n") + "\n").as_bytes(), 2000, 51200);
-        assert!(c.output.starts_with("7xxx"));
-        assert!(c.output.contains(&format!("{}\n\n[showing lines 7-10 of 10; full output saved to ", lines[9])));
+        assert!(c.output.starts_with(&format!("{}\n{}\n\n[lines 3-8 of 10 cut (60 KB); full output saved to ", lines[0], lines[1])));
+        assert!(c.output.ends_with(&format!("]\n\n{}\n{}", lines[8], lines[9])));
         assert!(c.truncated);
     }
 
-    /// "says how much of a single long line is shown".
+    /// "keeps the start and end of a single long line".
     #[test]
-    fn sizes_a_single_long_line() {
+    fn keeps_the_start_and_end_of_a_single_long_line() {
         let content = format!("head\n{}", "x".repeat(200 * 1024));
         let c = capture_of(content.as_bytes(), 2000, 51200);
-        assert!(c.output.starts_with(&format!("{}\n\n", "x".repeat(51200))));
-        assert!(c.output.ends_with("[showing the last 50 KB of line 2 (200 KB); full output saved to /f]"));
-        // "puts the exit status after the truncation marker": a newline-terminated line of 51 KB.
-        let content = format!("{}\n", "y".repeat(52 * 1024));
-        let c = capture_of(content.as_bytes(), 2000, 51200);
-        assert!(c.output.ends_with("[showing the last 50 KB of line 1 (52 KB); full output saved to /f]"), "{}", &c.output[51200..]);
+        assert!(c.output.starts_with(&format!("head\n{}\n\n[part of line 2 of 2 cut (150 KB); ", "x".repeat(51200 / 2 - 5))));
+        assert!(c.output.ends_with(&format!("]\n\n{}", "x".repeat(51200 / 2))));
         assert_eq!((format_size(1536 * 1024), format_size(1280 * 1024), format_size(3 * 1024 * 1024 + 1)), ("1.5 MB".into(), "1.3 MB".into(), "3.0 MB".into()));
-        assert_eq!((format_size(511), format_size(512), format_size(1024 * 1024)), ("0 KB".into(), "1 KB".into(), "1024 KB".into()));
+        assert_eq!((format_size(511), format_size(512), format_size(1024 * 1024)), ("511 bytes".into(), "512 bytes".into(), "1024 KB".into()));
+        assert_eq!((format_size(1), format_size(0), format_size(1024), format_size(1536)), ("1 byte".into(), "0 bytes".into(), "1 KB".into(), "2 KB".into()));
     }
 
-    /// "starts the truncated view on a whole UTF-8 character".
+    /// "cuts both ends on whole UTF-8 characters": each euro sign straddles a cut.
     #[test]
-    fn starts_on_a_whole_character() {
-        let content = format!("{}€{}", "a".repeat(100), "b".repeat(51200 - 1));
+    fn cuts_both_ends_on_whole_characters() {
+        let content = format!("{}€b€{}", "a".repeat(51200 / 2 - 1), "c".repeat(51200 / 2 - 2));
         let c = capture_of(content.as_bytes(), 2000, 51200);
-        assert!(c.output.starts_with(&format!("{}\n\n", "b".repeat(51200 - 1))));
+        assert!(c.output.starts_with(&format!("{}\n\n[part of line 1 of 1 cut (7 bytes); ", "a".repeat(51200 / 2 - 1))), "{}", &c.output[..100]);
+        assert!(c.output.ends_with(&format!("]\n\n{}", "c".repeat(51200 / 2 - 2))));
         assert!(!c.output.contains('\u{FFFD}'));
     }
 
@@ -451,8 +543,29 @@ mod tests {
     fn numbers_lines_exactly() {
         let lines: Vec<String> = (1..=2500).map(|i| format!("line {i}")).collect();
         let c = capture_of((lines.join("\n") + "\n").as_bytes(), 2000, 51200);
-        assert!(c.output.starts_with("line 501\n"));
-        assert!(c.output.contains("line 2500\n\n[showing lines 501-2500 of 2500; full output saved to "));
+        assert!(c.output.starts_with("line 1\n"));
+        assert!(c.output.contains("line 1000\n\n[lines 1001-1500 of 2500 cut (5 KB); full output saved to "));
+        assert!(c.output.ends_with(&format!("]\n\nline 1501\n{}", lines[1501..].join("\n"))));
+    }
+
+    /// A running command's output that stops mid-character leaves the partial character out; a file the daemon has
+    /// not counted and that is too big to count names only the size cut.
+    #[test]
+    fn running_output_and_unknown_line_counts() {
+        let content = "ab€".as_bytes();
+        let read = |start: u64, length: u64| content[start as usize..(start + length) as usize].to_vec();
+        let partial = Store { written: 4, newlines: Some(0), error: None, running: true, read: &read };
+        assert_eq!(capture(&partial, 2000, 51200, "/f").output, "ab");
+        let big = format!("{}\n{}", "y".repeat(17 * 1024 * 1024), "line\n".repeat(10));
+        let read = |start: u64, length: u64| big.as_bytes()[start as usize..(start + length) as usize].to_vec();
+        let store = Store { written: big.len() as u64, newlines: None, error: Some("disk full".into()), running: true, read: &read };
+        let output = capture(&store, 2000, 51200, "/f").output;
+        assert!(output.contains("y\n\n[17.0 MB cut; full output saved to /f]\n\ny"));
+        assert!(output.ends_with("line\n\n[output file /f stopped early: disk full]"), "{}", &output[output.len() - 80..]);
+        // Nothing written but a write error: only the notice.
+        let read = |_: u64, _: u64| Vec::new();
+        let store = Store { written: 0, newlines: Some(0), error: Some("disk full".into()), running: false, read: &read };
+        assert_eq!(capture(&store, 2000, 51200, "/f").output, "[output file /f stopped early: disk full]");
     }
 
     /// tool-shell.test.ts "formats exit notices" (#62141).
@@ -537,7 +650,7 @@ mod tests {
     fn interrupted_says_once_there_was_no_output_and_that_a_command_still_stopping_is_not_done() {
         let result = ShellResult {
             info: stopped_info(ShellStatus::Running),
-            capture: Some(Capture { output: "(no output)".into(), truncated: false, killed: None }),
+            capture: Some(Capture { output: String::new(), truncated: false, killed: None }),
         };
         let notice = "[no output; output file: /tmp/sh_result.out]\n\nCommand interrupted by the user (shell ID: sh_result); it is still being stopped.";
         assert_eq!(interrupted(&result), Interrupted { output: String::new(), notice: notice.into(), message: notice.into() });

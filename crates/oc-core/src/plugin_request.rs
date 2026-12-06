@@ -352,7 +352,11 @@ fn request_json(request: &WireRequest) -> Value {
 
 #[async_trait::async_trait]
 impl HttpHook for PluginHttp {
-    async fn request(&self, mut request: WireRequest) -> Result<WireRequest, String> {
+    async fn request(&self, request: WireRequest) -> Result<WireRequest, String> {
+        self.request_or_answer(request).await.map(|(request, _)| request)
+    }
+
+    async fn request_or_answer(&self, mut request: WireRequest) -> Result<(WireRequest, Option<WireResponse>), String> {
         if let Some(user_agent) = &self.copilot {
             crate::copilot::http_request(&mut request, user_agent);
         }
@@ -362,18 +366,26 @@ impl HttpHook for PluginHttp {
             crate::azure::apply(&mut request.headers, &authorization, user_agent);
         }
         if !self.request {
-            return Ok(request);
+            return Ok((request, None));
         }
         let mut event = self.scope.clone();
         event.insert("request".into(), request_json(&request));
         let out = self.plugins.trigger(&self.key, "session.http.request", Value::Object(event)).await.map_err(|e| e.to_string())?;
-        let Some(next) = out.get("request").and_then(Value::as_object) else { return Ok(request) };
-        Ok(WireRequest {
+        // `response` (2.4.5, #67635): a hook may answer the request itself, and then nothing is sent.
+        let answer = out.get("response").and_then(Value::as_object).map(|response| WireResponse {
+            status: response.get("status").and_then(Value::as_u64).map(|s| s as u16).unwrap_or(200),
+            status_text: response.get("statusText").and_then(Value::as_str).map(String::from).unwrap_or_default(),
+            headers: headers_of(response.get("headers")),
+            body: response.get("body").and_then(Value::as_str).map(String::from),
+        });
+        let Some(next) = out.get("request").and_then(Value::as_object) else { return Ok((request, answer)) };
+        let request = WireRequest {
             url: next.get("url").and_then(Value::as_str).map(String::from).unwrap_or(request.url),
             method: next.get("method").and_then(Value::as_str).map(String::from).unwrap_or(request.method),
             headers: headers_of(next.get("headers")),
             body: next.get("body").and_then(Value::as_str).map(String::from),
-        })
+        };
+        Ok((request, answer))
     }
 
     async fn response(&self, request: &WireRequest, response: WireResponse) -> Result<WireResponse, String> {

@@ -1246,3 +1246,150 @@ async fn promise_plugin_calls_honour_aborted_signals() {
     assert_eq!(stored["listed"], json!(["kept inbox", "session inbox"]), "{stored}");
     s.shutdown().await;
 }
+
+/// A relay that keeps what would be posted: nothing reaches a real relay.
+#[derive(Default)]
+struct PushRelay {
+    posts: Mutex<Vec<(String, Value)>>,
+}
+
+#[async_trait::async_trait]
+impl oc_core::push::sender::Relay for PushRelay {
+    async fn post(&self, url: &str, body: &Value) -> Option<u16> {
+        self.posts.lock().push((url.to_string(), body.clone()));
+        Some(202)
+    }
+}
+
+/// [`setup`] with one engine behind both the routes and the plugin API, its push relay the local mock, so no other
+/// engine's watcher can post anywhere.
+async fn setup_push(plugins: Value, turns: Vec<Turn>, relay: Arc<PushRelay>) -> Setup {
+    let mock = mock(turns).await;
+    // SAFETY: tests only ever set this to the same value.
+    unsafe { std::env::set_var("OPENCODE_DISABLE_MODELS_FETCH", "1") };
+    let root = tempfile::tempdir().unwrap();
+    let root_path = oc_util::fs::canonicalize(root.path()).unwrap();
+    let cwd = root_path.join("work");
+    std::fs::create_dir_all(&cwd).unwrap();
+    let config = json!({
+        "model": "mock/m1",
+        "plugins": plugins,
+        "providers": {"mock": {
+            "name": "Mock",
+            "package": "@opencode/ai/providers/openai-compatible",
+            "settings": {"baseURL": format!("http://127.0.0.1:{}/v1", mock.port), "apiKey": "test"},
+            "models": {"m1": {"name": "Mock One", "limit": {"context": 100000, "output": 4096}}}
+        }}
+    });
+    std::fs::write(cwd.join("opencode.json"), config.to_string()).unwrap();
+    let db = oc_storage::Database::memory().unwrap();
+    let app = oc_core::app::App::new(global(&root_path), db, "1.2.3");
+    let services = oc_core::services::default_services(&app);
+    let runner = oc_core::runner::Engine::new(app.clone(), &services);
+    runner.install();
+    let engine = oc_backend::Engine::with_runner(runner);
+    engine.push.sender.set_relay(relay);
+    let opts = oc_server::ServerOptions { cwd: Some(cwd.display().to_string()), version: "1.2.3".into(), ready: true, ..Default::default() };
+    oc_backend::plugins::install(&engine, &opts);
+    let (router, _) = oc_server::router(engine.clone() as Arc<dyn oc_server::Backend>, &opts).unwrap();
+    let h = Harness { app, engine, router, root, cwd };
+    let events = Mutex::new(h.app.bus.subscribe());
+    let r = h.get("/api/location").await;
+    assert_eq!(r.status, 200);
+    h.app.plugins.await_activation(&h.dir()).await;
+    Setup { h, mock, events }
+}
+
+/// opencode 2.4.5 (`core/test/plugin/push-send.test.ts`, `push-watcher.test.ts`): a plugin sends a notification
+/// through its location's `push.send` hooks, which edit only the title, body, attention and data; a missing session
+/// fails; OpenCode's own notifications go through the same hooks. The relay is a local mock.
+#[tokio::test]
+async fn plugin_push_notifications_go_through_push_hooks() {
+    require_bun!();
+    use oc_core::push::crypto::{self, PhoneKey};
+    const DEVICE: &str = "12345678-1234-1234-1234-123456789abc";
+    let relay = Arc::new(PushRelay::default());
+    let s = setup_push(json!([fixture("v245-plugin")]), vec![Turn::Tool("notify", json!({ "body": "hello" })), Turn::Text("sent")], relay.clone()).await;
+    let session = s.h.post("/api/session", json!({ "title": "Fix the login bug" })).await.json()["data"]["id"].as_str().unwrap().to_string();
+    let key = PhoneKey::generate();
+    let register = json!({
+        "callbackURL": "https://relay.example.com/v2/notify/sealed",
+        "expiresAt": oc_schema::id::now_ms() + 86_400_000,
+        "publicKey": key.public,
+        "platform": "android",
+        "name": "Pixel",
+    });
+    let registered = s.h.req("PUT", &format!("/api/experimental/push/device/{DEVICE}"), Some(register)).await;
+    assert_eq!(registered.status, 200, "{:?}", String::from_utf8_lossy(&registered.body));
+    let secret = key.secret(registered.json()["data"]["publicKey"].as_str().unwrap(), DEVICE).unwrap();
+    s.run(&session, "notify me").await;
+
+    let part = &tool_parts(&s, &session)[0];
+    assert_eq!(part["state"]["status"], "completed", "{part}");
+    assert_eq!(part_output(part)["missing"], "Session not found: ses_missing", "{part}");
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(30);
+    let opened = loop {
+        let posts = relay.posts.lock().clone();
+        let opened: Vec<Value> = posts
+            .iter()
+            .map(|(_, body)| serde_json::from_str(&crypto::open(&secret, DEVICE, body["box"].as_str().unwrap()).unwrap()).unwrap())
+            .collect();
+        if opened.iter().any(|m: &Value| m["type"] == "plugin") && opened.iter().any(|m: &Value| m["type"] == "turn") {
+            break opened;
+        }
+        assert!(tokio::time::Instant::now() < deadline, "posts: {opened:?}");
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    };
+    let plugin = opened.iter().find(|m| m["type"] == "plugin").unwrap();
+    // The title defaults to the session's (which title generation may have replaced by then).
+    assert_eq!((plugin["id"].as_str(), plugin["body"].as_str()), (Some("note"), Some("hello")), "{plugin}");
+    assert!(plugin["title"].as_str().unwrap().starts_with("hooked "), "{plugin}");
+    assert_eq!((plugin["attention"].as_bool(), plugin["data"]["hooked"].as_bool()), (Some(true), Some(true)), "{plugin}");
+    // The finished turn went through the same hook.
+    let turn = opened.iter().find(|m| m["type"] == "turn").unwrap();
+    assert!(turn["title"].as_str().unwrap().starts_with("hooked "), "{turn}");
+    assert_eq!(turn["id"], json!(session), "{turn}");
+    let pushed = s.h.app.db.kv_get(&kv_key("fixture.v245", "pushed")).unwrap().expect("hook ran");
+    assert!(pushed.as_array().unwrap().iter().any(|e| e["type"] == "plugin" && e["attention"] == true && !e["title"].as_str().unwrap().starts_with("hooked")), "{pushed}");
+    s.shutdown().await;
+}
+
+/// opencode 2.4.5 (#67863, `core/test/plugin/host.test.ts`): `ctx.session.form` reaches the session's forms; a form of
+/// another session is not found.
+#[tokio::test]
+async fn plugin_session_forms() {
+    require_bun!();
+    let s = setup(json!([fixture("v245-plugin")]), vec![Turn::Tool("forms", json!({})), Turn::Text("done")]).await;
+    let session = s.h.session().await;
+    s.run(&session, "forms").await;
+    let part = &tool_parts(&s, &session)[0];
+    assert_eq!(part["state"]["status"], "completed", "{part}");
+    assert_eq!(
+        part_output(part),
+        json!({ "created": "Pick one", "listed": [true], "state": "pending", "after": "cancelled", "foreign": "refused" }),
+        "{part}"
+    );
+    s.shutdown().await;
+}
+
+/// opencode 2.4.5 (#67635, `core/test/session-model-request-hooks.test.ts`): an `http.request` hook answers the model
+/// request itself, so the provider is never called, and `http.response` still sees the answer.
+#[tokio::test]
+async fn http_request_hook_answers_without_sending() {
+    require_bun!();
+    let s = setup(json!([fixture("v245-plugin")]), vec![]).await;
+    let session = s.h.session().await;
+    s.run(&session, "answer locally").await;
+    let text = s
+        .messages(&session)
+        .iter()
+        .flat_map(|m| m["content"].as_array().cloned().unwrap_or_default())
+        .filter(|p| p["type"] == "text")
+        .next_back()
+        .expect("text");
+    assert_eq!(text["text"], "answered by plugin", "{text}");
+    assert!(s.mock.bodies.lock().iter().all(|b| !b.to_string().contains("answer locally")), "the provider was called");
+    let response = s.h.app.db.kv_get(&kv_key("fixture.v245", "response")).unwrap().expect("http.response ran");
+    assert_eq!(response["status"], 200);
+    s.shutdown().await;
+}

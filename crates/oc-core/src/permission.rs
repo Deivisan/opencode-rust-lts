@@ -187,6 +187,12 @@ pub trait PermissionContext: Send + Sync {
     fn evaluate_hook(&self, _session_id: &str, event: Value) -> futures::future::BoxFuture<'static, Value> {
         Box::pin(async move { event })
     }
+    /// `ManagedPolicy.statements(config.entries())` where the session's location runs: its `tool.use`,
+    /// `experimental.tool.auto` and `experimental.permission.save` statements decide before the evaluate hooks run
+    /// (2.4.5, #67687).
+    fn policies(&self, _session_id: &str) -> Vec<oc_config::policy::Statement> {
+        Vec::new()
+    }
 }
 
 struct Pending {
@@ -207,19 +213,32 @@ pub enum Evaluated {
     Ask(Ruleset),
 }
 
+/// What an evaluation decided (`evaluateInput`'s result).
+struct Hooked {
+    evaluated: Evaluated,
+    message: Option<String>,
+    /// `metadata.required`: an `experimental.tool.auto` ask, which no Allow always settles.
+    required: bool,
+    /// The patterns an Allow always may save; none when `experimental.permission.save` denies saving.
+    save: Option<Vec<String>>,
+}
+
+impl Hooked {
+    fn new(evaluated: Evaluated, message: Option<String>) -> Self {
+        Hooked { evaluated, message, required: false, save: None }
+    }
+}
+
 impl Permissions {
     pub fn new(ctx: Arc<dyn PermissionContext>) -> Self {
         Permissions { ctx, pending: Mutex::new(Default::default()), closed: Mutex::new(false) }
     }
 
-    /// `evaluateInput`: configured denies first, then saved approvals settle only what would ask
-    /// (`PermissionPolicy.fallback(base, saved)`, 2.4.3). The rules carried are those `PermissionPolicy.relevant` lists.
-    fn evaluate_input(&self, input: &AssertInput) -> Option<Evaluated> {
-        let rules = self.ctx.configured(&input.session_id, input.agent.as_deref())?;
-        if input.resources.iter().any(|r| evaluate(&input.action, r, &rules).effect == Effect::Deny) {
-            return Some(Evaluated::Deny(rules));
-        }
-        let saved = self.ctx.saved(&input.session_id);
+    /// `evaluateInput`'s rules: configured denies first, then saved approvals settle only what would ask
+    /// (`PermissionPolicy.fallback(base, saved)`, 2.4.3), unless `experimental.permission.save` turns them off. The
+    /// rules carried are those `PermissionPolicy.relevant` lists.
+    fn evaluate_rules(&self, input: &AssertInput, rules: Ruleset, use_saved: bool) -> Evaluated {
+        let saved = if use_saved { self.ctx.saved(&input.session_id) } else { Vec::new() };
         let ask = input.resources.iter().any(|r| fallback(&input.action, r, &rules, &saved).effect == Effect::Ask);
         // `relevant(fallback(base, saved))`: saved rules come first, and only while the base can still ask.
         let all = if saved.is_empty() {
@@ -231,14 +250,27 @@ impl Permissions {
         } else {
             rules
         };
-        Some(if ask { Evaluated::Ask(all) } else { Evaluated::Allow(all) })
+        if ask { Evaluated::Ask(all) } else { Evaluated::Allow(all) }
     }
 
-    /// `evaluateInput` including the `permission.evaluate` hook (not run for config denies).
-    async fn evaluate_hooked(&self, input: &AssertInput) -> Option<(Evaluated, Option<String>)> {
-        let evaluated = self.evaluate_input(input)?;
-        let (effect, rules) = match evaluated {
-            Evaluated::Deny(rules) => return Some((Evaluated::Deny(rules), None)),
+    /// `evaluateInput`: configured denies, then the managed policy (`tool.use` denies, `experimental.tool.auto` asks,
+    /// `experimental.permission.save` drops saved approvals and Allow always, 2.4.5 #67687), then the
+    /// `permission.evaluate` hook (not run for denies before it), then the unattended rules.
+    async fn evaluate_hooked(&self, input: &AssertInput) -> Option<Hooked> {
+        let base = self.ctx.configured(&input.session_id, input.agent.as_deref())?;
+        if input.resources.iter().any(|r| evaluate(&input.action, r, &base).effect == Effect::Deny) {
+            return Some(Hooked::new(Evaluated::Deny(base), None));
+        }
+        let statements = self.ctx.policies(&input.session_id);
+        let unanalyzed = input.metadata.as_ref().is_some_and(|m| m.get("reason").is_some_and(Value::is_string));
+        let policy = oc_config::policy::tool_policy(&statements, &input.action, &input.resources, unanalyzed);
+        if let Some(oc_config::policy::ToolPolicy::Deny(message)) = policy {
+            return Some(Hooked::new(Evaluated::Deny(base), Some(message)));
+        }
+        let save_denied =
+            oc_config::policy::save_denied(&statements, &input.action, &input.resources, input.save.as_deref().unwrap_or_default());
+        let (effect, rules) = match self.evaluate_rules(input, base, !save_denied) {
+            Evaluated::Deny(rules) => ("deny", rules),
             Evaluated::Allow(rules) => ("allow", rules),
             Evaluated::Ask(rules) => ("ask", rules),
         };
@@ -263,12 +295,26 @@ impl Permissions {
             "allow" => Evaluated::Allow(rules),
             _ => Evaluated::Ask(rules),
         };
+        let unattended = current_unattended();
+        // `experimental.tool.auto` denies: a fresh decision from someone present, never saved, never settled
+        // unattended (`metadata.required`).
+        if policy == Some(oc_config::policy::ToolPolicy::Ask) && !matches!(evaluated, Evaluated::Deny(_)) {
+            let rules = match evaluated {
+                Evaluated::Deny(rules) | Evaluated::Allow(rules) | Evaluated::Ask(rules) => rules,
+            };
+            if unattended.is_none() {
+                return Some(Hooked { evaluated: Evaluated::Ask(rules), message, required: true, save: None });
+            }
+            let message = format!("Permission {} needs approval, and nobody is present to give it", input.action);
+            return Some(Hooked::new(Evaluated::Deny(rules), Some(message)));
+        }
+        let save = if save_denied { None } else { input.save.clone() };
         // Nobody is present to answer: the unattended rules settle the ask. When the evaluate hook downgraded `allow`
         // to `ask`, they must allow the request themselves rather than inherit the pre-hook `allow` (2.4.3, #65945).
-        if let (Evaluated::Ask(rules), Some(unattended)) = (&evaluated, current_unattended()) {
+        if let (Evaluated::Ask(rules), Some(unattended)) = (&evaluated, unattended) {
             let asked = effect == "ask";
             let base = if asked { self.ctx.configured(&input.session_id, input.agent.as_deref()).unwrap_or_default() } else { vec![] };
-            let saved = if asked { self.ctx.saved(&input.session_id) } else { vec![] };
+            let saved = if asked && !save_denied { self.ctx.saved(&input.session_id) } else { vec![] };
             // `override(effective, unattended)`: the last matching unattended rule, else the configured and saved ones.
             let settled = |r: &str| match unattended.iter().rev().find(|u| {
                 wildcard::matches(&input.action, &u.action)
@@ -279,12 +325,23 @@ impl Permissions {
                 None => Effect::Ask,
             };
             if (asked || !input.resources.is_empty()) && input.resources.iter().all(|r| settled(r) == Effect::Allow) {
-                return Some((Evaluated::Allow(rules.clone()), None));
+                return Some(Hooked::new(Evaluated::Allow(rules.clone()), None));
             }
             let message = format!("Permission {} needs approval, and nobody is present to give it", input.action);
-            return Some((Evaluated::Deny(rules.clone()), Some(message)));
+            return Some(Hooked::new(Evaluated::Deny(rules.clone()), Some(message)));
         }
-        Some((evaluated, message))
+        Some(Hooked { evaluated, message, required: false, save })
+    }
+
+    /// `request(input, result)`: the request a result asks with. A required one says so in its metadata, and its
+    /// saved patterns are those the result kept.
+    fn request_for(mut request: Request, hooked: &Hooked) -> Request {
+        request.message = hooked.message.clone();
+        request.save = hooked.save.clone();
+        if hooked.required {
+            request.metadata.get_or_insert_with(Default::default).insert("required".into(), Value::Bool(true));
+        }
+        request
     }
 
     fn request(input: &AssertInput) -> Request {
@@ -326,7 +383,7 @@ impl Permissions {
         if *self.closed.lock() {
             return Err(PermissionError::Declined);
         }
-        let Some((result, message)) = self.evaluate_hooked(&input).await else {
+        let Some(hooked) = self.evaluate_hooked(&input).await else {
             return Err(PermissionError::Blocked {
                 rules: vec![],
                 permission: input.action.clone(),
@@ -334,17 +391,16 @@ impl Permissions {
                 reason: Some(format!("Session not found: {}", input.session_id)),
             });
         };
-        match result {
+        let request = Self::request_for(Self::request(&input), &hooked);
+        match hooked.evaluated {
             Evaluated::Deny(rules) => Err(PermissionError::Blocked {
                 rules: rules.into_iter().filter(|r| wildcard::matches(&input.action, &r.action)).collect(),
                 permission: input.action.clone(),
                 resources: input.resources.clone(),
-                reason: message,
+                reason: hooked.message,
             }),
             Evaluated::Allow(_) => Ok(()),
             Evaluated::Ask(_) => {
-                let mut request = Self::request(&input);
-                request.message = message;
                 let id = request.id.clone();
                 // Internal callers never supply a request ID, so a duplicate is a defect here, not caller input.
                 let rx = match self.create(request, input.agent.clone()) {
@@ -365,7 +421,7 @@ impl Permissions {
     /// `assertNotDenied`: fails only when the rules (or the `permission.evaluate` hook) deny;
     /// `ask` and `allow` both pass without creating a request.
     pub async fn assert_not_denied(&self, input: AssertInput) -> Result<(), PermissionError> {
-        let Some((result, message)) = self.evaluate_hooked(&input).await else {
+        let Some(hooked) = self.evaluate_hooked(&input).await else {
             return Err(PermissionError::Blocked {
                 rules: vec![],
                 permission: input.action.clone(),
@@ -373,12 +429,12 @@ impl Permissions {
                 reason: Some(format!("Session not found: {}", input.session_id)),
             });
         };
-        match result {
+        match hooked.evaluated {
             Evaluated::Deny(rules) => Err(PermissionError::Blocked {
                 rules: rules.into_iter().filter(|r| wildcard::matches(&input.action, &r.action)).collect(),
                 permission: input.action.clone(),
                 resources: input.resources.clone(),
-                reason: message,
+                reason: hooked.message,
             }),
             Evaluated::Allow(_) | Evaluated::Ask(_) => Ok(()),
         }
@@ -395,23 +451,24 @@ impl Permissions {
         if *self.closed.lock() {
             return false;
         }
-        matches!(self.evaluate_hooked(&input).await, Some((Evaluated::Allow(_), _)))
+        matches!(self.evaluate_hooked(&input).await, Some(Hooked { evaluated: Evaluated::Allow(_), .. }))
     }
 
     /// `ask`: returns the request id and effect without waiting.
     /// `ask`: a request ID the caller gave that is already pending fails with `AlreadyExists` (2.4.5, #68073) and
     /// leaves that request as it was.
     pub async fn ask(&self, input: AssertInput) -> Result<(String, Effect), AlreadyExists> {
-        let mut request = Self::request(&input);
+        let request = Self::request(&input);
         let id = request.id.clone();
         if *self.closed.lock() {
             return Ok((id, Effect::Deny));
         }
         let evaluated = self.evaluate_hooked(&input).await;
-        if let Some((_, message)) = &evaluated {
-            request.message = message.clone();
-        }
-        Ok(match evaluated.map(|(e, _)| e) {
+        let request = match &evaluated {
+            Some(hooked) => Self::request_for(request, hooked),
+            None => request,
+        };
+        Ok(match evaluated.map(|hooked| hooked.evaluated) {
             Some(Evaluated::Ask(_)) => {
                 drop(self.create(request, input.agent.clone())?);
                 (id, Effect::Ask)
@@ -467,6 +524,8 @@ impl Permissions {
             }
             pending
                 .iter()
+                // A required ask (`experimental.tool.auto`) needs its own decision.
+                .filter(|(_, item)| item.request.metadata.as_ref().and_then(|m| m.get("required")) != Some(&Value::Bool(true)))
                 .map(|(id, item)| {
                     (
                         id.clone(),
@@ -486,7 +545,7 @@ impl Permissions {
         };
         for (id, input) in candidates {
             // A missing session is skipped (upstream catches `Session.NotFoundError`).
-            if !matches!(self.evaluate_hooked(&input).await, Some((Evaluated::Allow(_), _))) {
+            if !matches!(self.evaluate_hooked(&input).await, Some(Hooked { evaluated: Evaluated::Allow(_), .. })) {
                 continue;
             }
             // Still pending? It may have been answered or abandoned while the hook ran.
@@ -589,6 +648,7 @@ mod tests {
         // Commands and other resources keep their case outside Windows.
         assert_eq!(evaluate("shell", "GIT PUSH origin dev", &rules).effect, if cfg!(windows) { Effect::Ask } else { Effect::Allow });
         assert!(crate::wildcard::matches_case(".OPENCODE/x", ".opencode/*", true));
+        assert!(!crate::wildcard::matches_case(".OPENCODE/x", ".opencode/*", false));
         assert_eq!(crate::wildcard::matches(".OPENCODE/x", ".opencode/*"), cfg!(windows));
     }
     use super::*;
@@ -605,9 +665,31 @@ mod tests {
         ];
         assert_eq!(evaluate("read", "win:c:/windows/win.ini", &rules).effect, Effect::Deny);
         assert_eq!(evaluate("read", "win://SERVER/Share/x", &rules).effect, Effect::Deny);
+        assert_eq!(evaluate("read", "win:\\\\SERVER\\Share\\x", &rules).effect, Effect::Deny);
+        // Local Windows paths match case-insensitively on any server platform (2.4.5, #67211).
+        let local_windows = vec![
+            rule("*", "*", Effect::Allow),
+            rule("read", "C:/Users/Alice/*", Effect::Deny),
+            rule("read", "//server/share/*", Effect::Deny),
+        ];
+        assert_eq!(evaluate("read", "c:/users/alice/secret.txt", &local_windows).effect, Effect::Deny);
+        assert_eq!(evaluate("read", "C:\\USERS\\ALICE\\secret.txt", &local_windows).effect, Effect::Deny);
+        assert_eq!(evaluate("read", "//SERVER/Share/x", &local_windows).effect, Effect::Deny);
+        assert_eq!(evaluate("read", "\\\\SERVER\\Share\\x", &local_windows).effect, Effect::Deny);
         // A POSIX machine's paths keep their case where this server's files do.
         let files = cfg!(any(target_os = "macos", windows));
         assert_eq!(evaluate("read", "gpu:/WORK/a", &rules).effect, if files { Effect::Deny } else { Effect::Allow });
+        // POSIX workspace sandboxes stay case-sensitive on every host; Windows sandboxes ignore case.
+        for action in PATH_ACTIONS {
+            let sandbox = vec![rule(action, "wrk_abc:/workspace/secret/*", Effect::Allow)];
+            assert_eq!(evaluate(action, "wrk_abc:/workspace/secret/file", &sandbox).effect, Effect::Allow);
+            assert_eq!(evaluate(action, "wrk_abc:/workspace/Secret/file", &sandbox).effect, Effect::Ask);
+        }
+        let sandbox = vec![rule("read", "wrk_abc:C:/Windows/*", Effect::Deny)];
+        assert_eq!(evaluate("read", "wrk_abc:c:/windows/win.ini", &sandbox).effect, Effect::Deny);
+        assert!(ignores_case("read", "local:C:/x"));
+        assert_eq!(ignores_case("read", "mac:*"), files);
+        assert_eq!(ignores_case("shell", "C:/x"), cfg!(windows));
     }
 
     /// An agent that allows everything, under a plugin that downgrades every request to `ask`.
@@ -689,6 +771,146 @@ mod tests {
             source: None,
             agent: Some("build".into()),
         }
+    }
+
+    /// Configured rules, saved approvals and managed policy statements a test sets.
+    #[derive(Default)]
+    struct PolicyCtx {
+        rules: Mutex<Ruleset>,
+        saved: Mutex<Vec<PermissionRule>>,
+        policies: Mutex<Vec<oc_config::policy::Statement>>,
+    }
+
+    impl PermissionContext for PolicyCtx {
+        fn configured(&self, _session_id: &str, _agent: Option<&str>) -> Option<Ruleset> {
+            Some(self.rules.lock().clone())
+        }
+        fn saved(&self, _session_id: &str) -> Vec<PermissionRule> {
+            self.saved.lock().clone()
+        }
+        fn save(&self, _session_id: &str, action: &str, resources: &[String]) {
+            self.saved.lock().extend(resources.iter().map(|r| PermissionRule { action: action.into(), resource: r.clone(), effect: Effect::Allow }));
+        }
+        fn publish(&self, _kind: &str, _data: Value) {}
+        fn policies(&self, _session_id: &str) -> Vec<oc_config::policy::Statement> {
+            self.policies.lock().clone()
+        }
+    }
+
+    fn rule(action: &str, resource: &str, effect: Effect) -> PermissionRule {
+        PermissionRule { action: action.into(), resource: resource.into(), effect }
+    }
+
+    fn statements(list: &[(&str, &str, &str)]) -> Vec<oc_config::policy::Statement> {
+        list.iter()
+            .map(|(action, resource, effect)| oc_config::policy::Statement {
+                action: oc_config::schema::PolicyAction::parse(action).unwrap(),
+                resource: resource.to_string(),
+                effect: oc_config::schema::PolicyEffect::parse(effect).unwrap(),
+                message: oc_config::policy::CONFIGURATION_POLICY_MESSAGE.into(),
+            })
+            .collect()
+    }
+
+    fn assertion(id: &str, action: &str, resource: &str, save: Option<&str>, reason: Option<&str>) -> AssertInput {
+        AssertInput {
+            id: Some(id.into()),
+            session_id: "ses_test".into(),
+            action: action.into(),
+            resources: vec![resource.into()],
+            save: save.map(|s| vec![s.into()]),
+            metadata: reason.map(|r| {
+                let mut m = serde_json::Map::new();
+                m.insert("reason".into(), r.into());
+                m
+            }),
+            source: None,
+            agent: None,
+        }
+    }
+
+    fn required(perms: &Permissions, id: &str) -> Option<Value> {
+        perms.get(id).and_then(|r| r.metadata).and_then(|m| m.get("required").cloned())
+    }
+
+    // permission.test.ts "experimental.tool.auto deny requires a fresh decision and cannot be saved or auto-settled"
+    // (2.4.5, #67687)
+    #[tokio::test]
+    async fn experimental_tool_auto_deny_requires_a_fresh_decision() {
+        let ctx = Arc::new(PolicyCtx::default());
+        *ctx.rules.lock() = vec![rule("*", "*", Effect::Allow), rule("read", ".env", Effect::Ask)];
+        ctx.saved.lock().push(rule("shell", "git push *", Effect::Allow));
+        let perms = Permissions::new(ctx.clone());
+        *ctx.policies.lock() = statements(&[
+            ("tool.use", "shell:git push --force*", "deny"),
+            ("tool.use", "shell:git *", "allow"),
+            ("experimental.tool.auto", "shell:git push *", "deny"),
+            ("experimental.tool.auto", "shell:git push --dry-run*", "allow"),
+        ]);
+        // An allowed exception lifts the experimental.tool.auto deny.
+        assert_eq!(perms.ask(assertion("per_dry", "shell", "git push --dry-run", None, None)).await.unwrap().1, Effect::Allow);
+        // An earlier tool.use deny is never weakened by a later experimental.tool.auto deny.
+        *ctx.policies.lock() = statements(&[
+            ("tool.use", "shell:git push --force*", "deny"),
+            ("experimental.tool.auto", "shell:git push *", "deny"),
+            ("experimental.tool.auto", "shell:git push --dry-run*", "allow"),
+            ("tool.use", "shell:git push origin*", "allow"),
+        ]);
+        assert_eq!(perms.ask(assertion("per_force", "shell", "git push --force", None, None)).await.unwrap().1, Effect::Deny);
+        // A matching command forces a required ask with its save stripped, ignoring saved approvals.
+        let asked = perms.ask(assertion("per_req", "shell", "git push origin main", Some("git push *"), None)).await.unwrap();
+        assert_eq!(asked.1, Effect::Ask);
+        assert_eq!(required(&perms, "per_req"), Some(Value::Bool(true)));
+        assert_eq!(perms.get("per_req").unwrap().save, None);
+        // Required asks are not settled by another request's Allow always.
+        let other = perms.ask(assertion("per_other", "read", ".env", Some("*"), None)).await.unwrap();
+        perms.reply(&other.0, Reply::Always, None).await.unwrap();
+        assert!(perms.get("per_req").is_some());
+        perms.reply("per_req", Reply::Once, None).await.unwrap();
+        // assertNotDenied only checks hard denies; unattended work cannot pass a required call.
+        perms.assert_not_denied(assertion("per_check", "shell", "git push origin main", None, None)).await.unwrap();
+        let allow_all = vec![rule("*", "*", Effect::Allow)];
+        let unattended_ask = unattended(allow_all, perms.ask(assertion("per_unattended", "shell", "git push origin main", None, None))).await;
+        assert_eq!(unattended_ask.unwrap().1, Effect::Deny);
+        // Unanalyzable shell commands also require approval while a shell experimental.tool.auto deny exists.
+        let opaque = perms.ask(assertion("per_opaque", "shell", "eval $CMD", None, Some("dynamic command"))).await.unwrap();
+        assert_eq!(opaque.1, Effect::Ask);
+        assert_eq!(required(&perms, "per_opaque"), Some(Value::Bool(true)));
+        perms.reply("per_opaque", Reply::Once, None).await.unwrap();
+        // ... and while only a shell deny policy exists.
+        *ctx.policies.lock() = statements(&[("tool.use", "shell:rm -rf *", "deny")]);
+        let opaque = perms.ask(assertion("per_opaque_deny", "shell", "eval $CMD", None, Some("dynamic command"))).await.unwrap();
+        assert_eq!(opaque.1, Effect::Ask);
+        assert_eq!(required(&perms, "per_opaque_deny"), Some(Value::Bool(true)));
+        perms.reply("per_opaque_deny", Reply::Once, None).await.unwrap();
+        // A later broad allow lifts earlier shell denies for opaque commands too.
+        *ctx.policies.lock() = statements(&[("tool.use", "shell:rm -rf *", "deny"), ("tool.use", "shell:*", "allow")]);
+        let lifted = perms.ask(assertion("per_lifted", "shell", "eval $CMD", None, Some("dynamic command"))).await.unwrap();
+        assert_eq!(lifted.1, Effect::Allow);
+    }
+
+    // permission.test.ts "experimental.permission.save deny blocks saving and saved replays without prompting allowed
+    // tools" (2.4.5, #67687)
+    #[tokio::test]
+    async fn experimental_permission_save_deny_blocks_saving_and_saved_replays() {
+        let ctx = Arc::new(PolicyCtx::default());
+        *ctx.rules.lock() = vec![rule("*", "*", Effect::Allow), rule("shell", "*", Effect::Ask), rule("external_directory", "*", Effect::Ask)];
+        ctx.saved.lock().extend([rule("shell", "ls *", Effect::Allow), rule("external_directory", "/other/*", Effect::Allow)]);
+        let perms = Permissions::new(ctx.clone());
+        *ctx.policies.lock() = statements(&[
+            ("experimental.permission.save", "*", "deny"),
+            ("experimental.permission.save", "external_directory:*", "allow"),
+        ]);
+        // Already-allowed tools stay allowed silently.
+        assert_eq!(perms.ask(assertion("per_read", "read", "src/index.ts", None, None)).await.unwrap().1, Effect::Allow);
+        // A scoped allow lets external_directory keep its saved replay.
+        assert_eq!(perms.ask(assertion("per_ext", "external_directory", "/other/file.ts", None, None)).await.unwrap().1, Effect::Allow);
+        // A denied shell ignores its saved approval and strips its save, without marking it required.
+        let asked = perms.ask(assertion("per_nosave", "shell", "ls -la", Some("ls *"), None)).await.unwrap();
+        assert_eq!(asked.1, Effect::Ask);
+        assert_eq!(perms.get("per_nosave").unwrap().save, None);
+        assert_eq!(required(&perms, "per_nosave"), None);
+        perms.reply("per_nosave", Reply::Once, None).await.unwrap();
     }
 
     // permission.test.ts "shows a nested call's request on its parent's row until the scope closes" (2.3.1, #64324)

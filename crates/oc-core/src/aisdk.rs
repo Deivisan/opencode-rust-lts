@@ -107,8 +107,13 @@ fn request_json(request: &WireRequest) -> Value {
 #[async_trait]
 impl AisdkHttp for HookBridge {
     async fn request(&self, request: Value) -> Result<Value, String> {
-        let out = self.0.request(wire_request(&request)).await?;
-        Ok(request_json(&out))
+        let (out, answer) = self.0.request_or_answer(wire_request(&request)).await?;
+        let mut sent = request_json(&out);
+        // The response a request hook answered with: the sidecar then sends nothing (2.4.5, #67635).
+        if let Some(answer) = answer {
+            sent["response"] = json!({ "status": answer.status, "statusText": answer.status_text, "headers": answer.headers, "body": answer.body });
+        }
+        Ok(sent)
     }
 
     async fn response(&self, request: Value, response: Value) -> Result<Value, String> {

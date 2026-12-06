@@ -52,7 +52,10 @@ agent/provider registries. It uses the functions below to do that work.
   `^([1-9]\d?(\.\d+)?)%$`, kept as written); `tokens(window)` is `Math.round(window * pct / 100)`. The legacy
   `reserved` key stays a token count.
 - `PolicyAction` (2.2.5): `provider.use`, `tool.use`, `integration.connect`, `integration.use`, `mcp.use`,
-  `skill.use`, `plugin.use`, and (2.2.7) `websearch.use` (`policy::websearch_allowed`). `Policy::decode` rewrites a legacy `integration.use` statement on `mcp:`, `skill:` or
+  `skill.use`, `plugin.use`, (2.2.7) `websearch.use` (`policy::websearch_allowed`), and (2.4.5) `experimental.tool.auto`
+  (a deny makes the call ask every time, with `metadata.required` and no "Allow always"; unattended, it is denied) and
+  `experimental.permission.save` (a deny neither saves nor replays approvals). `policy::tool_policy` and
+  `policy::save_denied` evaluate them, with `tool.use`, in core's permission evaluation. `Policy::decode` rewrites a legacy `integration.use` statement on `mcp:`, `skill:` or
   `plugin:` resources to the new action without the prefix, so every source (files, `experimental.policies`,
   integration and well-known documents) and `GET /api/config` show the new form.
 - `Entry::{Document { path?, info, integration?, wellknown? }, Directory { path }}`. Serialization matches the HTTP

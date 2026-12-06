@@ -173,6 +173,7 @@ with HTTP endpoints, is in `src/api.rs`.
 | `command.transform` / `reload` | S | transform domain `command`; commands carry `execute` handles |
 | `event.subscribe({types?})` | S | `publish_event` → `event` notification; decoded with `OpenCodeEvent`, filtered to server + `rpc.*` events; with `types` only those (unknown types are dropped with the warning `ignoring unknown event types` `{pluginID, types}`, and none left never emits), filtered in the sidecar |
 | `experimental.terminal.read` | S | api `persistentPty.read` |
+| `experimental.push.hook("send")`, `experimental.push.send/clear` | S\* | hook `push.send` (also run on OpenCode's own phone notifications, on their own task); api `push.send` / `push.clear`, answered by `oc_core::push::Push::plugin_send` / `plugin_clear` (2.4.5; Effect plugins only until the pinned upstream adapter is 2.4.5) |
 | `experimental.generate.text/image/decisions` | S | api `generate.text` / `generate.image` / `generate.decisions` (operations `experimental.generate.*`, answered like the HTTP endpoints) |
 | `generate.text` (deprecated) | S | api `generate.text` |
 | `integration.list/get/connect.*/oauth.*/command.*` | S | api `integration.*` |
@@ -188,6 +189,7 @@ with HTTP endpoints, is in `src/api.rs`.
 | `rpc(definition)` client | S | local RPCs run in the sidecar; others go to api `rpc.call`; `events.subscribe` uses the forwarded event stream |
 | `rpc.register` | S | registry in the sidecar (port of `core/src/rpc.ts`, same failure types and messages); `events.emit` → api `event.publish` |
 | `session.create/get/remove/switchAgent/switchModel/prompt/generate/command/compact/synthetic/interrupt/update/move/wait/context` | S | api `session.*` |
+| `session.form.list/create/get/reply/cancel` | S\* | api `session.form.*`, in the session's own location (2.4.5; Effect plugins only until the pinned upstream adapter is 2.4.5) |
 | `session.instructions.entry.list/put/remove` | S | api `session.instructions.entry.*` (operations `experimental.session.instructions.entry.*`: the session must exist, the key is an `InstructionEntry.Key`) |
 | `session.hook(...)` | S\* | see the hook table below |
 | `shell.hook("create.before")` | S | hook `shell.create.before` |
@@ -242,7 +244,7 @@ Callbacks scoped by `providerID` are filtered in the sidecar using `event.model.
 | `session.title` | `sessionID, model, `**`system, messages, options, result?`** | `session/model-request.ts:428` | `title.rs` `title_attempt` | wired |
 | `session.experimental.model.resolve` | `sessionID, agent, kind, `**`model`**`{providerID, id, variant?}` | `session/runner/model.ts` `resolve` | `plugin_request.rs` `resolve_model`, from `Models::resolve_for_session` / `resolve_selected` for every resolution (primary, compaction, title candidates, generate), after the built-in Copilot Auto hook; another model of the same provider (also one hidden from the picker) serves the request, any other provider's is `Model unavailable` | wired |
 | `session.model.request` | `sessionID, agent, model, kind, `**`baseURL?, headers`** | `session/model-request.ts:305` | `plugin_request.rs` `model_request`, after each shaping hook (primary/compaction/title/generate) | wired |
-| `session.http.request` | `sessionID, agent, model, kind, `**`request`**`{url, method, headers, body}` | `session/model-request.ts:343` | `plugin_request.rs` `http_hooks` → oc-ai `HttpHook` (`Client::stream_with`), for primary/compaction/generate/title requests; the request has the prepared headers incl. `content-length`, before the trace headers | wired |
+| `session.http.request` | `sessionID, agent, model, kind, `**`request`**`{url, method, headers, body}` | `session/model-request.ts:343` | `plugin_request.rs` `http_hooks` → oc-ai `HttpHook` (`Client::stream_with`), for primary/compaction/generate/title requests; the request has the prepared headers incl. `content-length`, before the trace headers; a hook that sets `response` answers the request without sending it, and `session.http.response` still sees the answer (2.4.5, also on the AI SDK route) | wired |
 | `session.http.response` | `..., request, `**`response`**`{status, statusText, headers, body}` | `session/model-request.ts:355` | same; `statusText` is `""` as upstream re-wraps the response; the body is read in full first, only when a plugin registered this hook; the status check runs on the returned response | wired |
 | `session.experimental.ws.handshake` | `..., `**`url, headers`** | `session/model-request.ts:375` | `plugin_request.rs` `ws_hooks` → `model_transport::Interceptor` of the session's Responses WebSocket (primary steps of WebSocket-transport models); runs before the connection is selected, so changed headers reopen the socket | wired |
 | `session.experimental.ws.send` / `receive` | `..., `**`frame`** | `session/model-request.ts:383` / `:387` | same: every outbound frame after the continuation driver built it / every inbound frame before the driver observes it | wired |
@@ -593,6 +595,8 @@ bun nor the checkout. After rebuilding, run the tests.
   - `session.http.request` / `session.http.response` hooks rewriting model requests and responses
     (`http-plugin`);
   - a selected `vcs` provider and a `worktree` strategy (`vcs-plugin`);
+  - 2.4.5's session forms, `experimental.push` with a `push.send` hook, and an `http.request` hook answering a
+    request itself (`v245-plugin`);
   - `experimental.ws.handshake/send/receive` hooks marking the Responses WebSocket upgrade, sent
     and received frames, next to a `session.http.request` hook (`ws-plugin`, used by the parity
     scenario `ws_plugin_hooks`);

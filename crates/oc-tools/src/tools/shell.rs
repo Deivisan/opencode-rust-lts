@@ -96,16 +96,14 @@ pub struct ShellOutput {
     /// Seconds from the command's start to its end (or to now, for a command still running).
     wall_time_seconds: f64,
     /// The output file, when the output was cut or the command runs on in the background.
-    output_path: Option<String>,
+    full_output_path: Option<String>,
     pid: Option<u32>,
 }
 
 fn result_messages(output: &ShellOutput, timeout: Option<u64>) -> Vec<String> {
     let notice = if output.running { Some(BACKGROUND_INSTRUCTION.to_string()) } else { shell_result::notice(&output.base, timeout) };
-    let mut out = Vec::new();
-    if !output.base.output.is_empty() {
-        out.push(output.base.output.clone());
-    }
+    // A command that printed nothing reads as `noOutput` (2.4.5, #68162).
+    let mut out = vec![if output.base.output.is_empty() { shell_result::no_output(output.base.exit).to_string() } else { output.base.output.clone() }];
     if let Some(n) = notice {
         out.push(n);
     }
@@ -132,8 +130,8 @@ fn structured(output: &ShellOutput) -> Value {
     if let Some(killed) = &output.base.killed {
         value.insert("killed".into(), json!(killed));
     }
-    if let Some(path) = &output.output_path {
-        value.insert("outputPath".into(), json!(path));
+    if let Some(path) = &output.full_output_path {
+        value.insert("fullOutputPath".into(), json!(path));
     }
     if let Some(pid) = output.pid {
         value.insert("pid".into(), json!(pid));
@@ -187,7 +185,7 @@ fn background_result(info: &oc_schema::message::ShellInfo, now: u64, timeout: Op
         shell_id: Some(info.id.clone()),
         running: true,
         wall_time_seconds: wall_time_seconds(info.time.started, now),
-        output_path: Some(info.file.clone()),
+        full_output_path: Some(info.file.clone()),
         pid: info.pid,
     }
 }
@@ -230,13 +228,29 @@ struct Input {
     background: Option<bool>,
 }
 
+/// Appends `dirname(rg)` to the `PATH` variable, whatever its case, with the platform's delimiter.
+pub fn append_path(env: &mut HashMap<String, String>, rg: &std::path::Path) {
+    let key = env.keys().find(|name| name.eq_ignore_ascii_case("PATH")).cloned().unwrap_or_else(|| "PATH".into());
+    let dir = rg.parent().map(|p| p.to_string_lossy().into_owned()).unwrap_or_default();
+    let delimiter = if cfg!(windows) { ";" } else { ":" };
+    let joined = [env.get(&key).cloned().unwrap_or_default(), dir].into_iter().filter(|v| !v.is_empty()).collect::<Vec<_>>().join(delimiter);
+    env.insert(key, joined);
+}
+
 pub struct ShellTool {
     service: Arc<ShellService>,
+    ripgrep: Option<Arc<crate::ripgrep::Ripgrep>>,
 }
 
 impl ShellTool {
     pub fn new(service: Arc<ShellService>) -> Self {
-        Self { service }
+        Self { service, ripgrep: None }
+    }
+
+    /// The rg the grep and glob tools use; when one is already there its folder ends the command's `PATH`.
+    pub fn with_ripgrep(mut self, ripgrep: Arc<crate::ripgrep::Ripgrep>) -> Self {
+        self.ripgrep = Some(ripgrep);
+        self
     }
 
     /// Compatible shell for this context (`ShellSelect.resolve({priority:"compat"})`).
@@ -362,7 +376,7 @@ pub fn job(service: Arc<ShellService>, started: oc_schema::message::ShellInfo, m
         let output = ShellOutput {
             base: shell_result::output(&result),
             wall_time_seconds: wall_time_seconds(result.info.time.started, completed),
-            output_path: truncated.then(|| result.info.file.clone()),
+            full_output_path: truncated.then(|| result.info.file.clone()),
             ..Default::default()
         };
         let text = result_messages(&output, timeout.map(|t| t.load(Ordering::SeqCst))).join("\n\n");
@@ -490,6 +504,11 @@ impl Tool for ShellTool {
             invocation.env.insert("AI_AGENT".into(), "opencode".into());
         }
         invocation.env.insert("OPENCODE_SESSION_ID".into(), ctx.session_id.clone());
+        // The rg the grep and glob tools use, if already there (the shell never downloads it), appended so an rg
+        // already on the user's PATH still wins (2.4.5, #67392). Only in the server's own environment.
+        if let Some(rg) = self.ripgrep.as_ref().filter(|_| ctx.workspace_id.is_none()).and_then(|r| r.installed()) {
+            append_path(&mut invocation.env, &rg);
+        }
         // Asking for permission can take a while; a stop then ends the call before any command starts.
         let final_timeout = tokio::select! {
             biased;
@@ -715,7 +734,7 @@ mod tests {
         assert_eq!(serde_json::to_string(&result.metadata).unwrap(), r#"{"status":"running","truncated":false,"shellID":"sh_1","pid":4242}"#);
         assert_eq!(
             serde_json::to_string(&result.output).unwrap(),
-            r#"{"shellID":"sh_1","exitCode":null,"outputPath":"/d/sh_1.out","pid":4242,"wallTimeSeconds":2.5,"output":"Command moved to the background (shell ID: sh_1).\nPID: 4242\nOutput is streaming to: /d/sh_1.out"}"#
+            r#"{"shellID":"sh_1","exitCode":null,"fullOutputPath":"/d/sh_1.out","pid":4242,"wallTimeSeconds":2.5,"output":"Command moved to the background (shell ID: sh_1).\nPID: 4242\nOutput is streaming to: /d/sh_1.out"}"#
         );
         let without = tool_result(background_result(&info(None), 500, None), None);
         assert_eq!(
@@ -749,12 +768,12 @@ mod tests {
         let output = ShellOutput {
             base: Output { output: "y".into(), truncated: true, signal: Some("SIGTERM".into()), ..Default::default() },
             wall_time_seconds: 0.25,
-            output_path: Some("/d/sh_1.out".into()),
+            full_output_path: Some("/d/sh_1.out".into()),
             ..Default::default()
         };
         assert_eq!(
             serde_json::to_string(&tool_result(output, None).output).unwrap(),
-            r#"{"exitCode":null,"signal":"SIGTERM","outputPath":"/d/sh_1.out","wallTimeSeconds":0.25,"output":"y"}"#
+            r#"{"exitCode":null,"signal":"SIGTERM","fullOutputPath":"/d/sh_1.out","wallTimeSeconds":0.25,"output":"y"}"#
         );
     }
 

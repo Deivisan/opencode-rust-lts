@@ -13,7 +13,7 @@ use parking_lot::Mutex;
 use serde_json::{Value, json};
 
 const ID: &str = "12345678-1234-1234-1234-123456789abc";
-const RELAY: &str = "https://opencode-notify-relay.anomalyco.workers.dev";
+const RELAY: &str = "https://relay.example.com";
 
 #[derive(Default)]
 struct Mock {
@@ -71,10 +71,10 @@ async fn registers_lists_and_removes_a_phone() {
     assert!(!body.to_string().contains("/v2/notify"));
     assert!(!body.to_string().contains(&server_key));
 
-    let bad_url = h.req("PUT", &device, Some(register(&phone_key(), Some("https://relay.example.com/v2/notify/sealed")))).await;
+    let bad_url = h.req("PUT", &device, Some(register(&phone_key(), Some("http://relay.example.com/v2/notify/sealed")))).await;
     assert_eq!(
         api(&bad_url),
-        (400, json!({"_tag": "InvalidRequestError", "message": "callbackURL must be a /v2/notify/ URL on a notification relay"}))
+        (400, json!({"_tag": "InvalidRequestError", "message": "callbackURL must be an https URL with no username or password"}))
     );
     let bad_key = h.req("PUT", &device, Some(register("BAAA", None))).await;
     assert_eq!(
