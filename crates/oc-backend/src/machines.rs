@@ -5,6 +5,8 @@ use std::sync::Arc;
 
 use async_trait::async_trait;
 use oc_machine::driver::Connection;
+use oc_machine::join::InviteReach;
+use oc_machine::machines::Error;
 use oc_machine::frames::{Carrier, Closed};
 use oc_server::backend::MachineLinkAttachment;
 use oc_server::ApiError;
@@ -78,5 +80,101 @@ impl Engine {
             ended.cancel();
         });
         Ok(MachineLinkAttachment { inbound: inbound_tx, outbound: outbound_rx })
+    }
+}
+
+/// `MachineNotFoundError`.
+pub fn machine_not_found(machine: &str, message: impl Into<String>) -> ApiError {
+    ApiError::typed(oc_server::generated::MachineNotFoundErrorEncoded { tag: Default::default(), machine: machine.into(), message: message.into() })
+}
+
+fn now_ms() -> i64 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as i64).unwrap_or(0)
+}
+
+impl Engine {
+    /// `machine.list`.
+    pub async fn machine_list(&self) -> Result<Vec<serde_json::Value>, ApiError> {
+        Ok(self.require_machines().await?.list())
+    }
+
+    /// `machine.add`: makes the machine known (an existing one is fine) and prints its join string, URL reach only.
+    pub async fn machine_add(&self, name: &str, reach: &[String], replace: Option<bool>) -> Result<serde_json::Value, ApiError> {
+        let machines = self.require_machines().await?;
+        if !oc_machine::wire::is_name(name) {
+            return Err(ApiError::invalid_request(Error::InvalidName(name.into()).to_string()).with_kind("invalid_name").with_field("name"));
+        }
+        let reach: Vec<InviteReach> = reach.iter().cloned().map(InviteReach::Url).collect();
+        let expires = now_ms() + oc_machine::machines::INVITE_TTL;
+        let length = oc_machine::join::encoded_length(&reach, expires);
+        if length > oc_machine::join::MAX_LENGTH {
+            return Err(ApiError::invalid_request(Error::JoinTooLong(length).to_string()).with_kind("join_too_long").with_field("reach"));
+        }
+        let id = match machines.add(name).await {
+            Ok(id) | Err(Error::AlreadyExists(id)) => id,
+            Err(Error::InvalidName(_)) => {
+                return Err(ApiError::invalid_request(Error::InvalidName(name.into()).to_string()).with_kind("invalid_name").with_field("name"));
+            }
+            Err(e) => return Err(ApiError::defect(e.to_string())),
+        };
+        let join = match machines.invite(&id, &reach, replace == Some(true)).await {
+            Ok(join) => join,
+            Err(e @ Error::AlreadyPaired(_)) => return Err(ApiError::conflict(e.to_string(), Some(id))),
+            Err(e @ Error::JoinTooLong(_)) => return Err(ApiError::invalid_request(e.to_string()).with_kind("join_too_long").with_field("reach")),
+            Err(e @ Error::NotFound(_)) => return Err(machine_not_found(&id, e.to_string())),
+            Err(e) => return Err(ApiError::defect(e.to_string())),
+        };
+        let decoded = oc_machine::join::decode(&join).ok_or_else(|| ApiError::defect("Server produced an unreadable join string"))?;
+        Ok(serde_json::json!({
+            "name": id,
+            "join": join,
+            "expires": decoded.expires,
+            "reach": decoded.reach.iter().map(InviteReach::to_json).collect::<Vec<_>>(),
+        }))
+    }
+
+    /// `machine.remove`: forgets the machine and closes its links.
+    pub async fn machine_remove(&self, name: &str) -> Result<(), ApiError> {
+        let machines = self.require_machines().await?;
+        if !machines.remove(name).await {
+            return Err(machine_not_found(name, format!("No machine named {}.", serde_json::to_string(name).unwrap_or_default())));
+        }
+        Ok(())
+    }
+
+    /// `machine.update`: asks the machine's worker to update itself, and answers its first reply.
+    pub async fn machine_update(&self, name: &str, version: Option<&str>, mode: Option<&str>) -> Result<serde_json::Value, ApiError> {
+        use oc_machine::driver::{MachineError, Offline, UpdateError};
+        use oc_machine::machines::UpdateOutcome;
+        let machines = self.require_machines().await?;
+        let result = match machines.update(name, version, mode).await {
+            Ok(result) => result,
+            Err(UpdateOutcome::NotFound(id)) => return Err(machine_not_found(&id, Error::NotFound(id.clone()).to_string())),
+            Err(UpdateOutcome::Update(error)) => {
+                return Err(match error {
+                    e @ UpdateError::InvalidVersion(_) => ApiError::invalid_request(e.to_string()).with_kind("invalid_version").with_field("version"),
+                    UpdateError::Machine(MachineError::NotSent { offline: Offline::Refused(reason), .. }) => {
+                        ApiError::service_unavailable(format!("{name} is offline: {}", reason.describe()), Some(name.into()))
+                    }
+                    UpdateError::Machine(MachineError::NotSent { .. }) => ApiError::service_unavailable(
+                        format!("{name} is offline; its worker updates once it reconnects and is asked again."),
+                        Some(name.into()),
+                    ),
+                    UpdateError::Machine(_) => {
+                        ApiError::service_unavailable(format!("Lost connection to {name}; the update may or may not have started."), Some(name.into()))
+                    }
+                    e @ UpdateError::Timeout { .. } => ApiError::service_unavailable(e.to_string(), Some(name.into())),
+                    e @ UpdateError::Failed { .. } => ApiError::conflict(e.to_string(), Some(name.into())),
+                });
+            }
+        };
+        let mut data = serde_json::json!({ "machine": name, "version": result.version, "state": result.state });
+        if let Some(n) = result.running_processes {
+            data["runningProcesses"] = n.into();
+        }
+        if let Some(n) = result.active_forwards {
+            data["activeForwards"] = n.into();
+        }
+        Ok(data)
     }
 }

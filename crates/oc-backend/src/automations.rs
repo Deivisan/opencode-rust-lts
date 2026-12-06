@@ -21,9 +21,8 @@ use crate::util::{defect, from_json};
 
 /// `Automation.DisabledError`'s message.
 pub const AUTOMATIONS_DISABLED: &str = oc_core::automation::DISABLED;
-/// What `machine.list`, `machine.add` and `machine.remove` answer while the `machines` flag is off (2.4.1
-/// `handlers/machine.ts`). ocd has no machines yet, so it answers this whatever the flag says.
-pub const MACHINES_DISABLED: &str = "Machines are disabled; enable experimental.machines";
+/// What the machine routes answer while the `machines` flag is off (2.4.5 `handlers/machine.ts` `requireEnabled`).
+pub const MACHINES_DISABLED: &str = crate::machines::DISABLED;
 /// `sessions.prompt` for an automation run: the session API's prompt (plugin activation, the `session.prompt` hook,
 /// admission and the wake), delivered as a steer.
 struct EnginePrompter(Weak<Engine>);

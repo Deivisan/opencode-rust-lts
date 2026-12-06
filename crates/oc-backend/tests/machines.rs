@@ -97,3 +97,91 @@ async fn without_the_flag_the_link_is_an_unknown_route() {
     assert_eq!((link.status.as_u16(), link.body.len()), (404, 0));
     let _ = Value::Null;
 }
+
+async fn call(server: &oc_server::RunningServer, method: &str, path: &str, body: Option<Value>, auth: bool) -> (u16, Value) {
+    let client = reqwest::Client::builder().no_proxy().build().unwrap();
+    let mut request = client.request(method.parse().unwrap(), format!("{}{path}", server.url()));
+    if auth {
+        request = request.basic_auth("opencode", Some("pw"));
+    }
+    if let Some(body) = body {
+        request = request.json(&body);
+    }
+    let response = request.send().await.unwrap();
+    let status = response.status().as_u16();
+    let text = response.text().await.unwrap();
+    let body: Value = serde_json::from_str(&text).unwrap_or(Value::Null);
+    // Successful answers come in the `data` envelope.
+    let body = if status < 300 { body.get("data").cloned().unwrap_or(body) } else { body };
+    (status, body)
+}
+
+#[tokio::test]
+async fn adds_invites_lists_protects_paired_machines_and_removes_them() {
+    let (h, server) = machines_on(Some("pw")).await;
+    let reach = json!([{ "type": "url", "url": "wss://example.com/api/experimental/machine/link" }, { "type": "url", "url": link_url(&server) }]);
+    // Every management route requires the server password.
+    for (method, path) in [("GET", "/api/experimental/machine"), ("POST", "/api/experimental/machine"), ("DELETE", "/api/experimental/machine/gpu"), ("POST", "/api/experimental/machine/gpu/update")] {
+        assert_eq!(call(&server, method, path, Some(json!({ "name": "gpu", "reach": reach })), false).await.0, 401);
+    }
+    assert_eq!(call(&server, "GET", "/api/experimental/machine", None, true).await, (200, json!([])));
+    let (status, invalid) = call(&server, "POST", "/api/experimental/machine", Some(json!({ "name": "local", "reach": reach })), true).await;
+    assert_eq!((status, &invalid["kind"], &invalid["field"]), (400, &json!("invalid_name"), &json!("name")));
+    let long = json!([{ "type": "url", "url": format!("wss://example.com/{}", "a".repeat(4000)) }]);
+    let (status, too_long) = call(&server, "POST", "/api/experimental/machine", Some(json!({ "name": "gpu", "reach": long })), true).await;
+    assert_eq!((status, &too_long["kind"], &too_long["field"]), (400, &json!("join_too_long"), &json!("reach")));
+    assert_eq!(call(&server, "GET", "/api/experimental/machine", None, true).await.1, json!([]));
+    let (status, first) = call(&server, "POST", "/api/experimental/machine", Some(json!({ "name": "gpu", "reach": reach })), true).await;
+    assert_eq!(status, 200);
+    let decoded = join::decode(first["join"].as_str().unwrap()).unwrap();
+    assert_eq!(first["name"], "gpu");
+    assert_eq!(first["expires"], decoded.expires);
+    // URL reach only: iroh is not ported, so no iroh entry leads the list.
+    assert_eq!(first["reach"], reach);
+    assert_eq!(call(&server, "GET", "/api/experimental/machine", None, true).await.1, json!([{ "id": "gpu", "status": { "type": "unpaired" } }]));
+    let (_, second) = call(&server, "POST", "/api/experimental/machine", Some(json!({ "name": "gpu", "reach": reach })), true).await;
+    assert_ne!(second["join"], first["join"]);
+    let latest = join::decode(second["join"].as_str().unwrap()).unwrap();
+    let carrier = WsCarrier::connect(&link_url(&server)).await.unwrap();
+    let link = worker::connect(carrier, &latest.home, &Key::from_seed(&[8; 32]), Some(&latest.secret), &Fixed::default()).await.unwrap();
+    let worker = tokio::spawn(worker::serve(link, worker::hello("/home/worker", "x"), UpdateAnswer::default()));
+    wait_online(&h, "gpu").await;
+    let (status, conflict) = call(&server, "POST", "/api/experimental/machine", Some(json!({ "name": "gpu", "reach": reach })), true).await;
+    assert_eq!((status, &conflict["_tag"], &conflict["resource"]), (409, &json!("ConflictError"), &json!("gpu")));
+    let (status, replaced) = call(&server, "POST", "/api/experimental/machine", Some(json!({ "name": "gpu", "reach": reach, "replace": true })), true).await;
+    assert_eq!(status, 200);
+    assert_ne!(replaced["join"], second["join"]);
+    assert_eq!(call(&server, "DELETE", "/api/experimental/machine/gpu", None, true).await.0, 204);
+    assert_eq!(call(&server, "GET", "/api/experimental/machine", None, true).await.1, json!([]));
+    for name in ["gpu", "unknown"] {
+        let (status, missing) = call(&server, "DELETE", &format!("/api/experimental/machine/{name}"), None, true).await;
+        assert_eq!((status, missing), (404, json!({ "_tag": "MachineNotFoundError", "machine": name, "message": format!("No machine named \"{name}\".") })));
+    }
+    tokio::time::timeout(Duration::from_secs(10), worker).await.expect("removal closed the link").unwrap();
+    server.shutdown().await;
+}
+
+#[tokio::test]
+async fn updates_a_connected_machine_and_maps_each_failure() {
+    let (h, server) = machines_on(None).await;
+    let (status, offline) = call(&server, "POST", "/api/experimental/machine/gpu/update", Some(json!({})), false).await;
+    assert_eq!((status, &offline["_tag"]), (404, &json!("MachineNotFoundError")));
+    h.app.machines().add("gpu").await.unwrap();
+    let (status, offline) = call(&server, "POST", "/api/experimental/machine/gpu/update", Some(json!({})), false).await;
+    assert_eq!(
+        (status, offline),
+        (503, json!({ "_tag": "ServiceUnavailableError", "message": "gpu is offline; its worker updates once it reconnects and is asked again.", "service": "gpu" }))
+    );
+    let _worker = linked(&h, &server, "gpu", 5, UpdateAnswer::default()).await;
+    // The stand-in reports 0.2.0, the recommended version: nothing to do.
+    let (status, current) = call(&server, "POST", "/api/experimental/machine/gpu/update", Some(json!({})), false).await;
+    assert_eq!((status, current), (200, json!({ "machine": "gpu", "version": "0.2.0", "state": "up-to-date" })));
+    let (status, started) = call(&server, "POST", "/api/experimental/machine/gpu/update", Some(json!({ "version": "0.3.0", "mode": "force" })), false).await;
+    assert_eq!((status, started), (200, json!({ "machine": "gpu", "version": "0.3.0", "state": "downloading", "runningProcesses": 0 })));
+    let (status, invalid) = call(&server, "POST", "/api/experimental/machine/gpu/update", Some(json!({ "version": "v1" })), false).await;
+    assert_eq!((status, &invalid["kind"], &invalid["field"]), (400, &json!("invalid_version"), &json!("version")));
+    let _refusing = linked(&h, &server, "cpu", 6, UpdateAnswer::Refuse("disabled".into())).await;
+    let (status, refused) = call(&server, "POST", "/api/experimental/machine/cpu/update", Some(json!({ "version": "0.3.0" })), false).await;
+    assert_eq!((status, refused), (409, json!({ "_tag": "ConflictError", "message": "cpu's worker did not update: refused: disabled", "resource": "cpu" })));
+    server.shutdown().await;
+}

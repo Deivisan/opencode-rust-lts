@@ -864,19 +864,21 @@ impl Backend for Engine {
     }
 
     async fn experimental_machine_list(&self, _ctx: &RequestContext, _req: ExperimentalMachineListRequest) -> Result<Vec<MachineInfo>, ApiError> {
-        Err(ApiError::forbidden(crate::automations::MACHINES_DISABLED))
+        from_json(Value::Array(self.machine_list().await?))
     }
 
-    async fn experimental_machine_add(&self, _ctx: &RequestContext, _req: ExperimentalMachineAddRequest) -> Result<MachineInvite, ApiError> {
-        Err(ApiError::forbidden(crate::automations::MACHINES_DISABLED))
+    async fn experimental_machine_add(&self, _ctx: &RequestContext, req: ExperimentalMachineAddRequest) -> Result<MachineInvite, ApiError> {
+        let reach: Vec<String> = req.body.reach.iter().map(|r| r.url.clone()).collect();
+        from_json(self.machine_add(&req.body.name, &reach, req.body.replace).await?)
     }
 
-    async fn experimental_machine_remove(&self, _ctx: &RequestContext, _req: ExperimentalMachineRemoveRequest) -> Result<(), ApiError> {
-        Err(ApiError::forbidden(crate::automations::MACHINES_DISABLED))
+    async fn experimental_machine_remove(&self, _ctx: &RequestContext, req: ExperimentalMachineRemoveRequest) -> Result<(), ApiError> {
+        self.machine_remove(&req.name).await
     }
 
-    async fn experimental_machine_update(&self, _ctx: &RequestContext, _req: ExperimentalMachineUpdateRequest) -> Result<MachineUpdateResult, ApiError> {
-        Err(ApiError::forbidden(crate::automations::MACHINES_DISABLED))
+    async fn experimental_machine_update(&self, _ctx: &RequestContext, req: ExperimentalMachineUpdateRequest) -> Result<MachineUpdateResult, ApiError> {
+        let mode = req.body.mode.map(|m| m.as_str());
+        from_json(self.machine_update(&req.name, req.body.version.as_deref(), mode).await?)
     }
 
     async fn experimental_machine_file_ticket(

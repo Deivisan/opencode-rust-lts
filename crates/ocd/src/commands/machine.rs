@@ -1,9 +1,9 @@
 //! `machine add|list|remove|update` (2.4.1 `cli/src/commands/handlers/machine/*.ts`, `update` from 2.4.5): pairs
 //! remote machines with the server through its `experimental.machine.*` routes, and updates their workers.
 //!
-//! ocd's server has no machines (upstream ships only the home side, and no worker to link with), so it answers these
-//! routes as a release build with the `machines` flag off: every command ends with the "disabled on this server"
-//! message. Against an upstream server with the flag on they work as upstream's do.
+//! With the `machines` flag on, ocd's server pairs machines and serves their links over WebSockets (iroh is not
+//! ported, so join strings carry URLs only); with it off, as in a release build, every command ends with the
+//! "disabled on this server" message.
 
 use oc_util::Global;
 use serde_json::{Value, json};
