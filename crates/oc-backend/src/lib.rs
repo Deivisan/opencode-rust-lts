@@ -14,6 +14,7 @@ pub mod locations;
 pub mod notify;
 pub mod persistent;
 pub mod plugins;
+pub mod pty_handoff;
 pub mod sessions;
 pub mod shells;
 pub mod spaces;

@@ -28,6 +28,7 @@ use std::sync::atomic::{AtomicBool, AtomicI64, Ordering};
 use std::sync::{Arc, OnceLock, Weak};
 use std::time::Duration;
 
+use futures::FutureExt;
 use futures::future::BoxFuture;
 use parking_lot::Mutex;
 use rusqlite::OptionalExtension;
@@ -990,6 +991,11 @@ impl Automations {
             self.pause_with(row, now, "The session that authorized this command no longer exists");
             return Ok(());
         };
+        // A workspace session's commands belong in its sandbox, which an automation here cannot reach.
+        if owner.location.workspace_id.is_some() {
+            self.pause_with(row, now, "The session that authorized this command runs in a workspace environment");
+            return Ok(());
+        }
         let missing = || format!("Directory no longer exists: {}", row.directory);
         // The saved location may still be cached after its directory is removed.
         if !Path::new(&row.directory).is_dir() {
@@ -1082,6 +1088,11 @@ impl Automations {
         };
         if owner.project_id != row.project_id {
             self.pause_with(row, now, "The session that authorized this automation's tools moved to another project");
+            return Ok(());
+        }
+        // Tool and code runs need a local session, the same as creating an automation from one.
+        if owner.location.workspace_id.is_some() {
+            self.pause_with(row, now, "The session that authorized this automation's tools runs in a workspace environment");
             return Ok(());
         }
         let input = code::RunInput {
@@ -1283,12 +1294,16 @@ impl Automations {
 
     /// `hasActiveRows(timersOnly)`: whether any automation is active (only timers with `timers_only`).
     fn has_active_rows(&self, timers_only: bool) -> bool {
+        self.try_has_active_rows(timers_only).unwrap_or(false)
+    }
+
+    fn try_has_active_rows(&self, timers_only: bool) -> Result<bool, String> {
         let sql = if timers_only {
             "SELECT id FROM automation WHERE status = 'active' AND next_due_at IS NOT NULL LIMIT 1"
         } else {
             "SELECT id FROM automation WHERE status = 'active' LIMIT 1"
         };
-        self.db.with(|c| c.query_row(sql, [], |_| Ok(())).optional()).ok().flatten().is_some()
+        self.db.with(|c| c.query_row(sql, [], |_| Ok(())).optional()).map(|row| row.is_some()).map_err(|e| e.to_string())
     }
 
     /// Stops every running event watch (`FiberMap.clear(watches)`).
@@ -1307,6 +1322,11 @@ impl Automations {
 
     /// `claimLeader(now)`: takes or renews the lease on KV `automation:leader` when it is ours or has expired.
     pub fn claim_leader(&self, now: i64) -> bool {
+        self.try_claim_leader(now).unwrap_or(false)
+    }
+
+    /// [`Self::claim_leader`], or the storage failure that stopped the claim.
+    fn try_claim_leader(&self, now: i64) -> Result<bool, String> {
         let value = json!({ "owner": self.owner, "until": now + LEADER_TTL }).to_string();
         self.db
             .with(|c| {
@@ -1320,9 +1340,8 @@ impl Automations {
                 )
                 .optional()
             })
-            .ok()
-            .flatten()
-            .is_some()
+            .map(|claimed| claimed.is_some())
+            .map_err(|e| e.to_string())
     }
 
     /// `releaseLeader`
@@ -1338,10 +1357,11 @@ impl Automations {
             .with(|c| c.execute("DELETE FROM kv WHERE key = ? AND json_extract(value, '$.owner') = ?", rusqlite::params![LEADER_KEY, self.owner]));
     }
 
-    /// One iteration of the loop.
-    async fn iteration(self: &Arc<Self>) {
+    /// One iteration of the loop; `Err` when the loop's own queries fail (a full disk, a lock held past
+    /// busy_timeout).
+    async fn iteration(self: &Arc<Self>) -> Result<(), String> {
         self.doorbell.close();
-        let active = self.has_active_rows(false);
+        let active = self.try_has_active_rows(false)?;
         let (leading, checked) = {
             let lease = self.lease.lock();
             (lease.leading, lease.checked)
@@ -1351,10 +1371,10 @@ impl Automations {
                 self.release_leader();
             }
             self.doorbell.wait(MAX_SLEEP).await;
-            return;
+            return Ok(());
         }
         let now = self.clock.now();
-        if !self.claim_leader(now) {
+        if !self.try_claim_leader(now)? {
             self.clear_watches();
             {
                 let mut lease = self.lease.lock();
@@ -1362,7 +1382,7 @@ impl Automations {
                 lease.checked = true;
             }
             self.doorbell.wait(MAX_SLEEP).await;
-            return;
+            return Ok(());
         }
         if !leading {
             {
@@ -1375,12 +1395,12 @@ impl Automations {
         if !active {
             self.release_leader();
             self.doorbell.wait(MAX_SLEEP).await;
-            return;
+            return Ok(());
         }
         // No timer tick or next-slot query for event-only databases; timer-only databases need no extra probe.
         if self.reconcile_watches(now).await > 0 && !self.has_active_rows(true) {
             self.doorbell.wait(MAX_SLEEP).await;
-            return;
+            return Ok(());
         }
         let me = self.clone();
         let heartbeat = tokio::spawn(async move {
@@ -1402,12 +1422,13 @@ impl Automations {
         if !self.has_active_rows(false) {
             self.release_leader();
             self.doorbell.wait(MAX_SLEEP).await;
-            return;
+            return Ok(());
         }
         let wait = self.next_wake(now);
         if wait > 0 {
             self.doorbell.wait(wait).await;
         }
+        Ok(())
     }
 
     /// `run`: runs automations whenever one falls due, until the task is dropped; the lease is released on the way
@@ -1421,12 +1442,15 @@ impl Automations {
         }
         let _release = Release(self.clone());
         loop {
-            // A storage failure (a full disk, a lock held past busy_timeout) that ends an iteration is logged and tried
-            // again after MAX_SLEEP instead of ending the scheduler for the life of the process (2.4.5, #68145).
-            let iteration = std::panic::AssertUnwindSafe(self.iteration());
-            if let Err(panic) = futures::FutureExt::catch_unwind(iteration).await {
-                let cause = panic.downcast_ref::<&str>().map(|s| s.to_string()).or_else(|| panic.downcast_ref::<String>().cloned());
-                tracing::error!(cause = cause.as_deref().unwrap_or("panic"), "automation scheduler failed");
+            // A failure in the loop's own work is logged and retried after MAX_SLEEP instead of ending the scheduler
+            // for the life of the process (2.4.5, #68145).
+            let failed = match std::panic::AssertUnwindSafe(self.iteration()).catch_unwind().await {
+                Ok(Ok(())) => None,
+                Ok(Err(error)) => Some(error),
+                Err(panic) => Some(panic_message(&panic)),
+            };
+            if let Some(error) = failed {
+                tracing::error!(error = %error, "automation scheduler failed");
                 tokio::time::sleep(Duration::from_millis(MAX_SLEEP as u64)).await;
             }
         }
@@ -1541,6 +1565,11 @@ impl Automations {
             Some(id) => Some(self.session(id)?),
             None => None,
         };
+        // Every action type outlives its creating session and runs against this server, so a session confined to a
+        // workspace environment may not create one (2.4.5, #67211).
+        if owner.as_ref().is_some_and(|owner| owner.location.workspace_id.is_some()) {
+            return Err(AutomationError::Invalid("Create an automation from a local session, not one in a workspace environment".into()));
+        }
         let directory = match (&owner, &input.directory) {
             (Some(owner), _) => owner.location.directory.clone(),
             (None, Some(directory)) => directory.clone(),
@@ -1561,9 +1590,6 @@ impl Automations {
             let (Some(owner), Some(invocation)) = (&owner, invocation) else {
                 return Err(AutomationError::Invalid("Create an event automation from a tool call in a local session".into()));
             };
-            if owner.location.workspace_id.is_some() {
-                return Err(AutomationError::Invalid("Create an event automation from a tool call in a local session".into()));
-            }
             self.authorize_watch(owner, invocation, &input, &directory).await.map_err(missing)?;
         }
         let tz = if kind(&input.trigger) == "event" { None } else { input.trigger.get("tz").and_then(Value::as_str).map(String::from) };
@@ -1761,6 +1787,14 @@ impl Automations {
         self.remove_watch(id);
         Ok(())
     }
+}
+
+fn panic_message(panic: &Box<dyn std::any::Any + Send>) -> String {
+    panic
+        .downcast_ref::<&str>()
+        .map(|s| s.to_string())
+        .or_else(|| panic.downcast_ref::<String>().cloned())
+        .unwrap_or_else(|| "panic".into())
 }
 
 /// Node's `path.isAbsolute` for the platform.

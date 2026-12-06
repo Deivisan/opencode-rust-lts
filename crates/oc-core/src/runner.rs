@@ -611,6 +611,7 @@ impl Engine {
         mcp.flush().await;
         let registry = self.artifact_registry(&location, self.base_registry(&location, &mcp).await).await;
         let registry = self.post_registry(&location.key, self.app.plugins.tools(&location.key, registry).await);
+        let registry = crate::automation::tools::confine(registry, &session.location);
         let snapshot = registry.snapshot(&permissions);
         let skills = self.app.plugins.skills(&location, &self.app.global, &self.app.version).await;
         let mut sources = self.sources(&session, &location, &permissions, &skills)?;
@@ -1599,6 +1600,7 @@ impl Engine {
         let mcp = self.mcp(&location).await;
         let registry = self.artifact_registry(&location, self.base_registry(&location, &mcp).await).await;
         let registry = self.post_registry(&location.key, self.app.plugins.tools(&location.key, registry).await);
+        let registry = crate::automation::tools::confine(registry, &session.location);
         let entries = &location.entries;
         let config = ToolConfig {
             tool_output_max_lines: oc_config::fold::tool_output(entries).and_then(|t| t.max_lines).map(|v| v as usize),

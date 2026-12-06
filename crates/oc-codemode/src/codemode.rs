@@ -433,6 +433,15 @@ impl CodeMode {
     }
 }
 
+/// `CodeMode.compile(code)`: checks a program without running it, giving the diagnostic a run of it would fail with
+/// first: an empty program or a syntax error. Unsupported syntax still fails where it runs.
+pub fn compile(code: &str) -> Result<(), Diagnostic> {
+    if code.trim_matches(|c: char| (c as u32) < 0x10000 && crate::number::is_js_whitespace(c as u16)).is_empty() {
+        return Err(Diagnostic::new(DiagnosticKind::ParseError, "Code cannot be empty."));
+    }
+    parse_program(code).map(|_| ())
+}
+
 /// `parseProgram`: acorn with `allowImportExportEverywhere` (imports bind globals by module name; scripts keep
 /// sloppy-mode semantics), and a top-level export is a located `ParseError`.
 /// The program to run: `parse_source`, and a BigInt literal past the size limit refused, as 2.4.5 (psychoscript

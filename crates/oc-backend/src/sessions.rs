@@ -946,7 +946,7 @@ impl Engine {
         // `SessionCommand.execute`: `Plugin.awaitActivation`, then `Command.execute`.
         self.app.plugins.await_activation(&loc.key).await;
         let commands = self.commands(&loc).await;
-        let Some((_, def)) = commands.get(&body.name) else {
+        let Some((_, def)) = commands.get(&body.name).filter(|(_, def)| confined_command(&session, def)) else {
             return Err(ApiError::command_not_found(&body.name, format!("Command not found: {}", body.name)));
         };
         if let crate::catalog::CommandDef::Plugin(handle) = def {
@@ -975,7 +975,7 @@ impl Engine {
         let id = invocation.get("sessionID").and_then(Value::as_str).unwrap_or_default().to_string();
         let (session, loc) = self.session_scope(&id).await?;
         let commands = self.native_commands(&loc).await;
-        let Some((_, def)) = commands.get(name) else {
+        let Some((_, def)) = commands.get(name).filter(|(_, def)| confined_command(&session, def)) else {
             return Err(ApiError::command_not_found(name, format!("Command not found: {name}")));
         };
         let prompt = invocation.get("prompt").cloned().unwrap_or_default();
@@ -1231,4 +1231,10 @@ impl Engine {
 /// `{type:"running"}` map of active drains.
 pub fn active_map(ids: Vec<String>) -> Map<String, Value> {
     ids.into_iter().map(|id| (id, json!({"type": "running"}))).collect()
+}
+
+/// Whether `def` is a command in `session`'s environment: `/automation` is not registered in a workspace environment,
+/// since automations target the server location (2.4.5, #67211).
+fn confined_command(session: &oc_schema::types::SessionInfo, def: &crate::catalog::CommandDef) -> bool {
+    !(session.location.workspace_id.is_some() && matches!(def, crate::catalog::CommandDef::Automation))
 }

@@ -554,6 +554,28 @@ pub async fn execute_with(snapshot: &Snapshot, input: Value, ctx: ToolContext, h
     execute_in(snapshot, input, ctx, hooks, None).await
 }
 
+/// Runs a prepared program until it ends, the call is cancelled, or a nested call stops it.
+async fn run_prepared(
+    runtime: &CodeMode,
+    code: &str,
+    cancel: &tokio_util::sync::CancellationToken,
+    stop: &Stopper,
+    host: &Arc<ExecuteHost>,
+) -> Result<oc_codemode::codemode::ExecResult, ToolError> {
+    tokio::select! {
+        result = runtime.execute(code) => Ok(result),
+        _ = cancel.cancelled() => {
+            host.interrupt();
+            Err(ToolError::interrupted())
+        }
+        _ = stop.token.cancelled() => {
+            host.interrupt();
+            let defect = stop.defect.lock().unwrap().take();
+            Err(defect.unwrap_or_else(ToolError::declined))
+        }
+    }
+}
+
 /// [`execute_with`] where, with `full_codemode`, programs also get the experimental `path` global resolving against
 /// `path` (the session's directory).
 pub async fn execute_in(
@@ -605,16 +627,15 @@ pub async fn execute_in(
         }
     }
     let _unnest = Unnest(host.clone());
-    let result = tokio::select! {
-        result = runtime.execute(&code) => result,
-        _ = cancel.cancelled() => {
-            host.interrupt();
-            return Err(ToolError::interrupted());
-        }
-        _ = stop.token.cancelled() => {
-            host.interrupt();
-            let defect = stop.defect.lock().unwrap().take();
-            return Err(defect.unwrap_or_else(ToolError::declined));
+    // Input blocks are taken out and bound as `inputs`, and the rest is checked to compile, in every mode (2.4.5).
+    let result = match oc_codemode::input_blocks::prepare(&code) {
+        Err(error) => oc_codemode::codemode::ExecResult::Failure { error, logs: None, truncated: false, tool_calls: Vec::new() },
+        Ok(prepared) => {
+            let runtime = match prepared.inputs_value() {
+                Some(inputs) => runtime.with_bindings(vec![("inputs".into(), inputs)]),
+                None => runtime,
+            };
+            run_prepared(&runtime, &prepared.code, &cancel, &stop, &host).await?
         }
     };
     if let Some(defect) = stop.defect.lock().unwrap().take() {
@@ -755,6 +776,15 @@ pub async fn check(
         Some(unattended_api(opencode_authorize(execution, stop), unattended.clone())),
     );
     let host = Arc::new(CheckHost { tools, ctx, hooks, calls: Mutex::new(0), unattended });
+    // Automation code is prepared as `execute` prepares it: input blocks are bound as `inputs` (2.4.5).
+    let prepared = match oc_codemode::input_blocks::prepare(code) {
+        Ok(prepared) => prepared,
+        Err(error) => return oc_codemode::codemode::ExecResult::Failure { error, logs: None, truncated: false, tool_calls: Vec::new() },
+    };
+    let mut bindings = bindings;
+    if let Some(inputs) = prepared.inputs_value() {
+        bindings.push(("inputs".into(), inputs));
+    }
     let runtime = match CodeMode::new(entries(snapshot), host, vec![fetch], limits) {
         Ok(runtime) => runtime.with_bindings(bindings),
         Err(e) => {
@@ -766,7 +796,7 @@ pub async fn check(
             };
         }
     };
-    runtime.execute(code).await
+    runtime.execute(&prepared.code).await
 }
 
 /// The `execute` tool over a request snapshot, so it runs through the same hooks and normalization as direct tools.

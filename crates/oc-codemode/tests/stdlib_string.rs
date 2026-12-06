@@ -37,6 +37,8 @@ fn check(cases: &[(&str, &str, &str)]) {
     assert!(failures.is_empty(), "{} of {} cases differ:\n\n{}", failures.len(), cases.len(), failures.join("\n\n"));
 }
 #[test]
+// The cases keep test262's zero-width and combining characters as written.
+#[allow(clippy::invisible_characters)]
 fn string_core_test262() {
     check(&[
         (

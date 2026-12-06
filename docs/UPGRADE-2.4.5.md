@@ -144,6 +144,32 @@ Filled in as batches land.
   settlement are identical; the default model is identical after every session change, and differs only before any
   session has a model, where the first available free OpenCode model comes from the bundled catalog (S5, S17). Left:
   the client and TUI store halves of the live-text and title changes (S7).
+- **S4** (done): the Code Mode catalog shows only namespace lines and pinned listings (an inline budget of 0, #68086),
+  and a catalog of only pinned tools is complete, so the system prompt now reads `automation (5 tools, none shown)` as
+  2.4.5's does. Given a budget, selection skips a listing that does not fit and goes on round-robin (#67441), and an
+  update restates a new namespace with the summary's own selection, adding tools to existing namespaces within the
+  1 000-token budget only while the catalog is partial (#67483). `search` with a tool's exact path or call returns that
+  tool alone, whatever the offset (#67470). Input blocks (`// @input: name <<'TAG'` … `TAG`, #67579, #68369, #67627)
+  work in every mode, automation code included: the blocks are bound as raw strings in `inputs`, blank lines keep the
+  program's line numbers, and a duplicate name, an unclosed block or a program line equal to a block's tag fails with
+  2.4.5's diagnostics. `fetch`'s display uppercases the method (#68313, part). The persistent-PTY handoff route shares
+  one run, cached for 120 s, and a failure or `persistentPty.shutdown` starts it over (#68329, route part). The durable
+  event schema has `session.tool.durable` and a running tool's `data`, projected as 2.4.5 does (only S9 emits it).
+  Automations: `automation.run` follows 2.4.5 in full (a manual run of an `at` leaves it due unless a code result says
+  `done`); the scheduler logs a failed pass and tries again after its 30 s sleep instead of stopping (#68145); a session
+  in a workspace environment cannot create automations, is not offered the automation tools or `/automation`, and a
+  shell or code action whose session moved into one pauses with 2.4.5's reason (#67211, #67632). The `eq_op` in
+  `stdlib/math.rs` is gone (same IEEE operation). Upstream's tests ported: catalog (the golden re-recorded from the
+  2.4.5 source, 35 summaries and 306 updates), instructions, codemode-input-blocks, codemode's exact search,
+  automation (#68145, runNow), tool-automation and automation-shell (the workspace pause), and the projector's durable
+  data. Side by side with the 2.4.5 binary: `providers245`, `wire241`, `providers243` and `clientmcp231`, 16
+  scenarios, are now all identical, among them those S5 and S6 left differing in the catalog line. `automation`,
+  `codemode230`, `codemode231`, `providers231`, `auth230`, `mcp241`, `mcpopt231` and `mcp245`, 33 scenarios, give 32
+  identical. `automation_command` differs as it did before this batch: the harness waits for idle from the first
+  turn's terminal, and the debug build has not finished the automation's turn within the 1 s settle. The 5 `fcm231`
+  scenarios differ in what S9 adds (durable execute, `cancel`, the background notice). Left: the shell tool's
+  `handoffPrepared(id)` (#68329, oc-tools), the skill's `api/automation.md` (ocd ships no skill API files), parsing
+  before a job starts and reading the handoff signal (S9).
 - **S5** (done): the AI wire follows 2.4.5. A model's models.dev `recommended_api` is its route when ocd has that
   protocol (not on Google Vertex), and its variants come with it. Thinking a gateway streams with an empty signature
   goes back with `signature: ""`. Once a route rejects it, the step is resent without it, and that route requires

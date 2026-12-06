@@ -314,12 +314,21 @@ async fn fetch_rejects_filesystem_urls() {
     assert_eq!(seen[0].url, "https://example.test/");
 }
 
+// 2.4.5 (#68313): a method that is present is shown as `String(method).toUpperCase()`; only an init without one
+// (or that is not an object) shows GET.
 #[test]
-fn fetch_display_falls_back_to_get_when_the_method_is_not_a_string() {
+fn fetch_display_falls_back_to_get_when_the_init_has_no_method() {
     use oc_codemode::execute_tool::fetch_display;
     let url = HostValue::String("https://a.test".into());
+    assert_eq!(
+        Json::Object(fetch_display(&[
+            url.clone(),
+            HostValue::Object(vec![("method".into(), HostValue::Number(1.0))])
+        ])),
+        json!({"method": "1", "url": "https://a.test"})
+    );
     for init in [
-        HostValue::Object(vec![("method".into(), HostValue::Number(1.0))]),
+        HostValue::Object(vec![]),
         HostValue::Array(vec![HostValue::String("post".into())]),
         HostValue::Null,
         HostValue::String("post".into()),

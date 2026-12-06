@@ -281,8 +281,10 @@ impl SmallAccumulator {
             if self.inf == 0 {
                 self.inf = ivalue;
             } else if self.inf != ivalue {
+                // Infinities of both signs: the sum is NaN. xsum computes it as `inf - inf`; adding the negation is
+                // the same IEEE operation, so the NaN keeps the bits the platform gives it.
                 let f = f64::from_bits(ivalue as u64);
-                self.inf = (f - f).to_bits() as i64;
+                self.inf = (f + -f).to_bits() as i64;
             }
         } else if (self.nan & MANTISSA_MASK) <= mantissa {
             self.nan = ivalue & !SIGN_MASK;

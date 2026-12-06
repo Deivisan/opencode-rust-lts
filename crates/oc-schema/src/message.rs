@@ -99,6 +99,9 @@ pub enum ToolState {
     Running {
         input: Metadata,
         metadata: Metadata,
+        /// A durable tool's saved data (`session.tool.durable`, 2.4.5).
+        #[serde(skip_serializing_if = "Option::is_none", default)]
+        data: Option<serde_json::Value>,
     },
     Completed {
         input: Metadata,

@@ -8,6 +8,7 @@ pub mod data;
 pub mod execute_tool;
 pub mod glob;
 pub mod host;
+pub mod input_blocks;
 pub mod interp;
 pub mod number;
 pub mod object;

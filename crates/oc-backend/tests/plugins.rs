@@ -984,6 +984,10 @@ fn offered<'a>(tools: &'a [Value], name: &str) -> Option<&'a Value> {
     tools.iter().find(|t| t["function"]["name"] == name)
 }
 
+/// Looks both plugin tools up by their exact paths, then runs the override tool.
+const FOUND_AND_PWD: &str = "const a = await search(\"tools.shell_like\"); const b = await search(\"tools.plain_typed\"); \
+    return [a, b, await tools.shell_like({ command: \"pwd\" })]";
+
 /// opencode 2.4.1 (`core/test/plugin/promise-tool.test.ts`, "Promise tools infer codemode override schemas and pass
 /// info and codemode to hooks"): a tool's `options.codemode` object gives Code Mode its own description and schemas,
 /// the tool runs with `context.codemode` there, and `tool.execute.*` hooks get the called tool's `info` and
@@ -995,7 +999,7 @@ async fn plugin_tools_with_codemode_overrides_and_hook_info() {
     let s = setup(
         json!([fixture("v241-plugin")]),
         vec![
-            Turn::Tool("execute", json!({ "code": "return await tools.shell_like({ command: \"pwd\" })" })),
+            Turn::Tool("execute", json!({ "code": FOUND_AND_PWD })),
             Turn::Text("ran"),
             Turn::Tool("shell_like", json!({ "command": "ls" })),
             Turn::Text("top level"),
@@ -1012,13 +1016,10 @@ async fn plugin_tools_with_codemode_overrides_and_hook_info() {
     assert!(offered(&tools, "shell_like").is_none() && offered(&tools, "plain_typed").is_none(), "{tools:?}");
     assert!(offered(&tools, "bad_codemode").is_none(), "{tools:?}");
     assert!(offered(&tools, "execute").is_some(), "{tools:?}");
-    // The Code Mode catalog (in the system prompt, JSON-escaped here) lists the override description and schemas.
+    // The Code Mode catalog (in the system prompt, JSON-escaped here) lists both namespaces but no signatures since
+    // 2.4.5 (#68086); `search` gives the override description and schemas.
     let catalog = s.mock.bodies.lock()[0]["messages"].to_string();
-    assert!(
-        catalog.contains(r#"tools.shell_like({\n  command: string,\n}): Promise<{\n  summary: string,\n}> // Code Mode shell"#),
-        "{catalog}"
-    );
-    assert!(catalog.contains(r#"tools.plain_typed({\n  count: number,\n}): Promise<string | null> // Unchanged plain tool"#), "{catalog}");
+    assert!(catalog.contains("- shell_like (1 tool, none shown)") && catalog.contains("- plain_typed (1 tool, none shown)"), "{catalog}");
     assert!(!catalog.contains("Direct shell") && !catalog.contains("bad_codemode"), "{catalog}");
 
     // Inside Code Mode the tool decodes with the override input and encodes the override output.
@@ -1032,7 +1033,24 @@ async fn plugin_tools_with_codemode_overrides_and_hook_info() {
     };
     let first = &results(&session)[0];
     assert_eq!(first["status"], "completed", "{first}");
-    assert!(first["content"].to_string().contains(r#"{\"summary\":\"pwd:none\"}"#), "{first}");
+    let text = first["content"][0]["text"].as_str().unwrap_or_default();
+    let [shell_like, plain_typed, ran]: [Value; 3] = serde_json::from_str(text).expect("three results");
+    assert_eq!(
+        shell_like["items"],
+        json!([{
+            "path": "tools.shell_like",
+            "description": "Code Mode shell",
+            "signature": "tools.shell_like({\n  command: string,\n}): Promise<{\n  summary: string,\n}>",
+        }]),
+        "{text}"
+    );
+    assert_eq!(plain_typed["items"][0]["description"], "Unchanged plain tool", "{text}");
+    assert_eq!(
+        plain_typed["items"][0]["signature"],
+        "tools.plain_typed({\n  count: number,\n}): Promise<string | null>",
+        "{text}"
+    );
+    assert_eq!(ran, json!({ "summary": "pwd:none" }), "{text}");
 
     // The model calls it at the top level: it runs as a Code Mode call.
     s.run(&session, "ls").await;

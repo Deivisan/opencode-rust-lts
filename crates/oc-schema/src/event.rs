@@ -412,6 +412,17 @@ pub enum SessionEvent {
         #[serde(skip_serializing_if = "Option::is_none")]
         native: Option<Metadata>,
     },
+    /// `session.tool.durable` (2.4.5): what a durable tool saved to take its call over after a restart, kept on the
+    /// running tool as `state.data`. Only `full_codemode` emits it.
+    #[serde(rename = "session.tool.durable")]
+    ToolDurable {
+        #[serde(rename = "sessionID")]
+        session_id: String,
+        #[serde(rename = "assistantMessageID")]
+        assistant_message_id: String,
+        id: String,
+        data: serde_json::Value,
+    },
     #[serde(rename = "session.tool.success")]
     ToolSuccess {
         #[serde(rename = "sessionID")]
@@ -591,6 +602,7 @@ fn session_id_of(e: &SessionEvent) -> &str {
         | ToolInputStarted { session_id, .. }
         | ToolInputEnded { session_id, .. }
         | ToolCalled { session_id, .. }
+        | ToolDurable { session_id, .. }
         | ToolSuccess { session_id, .. }
         | ToolFailed { session_id, .. }
         | RetryScheduled { session_id, .. }

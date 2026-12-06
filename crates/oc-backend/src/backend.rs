@@ -1751,6 +1751,8 @@ impl Backend for Engine {
         _ctx: &RequestContext,
         _req: ExperimentalPersistentPtyShutdownRequest,
     ) -> Result<(), ApiError> {
+        // The client's fallback after a failed handoff: no cached ticket and no Code Mode handoff signal.
+        self.pty_handoff.shutdown().await;
         self.persistent().await.shutdown().await.map_err(persistent_error)
     }
 

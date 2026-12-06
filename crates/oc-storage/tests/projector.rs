@@ -403,3 +403,62 @@ fn a_committed_revert_restores_the_summary_of_the_newest_terminal_it_keeps() {
     // The busy time belonged to the reverted turn and cannot outlive the terminal it followed.
     assert_eq!(summary(&db, &sid), (Some("succeeded".into()), Some(1010), Some(1010)));
 }
+
+// 2.4.5: `session.tool.durable` records a running tool's durable data on its part; a tool that is no longer running
+// keeps its state.
+#[test]
+fn a_durable_tool_event_sets_the_data_of_a_running_tool_only() {
+    let (db, sid) = setup();
+    let aid = id::message();
+    step_started(&db, &sid, &aid, 1100);
+    let called = |call: &str| SessionEvent::ToolCalled {
+        session_id: sid.clone(),
+        assistant_message_id: aid.clone(),
+        id: call.into(),
+        input: json!({"code": "1"}).as_object().unwrap().clone(),
+        executed: true,
+        native: None,
+    };
+    let durable = |call: &str, data: serde_json::Value| SessionEvent::ToolDurable {
+        session_id: sid.clone(),
+        assistant_message_id: aid.clone(),
+        id: call.into(),
+        data,
+    };
+    for call in ["call_1", "call_2"] {
+        commit(&db, SessionEvent::ToolInputStarted {
+            session_id: sid.clone(),
+            assistant_message_id: aid.clone(),
+            id: call.into(),
+            name: "execute".into(),
+        }, 1200);
+        commit(&db, called(call), 1300);
+    }
+    commit(&db, durable("call_1", json!({"phase": "started", "job": "j1"})), 1400);
+    commit(&db, SessionEvent::ToolSuccess {
+        session_id: sid.clone(),
+        assistant_message_id: aid.clone(),
+        id: "call_2".into(),
+        content: vec![ToolContent::Text { text: "ok".into() }],
+        metadata: None,
+        executed: true,
+        native: None,
+    }, 1500);
+    commit(&db, durable("call_2", json!({"phase": "late"})), 1600);
+
+    let asst = assistant(&db, &sid, &aid);
+    let states: Vec<_> = asst
+        .content
+        .iter()
+        .filter_map(|c| match c {
+            AssistantContent::Tool { state, .. } => Some(state.clone()),
+            _ => None,
+        })
+        .collect();
+    assert!(
+        matches!(&states[0], ToolState::Running { data: Some(d), .. } if d == &json!({"phase": "started", "job": "j1"}))
+    );
+    assert!(matches!(&states[1], ToolState::Completed { .. }));
+    let encoded = serde_json::to_value(&states[1]).unwrap();
+    assert!(encoded.get("data").is_none());
+}

@@ -116,7 +116,10 @@ pub fn scan(code: &str) -> Result<Scanned, String> {
 }
 
 fn scan_program(code: &str) -> Result<Scanned, String> {
-    let scanned = oc_codemode::scan::scan_program(code, &["fetch", "Bun"], &["slice"]).map_err(|d| d.message)?;
+    // Prepared as a run prepares it, so authorization at creation and every run see the same program: an input
+    // block's text is never scanned as code (2.4.5, #67579).
+    let prepared = oc_codemode::input_blocks::prepare(code).map_err(|d| d.message)?;
+    let scanned = oc_codemode::scan::scan_program(&prepared.code, &["fetch", "Bun"], &["slice"]).map_err(|d| d.message)?;
     if let Some(path) = scanned.tools.iter().find(|p| FORBIDDEN_TOOLS.contains(&p.as_str())) {
         return Err(format!("Tool {path} cannot be used inside an automation"));
     }

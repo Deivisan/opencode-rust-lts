@@ -215,9 +215,17 @@ retries against the unreachable Copilot host in both binaries and came close to 
 differs only by the random server key of the callback URLs 2.4.5 now accepts (both binaries accept and refuse the same
 ones); `session245` as after S2; `permission_*` (but `permission_api`, identical), `shell225_*` and most `plugin_*` differ
 only by the Code Mode instructions, the system prompt, the `report` skill text, the versioned-skill rule plugin agents
-still carry (S17) and the Copilot model list (S5). `plugin_aisdk` differs: a stream cut on the AI SDK route now settles
-as `Step interrupted` instead of being retried, since the route reports no incomplete stream and S2 made the
-publisher's rejection a defect (left for S5).
+still carry (S17) and the Copilot model list (S5). `plugin_aisdk` differed: a stream cut on the AI SDK route settled
+as `Step interrupted` instead of being retried, since the route reported no incomplete stream and S2 made the
+publisher's rejection a defect; the AI SDK stream now applies 2.4.5's terminal-event rule, so the cut is retried.
+
+**2.4.5 Code Mode surface and automations (batch S4; debug build, 2026-12-06):** against the official 2.4.5 binary,
+with the catalog listing only namespaces and pinned tools: `providers245`, `wire241`, `providers243` and
+`clientmcp231` are **16 of 16 identical** (S5 and S6 had left them differing in the catalog line), and `automation`,
+`codemode230`, `codemode231`, `providers231`, `auth230`, `mcp241`, `mcpopt231` and `mcp245` are 32 of 33.
+`automation_command` stops at the automation's `session.execution.started` in the debug build, as the binary before
+this batch does too: `wait_fired` waits for idle from the first turn's terminal, so only the 1 s settle covers the
+automation's turn. The 5 `fcm231` scenarios differ in S9's durable execute, `cancel` tool and background notice.
 
 **2.4.5 session correctness (batch S2; debug build, 2026-12-06):** against the official 2.4.5 binary, the new
 `session245` group: `s245_live_text` and `s245_settle_interactions` identical; `s245_default_model` differs only in

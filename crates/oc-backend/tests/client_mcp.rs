@@ -258,7 +258,8 @@ async fn attaches_a_client_mcp_server_for_the_lifetime_of_its_socket() {
     // Through Code Mode by default, like any MCP server's tools.
     assert!(tool_names(&bodies[0]).contains(&"execute".to_string()));
     assert!(!tool_names(&bodies[0]).iter().any(|t| t.contains("open_terminal")));
-    assert!(offered(&bodies[0]).contains("tui.open_terminal"), "Code Mode documents tui.open_terminal");
+    // 2.4.5 lists only the namespace (#68086); the model finds the tools with `search`.
+    assert!(offered(&bodies[0]).contains("- tui (1 tool, none shown)"), "Code Mode lists the tui namespace");
     assert!(bodies[1].to_string().contains("opened by binary"), "{}", bodies[1]);
 
     // Once the socket closes the tools are gone.

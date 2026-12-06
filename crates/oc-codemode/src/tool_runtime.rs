@@ -464,10 +464,19 @@ impl Prepared {
                 .find(|e| e.description.path == path_query || tool_expression(&e.description.path) == trimmed)
                 .copied()
         };
-        let ranked = match exact {
-            Some(e) => vec![e],
-            None => self.rank(&scoped, path_query),
-        };
+        // An exact match is the only result, whatever the offset (2.4.5, #67470).
+        if let Some(e) = exact {
+            return json!({
+                "items": [{
+                    "path": tool_expression(&e.description.path),
+                    "description": e.description.description,
+                    "signature": e.description.signature,
+                }],
+                "remaining": 0,
+                "next": null,
+            });
+        }
+        let ranked = self.rank(&scoped, path_query);
         let items: Vec<Json> = ranked
             .iter()
             .skip(offset)

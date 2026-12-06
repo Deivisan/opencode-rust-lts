@@ -257,6 +257,32 @@ pub fn display_input(input: Option<&Json>) -> Option<Map<String, Json>> {
     }
 }
 
+/// `String(value)` for what a fetch `init.method` may hold.
+fn js_string(value: &HostValue) -> String {
+    match value {
+        HostValue::Undefined => "undefined".into(),
+        HostValue::Null => "null".into(),
+        HostValue::Bool(b) => b.to_string(),
+        HostValue::Number(n) => crate::number::to_string(*n),
+        HostValue::String(s) | HostValue::Url(s) => s.clone(),
+        HostValue::Array(items) | HostValue::WithRaw(items, _) => items
+            .iter()
+            .map(|item| match item {
+                HostValue::Undefined | HostValue::Null => String::new(),
+                item => js_string(item),
+            })
+            .collect::<Vec<_>>()
+            .join(","),
+        HostValue::RegExp { source, flags } => format!("/{source}/{flags}"),
+        HostValue::Error { name, message, .. } => match (name.is_empty(), message.is_empty()) {
+            (_, true) => name.clone(),
+            (true, false) => message.clone(),
+            (false, false) => format!("{name}: {message}"),
+        },
+        _ => "[object Object]".into(),
+    }
+}
+
 /// What to show for a `fetch` call: its method (uppercased, default GET) and URL.
 pub fn fetch_display(args: &[HostValue]) -> Map<String, Json> {
     let url = match args.first() {
@@ -267,12 +293,11 @@ pub fn fetch_display(args: &[HostValue]) -> Map<String, Json> {
         Some(HostValue::Bool(b)) => b.to_string(),
         Some(_) => "[object Object]".into(),
     };
-    let method = args
-        .get(1)
-        .and_then(|init| init.field("method"))
-        .and_then(|m| m.as_str())
-        .map(|m| m.to_uppercase())
-        .unwrap_or_else(|| "GET".into());
+    // `String(init.method).toUpperCase()` whenever a method is given, even one that isn't a string (2.4.5, #68313).
+    let method = match args.get(1).and_then(|init| init.field("method")) {
+        None | Some(HostValue::Undefined) => "GET".into(),
+        Some(m) => js_string(m).to_uppercase(),
+    };
     let mut out = Map::new();
     out.insert("method".into(), Json::String(method));
     out.insert("url".into(), Json::String(url));
@@ -444,6 +469,11 @@ mod tests {
     fn display_inputs() {
         assert_eq!(display_input(Some(&json!({}))), None);
         assert_eq!(display_input(Some(&json!(5))).unwrap()["input"], json!(5));
+        let method = |m: HostValue| fetch_display(&[HostValue::str("https://x"), HostValue::Object(vec![("method".into(), m)])])["method"].clone();
+        assert_eq!(method(HostValue::Number(200.0)), "200");
+        assert_eq!(method(HostValue::Null), "NULL");
+        assert_eq!(method(HostValue::Object(vec![])), "[OBJECT OBJECT]");
+        assert_eq!(method(HostValue::Undefined), "GET");
         let d = fetch_display(&[HostValue::str("https://x"), HostValue::Object(vec![("method".into(), HostValue::str("post"))])]);
         assert_eq!(Json::Object(d), json!({"method": "POST", "url": "https://x"}));
     }

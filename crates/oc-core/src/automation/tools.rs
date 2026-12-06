@@ -42,6 +42,20 @@ const KINDS: [Kind; 5] = [Kind::Create, Kind::List, Kind::Pause, Kind::Resume, K
 /// The tools' namespace.
 pub const NAMESPACE: &str = "automation";
 
+/// `registry` as a session in `location` sees it: automations target the server location, not a workspace sandbox,
+/// so a session in a workspace environment gets none of their tools (2.4.5, #67211). The `/automation` command is
+/// left out the same way.
+pub fn confine(mut registry: oc_tools::registry::Registry, location: &oc_schema::types::LocationRef) -> oc_tools::registry::Registry {
+    if location.workspace_id.is_some() {
+        for (id, tool) in registry.list() {
+            if tool.options().namespace.as_deref() == Some(NAMESPACE) {
+                registry.remove(&id);
+            }
+        }
+    }
+    registry
+}
+
 /// `editor.namespace({ name: "automation", description })`
 pub fn namespace() -> Namespace {
     Namespace {

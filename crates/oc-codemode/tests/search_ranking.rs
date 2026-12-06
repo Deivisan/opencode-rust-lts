@@ -89,3 +89,33 @@ async fn an_exact_match_is_the_first_tool_in_scope_the_query_names() {
     let items = search(json!({ "query": "linear.list_issues", "namespace": "github" })).await;
     assert_eq!(items.iter().map(|i| i["path"].clone()).collect::<Vec<_>>(), vec![json!("tools.github.list_issues")]);
 }
+
+// codemode.test.ts "ignores offset for exact tool paths" (2.4.5, #67470): an exact match is the only result, with
+// nothing remaining, whatever the offset.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn ignores_offset_for_exact_tool_paths() {
+    let input = json!({ "type": "object", "properties": { "id": { "type": "string" } }, "required": ["id"] });
+    let runtime = CodeMode::new(
+        vec![ToolEntry::Tool(ToolDef::new("many.tool13", "Numbered tool 13", input).with_output(json!({ "type": "string" })))],
+        Arc::new(NoTools),
+        Vec::new(),
+        ExecutionLimits::default(),
+    )
+    .unwrap();
+    for input in [json!({ "query": "many.tool13", "offset": 1 }), json!({ "query": "tools.many.tool13", "offset": 1 })] {
+        let result = runtime.execute(&format!("return search({input})")).await.to_json();
+        assert_eq!(result["ok"], json!(true), "{result}");
+        assert_eq!(
+            result["value"],
+            json!({
+                "items": [{
+                    "path": "tools.many.tool13",
+                    "description": "Numbered tool 13",
+                    "signature": "tools.many.tool13({\n  id: string,\n}): Promise<string>",
+                }],
+                "remaining": 0,
+                "next": null,
+            })
+        );
+    }
+}

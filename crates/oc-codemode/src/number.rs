@@ -601,6 +601,8 @@ mod tests {
     }
 
     #[test]
+    // "3.14" is a literal input to parseFloat, not an approximation of PI.
+    #[allow(clippy::approx_constant)]
     fn parsing() {
         let u = |s: &str| s.encode_utf16().collect::<Vec<_>>();
         assert_eq!(string_to_number(&u("  12  ")), 12.0);

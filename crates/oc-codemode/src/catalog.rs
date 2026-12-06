@@ -60,8 +60,9 @@ pub struct Summary {
 
 const DESCRIPTION_LIMIT: usize = 2_000;
 const CHARACTERS_PER_TOKEN: f64 = 4.0;
-/// Inline budget in "tokens" (characters / 4, rounded).
-pub const INLINE_BUDGET: usize = 2_000;
+/// Inline budget in "tokens" (characters / 4, rounded). Unpinned tools are found with `search` unless a caller passes
+/// a budget for inline listings (2.4.5, #68086).
+pub const INLINE_BUDGET: usize = 0;
 /// What the new listings of an update may cost while the catalog is partial.
 const UPDATE_BUDGET: f64 = 1_000.0;
 
@@ -137,11 +138,19 @@ fn listing(tool: &FlatTool) -> Listing {
         out.extend(lines.map(|line| js_trim_end(&format!("    // {line}")).to_string()));
         return Listing { path: tool.path.clone(), line: out.join("\n") };
     }
-    let first_line = js_trim(tool.description.split('\n').next().unwrap_or("")).to_string();
-    let description =
+    Listing { path: tool.path.clone(), line: format!("  - {}{}", tool.signature, unpinned_suffix(&tool.description)) }
+}
+
+/// ` // ` and the first line of an unpinned tool's description, cut to 1997 UTF-16 units plus `...` (`unpinnedSuffix`).
+fn unpinned_suffix(description: &str) -> String {
+    let first_line = js_trim(description.split('\n').next().unwrap_or("")).to_string();
+    let text =
         if utf16_len(&first_line) > DESCRIPTION_LIMIT { format!("{}...", utf16_prefix(&first_line, DESCRIPTION_LIMIT - 3)) } else { first_line };
-    let suffix = if description.is_empty() { String::new() } else { format!(" // {description}") };
-    Listing { path: tool.path.clone(), line: format!("  - {}{}", tool.signature, suffix) }
+    if text.is_empty() {
+        String::new()
+    } else {
+        format!(" // {text}")
+    }
 }
 
 /// `- name (N tools[, K shown | , none shown])[ // description]`, where `shown` defaults to the listed entries.
@@ -162,11 +171,12 @@ pub fn namespace_line(namespace: &NamespaceSummary, shown: Option<usize>) -> Str
     }
 }
 
-/// Keeps every namespace visible, then selects full listings one per namespace per round, in path order, until the
-/// inline budget is exhausted; a namespace stops at its first listing that does not fit. Pinned listings are always
-/// shown. The selection depends only on the tools.
+/// Keeps every namespace visible, then selects full listings one per namespace per round, in path order, skipping
+/// candidates that exceed the remaining inline budget until the budget is exhausted or no candidates remain. Pinned
+/// listings are always shown. The selection depends only on the tools. With the default budget of 0 only namespaces
+/// and pinned tools are listed.
 pub fn summarize(inventory: &[CatalogEntry], budget: Option<usize>) -> Summary {
-    let budget = budget.unwrap_or(INLINE_BUDGET) as i64;
+    let budget = i64::try_from(budget.unwrap_or(INLINE_BUDGET)).unwrap_or(i64::MAX / 2);
     let mut tools = Vec::new();
     let mut namespace_meta = Vec::new();
     flatten(inventory, &[], &mut tools, &mut namespace_meta);
@@ -204,23 +214,34 @@ pub fn summarize(inventory: &[CatalogEntry], budget: Option<usize>) -> Summary {
         - namespaces.iter().map(|ns| cost(&namespace_line(&NamespaceSummary { entries: Vec::new(), ..ns.summary.clone() }, None))).sum::<i64>()
         - namespaces.iter().flat_map(|ns| ns.summary.entries.iter()).map(|l| cost(&l.line)).sum::<i64>();
     let mut active: Vec<bool> = vec![true; namespaces.len()];
-    while active.iter().any(|a| *a) {
+    while remaining > 0 && active.iter().any(|a| *a) {
         for (i, ns) in namespaces.iter_mut().enumerate() {
+            if remaining <= 0 {
+                break;
+            }
             if !active[i] {
                 continue;
             }
-            let candidate = ns.order.get(ns.index).map(|tool| listing(tool));
-            match candidate {
-                Some(candidate) if cost(&candidate.line) <= remaining => {
-                    remaining -= cost(&candidate.line);
-                    ns.summary.entries.push(candidate);
-                    ns.index += 1;
-                    if ns.index == ns.order.len() {
-                        active[i] = false;
-                    }
-                }
-                _ => active[i] = false,
+            let Some(tool) = ns.order.get(ns.index) else {
+                active[i] = false;
+                continue;
+            };
+            ns.index += 1;
+            if ns.index == ns.order.len() {
+                active[i] = false;
             }
+            // A candidate that does not fit is skipped; later ones may still fit (2.4.5, #67441).
+            let suffix = unpinned_suffix(&tool.description);
+            if cost(&format!("  - {suffix}")) > remaining {
+                continue;
+            }
+            let candidate = Listing { path: tool.path.clone(), line: format!("  - {}{}", tool.signature, suffix) };
+            let candidate_cost = cost(&candidate.line);
+            if candidate_cost > remaining {
+                continue;
+            }
+            remaining -= candidate_cost;
+            ns.summary.entries.push(candidate);
         }
     }
     Summary { total: tools.len(), namespaces: namespaces.into_iter().map(|ns| ns.summary).collect() }
@@ -308,17 +329,19 @@ fn diff_by_key<'a, A>(
     }
 }
 
-/// `fit(listings, budget)`: the leading listings whose cost fits `budget`.
-fn fit(listings: Vec<Listing>, budget: f64) -> Vec<Listing> {
+/// `fit(paths, lookup, budget)`: the leading listings whose cost fits `budget`, looked up only until it is spent.
+fn fit(paths: &[&str], lookup: &dyn Fn(&str) -> Option<Listing>, budget: f64) -> Vec<Listing> {
+    let mut listings = Vec::new();
     let mut total = 0i64;
-    let end = listings.iter().position(|entry| {
-        total += cost(&entry.line);
-        total as f64 > budget
-    });
-    match end {
-        Some(end) => listings.into_iter().take(end).collect(),
-        None => listings,
+    for path in paths {
+        let Some(listing) = lookup(path) else { continue };
+        total += cost(&listing.line);
+        if total as f64 > budget {
+            break;
+        }
+        listings.push(listing);
     }
+    listings
 }
 
 /// The instruction text when the catalog changes between steps (`update`): what changed for the model — namespaces
@@ -350,21 +373,21 @@ pub fn update(previous: &Summary, current: &Summary, lookup: &dyn Fn(&str) -> Op
         .filter(|entry| kept(&entry.path) && after.contains(entry.path.as_str()))
         .filter_map(|entry| lookup(&entry.path).filter(|listing| listing.line != entry.line))
         .collect();
-    let groups = restated.len() + usize::from(!added.is_empty());
-    let budget = if complete(current) { f64::INFINITY } else { UPDATE_BUDGET / (if groups == 0 { 1 } else { groups }) as f64 };
 
     let mut parts = vec!["The Code Mode tool catalog has changed.".to_string()];
     if !restated.is_empty() {
+        // New namespaces are restated with the current summary's selection (2.4.5, #67483).
         let mut lines = vec!["New tools are available:".to_string()];
         for namespace in &restated {
-            let shown = fit(namespace.tools.iter().filter_map(|path| lookup(path)).collect(), budget);
-            lines.push(namespace_line(namespace, Some(shown.len())));
-            lines.extend(shown.into_iter().map(|entry| entry.line));
+            lines.push(namespace_line(namespace, None));
+            lines.extend(namespace.entries.iter().map(|entry| entry.line.clone()));
         }
         parts.push(lines.join("\n"));
     }
     if !added.is_empty() {
-        let shown = fit(added.iter().filter_map(|path| lookup(path)).collect(), budget);
+        // Tools added to existing namespaces share one budget while the catalog is partial.
+        let budget = if complete(current) { f64::INFINITY } else { UPDATE_BUDGET };
+        let shown = fit(&added, lookup, budget);
         let rest = added.len() - shown.len();
         let mut lines = vec!["New tools are available in addition to those previously listed:".to_string()];
         lines.extend(shown.into_iter().map(|entry| entry.line));
@@ -518,7 +541,7 @@ mod tests {
             description: Some("GitHub".into()),
             tools: vec![tool("list", "tools.github.list(): Promise<void>", "List things\nmore")],
         })];
-        let summary = summarize(&inv, None);
+        let summary = summarize(&inv, Some(2_000));
         assert_eq!(summary.total, 1);
         assert_eq!(summary.namespaces[0].entries.len(), 1);
         let text = render(&summary);

@@ -1,4 +1,4 @@
-// Regenerates crates/oc-codemode/tests/fixtures/catalog-golden.json from upstream core (last run: 2.3.1):
+// Regenerates crates/oc-codemode/tests/fixtures/catalog-golden.json from upstream core (last run: 2.4.5):
 //   bun gen-catalog-golden.ts <opencode checkout> <old golden> <out>
 // Inventories are taken from the old golden; summaries, renders and update texts come from
 // packages/core/src/codemode/{catalog,instructions}.ts.
@@ -61,7 +61,7 @@ const variants = (inv: Entry[]): Record<string, Entry[]> => {
 
 const summaries: Record<string, any> = {}
 for (const [name, inventory] of Object.entries(inventories)) {
-  for (const budget of [undefined, 0, 50, 300]) {
+  for (const budget of [undefined, 0, 50, 300, 2_000]) {
     const summary = CodeModeCatalog.summarize({ tools: inventory }, budget === undefined ? {} : { budget })
     summaries[`${name}/${budget}`] = { inventory, budget: budget ?? null, summary, render: CodeModeInstructions.render(summary) }
   }
@@ -83,7 +83,7 @@ for (const name of names) {
   for (const [label, variant] of Object.entries(variants(inventories[name]))) {
     const key = `${name}~${label}`
     all[key] = variant
-    for (const budget of [undefined, 50, 300]) {
+    for (const budget of [undefined, 50, 300, 2_000]) {
       update(name, key, budget)
       update(key, name, budget)
     }

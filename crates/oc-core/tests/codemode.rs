@@ -147,13 +147,16 @@ fn instruction_source_renders_the_catalog() {
     assert_eq!(source.key, "core/codemode");
     let Read::Value(summary) = &source.read else { panic!("expected a catalog") };
     let text = (source.initial)(summary).unwrap();
-    assert!(text.starts_with("# Code Mode\n\nThe tools listed below cannot be called directly: they only work as JavaScript inside the `execute` tool."));
-    assert!(text.contains("The catalog is complete. Do not guess tool names."));
+    // 2.4.5 (#68086): only namespaces and pinned tools are listed; unpinned ones are found with `search`.
+    assert!(text.starts_with("# Code Mode\n\nThe tools listed below, and `search`, cannot be called directly: they only work as JavaScript inside the `execute` tool."));
+    assert!(text.contains("The catalog is partial."));
+    // `orders.lookup` is pinned, so it is listed in full.
     assert!(text.contains("- orders (1 tool) // Purchases and shipments"));
     assert!(text.contains(
         "  - tools.orders.lookup({\n  /** Order id */\n  id: string,\n}): Promise<{\n  id: string,\n  status: string,\n}> // Look up an order by ID"
     ));
-    assert!(text.contains("- viz (1 tool)\n  - tools.viz.chart(): Promise<string | null> // Render a chart"));
+    assert!(text.contains("- viz (1 tool, none shown)"));
+    assert!(!text.contains("tools.viz.chart("));
     assert_eq!((source.removed)(summary).unwrap(), oc_codemode::catalog::REMOVED_CATALOG);
 }
 
@@ -622,4 +625,114 @@ fn pinned_tools_show_their_full_description() {
     registry.add(Arc::new(Pinned)).unwrap();
     let summary = codemode::catalog_summary(&registry.snapshot(&[])).unwrap();
     assert_eq!(summary.namespaces[0].entries[0].line, "  - tools.opencode.session.move(): Promise<string | null> // Move a session.\n    // The current session moves later.");
+}
+
+/// The text of an `execute` call's result.
+async fn run_code(snapshot: &oc_tools::Snapshot, code: &str) -> String {
+    let result = codemode::execute(snapshot, json!({ "code": code }), context(Arc::default())).await.unwrap();
+    result.output.unwrap()["output"].as_str().unwrap().to_string()
+}
+
+/// `echo`: a Code Mode tool that returns its text.
+struct EchoText;
+
+#[async_trait]
+impl Tool for EchoText {
+    fn name(&self) -> &str {
+        "echo"
+    }
+    fn options(&self) -> ToolOptions {
+        ToolOptions { namespace: None, ..ToolOptions::codemode("x") }
+    }
+    fn definition(&self, _ctx: &DefinitionContext) -> ToolDefinition {
+        ToolDefinition::new("echo", "Echo text", json!({ "type": "object", "properties": { "text": { "type": "string" } }, "required": ["text"] }))
+            .with_output(Some(json!({ "type": "string" })))
+    }
+    async fn execute(&self, input: Value, _ctx: ToolContext) -> Result<ToolResult, ToolError> {
+        let text = input["text"].as_str().unwrap_or_default().to_string();
+        Ok(ToolResult::text(text.clone()).with_output(json!(text)))
+    }
+}
+
+// codemode.test.ts "binds input blocks as raw strings and keeps the program's line numbers" (2.4.5, #67579, #68369,
+// #67627): blocks work in every mode; only the full description mentions them.
+#[tokio::test]
+async fn binds_input_blocks_as_raw_strings_and_keeps_the_programs_line_numbers() {
+    let mut registry = Registry::new();
+    registry.add(Arc::new(EchoText)).unwrap();
+    let snapshot = registry.snapshot(&[]);
+    let run = |code: Vec<&str>| {
+        let snapshot = snapshot.clone();
+        let code = code.join("\n");
+        async move { run_code(&snapshot, &code).await }
+    };
+    let body = ["`${name}` said \"it's done\" in C:\\temp \\${HOME}", "  cat <<EOF", "  x", "  EOF"].join("\n");
+    let program = vec![
+        "",
+        "// @input: note <<'END'",
+        &body,
+        "END",
+        "",
+        "// @input: crlf <<'CR'\r",
+        "a\r",
+        "b\r",
+        "CR\r",
+        "// @input: empty <<'X'",
+        "X",
+        "return { note: await tools.echo({ text: inputs.note }), crlf: inputs.crlf, empty: inputs.empty }",
+    ];
+    assert_eq!(run(program).await, json!({ "note": body, "crlf": "a\r\nb", "empty": "" }).to_string());
+    assert!(run(vec!["// @input: note <<'EOF'", "a", "b", "EOF", "const x = ;"]).await.contains("\n    at <program>:5:"));
+    // Spacing and the tag's quotes are lenient, as in shell heredocs.
+    assert_eq!(
+        run(vec![
+            "// @input: double <<\"EOF\"",
+            "d",
+            "EOF",
+            "// @input: bare <<EOF",
+            "b",
+            "EOF",
+            "  // @input: indented <<'EOF'",
+            "i",
+            "EOF",
+            "//@input:tight<<'EOF'",
+            "t",
+            "EOF",
+            "return [inputs.double, inputs.bare, inputs.indented, inputs.tight].join()",
+        ])
+        .await,
+        "d,b,i,t"
+    );
+    // A block after program code is still a block.
+    assert_eq!(
+        run(vec!["const before = 1", "// @input: late <<'EOF'", "late `x` ${y}", "EOF", "return inputs.late"]).await,
+        "late `x` ${y}"
+    );
+    // A program that fails to parse keeps its error, with a hint when a line equals a block's tag.
+    assert_eq!(
+        run(vec!["// @input: script <<'EOF'", "cat <<EOF", "hi", "EOF", "echo done", "EOF", "return 1"]).await,
+        "SyntaxError: Unexpected token. Code must be plain JavaScript written as a program body. Line 6 equals the tag of the input block opened at line 1; if the block ended early before line 6, pick a tag the text doesn't contain.\n    at <program>:5:6"
+    );
+    assert!(run(vec!["// @input: x <<'EOF'", "1", "EOF", "const t = `", "EOF", "`", "const y = ;"]).await.ends_with("\n    at <program>:7:11"));
+    // A program that parses never has a collision.
+    assert_eq!(run(vec!["// @input: x <<'result'", "1", "result", "const result = inputs.x", "result"]).await, "1");
+    assert_eq!(
+        run(vec!["// @input: x <<'EOF'", "1", "EOF", "const after = `", "EOF", "`", "return inputs.x + after"]).await,
+        "1\nEOF\n"
+    );
+    // After program code, an opener without a closing line is a plain comment.
+    assert_eq!(run(vec!["const x = 1", "// @input: note <<'EOF'", "return x"]).await, "1");
+    assert_eq!(run(vec!["// @input: note <<'EOF'", "a"]).await, "SyntaxError: input block \"note\" has no closing EOF line\n    at <program>:1:1");
+    assert_eq!(
+        run(vec!["// @input: a <<'X'", "1", "X", "// @input: a <<'Y'", "2", "Y", "return inputs.a"]).await,
+        "SyntaxError: duplicate input block name \"a\"\n    at <program>:4:1"
+    );
+    assert_eq!(run(vec!["const inputs = 2", "return inputs"]).await, "2");
+    assert_eq!(run(vec!["// @input: __proto__ <<'X'", "p", "X", "return inputs.__proto__"]).await, "p");
+    assert_eq!(
+        run(vec!["// @input: __proto__ <<'X'", "1", "X", "// @input: __proto__ <<'Y'", "2", "Y", "return 1"]).await,
+        "SyntaxError: duplicate input block name \"__proto__\"\n    at <program>:4:1"
+    );
+    // Without blocks there is no `inputs`.
+    assert_eq!(run(vec!["return typeof inputs"]).await, "undefined");
 }

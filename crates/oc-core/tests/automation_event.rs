@@ -854,3 +854,16 @@ async fn an_event_only_database_keeps_the_lease() {
     let _ = &h.dir;
     h.stop();
 }
+
+// automation-event.test.ts (2.4.5, #68034): "refuses to run a watch now, without an event".
+#[tokio::test]
+async fn refuses_to_run_a_watch_now_without_an_event() {
+    let h = harness().await;
+    let watch = h.create(json!({})).await.unwrap();
+    assert_eq!(
+        h.automations.run_now(&id(&watch)).await,
+        Err(AutomationError::Invalid("An event automation runs only when its event arrives".into()))
+    );
+    let row = h.get(&id(&watch));
+    assert_eq!((&row["status"], &row["runCount"]), (&json!("active"), &json!(0)));
+}

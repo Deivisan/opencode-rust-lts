@@ -101,7 +101,9 @@ let json = result.to_json();                    // upstream CodeMode.Result shap
   4+-letter query word also matching longer words it starts with at 0.3, a boost for short names, ties by path. The
   same ranking picks an unknown tool's "Did you mean …?", and calling a namespace names up to three of its tools
   ranked by the namespace's last segment (`Tool 'x' is not callable, it is a namespace. Did you mean tools.x.a,
-  tools.x.b, or tools.x.c?`, suggestion `N more under 'x'. Use search({ namespace: "x" }) to list them.`, #63697).
+  tools.x.b, or tools.x.c?`, suggestion `N more under 'x'. Use search({ namespace: "x" }) to list them.`, #63697). A
+  query naming a tool exactly (its path or call expression) returns only that tool, with nothing remaining, whatever
+  the `offset` (2.4.5, #67470).
 - Helpers: `tool_runtime::tool_expression(path)` (`tools.a["b-c"]`), `tool_runtime::SEARCH_SIGNATURE`,
   `tool_runtime::signature_of(&ToolDef)`, `tool_schema::{json_schema_to_typescript, schema_to_typescript,
   input_properties, is_empty_input}`.
@@ -203,15 +205,22 @@ execution is interrupted.
   `{ output, toolCalls, error?, files }` structure; `ProgressRows` tracks `{ tool, status, input? }` progress rows
   from the host hooks (fetch rows show `{ method, url }`); `display_input`, `fetch_display`, `output_file`.
 - `catalog::inventory(&catalog, &namespaces, &pinned)` builds the catalog tree; `catalog::summarize(&inventory,
-  None)` applies the 2 000-token inline budget (inline descriptions cut at 2 000 UTF-16 units since 2.4.1, #65493; 500 in 2.3.1; a pinned tool shows its whole description, each further line as a `    // ` comment) (chars/4 rounded; every namespace line shown; pinned listings always
-  shown; remaining listings round-robin per namespace in path order, a namespace stopping at its first listing that
-  does not fit). The stored summary is `{total, namespaces: [{name, description?, tools: [every path], entries}]}`
+  None)` applies the inline budget, 0 since 2.4.5 (#68086), so only namespace lines and pinned listings are shown and
+  unpinned tools are found with `search`; a caller may pass a budget (inline descriptions cut at 2 000 UTF-16 units since 2.4.1, #65493; 500 in 2.3.1; a pinned tool shows its whole description, each further line as a `    // ` comment) (chars/4 rounded; every namespace line shown; pinned listings always
+  shown; remaining listings round-robin per namespace in path order, a listing that does not fit skipped and selection
+  going on, #67441). A catalog of only pinned tools is complete. The stored summary is `{total, namespaces: [{name, description?, tools: [every path], entries}]}`
   (2.2.7); a 2.2.5 summary does not decode, so core restates the whole catalog. `catalog::render(&summary)` produces
   the `core/codemode` instruction text; `catalog::update(&previous, &current, &lookup(&inventory))` the change delta
-  (#62176): new namespaces and tools (new listings share a 1 000-token budget while the catalog is partial, the rest
-  counted), the `search` note when the catalog becomes partial, changed listings the model saw, and removed tools and
+  (#62176): new namespaces restated with the current summary's selection, and tools added to existing namespaces (their
+  listings share one 1 000-token budget while the catalog is partial, the rest counted, #67483), the `search` note when the catalog becomes partial, changed listings the model saw, and removed tools and
   namespaces — or the whole catalog when that is shorter, or `None` when nothing the model was told changed.
   `catalog::{EMPTY_CATALOG, REMOVED_CATALOG}`.
+- `input_blocks::prepare(code)` (`CodeModeTool.prepare`, 2.4.5, #67579, #68369, #67627) takes `// @input: name <<'TAG'`
+  … `TAG` blocks out of a program (lenient about spacing and the tag's quotes; each block becomes blank lines, so line
+  numbers hold) and checks the rest compiles with `codemode::compile`, giving the blocks' text for the `inputs`
+  binding, or the diagnostic the program fails with first: `SyntaxError: duplicate input block name "x"`, `input block
+  "x" has no closing TAG line` (when no code precedes the block), or a parse error with a hint when a program line
+  equals a block's tag. Core runs `execute` and automation code through it in every mode.
 - `experimental.codemode_vm` (#62358) was a flag for upstream's bytecode VM. Since 2.3.0 upstream always runs the VM
   and the key is deprecated and ignored; ocd accepts it and runs this interpreter, which is tested against the VM.
 

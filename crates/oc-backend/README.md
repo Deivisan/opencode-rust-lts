@@ -188,7 +188,9 @@ responses always match `openapi.json` key order and shapes (a mismatch is a defe
   `InvalidCwd` → 400 `InvalidRequestError{message: "cwd is not a directory: <cwd>", kind: "invalid_cwd", field: "cwd"}`,
   `Unsupported` (a rename on a daemon without the feature) → 501 `PtyFeatureUnsupportedError{feature, message:
   "Terminal renaming will be available after OpenCode's terminal service restarts"}`.
-  `Engine::prepare_pty_handoff()` is the hook for the CLI's service stop/restart (spec 01 §7.5).
+  `Engine::prepare_pty_handoff()` is the hook for the CLI's service stop/restart (spec 01 §7.5). It goes through
+  `pty_handoff::Endpoint` (2.4.5, #68329): concurrent and repeated requests share one run cached for 120 s, a failure
+  clears it and the Code Mode handoff signal, and `persistentPty.shutdown` clears both first.
 * **shell** (`ShellService`: the runner's, else `oc_core::services::default_services` whose sink
   publishes `shell.created/exited/deleted` to the bus): `shell.list` (running only), `shell.create`
   (cwd defaults to the location, shell from `select::resolve(Config, …)`, session environment from

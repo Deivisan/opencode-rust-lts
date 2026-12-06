@@ -1472,9 +1472,18 @@ fn run(c: &Connection, e: &Committing<'_>, seq: i64) -> anyhow::Result<()> {
                     *ex = Some(*executed);
                     *n = native.clone();
                     time.ran = Some(created);
-                    *st = ToolState::Running { input: input.clone(), metadata: Map::new() };
+                    *st = ToolState::Running { input: input.clone(), metadata: Map::new(), data: None };
                 }
                 true
+            })?
+        }
+        E::ToolDurable { assistant_message_id, id, data, .. } => {
+            update_part(c, e, s, assistant_message_id, PartMatch::Tool(id), |part| match part {
+                AssistantContent::Tool { state: ToolState::Running { data: d, .. }, .. } => {
+                    *d = Some(data.clone());
+                    true
+                }
+                _ => false,
             })?
         }
         E::ToolSuccess { assistant_message_id, id, content, metadata, executed, native, .. } => {
