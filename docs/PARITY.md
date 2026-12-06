@@ -23,7 +23,7 @@ export PATH=$HOME/.cargo/bin:$PATH
 cargo build -p ocd                          # debug build is enough
 python3 scripts/parity.py --list            # scenarios and groups
 python3 scripts/parity.py -q                # everything (about 25 minutes with a debug build)
-python3 scripts/parity.py --group session   # one group: loop session permission form readonly errors cli plugin websocket stop todo wire22 goal background tools22 hg browser shell225 api225 session225 claude automation image artifact media api227 wire227 tools227 mcp227 run227 acp local api230 freeform230 auth230 subagent tls230 codemode231 api231 providers231 daemon231 partrows mcpopt231 mcp241 warming231 console231 clientmcp231 fcm231 fcm245 claude241 api243 session243 cli243 providers243 mcp243 space243 push243 session245 providers245 mcp245 tools245 opt245 optmcp245
+python3 scripts/parity.py --group session   # one group: loop session permission form readonly errors cli plugin websocket stop todo wire22 goal background tools22 hg browser shell225 api225 session225 claude automation image artifact media api227 wire227 tools227 mcp227 run227 acp local api230 freeform230 auth230 subagent tls230 codemode231 api231 providers231 daemon231 partrows mcpopt231 mcp241 warming231 console231 clientmcp231 fcm231 fcm245 claude241 api243 session243 cli243 providers243 mcp243 space243 push243 session245 providers245 mcp245 tools245 opt245 optmcp245 cma245
 python3 scripts/parity.py 'loop_*' cli_run  # by name or glob
 ```
 
@@ -197,6 +197,7 @@ to theirs, and the records whose result a later version changed are in the skip 
 | optmcp245 | 2.4.5's opt-in `mcp_skills` and `model_speeds` (`scripts/parity/optmcp245.py`, on `fake_mcp_modern.py --skills`, a stdio server speaking 2026-07-28 that offers MCP Skills): `optmcp245_skills`, the listing (`team:deploy`), the skill file route, the skill tool on a listed skill, on one the server confirms (`team:skill://billing/disputes/SKILL.md`) and on one it doesn't, `read` on a skill file and a missing one, activating the skill and an unknown one, and the skill lines of each model request; `optmcp245_skills_off`, the same server with the flag off (no skills listed and no `skills/*` or `resources/*` request); `optmcp245_skills_tampered`, files that no longer match their listed digests refused by the file route, `read` and the skill tool; `optmcp245_speeds`, the catalog's GPT-5.5 and GPT-5.5 Pro tiers listed as speeds with their prices and a prompt to each speed sending its `service_tier` to the mock; `optmcp245_speeds_off`, only the catalog's modes as models and none marked as a speed |
 | fcm231 | 2.3.1 opt-in `full_codemode` (`scripts/parity/fullcodemode231.py`), as 2.4.5 has it since S9: with `experimental.full_codemode` the tool definitions and Code Mode catalog the model sees (shell, read, edit, write, patch and websearch in Code Mode, all pinned; grep, glob and webfetch gone; `execute` with `timeout` and `background`), two parallel `tools.shell` calls, a read, a write and an edit through Code Mode, a Code Mode shell's `background` key (dropped), Node's `path` (both flavours, `node:path`, `require("path")`); `OPENCODE_FLAGS=full_codemode`; `experimental.all_flags` leaving the tools direct and programs without `path`; a script still running after its `timeout` (3 s) returning its receipt, listed as a running `codemode` job, and its `<background-result>` waking the session; a session-wide background request moving a script at once (only the parts are recorded: where the request's own notice lands relative to the receipt is a race) |
 | fcm245 | 2.4.5 full Code Mode (`scripts/parity/fullcodemode231.py`): `background: true` starting a script as a job at once (a Code Mode shell's `timeout` dropped, so the command runs until it exits), the `Bun` global and `bun` module (a write, a read, a glob scan, a missing file's error, `typeof Bun.spawn`), and the `cancel` tool cancelling a background script quietly and answering an unknown ID as missing |
+| cma245 | 2.4.5 opt-in `codemode_agents` (`scripts/parity/codemodeagents245.py`): the globals' shape and the argument errors a script catches; `agent()` with a schema, its first answer corrected and the second returned, the child marked closed and refusing a prompt with a 409; a worker's two asks answered in call order (one with a wrapped string schema), `jobs()`, `close()` and the closed handle's errors; `llm()` with a schema (forced `respond`, the system text and the identity, a retry naming what was wrong) and without; an `agent()` call the script never yields after starting nothing while an unawaited `llm()` is sent; and the script's end closing two workers and stopping an `agent()` child while their turns hang |
 
 ## Results
 
@@ -284,6 +285,17 @@ of the 4 `fcm231` scenarios was). The first run also differed in the catalog's `
 in the background (2.4.5 saves the run as the job starts, before the receipt; fixed). `fcm231_tools`, `fcm231_env_flag`
 and `fcm245_bun` differ only in where a foreground script's `experimental.job.updated` (completed) lands: 2.4.5
 publishes it after the next step's `session.usage.updated`, the same class as the foreground shell command's below.
+
+**2.4.5 Code Mode agents (batch S10; debug build, 2026-12-06):** against the official 2.4.5 binary, the new `cma245`
+group (6 scenarios) is **5 of 6 identical**: the globals and argument errors, `agent()` with a schema correction and
+the closed child's 409, a worker's ordered asks and closed handle, `llm()` with and without a schema, and the script's
+end closing two workers and stopping an `agent()` child. The first run also differed in `llm()`'s system text (2.4.5's
+`generate` hooks add the identity; now ported) and in an `agent()` call the script never yields after (2.4.5 queues a
+durable call and never starts it; fixed). `cma245_script_end` still differs in the unawaited `llm()` of the same
+script: 2.4.5 sends its request before the run's end aborts it, while ocd drops the call before it is sent. Not
+compared: a restart with a worker running (the harness keeps no server across a restart; `codemode_agents` covers it),
+a usage or rate limit stopping later calls (unit tests), and the `respond` fallback when a provider rejects the tool
+choice.
 
 **2.4.5 session correctness (batch S2; debug build, 2026-12-06):** against the official 2.4.5 binary, the new
 `session245` group: `s245_live_text` and `s245_settle_interactions` identical; `s245_default_model` differs only in

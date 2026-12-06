@@ -445,3 +445,32 @@ Filled in as batches land.
   server and a machine. Still excluded: iroh (QUIC/UDP), peer links between two machines and port forwards, worker
   pull mode, the worker's self-update. New crates: `x25519-dalek` 2.0.1 (BSD-3-Clause) with `curve25519-dalek` 4.1.3,
   `curve25519-dalek-derive`, `fiat-crypto` and `zeroize_derive`.
+- **S10** (done): opt-in `codemode_agents` as 2.4.5 has it, without interpreter snapshots. With the flag (and the
+  built-in plugin `opencode.tool.codemode-agents`) Code Mode scripts get `agent(prompt, { schema, agent, model, label,
+  retries })`, `agent.start({ agent, model, label })` and `llm(prompt, { schema, system, model, label, retries })`,
+  with 2.4.5's argument errors. `agent()` creates a child session marked `metadata.codemodeAgent` (`childID`, `kind:
+  "agent"`, `runID` on the durable path, `structured`, `schema`, `wrapped`), waits for it with one reminder per attempt
+  and the task prompt counted as the attempt budget, and closes it when it ends; a durable call the script never yields
+  after starts nothing, as psychoscript queues it. A worker's `ask(message, { schema, retries })` calls are answered in
+  call order (enqueued as they are made), with `jobs()`, `stop()` and `close()`; handles close when the script ends, and
+  a closed worker stays readable while prompts, shell, skills and compaction answer 2.4.5's 409 ("Session is closed and
+  read-only: <id>"). `llm()` sends one request with no history or tools but the forced `respond` tool (falling back once
+  to `auto` with the nudge when a provider rejects the choice), on the model's `low` (else `minimal` or `none`)
+  variant unless `#variant` names one, tried 3 times; the `generate` hooks add the identity and the model-family prompt as 2.4.5 does. Schemas are
+  JSON Schema 2020-12 compiled and checked by ocd's own validator (no new crate: `jsonschema` words its errors
+  differently), with 2.4.5's messages (`$ref` failures name the definition, `pattern` shown to the model but not
+  checked), a root that isn't an object wrapped as `{ value }`, and `structured_output` showing the child its schema
+  and ending the turn; a miss is corrected with the exact problems. After a usage or rate limit no new call starts
+  ("X() was not started: an earlier call hit a limit (...)."), other failures retry; each call gets an `agent`/`llm`
+  progress row; the script's end closes its workers and stops the agents it didn't wait for with their children and
+  jobs. The `cancel` tool treats marker sessions as missing, subagent reports and shell or job notices skip stopping
+  or closed workers, and on restart a worker or child no script drives any more has its jobs settled, is marked closed
+  and is not resumed. The `core/codemode-agents` instructions (the `llm()`-only text where the agent can't start
+  subagents) and the "Code Mode agents" skill are 2.4.5's, byte for byte. With the flag off nothing changes: the
+  flag-off part of `codemode_agents` covers it. Upstream's `codemode/agents.test.ts` (schema compile and check through
+  the recorded corpus, options, limits, handles, markers, instructions) and the `codemode-agents-e2e` cases that apply
+  are ported as `codemode_agents`, `codemode_agents_schema` and unit tests. Side by side with the 2.4.5 binary: the new
+  `cma245` group is 5 of 6 identical; `cma245_script_end` differs only in an `llm()` call the script returns before
+  awaiting, which 2.4.5 sends and then aborts while ocd never sends it. Left: interpreter suspend/resume, so a durable
+  `agent()` wait never reconnects after a restart or handoff (its child is closed instead); the compaction collect
+  step for marker children (with `compaction_jobs`, S11).
