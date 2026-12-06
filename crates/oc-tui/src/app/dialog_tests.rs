@@ -338,7 +338,7 @@ fn plugins_dialog() {
     a.on_key(Stroke::ctrl("a"));
     let lines = render(&mut a, 100, 30);
     let joined = lines.join("\n");
-    assert!(contains(&lines, "TUI") && contains(&lines, "opencode.btw") && contains(&lines, "opencode.latex"), "{joined}");
+    assert!(contains(&lines, "TUI") && contains(&lines, "opencode.btw") && contains(&lines, "opencode.latex") && contains(&lines, "opencode.merman"), "{joined}");
     assert!(row(&lines, "hide internal ctrl+a").trim_end().ends_with("disable enter"), "{joined}");
     // Enter disables the focused built-in for this run.
     a.on_key(Stroke::key("return"));

@@ -257,3 +257,18 @@ Filled in as batches land.
   server side of Code Mode job cancel (S9; jobs exist only with `full_codemode`); the IDE editor's file mention (ocd
   has no IDE link); choosing a session from another location remembers it rather than switching the home location;
   the Markdown and debug console pty spot checks of the OpenTUI row go with S16.
+- **S16** (done): Markdown math and Mermaid diagrams, the built-in `opencode.latex` and `opencode.merman` TUI
+  plugins (on by default, both in the plugin list). New crates: `oc-latex` (a port of `@opencode/latex`) and
+  `oc-merman` (`@opencode/merman`, from the Rust port of it in 2.4.5's own tree). In answers and compaction
+  summaries `$…$` and `\(…\)` draw as one-row math, `$$…$$`/`\[…\]` blocks and `latex`/`tex`/`math` fences as
+  formulas, and `mermaid` fences as flowchart, sequence, state, timeline, gitGraph and Gantt diagrams, laid out for
+  the terminal width and again for the Markdown width when they do not fit (so a resize lays them out again), at
+  most 120 columns, layouts cached per width; anything that does not render keeps its code block, and a fence still
+  streaming in keeps its last formula or diagram. The `/btw` answer gets the fences only; reasoning and mini get
+  neither, as upstream. Tests: upstream's latex tests (51), 380 formulas and the 502 diagram cases of upstream's
+  merman tests at widths 120 and 40 recorded from 2.4.5 (cell for cell with styles; the diagrams also at seven more
+  widths, 1,757 cases), 174 math and 41 Mermaid Markdown documents recorded from OpenTUI 0.9.13 with the 2.4.5
+  wiring (streaming, padding, the delimiter rules), and the diagram palette for three themes. Side by side with the
+  2.4.5 binary in a pty (math, display math and a flowchart; a sequence diagram and a state diagram that folds; a
+  flowchart that only fits at the terminal width; streamed and reopened): the transcript rows are identical. Left:
+  a formula or diagram wider than the Markdown is cut at its edge, where upstream scrolls it sideways.

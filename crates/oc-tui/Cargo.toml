@@ -8,6 +8,7 @@ license.workspace = true
 oc-util = { path = "../oc-util" }
 oc-codemode = { path = "../oc-codemode" }
 oc-latex = { path = "../oc-latex" }
+oc-merman = { path = "../oc-merman" }
 tokio.workspace = true
 futures.workspace = true
 ratatui.workspace = true

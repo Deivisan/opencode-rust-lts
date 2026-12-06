@@ -2619,6 +2619,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "oc-merman"
+version = "2.4.3"
+dependencies = [
+ "indexmap",
+ "regex",
+ "serde_json",
+ "unicode-segmentation",
+]
+
+[[package]]
 name = "oc-persistent-pty"
 version = "2.4.3"
 dependencies = [
@@ -2799,6 +2809,7 @@ dependencies = [
  "libc",
  "oc-codemode",
  "oc-latex",
+ "oc-merman",
  "oc-util",
  "once_cell",
  "parking_lot",

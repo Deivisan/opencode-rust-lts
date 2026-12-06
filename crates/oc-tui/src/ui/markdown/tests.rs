@@ -284,6 +284,7 @@ fn matches_opentui_math_frames() {
         let name = format!("{n} {}", case["name"].as_str().unwrap());
         let width = case["width"].as_u64().unwrap() as usize;
         let conceal = case["conceal"].as_bool().unwrap();
+        super::markdown_blocks::forget();
         let blocks = if case["math"].as_bool() == Some(false) { Blocks::fences(true, false) } else { Blocks::answer(true, false) };
         let opts = |streaming| MdOpts { theme: &t, syntax: &st, conceal, fg: t.markdown.text, streaming, links: None, blocks };
         let rows = |v: &Value| v.as_array().unwrap().iter().map(|r| r.as_str().unwrap().to_string()).collect::<Vec<_>>();
@@ -310,6 +311,52 @@ fn matches_opentui_math_frames() {
             }
         } else {
             let got = rows_of(&render_with(case["markdown"].as_str().unwrap(), width, &opts(false), table()));
+            check(name, got, rows(&case["rows"]));
+        }
+    }
+    assert!(failed.is_empty(), "{} differ: {failed:?}", failed.len());
+}
+
+/// Mermaid fences as 2.4.5 draws an answer (`testdata/markdown_mermaid.json`, OpenTUI's Markdown with
+/// `opencode.merman`): each diagram kind a row below the block above, laid out for the Markdown width (also inside
+/// padding, where the terminal width was only the first guess) and cut at it, the code block for other kinds and
+/// unsupported statements, the lines before an unsupported last one, and a fence that streamed in keeping its
+/// last diagram.
+#[test]
+fn matches_opentui_mermaid_frames() {
+    let doc: Value = serde_json::from_str(include_str!("../testdata/markdown_mermaid.json")).unwrap();
+    let t = theme();
+    let st = SyntaxStyle::from_theme(&t);
+    let mut failed = Vec::new();
+    for (n, case) in doc["cases"].as_array().unwrap().iter().enumerate() {
+        let name = format!("{n} {}", case["name"].as_str().unwrap());
+        // Each case is a fresh answer.
+        super::markdown_blocks::forget();
+        let pad = case["pad"].as_u64().unwrap_or(0) as usize;
+        let width = case["width"].as_u64().unwrap() as usize - pad;
+        let conceal = case["conceal"].as_bool().unwrap();
+        let screen = case["width"].as_u64().unwrap() as usize;
+        let opts = |streaming| MdOpts { theme: &t, syntax: &st, conceal, fg: t.markdown.text, streaming, links: None, blocks: Blocks::answer(true, true).on_screen(screen) };
+        let rows = |v: &Value| v.as_array().unwrap().iter().map(|r| r.as_str().unwrap().chars().skip(pad).collect::<String>()).collect::<Vec<_>>();
+        let mut check = |label: String, got: Vec<String>, want: Vec<String>| {
+            let mut got = got;
+            while got.last().is_some_and(|r| r.is_empty()) {
+                got.pop();
+            }
+            if got != want {
+                eprintln!("== {label}\n-- want\n{}\n-- got\n{}", want.join("\n"), got.join("\n"));
+                failed.push(label);
+            }
+        };
+        if let Some(chunks) = case["chunks"].as_array() {
+            let mut content = String::new();
+            for (i, chunk) in chunks.iter().enumerate() {
+                content.push_str(chunk.as_str().unwrap());
+                let got = rows_of(&render(&content, width, &opts(i + 1 < chunks.len())));
+                check(format!("{name} #{}", i + 1), got, rows(&case["frames"][i]));
+            }
+        } else {
+            let got = rows_of(&render(case["markdown"].as_str().unwrap(), width, &opts(false)));
             check(name, got, rows(&case["rows"]));
         }
     }

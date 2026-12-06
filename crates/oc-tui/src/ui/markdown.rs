@@ -248,6 +248,7 @@ impl<'a> Lay<'a> {
     fn code_block(&self, lang: &str, text: &str, closed: bool, width: usize) -> Rows {
         let drawn = match fence_filetype(lang) {
             Some("latex" | "math") if self.o.blocks.latex => markdown_blocks::latex(text, closed, self.o.streaming, width, self.o.theme),
+            Some("mermaid") if self.o.blocks.mermaid => markdown_blocks::mermaid(text, closed, self.o.streaming, width, self.o.blocks.screen as usize, self.o.theme),
             _ => None,
         };
         drawn.unwrap_or_else(|| self.code(lang, text, width))

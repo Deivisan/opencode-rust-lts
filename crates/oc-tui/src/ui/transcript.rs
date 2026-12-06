@@ -1298,7 +1298,7 @@ fn md_lines(ctx: &RCtx, text: &str, width: usize, thinking: bool, streaming: boo
         // Assistant text and compaction summaries (`useSessionLinks`, `useInlineMath`, `renderBlock`); thinking
         // stays plain.
         links: if thinking { None } else { ctx.links },
-        blocks: if thinking { crate::ui::markdown::Blocks::NONE } else { ctx.md_blocks },
+        blocks: if thinking { crate::ui::markdown::Blocks::NONE } else { ctx.md_blocks.on_screen(ctx.term_width) },
     };
     // `ReasoningBody`: source mode keeps a code view of the reasoning's Markdown source.
     if thinking && !o.conceal {

@@ -299,6 +299,19 @@ The modules below cover the main session and home screens and all dialogs. They 
   that does not match its type's schema (`decodePersistentPtyMessage`) is ignored entirely.
 - **Session tools:** message next/previous/first/last navigation, the export options
   dialog, and the subagent/shell composer drawer.
+- **Math and diagrams** (2.4.5's built-in `opencode.latex` and `opencode.merman`; `ui/markdown_math.rs`,
+  `ui/markdown_blocks.rs`, crates `oc-latex` and `oc-merman`): in answers and compaction summaries, `$…$` and
+  `\(…\)` draw as one-row Unicode math (as typed when the TeX does not render) and `$$…$$`/`\[…\]` blocks become
+  ```` ```math ```` fences before parsing, by the delimiter rules OpenTUI 0.9.13's engine follows. ```` ```latex ````,
+  `tex` and ```` ```math ```` fences draw as formulas, ```` ```mermaid ```` fences as diagrams, each a row below the
+  block above and cut at the Markdown width, or the code block when they do not render; the `/btw` answer gets the
+  fences only, reasoning and mini neither. A diagram is laid out for the terminal width first and again for the
+  Markdown width when it does not fit; a fence that already drew a diagram while streaming in (open or closed as
+  it is now) lays out for the Markdown width, as upstream's replaced blocks do. Layouts are cached per source,
+  width and palette. A fence still streaming in keeps its last formula, and its last diagram of the
+  same kind. Each plugin can be turned off in the plugin list. Tests: `testdata/markdown_math.json` (174
+  documents) and `markdown_mermaid.json` (41) recorded from OpenTUI with the 2.4.5 wiring, and
+  `mermaid_palettes.json` (the diagram palette for three themes in both modes).
 - **Open dialog** (`ctrl+o`): recent sessions (the store's and its own `session.list`; an exact session ID is
   looked up) and projects. `→` on a git project shows its worktrees; `ctrl+n` creates a new worktree.
 - **Worktrees dialog** (`/worktrees`): move, new, delete (press twice to confirm,

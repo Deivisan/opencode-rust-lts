@@ -187,6 +187,8 @@ iterator's `next`.
 
 ## Results
 
+**Markdown math and diagrams (batch S16; debug build, 2026-12-06):** a TUI change, so checked in a pty with `scripts/tui_capture.py` rather than this suite: the official 2.4.5 binary and ocd, the mock streaming an answer with inline and display math and a flowchart (100 columns), a sequence diagram and a state diagram that folds to top-down (100), and a flowchart that fits only at the terminal width (118), each streamed and then reopened from a seeded session: the transcript rows are identical in all five (the reopened session's tab title differs only by the dot 2.4.5 puts before it).
+
 **Run after the 2.4.3 catch-up (batch S10; debug build, 2026-12-01):** 340 of the 341 scenarios against the official
 2.4.3 binary (`fcm231_all_flags` left out: `experimental.all_flags` turns on `machines`, which opens an iroh endpoint,
 not plain HTTP; no scenario registers a phone, so the push watcher never sends): **321 of 340 identical**. The run (two
