@@ -480,7 +480,15 @@ fn run_stopped_by_a_signal_cancels_and_exits_at_once() {
     ];
     for (args, signal, code, ready) in cases {
         requests.lock().unwrap().clear();
-        let child = env.command(args).stdout(std::process::Stdio::piped()).stderr(std::process::Stdio::piped()).spawn().unwrap();
+        // The private server's wait for open connections goes from 2 s to 8 s (under the 10 s shutdown deadline), so a
+        // run that leaves its event stream open takes 8 s or more, well apart from a slow exit on a loaded machine.
+        let child = env
+            .command(args)
+            .env("OCD_TEST_SHUTDOWN_GRACE_MS", "8000")
+            .stdout(std::process::Stdio::piped())
+            .stderr(std::process::Stdio::piped())
+            .spawn()
+            .unwrap();
         let deadline = Instant::now() + Duration::from_secs(60);
         while steps() < ready {
             assert!(Instant::now() < deadline, "no model request for {args:?}");
@@ -496,7 +504,7 @@ fn run_stopped_by_a_signal_cancels_and_exits_at_once() {
         let stderr = common::text(&out.stderr);
         assert_eq!(out.status.code(), Some(code), "{args:?}: {stderr}");
         assert!(!stderr.contains("shutdown did not finish"), "{stderr}");
-        assert!(elapsed < Duration::from_millis(1900), "{args:?} took {elapsed:?}");
+        assert!(elapsed < Duration::from_secs(6), "{args:?} took {elapsed:?}");
         if ready == 2 {
             assert_eq!(common::text(&out.stdout), "Waiting for the command.\n");
             assert!(stderr.ends_with("\x1b[90mwaiting for 1 background job\x1b[0m\n"), "{stderr}");

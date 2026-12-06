@@ -116,7 +116,7 @@ impl RunningServer {
         }
         if let Some(task) = self.task.take() {
             let abort = task.abort_handle();
-            if tokio::time::timeout(Duration::from_secs(2), task).await.is_err() {
+            if tokio::time::timeout(shutdown_grace(), task).await.is_err() {
                 abort.abort();
             }
         }
@@ -128,6 +128,16 @@ impl RunningServer {
             let _ = task.await;
         }
     }
+}
+
+/// How long `shutdown` waits for in-flight requests: 2 s. Test-only: a debug build reads
+/// `OCD_TEST_SHUTDOWN_GRACE_MS`, so a test can tell a connection left open (which waits it out) from a slow machine.
+fn shutdown_grace() -> Duration {
+    #[cfg(debug_assertions)]
+    if let Some(ms) = std::env::var("OCD_TEST_SHUTDOWN_GRACE_MS").ok().and_then(|v| v.parse::<u64>().ok()) {
+        return Duration::from_millis(ms);
+    }
+    Duration::from_secs(2)
 }
 
 impl Drop for RunningServer {
