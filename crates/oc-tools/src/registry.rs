@@ -195,6 +195,7 @@ impl Registry {
             namespaces: self.namespaces.clone(),
             execute_enabled,
             registered: self.tools.clone(),
+            full: false,
         }
     }
 }
@@ -226,6 +227,9 @@ pub struct Snapshot {
     pub execute_enabled: bool,
     /// Every registered tool, permissions aside (`Tool.list()`), in registration order.
     pub registered: Vec<(String, Arc<dyn Tool>)>,
+    /// Full Code Mode applies (`mode.full`: the `full_codemode` flag, and `execute` available): `execute` gets its
+    /// `timeout` and `background` inputs and the full description (2.4.5).
+    pub full: bool,
 }
 
 impl Snapshot {
@@ -260,7 +264,7 @@ impl Snapshot {
         self.codemode
             .iter()
             .map(|(name, tool)| {
-                let mut definition = tool.definition(&DefinitionContext::default());
+                let mut definition = tool.codemode_definition().unwrap_or_else(|| tool.definition(&DefinitionContext::default()));
                 definition.name = name.clone();
                 (definition, tool.options())
             })

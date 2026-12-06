@@ -66,7 +66,7 @@ impl Tool for ListMcpEvents {
     }
 
     fn options(&self) -> ToolOptions {
-        ToolOptions::codemode("opencode")
+        ToolOptions { idempotent: true, ..ToolOptions::codemode("opencode") }
     }
 
     fn definition(&self, _ctx: &DefinitionContext) -> ToolDefinition {

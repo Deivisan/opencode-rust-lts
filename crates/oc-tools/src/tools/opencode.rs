@@ -228,6 +228,8 @@ impl Tool for OpenCodeTool {
             permission: (self.kind == Kind2::WorktreeRemove).then(|| "edit".into()),
             codemode: true,
             pinned,
+            // Listing worktrees and models is safe to repeat (2.4.5).
+            idempotent: matches!(self.kind, Kind2::WorktreeList | Kind2::Models),
         }
     }
 

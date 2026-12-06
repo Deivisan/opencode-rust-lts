@@ -37,7 +37,7 @@ impl Tool for ListMcpResources {
     }
 
     fn options(&self) -> ToolOptions {
-        ToolOptions::codemode("opencode")
+        ToolOptions { idempotent: true, ..ToolOptions::codemode("opencode") }
     }
 
     fn definition(&self, _ctx: &DefinitionContext) -> ToolDefinition {
@@ -75,7 +75,7 @@ impl Tool for ReadMcpResource {
     }
 
     fn options(&self) -> ToolOptions {
-        ToolOptions::codemode("opencode")
+        ToolOptions { idempotent: true, ..ToolOptions::codemode("opencode") }
     }
 
     fn definition(&self, _ctx: &DefinitionContext) -> ToolDefinition {

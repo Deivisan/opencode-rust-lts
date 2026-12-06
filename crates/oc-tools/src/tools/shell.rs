@@ -19,8 +19,6 @@ use crate::shell::{parse, select};
 use crate::tool::{DefinitionContext, ErrorCause, Tool, ToolContext, ToolDefinition, ToolError, ToolOptions, ToolResult, decode, meta};
 
 pub const DEFAULT_TIMEOUT_MS: u64 = 2 * 60 * 1_000;
-/// The default timeout of a `tools.shell` call in a Code Mode program (`full_codemode`, 2.3.1 #64335).
-pub const CODE_MODE_TIMEOUT_MS: u64 = 10 * 60 * 1_000;
 /// How long a call the user interrupted waits for its stopped command to exit before settling with the output so
 /// far (`INTERRUPT_WAIT`).
 pub const INTERRUPT_WAIT: std::time::Duration = std::time::Duration::from_millis(500);
@@ -44,7 +42,7 @@ pub fn description(shell: Option<&str>) -> String {
 }
 
 /// [`description`] for the direct tool or, with `code_mode`, for `tools.shell` (`full_codemode`), which has no
-/// background parameter.
+/// timeout or background parameter (2.4.5).
 pub fn description_for(shell: Option<&str>, code_mode: bool) -> String {
     let mut parts = vec!["Execute a shell command and return its output.".to_string()];
     if let Some(shell) = shell {
@@ -56,35 +54,29 @@ pub fn description_for(shell: Option<&str>, code_mode: bool) -> String {
             "Prefer dedicated tools over shell commands when possible.",
             "When output is large, the full result is saved to a file and a truncated preview is returned.",
             "Rely on automatic truncation unless filtering the output is more useful.",
-            "Commands still running after their timeout move to the background.",
         ]
         .map(String::from),
     );
-    // Code Mode has no background parameter.
-    if !code_mode {
+    // Code Mode has no timeout or background parameter.
+    if code_mode {
+        parts.push("Commands run until they exit.".into());
+    } else {
+        parts.push("Commands still running after their timeout move to the background.".into());
         parts.push("Background commands return immediately, and you will be notified when they complete.".into());
     }
     parts.push("The current session ID is available in the OPENCODE_SESSION_ID environment variable.".into());
     parts.join(" ")
 }
 
-/// The input and output schemas of `tools.shell` (`CodeModeInput`): no `background`, and the timeout's default is
-/// [`CODE_MODE_TIMEOUT_MS`].
-pub fn code_mode_definition() -> ToolDefinition {
-    let mut definition = super::definition("shell", description_for(None, true), include_str!("../../schemas/shell.json"));
+/// The input and output schemas of `tools.shell` (`CodeModeInput`, 2.4.5): no `timeout` or `background`. `shell` is
+/// the compatible shell's name.
+pub fn code_mode_definition(shell: Option<&str>) -> ToolDefinition {
+    let mut definition = super::definition("shell", description_for(shell, true), include_str!("../../schemas/shell.json"));
     if let Some(properties) = definition.input_schema.get_mut("properties").and_then(Value::as_object_mut) {
         properties.shift_remove("background");
-        if let Some(timeout) = properties.get_mut("timeout") {
-            timeout["description"] = json!(timeout_description(CODE_MODE_TIMEOUT_MS));
-        }
+        properties.shift_remove("timeout");
     }
     definition
-}
-
-fn timeout_description(foreground: u64) -> String {
-    format!(
-        "Optional timeout in milliseconds (default {foreground}). When it expires, a foreground command moves to the background and a background command is stopped."
-    )
 }
 
 /// A finished command's result as its call or job reports it (`Output`).
@@ -477,8 +469,12 @@ impl Tool for ShellTool {
         };
         let leaf = format!("Unable to execute command: {}", input.command);
         let background = input.background == Some(true);
-        // A foreground timeout of 0 falls back to the default, so a call can't block until the command exits.
-        let timeout = if background { input.timeout.unwrap_or(0) } else { input.timeout.filter(|t| *t > 0).unwrap_or(DEFAULT_TIMEOUT_MS) };
+        // A background command's timeout stops it. A Code Mode command has no timeout and runs until it exits: only
+        // the script's own timeout moves the script, with the command, to the background (2.4.5).
+        let stops = background || ctx.codemode;
+        // A direct call's foreground timeout of 0 falls back to the default, so it can't block until the command exits.
+        let timeout = if stops { input.timeout.unwrap_or(0) } else { input.timeout.filter(|t| *t > 0).unwrap_or(DEFAULT_TIMEOUT_MS) };
+        let timeout_backgrounds = !stops;
         let shell = Self::compatible_shell(&ctx);
         let base_env: HashMap<String, String> = if ctx.workspace_id.is_some() {
             HashMap::new()
@@ -515,8 +511,8 @@ impl Tool for ShellTool {
             _ = stopped() => return Err(ToolError::new("Command interrupted by the user before it started.")),
             prepared = self.prepare(&mut invocation, &ctx, &leaf) => prepared?,
         };
-        // A foreground timeout moves the command to the background instead of stopping it.
-        if !background {
+        // A direct foreground timeout moves the command to the background instead of stopping it.
+        if timeout_backgrounds {
             invocation.timeout = 0;
         }
 
@@ -529,7 +525,7 @@ impl Tool for ShellTool {
                 assistant_message_id: ctx.message_id.clone(),
                 call_id: ctx.call_id.clone(),
             }),
-            waited: !background,
+            waited: timeout_backgrounds,
         };
         let info = self
             .service
@@ -547,10 +543,19 @@ impl Tool for ShellTool {
         ctx.progress(meta(vec![("shellID", json!(info.id))]));
         // Settled or not, the call ends here unless it is dropped (interrupted) first.
         let mut interrupted = StopOnDrop { service: self.service.clone(), id: info.id.clone(), armed: true, job: None };
-        let ended = self.started(info, background, final_timeout, leaf, listener.as_ref(), &mut interrupted, ctx).await;
+        let mode = Mode { background, timeout_backgrounds };
+        let ended = self.started(info, mode, final_timeout, leaf, listener.as_ref(), &mut interrupted, ctx).await;
         interrupted.armed = false;
         ended
     }
+}
+
+/// How a started command's call waits.
+#[derive(Clone, Copy)]
+struct Mode {
+    background: bool,
+    /// Its timeout moves it to the background (a direct foreground command), rather than stopping it.
+    timeout_backgrounds: bool,
 }
 
 impl ShellTool {
@@ -559,7 +564,7 @@ impl ShellTool {
     async fn started(
         &self,
         info: oc_schema::message::ShellInfo,
-        background: bool,
+        mode: Mode,
         final_timeout: u64,
         leaf: String,
         listener: Option<&crate::tool::StopListener>,
@@ -595,15 +600,16 @@ impl ShellTool {
             return Err(self.cancelled(&ctx, &info, &job.id).await);
         }
 
-        if background {
+        if mode.background {
             let _ = ctx.host.job_background(&job.id).await;
             spawn_notifier(&ctx, job.id.clone(), info.id.clone(), info.command.clone(), settled_rx);
             return Ok(tool_result(background_result(&info, crate::util::now_ms(), None), None));
         }
 
-        // Past its timeout, a foreground command moves to the background (#63699).
+        // Past its timeout, a direct foreground command moves to the background (#63699). Any other timeout stops the
+        // command, which the shell service does.
         let limit = final_timeout.load(Ordering::SeqCst);
-        let deadline = (limit > 0).then(|| tokio::time::Instant::now() + std::time::Duration::from_millis(limit));
+        let deadline = (mode.timeout_backgrounds && limit > 0).then(|| tokio::time::Instant::now() + std::time::Duration::from_millis(limit));
         let expired = || async move {
             match deadline {
                 Some(deadline) => tokio::time::sleep_until(deadline).await,

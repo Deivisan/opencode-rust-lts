@@ -102,7 +102,7 @@ impl Tool for BrowserTool {
     }
 
     fn options(&self) -> ToolOptions {
-        ToolOptions { namespace: Some(self.split().0), permission: Some("browser".into()), codemode: true, pinned: false }
+        ToolOptions { namespace: Some(self.split().0), permission: Some("browser".into()), codemode: true, ..ToolOptions::default() }
     }
 
     fn definition(&self, _ctx: &DefinitionContext) -> ToolDefinition {

@@ -31,6 +31,8 @@ pub struct McpToolInfo {
     pub output_schema: Option<Value>,
     /// `tool.codemode !== false`.
     pub codemode: bool,
+    /// The server marks the tool `readOnlyHint` or `idempotentHint` (2.4.5): safe to repeat.
+    pub idempotent: bool,
 }
 
 pub struct McpTool {
@@ -66,7 +68,12 @@ impl Tool for McpTool {
     }
 
     fn options(&self) -> ToolOptions {
-        ToolOptions { namespace: Some(namespace(&self.info.server)), permission: None, codemode: self.info.codemode, pinned: false }
+        ToolOptions {
+            namespace: Some(namespace(&self.info.server)),
+            codemode: self.info.codemode,
+            idempotent: self.info.codemode && self.info.idempotent,
+            ..ToolOptions::default()
+        }
     }
 
     fn definition(&self, _ctx: &DefinitionContext) -> ToolDefinition {
@@ -189,7 +196,7 @@ mod tests {
         assert_eq!(derive_output(None, "{\"a\":1}", true), json!("{\"a\":1}"));
         assert_eq!(derive_output(None, "[bad", false), json!("[bad"));
         assert_eq!(derive_output(Some(json!(1)), "x", false), json!(1));
-        let tool = McpTool::new(McpToolInfo { server: "s".into(), name: "t".into(), description: None, input_schema: None, output_schema: None, codemode: true });
+        let tool = McpTool::new(McpToolInfo { server: "s".into(), name: "t".into(), description: None, input_schema: None, output_schema: None, codemode: true, idempotent: false });
         let def = tool.definition(&DefinitionContext::default());
         assert_eq!(def.input_schema, json!({"type": "object", "properties": {}}));
         assert_eq!(def.output_schema, Some(json!({})));
@@ -261,7 +268,7 @@ mod tests {
     }
 
     fn tool(name: &str) -> McpTool {
-        McpTool::new(McpToolInfo { server: "direct".into(), name: name.into(), description: None, input_schema: None, output_schema: None, codemode: false })
+        McpTool::new(McpToolInfo { server: "direct".into(), name: name.into(), description: None, input_schema: None, output_schema: None, codemode: false, idempotent: false })
     }
 
     // mcp.test.ts "preserves MCP text and media content for the model"

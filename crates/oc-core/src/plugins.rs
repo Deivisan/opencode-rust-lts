@@ -2358,9 +2358,17 @@ fn options_json(options: &ToolOptions) -> Value {
     if let Some(p) = &options.permission {
         v.insert("permission".into(), json!(p));
     }
-    // 2.4.1 pins a tool with `codemode: { pinned: true }` (#65208).
-    if options.codemode && options.pinned {
-        v.insert("codemode".into(), json!({ "pinned": true }));
+    // 2.4.1 pins a tool with `codemode: { pinned: true }` (#65208); 2.4.5 marks one safe to repeat with
+    // `idempotent: true`.
+    if options.codemode && (options.pinned || options.idempotent) {
+        let mut codemode = serde_json::Map::new();
+        if options.pinned {
+            codemode.insert("pinned".into(), json!(true));
+        }
+        if options.idempotent {
+            codemode.insert("idempotent".into(), json!(true));
+        }
+        v.insert("codemode".into(), Value::Object(codemode));
     } else {
         v.insert("codemode".into(), json!(options.codemode));
     }
@@ -2378,6 +2386,7 @@ fn options_from_json(v: Option<&Value>) -> ToolOptions {
         permission: get("permission").and_then(Value::as_str).map(String::from),
         codemode: codemode.and_then(Value::as_bool) != Some(false),
         pinned: pinned == Some(true),
+        idempotent: codemode.and_then(|c| c.get("idempotent")).and_then(Value::as_bool) == Some(true),
     }
 }
 

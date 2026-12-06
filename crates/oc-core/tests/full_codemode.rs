@@ -165,6 +165,14 @@ async fn full_codemode_end_to_end() {
     // `all_flags` turns every flag on, `full_codemode` too since 2.4.1, but the flag's own `false` wins.
     let off = project("off", Some(false));
     let default = project("default", None);
+    // An agent that can't run `execute` keeps every tool direct, under the flag-off policy (2.4.5).
+    let noexec = project("noexec", Some(true));
+    {
+        let path = noexec.join("opencode.json");
+        let mut config: Value = serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+        config["permission"] = json!({ "execute": "deny" });
+        std::fs::write(&path, config.to_string()).unwrap();
+    }
 
     let global = oc_util::Global::acquire().unwrap();
     let db = oc_storage::Database::open(&global.database("latest"), &global.data).unwrap();
@@ -197,14 +205,26 @@ async fn full_codemode_end_to_end() {
     for name in ["shell", "read", "edit", "write", "patch", "websearch", "grep", "glob", "webfetch"] {
         assert!(!direct.contains(&name), "{name} is direct: {direct:?}");
     }
+    // tool-model-policy.test.ts: the model policy hides grep, glob and webfetch where full Code Mode applies, and
+    // `patch` from a model that edits with `edit` and `write`; they stay registered.
     let registered: Vec<&str> = selected.snapshot.registered.iter().map(|(n, _)| n.as_str()).collect();
     for name in ["grep", "glob", "webfetch"] {
-        assert!(!registered.contains(&name), "{name} is registered: {registered:?}");
+        assert!(registered.contains(&name), "{name} is not registered: {registered:?}");
     }
     let paths: Vec<String> = listings(&selected.snapshot).into_iter().map(|l| l.path).collect();
-    for name in ["shell", "read", "edit", "write", "patch", "websearch", "hold"] {
+    for name in ["shell", "read", "edit", "write", "websearch", "hold"] {
         assert!(paths.contains(&name.to_string()), "{name} is not listed: {paths:?}");
     }
+    for name in ["patch", "grep", "glob", "webfetch"] {
+        assert!(!paths.contains(&name.to_string()), "{name} is listed: {paths:?}");
+    }
+    assert!(selected.snapshot.full);
+    // codemode-execute-options.test.ts "adds timeout and background with full_codemode".
+    let execute = oc_core::codemode::execute_definition(&selected.snapshot).unwrap();
+    let inputs: Vec<&String> = execute.input_schema["properties"].as_object().unwrap().keys().collect();
+    assert_eq!(inputs, ["code", "timeout", "background"]);
+    assert!(execute.description.contains("Don't poll, sleep, or run it again."), "{}", execute.description);
+    assert!(execute.description.contains("Bun's file APIs"), "{}", execute.description);
     // Pinned: listed even when the catalog has no room for other tools, with the result contract in the field
     // annotations and no background parameter.
     let pinned: Vec<oc_codemode::catalog::Listing> =
@@ -214,11 +234,14 @@ async fn full_codemode_end_to_end() {
             .flat_map(|n| n.entries)
             .collect();
     let builtins: Vec<&str> = pinned.iter().map(|l| l.path.as_str()).filter(|p| !p.contains('.')).collect();
-    assert_eq!(builtins, ["edit", "patch", "read", "shell", "write"]);
+    assert_eq!(builtins, ["edit", "read", "shell", "websearch", "write"]);
+    // tool-shell.test.ts "gives Code Mode shells no timeout or background parameter".
     let shell = pinned.iter().find(|l| l.path == "shell").unwrap();
-    assert!(shell.line.contains("600000"), "{}", shell.line);
+    assert!(shell.line.contains("Commands run until they exit."), "{}", shell.line);
     assert!(shell.line.contains("Execute a shell command and return its output."), "{}", shell.line);
-    assert!(!shell.line.contains("background?: boolean"), "{}", shell.line);
+    assert!(!shell.line.contains("timeout?:"), "{}", shell.line);
+    assert!(!shell.line.contains("background?:"), "{}", shell.line);
+    assert!(!shell.line.contains("after their timeout move to the background"), "{}", shell.line);
     assert!(!shell.line.contains("Background commands return immediately"), "{}", shell.line);
     assert!(shell.line.contains("A result without shellID is final"), "{}", shell.line);
     assert!(shell.line.contains("there are no separate stdout or stderr fields"), "{}", shell.line);
@@ -226,19 +249,41 @@ async fn full_codemode_end_to_end() {
     assert!(read.line.contains("An image or PDF is attached to the execute result even if the program doesn't return it."), "{}", read.line);
     assert!(!read.line.contains("Each text line is prefixed"), "{}", read.line);
     let read_tool = selected.snapshot.codemode_tool("read").unwrap();
-    assert_eq!(read_tool.definition(&DefinitionContext::default()).description, oc_tools::tools::code_mode::READ_DESCRIPTION);
-    assert!(read_tool.options().pinned);
-    assert!(!selected.snapshot.codemode_tool("websearch").unwrap().options().pinned);
-    assert_eq!(selected.snapshot.codemode_tool("edit").unwrap().options().permission.as_deref(), Some("edit"));
+    assert_eq!(read_tool.codemode_definition().unwrap().description, oc_tools::tools::code_mode::READ_DESCRIPTION);
+    assert!(read_tool.options().pinned && read_tool.options().idempotent);
+    let websearch = selected.snapshot.codemode_tool("websearch").unwrap().options();
+    assert!(websearch.pinned && websearch.idempotent);
+    let edit = selected.snapshot.codemode_tool("edit").unwrap();
+    assert_eq!(edit.options().permission.as_deref(), Some("edit"));
+    assert_eq!(edit.codemode_definition().unwrap().description, oc_tools::tools::code_mode::EDIT_DESCRIPTION);
+    let write = pinned.iter().find(|l| l.path == "write").unwrap();
+    assert!(write.line.contains(oc_tools::tools::code_mode::WRITE_DESCRIPTION), "{}", write.line);
+
+    // With execute denied, the flag changes nothing the model sees: every tool is direct, as registered.
+    let s = session(&noexec).await;
+    let selected = engine.select(&s.id).await.unwrap();
+    assert!(!selected.snapshot.full && !selected.snapshot.execute_enabled);
+    let direct: Vec<&str> = selected.snapshot.direct.iter().map(|(n, _)| n.as_str()).collect();
+    for name in ["shell", "read", "edit", "write", "grep", "glob", "webfetch"] {
+        assert!(direct.contains(&name), "{name} is not direct: {direct:?}");
+    }
+    assert_eq!(
+        selected.snapshot.direct_tool("read").unwrap().definition(&DefinitionContext::default()).description,
+        oc_tools::tools::read::DESCRIPTION
+    );
+    let shell_inputs = selected.snapshot.direct_tool("shell").unwrap().definition(&DefinitionContext::default()).input_schema;
+    assert!(shell_inputs["properties"].get("timeout").is_some() && shell_inputs["properties"].get("background").is_some());
 
     // Without the flag (off, or left to `all_flags`, or unset) nothing moves.
     for dir in [&off, &default] {
         let s = session(dir).await;
         let selected = engine.select(&s.id).await.unwrap();
         let direct: Vec<&str> = selected.snapshot.direct.iter().map(|(n, _)| n.as_str()).collect();
-        for name in ["shell", "read", "edit", "write", "patch", "grep", "glob", "webfetch"] {
+        // The model policy has already hidden `patch` from this model, which edits with `edit` and `write`.
+        for name in ["shell", "read", "edit", "write", "grep", "glob", "webfetch"] {
             assert!(direct.contains(&name), "{name} is not direct: {direct:?}");
         }
+        assert!(!direct.contains(&"patch"), "{direct:?}");
         let paths: Vec<String> = listings(&selected.snapshot).into_iter().map(|l| l.path).filter(|p| !p.contains('.')).collect();
         // The media tools are Code Mode tools since 2.4.3 (#66465), with or without the flag.
         assert_eq!(paths, ["generate_image", "generate_video", "hold"]);
@@ -246,6 +291,11 @@ async fn full_codemode_end_to_end() {
             selected.snapshot.direct_tool("read").unwrap().definition(&DefinitionContext::default()).description,
             oc_tools::tools::read::DESCRIPTION
         );
+        // codemode-execute-options.test.ts "has only code without full_codemode".
+        assert!(!selected.snapshot.full);
+        let execute = oc_core::codemode::execute_definition(&selected.snapshot).unwrap();
+        assert_eq!(execute.input_schema["properties"].as_object().unwrap().keys().collect::<Vec<_>>(), ["code"]);
+        assert_eq!(execute.description, oc_codemode::execute_tool::DESCRIPTION);
     }
 
     // A shell and a read through Code Mode: parallel shells, each with the Code Mode default timeout.
@@ -322,14 +372,22 @@ async fn full_codemode_end_to_end() {
     assert_eq!(completed_text(tool_part(&app, &id, "call_off")), "result: done");
     assert!(app.jobs.pending_background().is_empty());
 
-    // A slow script (a session-wide background request, then the 10 s limit) returns a receipt, then wakes its
-    // session with the result.
-    for by_request in [true, false] {
-        let call = if by_request { "call_requested" } else { "call_slow" };
+    // A slow script (a session-wide background request, its own `timeout`, or `background: true`) returns a receipt,
+    // then wakes its session with the result (codemode-execute-options.test.ts).
+    for case in ["requested", "timeout", "background"] {
+        let call = format!("call_{case}");
+        let call = call.as_str();
+        let by_request = case == "requested";
         let requests = mock.requests.lock().len();
+        let mut input = script.clone();
+        match case {
+            "timeout" => input["timeout"] = json!(150),
+            "background" => input["background"] = json!(true),
+            _ => {}
+        }
         let id = launch(
             on.clone(),
-            vec![tool_call(call, "execute", script.clone()), text("Finished the step"), text("Received the result")],
+            vec![tool_call(call, "execute", input), text("Finished the step"), text("Received the result")],
         )
         .await;
         started.recv().await.unwrap();
@@ -346,10 +404,16 @@ async fn full_codemode_end_to_end() {
         assert!(job.starts_with("cm_"), "{job}");
         assert_eq!(pending[0]["status"], json!("running"));
         assert_eq!(pending[0]["recovery"], json!({ "kind": "codemode", "sessionID": id, "jobID": job }));
-        assert_eq!(
-            completed_text(tool_part(&app, &id, call)),
-            format!("Script {job} is still running; its result will arrive in this session.")
-        );
+        let receipt = match case {
+            "background" => format!(
+                "Script {job} started in the background. Its result will arrive as a <background-result> message, even after you end your turn."
+            ),
+            _ => format!(
+                "Script {job} is still running after {} and moved to the background. Its result will arrive as a <background-result> message, even after you end your turn. Do other work or end your turn; don't poll or run it again.",
+                if case == "timeout" { "0.15 seconds" } else { "2 minutes" }
+            ),
+        };
+        assert_eq!(completed_text(tool_part(&app, &id, call)), receipt);
         let listed = app.jobs.background_jobs();
         assert_eq!(listed.len(), 1);
         assert_eq!((listed[0].kind(), listed[0].title.as_deref(), listed[0].session_id()), ("codemode", Some("Code Mode script"), id.as_str()));
@@ -377,10 +441,9 @@ async fn full_codemode_end_to_end() {
     let png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=";
     std::fs::write(on.join("pixel.png"), base64::engine::general_purpose::STANDARD.decode(png).unwrap()).unwrap();
     let requests = mock.requests.lock().len();
-    let media = json!({ "code": "await tools.hold({}); await tools.read({ path: \"pixel.png\" }); return \"done\"" });
+    let media = json!({ "code": "await tools.hold({}); await tools.read({ path: \"pixel.png\" }); return \"done\"", "background": true });
     let id = launch(on.clone(), vec![tool_call("call_media", "execute", media), text("Finished the step"), text("Received the result")]).await;
     started.recv().await.unwrap();
-    assert_eq!(app.jobs.background_all(&id, None).len(), 1);
     wait_until("the receipt step", || mock.requests.lock().len() >= requests + 2).await;
     idle(&app, &id).await;
     release.add_permits(1);
@@ -402,6 +465,24 @@ async fn full_codemode_end_to_end() {
     assert!(saved.starts_with(oc_tools::tool_output::directory(&app.global.data)), "{text}");
     assert_eq!(saved.extension().and_then(|e| e.to_str()), Some("png"));
     assert_eq!(base64::engine::general_purpose::STANDARD.encode(std::fs::read(saved).unwrap()), png);
+
+    // codemode-execute-options.test.ts "a background call with bad syntax or invalid input fails on this call and
+    // starts no job".
+    for (n, input) in [
+        json!({ "code": "return (", "background": true }),
+        json!({ "code": "   ", "background": true }),
+        json!({ "code": "return 1", "timeout": -1, "background": true }),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let call = format!("call_bad_{n}");
+        let id = launch(on.clone(), vec![tool_call(&call, "execute", input), self::text("Finished the step")]).await;
+        idle(&app, &id).await;
+        let part = format!("{:?}", tool_part(&app, &id, &call));
+        assert!(!part.contains("started in the background"), "{part}");
+        assert!(app.jobs.pending_background().is_empty());
+    }
 
     std::fs::remove_dir_all(&root).ok();
 }

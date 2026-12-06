@@ -1163,38 +1163,42 @@ impl crate::websearch::WebSearchStore for NullStore {
     }
 }
 
-/// tool-shell.test.ts (2.3.1, #64284/#64335): with `full_codemode`, `tools.shell` waits 10 minutes by default, takes
-/// no `background`, and a shorter timeout still moves the command to the background.
+/// tool-shell.test.ts (2.4.5): with `full_codemode`, `tools.shell` takes no `timeout` or `background` ("drops a timeout
+/// a Code Mode shell call still passes and runs the command"): the command runs until it exits. The same tool called
+/// directly (an agent without `execute`) keeps the direct input and its 2-minute default.
 #[cfg(unix)]
 #[tokio::test]
-async fn code_mode_shell_has_the_long_default_and_no_background() {
+async fn code_mode_shell_has_no_timeout_or_background() {
     let dir = tempfile::tempdir().unwrap();
     let host = Arc::new(MockHost::default());
     let mut ctx = context(dir.path(), host.clone());
     ctx.config = Arc::new(ToolConfig { shell: Some("/bin/sh".into()), ..ToolConfig::default() });
     let service = crate::shell::service::ShellService::new(dir.path().join(".data"), None);
     let shell: Arc<dyn Tool> = Arc::new(tools::shell::ShellTool::new(service.clone()));
-    let tool = tools::code_mode::variant(&shell).unwrap();
+    let tool = tools::code_mode::variant(&shell, Some("sh")).unwrap();
     let options = tool.options();
-    assert!(options.codemode && options.pinned);
-    let ok = run(tool.as_ref(), json!({"command": "printf body; exit 7"}), ctx.clone()).await.unwrap();
+    assert!(options.codemode && options.pinned && !options.idempotent);
+    // The direct definition stays the registered one; Code Mode lists its own.
+    assert_eq!(tool.definition(&DefinitionContext::default()), shell.definition(&DefinitionContext::default()));
+    let listed = tool.codemode_definition().unwrap();
+    assert!(listed.description.contains("Commands run until they exit."), "{}", listed.description);
+    let mut code_ctx = ctx.clone();
+    code_ctx.codemode = true;
+    let ok = run(tool.as_ref(), json!({"command": "printf body; exit 7"}), code_ctx.clone()).await.unwrap();
     let output = ok.output.unwrap();
     assert_eq!((output["output"].clone(), output["exitCode"].clone()), (json!("body"), json!(7)));
-    let ok = run(tool.as_ref(), json!({"command": "printf started; sleep 1; printf ' done'", "timeout": 10}), ctx.clone()).await.unwrap();
+    // A timeout the call still passes is dropped: the command finishes instead of moving to the background.
+    let ok = run(tool.as_ref(), json!({"command": "sleep 0.3; printf done", "timeout": 10}), code_ctx.clone()).await.unwrap();
     let output = ok.output.unwrap();
-    assert!(output["output"].as_str().unwrap().contains("did not finish within its timeout of 0.01 seconds"), "{output}");
-    assert!(output["shellID"].as_str().unwrap().starts_with("sh_"), "{output}");
-    assert_eq!(output["exitCode"], json!(null));
-    let ok = run(tool.as_ref(), json!({"command": "printf zero", "timeout": 0}), ctx.clone()).await.unwrap();
-    assert_eq!(ok.output.unwrap()["output"], json!("zero"));
-    assert_eq!(*host.shell_timeouts.lock(), [600_000, 10, 600_000]);
-    // A `background` key is not part of the input: the command runs in the foreground.
-    let ok = run(tool.as_ref(), json!({"command": "printf fore", "background": true}), ctx.clone()).await.unwrap();
+    assert_eq!(output["output"], json!("done"), "{output}");
+    assert!(output.get("shellID").is_none(), "{output}");
+    // A `background` key is not part of the input either: the command runs in the foreground.
+    let ok = run(tool.as_ref(), json!({"command": "printf fore", "background": true}), code_ctx.clone()).await.unwrap();
     let output = ok.output.unwrap();
     assert_eq!(output.as_object().unwrap().keys().collect::<Vec<_>>(), ["exitCode", "wallTimeSeconds", "output"]);
     assert_eq!(output["output"], json!("fore"));
-    assert_eq!(host.shell_timeouts.lock().last(), Some(&600_000));
-    // Without the flag the direct tool keeps its 2-minute default.
-    run(shell.as_ref(), json!({"command": "printf direct"}), ctx.clone()).await.unwrap();
+    assert_eq!(*host.shell_timeouts.lock(), [0, 0, 0]);
+    // Called directly, the same tool keeps the direct 2-minute default.
+    run(tool.as_ref(), json!({"command": "printf direct"}), ctx.clone()).await.unwrap();
     assert_eq!(host.shell_timeouts.lock().last(), Some(&120_000));
 }

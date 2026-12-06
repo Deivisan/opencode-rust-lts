@@ -1193,7 +1193,7 @@ impl Tool for WatchTool {
     }
 
     fn options(&self) -> ToolOptions {
-        ToolOptions { namespace: Some(NAMESPACE.into()), permission: None, codemode: true, pinned: self.kind == Kind::Watch }
+        ToolOptions { namespace: Some(NAMESPACE.into()), codemode: true, pinned: self.kind == Kind::Watch, ..ToolOptions::default() }
     }
 
     fn definition(&self, _ctx: &DefinitionContext) -> ToolDefinition {

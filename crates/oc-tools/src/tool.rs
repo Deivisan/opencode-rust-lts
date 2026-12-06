@@ -23,6 +23,9 @@ pub struct ToolOptions {
     pub codemode: bool,
     /// Always shown in the CodeMode catalog.
     pub pinned: bool,
+    /// `codemode: { idempotent: true }` (2.4.5): safe to run again, as a resumed program would. Plugins see it in
+    /// `tool.list`; nothing here suspends a program, so nothing else reads it.
+    pub idempotent: bool,
 }
 
 impl ToolOptions {

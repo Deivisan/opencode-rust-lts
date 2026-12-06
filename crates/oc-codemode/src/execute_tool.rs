@@ -23,6 +23,61 @@ pub const DESCRIPTION: &str = concat!(
     "Await every call whose completion matters; pending calls are interrupted when execution ends. Run independent calls concurrently with `Promise.allSettled`."
 );
 
+/// The description with `full_codemode` (2.4.5): the runtime also has Bun's file APIs, a script runs as a job that
+/// moves to the background after its timeout, and input blocks are described (`description(true)`).
+pub const FULL_DESCRIPTION: &str = concat!(
+    "Run JavaScript in a confined Code Mode runtime to work with files and data, script tool calls and HTTP requests, and compose their results.\n",
+    "Write plain JavaScript and send it exactly as written: no code fence, and no JSON or other wrapper around it.\n",
+    "Each call is a fresh program; nothing carries over from earlier calls.\n",
+    "`fetch` is available for HTTP requests, and Bun's file APIs (`Bun.file`, `Bun.write`, `Bun.Glob`) for files, in place of Node's `fs`. Imports and timers are unavailable: there is no `setTimeout` or sleep. All other external access goes through `tools`.\n",
+    "Inside `execute`, the only callable tools are those explicitly listed in the Code Mode catalog instructions or returned by the `search` function. Ignore tools shown outside the Code Mode catalog. They are not available in the Code Mode runtime.\n",
+    "Call tools through `tools` using only exact paths and signatures from the catalog. Do not infer or normalize tool names; preserve bracket notation such as `tools.<namespace>[\"tool-name\"](input)`.\n",
+    "Prefer an explicit `return`; if omitted, the final top-level expression becomes the result.\n",
+    "Await every call whose completion matters; pending calls are interrupted when execution ends. Run independent calls concurrently with `Promise.allSettled`.\n",
+    "A script still running after its timeout (2 minutes by default) moves to the background and keeps running; with `background: true` it starts there. Its result arrives later as a <background-result> message that wakes this session, even after your turn ends. Meanwhile, do other work or end your turn. Don't poll, sleep, or run it again.\n",
+    "Put multi-line text in an input block and read it as `inputs.<name>`; nothing in it needs escaping. Pick a tag that doesn't appear in the text. To end the text with a newline, leave an empty line before the closing tag.\n",
+    "// @input: readme <<'END'\n",
+    "Run `npm run ${task}` from C:\\work\\app\n",
+    "END\n",
+    "await tools.write({ path: \"README.md\", content: inputs.readme })\n",
+    "A multi-line command works the same way: `tools.shell({ command: inputs.cmd })`."
+);
+
+/// The model-facing description: [`FULL_DESCRIPTION`] with `full_codemode`, else [`DESCRIPTION`].
+pub fn description(full: bool) -> &'static str {
+    if full { FULL_DESCRIPTION } else { DESCRIPTION }
+}
+
+/// The default wait of a full Code Mode script before it moves to the background (`BLOCK_TIMEOUT`, 2 minutes).
+pub const BLOCK_TIMEOUT_MS: u64 = 2 * 60 * 1_000;
+
+/// `FullInput` (2.4.5): `CodeMode.Input` with the shell tool's `timeout` (a positive integer, in ms) and `background`,
+/// only with `full_codemode`, where every script runs as a job.
+pub fn full_input_schema() -> Json {
+    json!({
+        "type": "object",
+        "properties": {
+            "code": { "type": "string" },
+            "timeout": {
+                "type": "integer",
+                "exclusiveMinimum": 0,
+                "description": format!("Optional time in milliseconds to wait for the script before moving it to the background (default {BLOCK_TIMEOUT_MS}). The script keeps running in the background after that; it is never stopped. With `background: true` the call returns immediately instead.")
+            },
+            "background": {
+                "type": "boolean",
+                "description": "Start the script in the background and return its job ID at once, for work you don't need to wait on."
+            }
+        },
+        "required": ["code"],
+        "additionalProperties": false
+    })
+}
+
+/// The input schema: [`full_input_schema`] with `full_codemode`, else [`input_schema`].
+pub fn input_schema_for(full: bool) -> Json {
+    if full { full_input_schema() } else { input_schema() }
+}
+
 /// `{ code: string }` (`CodeMode.Input`).
 pub fn input_schema() -> Json {
     json!({
@@ -258,7 +313,7 @@ pub fn display_input(input: Option<&Json>) -> Option<Map<String, Json>> {
 }
 
 /// `String(value)` for what a fetch `init.method` may hold.
-fn js_string(value: &HostValue) -> String {
+pub fn js_string(value: &HostValue) -> String {
     match value {
         HostValue::Undefined => "undefined".into(),
         HostValue::Null => "null".into(),
@@ -363,6 +418,11 @@ impl ProgressRows {
             )),
             _ => None,
         }
+    }
+    /// `extension.before` for a call the host shows under a tool name of its own (Code Mode's `Bun` calls show as the
+    /// file tool they stand in for).
+    pub fn extension_row(&self, id: u64, tool: String, input: Map<String, Json>) -> Vec<ExecuteCall> {
+        self.start(id, ExecuteCall { tool, status: CallStatus::Running, input: Some(input) })
     }
     pub fn rows(&self) -> Vec<ExecuteCall> {
         self.inner.lock().unwrap().0.clone()

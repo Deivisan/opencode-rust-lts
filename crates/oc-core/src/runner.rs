@@ -73,6 +73,11 @@ pub struct Selected {
     pub sources: Arc<Vec<Source>>,
     pub skills: Vec<oc_config::sources::Skill>,
     pub mcp: Arc<oc_mcp::manager::McpManager>,
+    /// Web search is unavailable for this request (the model policy hid `websearch`).
+    pub websearch_disabled: bool,
+    /// The model the session selected before any hook routed it (`id`, `modelID`), when one could be found: what
+    /// the tool policy read.
+    pub policy_model: Option<(String, String)>,
 }
 
 #[derive(Clone)]
@@ -90,19 +95,24 @@ pub struct Loaded {
     pub policy_model: (String, String),
 }
 
-/// `modelTools({model, websearch})` (`tool/model-policy.ts`, 2.4.1 #64515): the built-in tools hidden for a request
-/// with `model`: `edit` and `write` for GPT-5+, which edits with `patch`, `patch` for every other model, and
-/// `websearch` while web search is unavailable. (`full_codemode` also hides `glob`, `grep` and `webfetch`, which ocd
-/// leaves unregistered under that flag.)
-pub fn model_hidden_tools(model: &oc_ai::catalog::types::ModelInfo, websearch_disabled: bool) -> Vec<&'static str> {
+/// `modelTools({model, websearch, fullCodeMode})` (`tool/model-policy.ts`, 2.4.1 #64515, 2.4.5): the built-in tools
+/// hidden for a request with `model`: `edit` and `write` for GPT-5+, which edits with `patch`, `patch` for every other
+/// model, `websearch` while web search is unavailable, and `glob`, `grep` and `webfetch` where full Code Mode applies
+/// (programs search and fetch through shell and their `fetch` global).
+pub fn model_hidden_tools(model: Option<(&str, &str)>, websearch_disabled: bool, full_codemode: bool) -> Vec<&'static str> {
     let mut hidden = Vec::new();
     if websearch_disabled {
         hidden.push("websearch");
     }
-    if oc_tools::tools::patch::uses_patch(&model.id, &model.model_id) {
-        hidden.extend(["edit", "write"]);
-    } else {
-        hidden.push("patch");
+    if full_codemode {
+        hidden.extend(oc_tools::tools::code_mode::HIDDEN);
+    }
+    if let Some((id, model_id)) = model {
+        if oc_tools::tools::patch::uses_patch(id, model_id) {
+            hidden.extend(["edit", "write"]);
+        } else {
+            hidden.push("patch");
+        }
     }
     hidden
 }
@@ -612,7 +622,18 @@ impl Engine {
         let registry = self.artifact_registry(&location, self.base_registry(&location, &mcp).await).await;
         let registry = self.post_registry(&location.key, self.app.plugins.tools(&location.key, registry).await);
         let registry = crate::automation::tools::confine(registry, &session.location);
-        let snapshot = registry.snapshot(&permissions);
+        let mut snapshot = registry.snapshot(&permissions);
+        // `mode.full`: the flag, and Code Mode available to this agent.
+        snapshot.full = full_codemode(&location.entries) && snapshot.execute_enabled;
+        // `modelTools` (`tool/model-policy.ts`): the tools the session's model doesn't get leave the snapshot before
+        // the catalog is built, so they are neither offered, listed, counted nor run. The policy reads the model the
+        // session selected, before a hook routes it (Copilot Auto keeps `edit` and `write` whatever model it picks). An
+        // agent that can't run `execute` (such as explore) keeps every tool direct and gets the flag-off policy.
+        let websearch_disabled = self.websearch_disabled(&location).await;
+        let policy_model = self.policy_model(&session, &agent, &location).await;
+        let hidden = model_hidden_tools(policy_model.as_ref().map(|(a, b)| (a.as_str(), b.as_str())), websearch_disabled, snapshot.full);
+        snapshot.direct.retain(|(name, _)| !hidden.contains(&name.as_str()));
+        snapshot.codemode.retain(|(name, _)| !hidden.contains(&name.as_str()));
         let skills = self.app.plugins.skills(&location, &self.app.global, &self.app.version).await;
         let mut sources = self.sources(&session, &location, &permissions, &skills)?;
         // MCP guidance comes first ("most to least shared").
@@ -624,7 +645,40 @@ impl Engine {
         sources.insert(0, crate::codemode::instruction_source(&snapshot));
         // Last: it changes whenever the user switches agents, so the sources above stay cached.
         sources.push(instructions::agent_source(&agent));
-        Ok(Selected { session, location, agents, agent, permissions, snapshot, sources: Arc::new(sources), skills, mcp })
+        Ok(Selected {
+            session,
+            location,
+            agents,
+            agent,
+            permissions,
+            snapshot,
+            sources: Arc::new(sources),
+            skills,
+            mcp,
+            websearch_disabled,
+            policy_model,
+        })
+    }
+
+    /// The model the tool policy reads: the one the session selected (its own, its agent's, the configured one or a
+    /// fallback), else `Model.Info.default` of the session's or agent's model reference.
+    async fn policy_model(&self, session: &SessionInfo, agent: &Agent, location: &Location) -> Option<(String, String)> {
+        let catalog = self.models.catalog_at(&location.entries, Some(&location.key)).await.ok();
+        let selected = catalog.as_ref().and_then(|catalog| {
+            let config_model = oc_config::fold::model(&location.entries).map(|m| ModelRef {
+                id: m.model.clone(),
+                provider_id: m.provider_id.clone(),
+                variant: m.variant.clone(),
+            });
+            let session_model = session.model.clone().or_else(|| agent_model(catalog, agent));
+            let fallbacks = crate::models::Fallbacks::of(&self.app.db, &session.id);
+            crate::models::selected_model(catalog, session_model.as_ref(), config_model.as_ref(), &fallbacks)
+                .and_then(|r| catalog.model(&r.provider_id, &r.id).cloned())
+        });
+        match selected {
+            Some(model) => Some((model.id.clone(), model.model_id.clone())),
+            None => session.model.as_ref().or(agent.model.as_ref()).map(|r| (r.id.clone(), r.id.clone())),
+        }
     }
 
     /// The tools the `post` built-in plugins register after the configured plugins' transforms: the
@@ -685,12 +739,17 @@ impl Engine {
             }
         }
         // `experimental.full_codemode` (off in releases unless turned on): shell, read, edit, write, patch and
-        // websearch register as Code Mode tools, and grep, glob and webfetch don't register at all.
+        // websearch register as Code Mode tools. The model policy hides grep, glob and webfetch where Code Mode
+        // applies (`modelTools`); an agent that can't run `execute` keeps them.
         if full_codemode(&location.entries) {
-            for (id, tool) in registry.list() {
-                if oc_tools::tools::code_mode::HIDDEN.contains(&id.as_str()) && tool.options().namespace.is_none() {
-                    registry.remove(&id);
-                } else if let Some(variant) = oc_tools::tools::code_mode::variant(&tool) {
+            let shell = oc_tools::shell::select::resolve(
+                oc_tools::shell::select::Priority::Compat,
+                oc_config::fold::shell(&location.entries),
+                Some(&self.app.global.bin),
+            );
+            let shell = oc_tools::shell::select::name(&shell);
+            for (_, tool) in registry.list() {
+                if let Some(variant) = oc_tools::tools::code_mode::variant(&tool, Some(&shell)) {
                     let _ = registry.add(variant);
                 }
             }
@@ -724,6 +783,10 @@ impl Engine {
                 input_schema: t.input_schema.clone(),
                 output_schema: t.output_schema.clone(),
                 codemode: t.codemode != Some(false),
+                // MCP only defines `idempotentHint` for tools that write; a read-only tool is safe to repeat too.
+                idempotent: ["readOnlyHint", "idempotentHint"]
+                    .iter()
+                    .any(|key| t.raw.get("annotations").and_then(|a| a.get(*key)) == Some(&serde_json::Value::Bool(true))),
             })));
         }
         registry
@@ -817,27 +880,23 @@ impl Engine {
         let messages = history_for_runner(&self.app.bus, &sel.session.id, &resolved.model_ref())?;
         let rendered = crate::instruction_state::initial_keyed(&self.app.bus, &sel.session.id, &sel.sources)?;
         let initial = crate::instructions::join(&rendered);
-        let websearch_disabled = self.websearch_disabled(&sel).await;
+        // `select` applied the model policy; without a model it could find, the request's model stands in.
+        let websearch_disabled = sel.websearch_disabled;
+        let policy_model = sel.policy_model.clone().unwrap_or_else(|| (resolved.model.id.clone(), resolved.model.model_id.clone()));
         let mut sel = sel;
-        // `modelTools` (`tool/model-policy.ts`, 2.4.1): the tools the session's model doesn't get leave the request's
-        // snapshot, so they are neither offered, counted nor run. The policy reads the model the session selected,
-        // before a hook routes it (Copilot Auto keeps `edit` and `write` whatever model it picks).
-        let fallbacks = crate::models::Fallbacks::of(&self.app.db, &sel.session.id);
-        let selected = crate::models::selected_model(&catalog, session_model.as_ref(), config_model.as_ref(), &fallbacks)
-            .and_then(|r| catalog.model(&r.provider_id, &r.id).cloned());
-        let policy = selected.as_ref().unwrap_or(&resolved.model);
-        let hidden = model_hidden_tools(policy, websearch_disabled);
-        let policy_model = (policy.id.clone(), policy.model_id.clone());
-        sel.snapshot.direct.retain(|(name, _)| !hidden.contains(&name.as_str()));
-        sel.snapshot.codemode.retain(|(name, _)| !hidden.contains(&name.as_str()));
+        if sel.policy_model.is_none() {
+            let hidden = model_hidden_tools(Some((&policy_model.0, &policy_model.1)), websearch_disabled, sel.snapshot.full);
+            sel.snapshot.direct.retain(|(name, _)| !hidden.contains(&name.as_str()));
+            sel.snapshot.codemode.retain(|(name, _)| !hidden.contains(&name.as_str()));
+        }
         Ok(Loaded { sel, resolved, messages, initial, rendered, websearch_disabled, policy_model })
     }
 
     /// `opencode.tool.websearch`'s hook: `websearch.default()` fails with `WebSearch.Disabled`, or there are no
     /// providers (policy can remove every one, and the model shouldn't be offered a tool that can't search).
-    async fn websearch_disabled(&self, sel: &Selected) -> bool {
-        let Some(websearch) = self.app.plugins.websearch_for(&sel.location.key) else { return false };
-        if let Some(selection) = crate::plugins::config_websearch_selection(&sel.location.entries) {
+    async fn websearch_disabled(&self, location: &Location) -> bool {
+        let Some(websearch) = self.app.plugins.websearch_for(&location.key) else { return false };
+        if let Some(selection) = crate::plugins::config_websearch_selection(&location.entries) {
             websearch.set_config_selection(Some(selection));
         }
         matches!(websearch.default_provider().await, Err(oc_tools::websearch::WebSearchError::Disabled))
@@ -1668,6 +1727,8 @@ impl Engine {
             namespaces: env.registry.namespaces().to_vec(),
             execute_enabled: true,
             registered: env.registry.list(),
+            // Automation code runs with full Code Mode's globals when the flag is on (2.4.5).
+            full: full_codemode(&env.location.entries),
         };
         let host: Arc<dyn oc_tools::ToolHost> = Arc::new(crate::host::CoreHost {
             app: self.app.clone(),
@@ -1831,13 +1892,25 @@ impl ToolRunner for LocalTools {
                             let execute: crate::codemode_job::Execute = Box::new(move |ctx| {
                                 Box::pin(async move { oc_tools::registry::execute_tool(tool.as_ref(), &id, input, ctx, hooks.as_ref()).await })
                             });
-                            crate::codemode_job::run(self.engine.app.clone(), job, ctx, output, execute).await
+                            let options = crate::codemode_job::Options::default();
+                            crate::codemode_job::run(self.engine.app.clone(), job, ctx, output, options, execute).await
                         } else {
                             oc_tools::registry::execute_tool(tool.as_ref(), &id, input, ctx, hooks.as_ref()).await
                         }
                     } else if real == oc_codemode::execute_tool::NAME && execute_enabled {
                         let tool = crate::codemode::ExecuteTool(self.snapshot.clone(), hooks.clone(), self.full_codemode);
-                        if self.full_codemode {
+                        // Decoded as the tool will and prepared before a job starts, so bad code or invalid input fails
+                        // on this call and starts no job (2.4.5).
+                        let prepared = || {
+                            oc_tools::Tool::validate(&tool, &input).is_empty()
+                                && input
+                                    .get("code")
+                                    .and_then(serde_json::Value::as_str)
+                                    .is_some_and(|code| oc_codemode::input_blocks::prepare(code).is_ok())
+                        };
+                        if self.full_codemode && prepared() {
+                            let options =
+                                if self.snapshot.full { crate::codemode_job::Options::of(&input) } else { Default::default() };
                             // `CodeModeJob.Current`: only a session drain hands a slow script to the background.
                             let id = crate::codemode_job::id();
                             let mut ctx = ctx;
@@ -1847,7 +1920,7 @@ impl ToolRunner for LocalTools {
                             let execute: crate::codemode_job::Execute = Box::new(move |ctx| {
                                 Box::pin(async move { oc_tools::registry::execute_tool(&tool, &real, input, ctx, hooks.as_ref()).await })
                             });
-                            crate::codemode_job::run(self.engine.app.clone(), id, ctx, output, execute).await
+                            crate::codemode_job::run(self.engine.app.clone(), id, ctx, output, options, execute).await
                         } else {
                             oc_tools::registry::execute_tool(&tool, &real, input, ctx, hooks.as_ref()).await
                         }

@@ -105,7 +105,8 @@ impl Tool for ArtifactTool {
     }
 
     fn options(&self) -> ToolOptions {
-        ToolOptions { namespace: Some("opencode".into()), permission: None, codemode: true, pinned: false }
+        // `artifact_read` is safe to repeat (2.4.5).
+        ToolOptions { namespace: Some("opencode".into()), codemode: true, idempotent: self.kind == Kind::Read, ..ToolOptions::default() }
     }
 
     fn definition(&self, _ctx: &DefinitionContext) -> ToolDefinition {

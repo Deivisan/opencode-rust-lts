@@ -28,7 +28,12 @@ pub fn execute_definition(snapshot: &Snapshot) -> Option<ToolDefinition> {
         return None;
     }
     Some(
-        ToolDefinition::new(execute_tool::NAME, execute_tool::DESCRIPTION, execute_tool::input_schema())
+        // Full Code Mode (2.4.5) describes its file APIs and takes `timeout` and `background`.
+        ToolDefinition::new(
+            execute_tool::NAME,
+            execute_tool::description(snapshot.full),
+            execute_tool::input_schema_for(snapshot.full),
+        )
             .with_freeform(Some(oc_schema::Freeform::text().with_field("code")))
             .with_output(Some(output_schema())),
     )
@@ -155,7 +160,13 @@ fn entries(snapshot: &Snapshot) -> Vec<ToolEntry> {
 
 type FetchChecks = (oc_codemode::web::Authorize, oc_codemode::web::CheckRedirect, oc_codemode::web::ApiAuthorize);
 
-fn runtime(snapshot: &Snapshot, host: Arc<dyn Host>, checks: Option<FetchChecks>, path: Option<String>) -> CodeMode {
+fn runtime(
+    snapshot: &Snapshot,
+    host: Arc<dyn Host>,
+    checks: Option<FetchChecks>,
+    path: Option<String>,
+    bun: Option<&Arc<crate::codemode_bun::BunHost>>,
+) -> CodeMode {
     let (authorize, redirect, api) = match checks {
         Some((authorize, redirect, api)) => (Some(authorize), Some(redirect), Some(api)),
         None => (None, None, None),
@@ -167,6 +178,8 @@ fn runtime(snapshot: &Snapshot, host: Arc<dyn Host>, checks: Option<FetchChecks>
     // `codemode/path.ts` (2.3.1 #64476): with `full_codemode`, the host's `path` module, `resolve` and `relative`
     // starting from the session's directory. Its calls show no progress rows (only `fetch`'s do).
     extensions.extend(path.map(oc_codemode::path::extension));
+    // `codemode/bun.ts` (2.4.5): with `full_codemode`, Bun's file APIs over the session's files.
+    extensions.extend(bun.map(crate::codemode_bun::extension));
     CodeMode::new(entries(snapshot), host, extensions, ExecutionLimits::default())
         .expect("CodeMode tool names are validated at registration")
 }
@@ -282,7 +295,7 @@ pub fn catalog_inventory(snapshot: &Snapshot) -> Vec<catalog::CatalogEntry> {
         .collect();
     let namespaces: Vec<(String, Option<String>)> =
         snapshot.namespaces.iter().map(|n| (n.name.clone(), Some(n.description.clone()))).collect();
-    let descriptions = runtime(snapshot, Arc::new(CatalogOnly), None, None).catalog();
+    let descriptions = runtime(snapshot, Arc::new(CatalogOnly), None, None, None).catalog();
     catalog::inventory(&descriptions, &namespaces, &pinned)
 }
 
@@ -358,6 +371,8 @@ struct ExecuteHost {
     diffs: Arc<Mutex<crate::codemode_diffs::Diffs>>,
     stop: Stopper,
     this: std::sync::Weak<ExecuteHost>,
+    /// The `Bun` global's side of the run, with `full_codemode`.
+    bun: std::sync::OnceLock<Arc<crate::codemode_bun::BunHost>>,
 }
 
 impl ExecuteHost {
@@ -535,6 +550,15 @@ impl Host for ExecuteHost {
     }
 
     fn extension_before(&self, call: &ExtensionInvocation) -> BoxFuture<'static, Result<(), HostValue>> {
+        // A Bun call shows as the file tool it stands in for (2.4.5).
+        if call.extension == "bun" {
+            if let Some(bun) = self.bun.get() {
+                let (tool, input) = crate::codemode_bun::display(bun, &call.name, &call.args);
+                self.rows.extension_row(call.id, tool, input);
+                self.record(true);
+            }
+            return Box::pin(async { Ok(()) });
+        }
         self.record(self.rows.extension_started(call).is_some());
         Box::pin(async { Ok(()) })
     }
@@ -611,13 +635,30 @@ pub async fn execute_in(
         diffs: Arc::new(Mutex::new(crate::codemode_diffs::Diffs::default())),
         stop: stop.clone(),
         this: this.clone(),
+        bun: std::sync::OnceLock::new(),
+    });
+    // Full Code Mode's `Bun` global writes through the session's files and records its changes with the tools'.
+    let bun = path.is_some().then(|| {
+        let (decline, record) = (stop.clone(), Arc::downgrade(&host));
+        let bun = crate::codemode_bun::BunHost::new(
+            ctx.clone(),
+            Box::new(move |error| decline.stop(error)),
+            Box::new(move |change| {
+                if let Some(host) = record.upgrade() {
+                    host.diffs.lock().unwrap().record(change);
+                    host.record(true);
+                }
+            }),
+        );
+        let _ = host.bun.set(bun.clone());
+        bun
     });
     let checks = (
         fetch_authorize(ctx.clone(), stop.clone()),
         fetch_redirect_check(ctx.clone()),
         opencode_authorize(ctx.clone(), stop.clone()),
     );
-    let runtime = runtime(snapshot, host.clone(), Some(checks), path);
+    let runtime = runtime(snapshot, host.clone(), Some(checks), path, bun.as_ref());
     let cancel = ctx.cancel.clone();
     // The program's calls stop showing on this call's row once it ends, however it ends.
     struct Unnest(Arc<ExecuteHost>);
@@ -773,8 +814,19 @@ pub async fn check(
         Some(unattended_authorize(fetch_authorize(execution.clone(), stop.clone()), unattended.clone())),
         Some(unattended_redirect(fetch_redirect_check(execution.clone()), unattended.clone())),
         None,
-        Some(unattended_api(opencode_authorize(execution, stop), unattended.clone())),
+        Some(unattended_api(opencode_authorize(execution, stop.clone()), unattended.clone())),
     );
+    // With `full_codemode` an automation's code gets full Code Mode's `path` and `Bun` globals too (2.4.5).
+    let mut extensions = vec![fetch];
+    let mut _bun = None;
+    if snapshot.full {
+        extensions.push(oc_codemode::path::extension(ctx.directory.to_string_lossy().into_owned()));
+        let decline = stop.clone();
+        let bun = crate::codemode_bun::BunHost::new(ctx.clone(), Box::new(move |error| decline.stop(error)), Box::new(|_| {}));
+        extensions.push(crate::codemode_bun::extension(&bun));
+        // The extension holds its host weakly; the run keeps it alive.
+        _bun = Some(bun);
+    }
     let host = Arc::new(CheckHost { tools, ctx, hooks, calls: Mutex::new(0), unattended });
     // Automation code is prepared as `execute` prepares it: input blocks are bound as `inputs` (2.4.5).
     let prepared = match oc_codemode::input_blocks::prepare(code) {
@@ -785,7 +837,7 @@ pub async fn check(
     if let Some(inputs) = prepared.inputs_value() {
         bindings.push(("inputs".into(), inputs));
     }
-    let runtime = match CodeMode::new(entries(snapshot), host, vec![fetch], limits) {
+    let runtime = match CodeMode::new(entries(snapshot), host, extensions, limits) {
         Ok(runtime) => runtime.with_bindings(bindings),
         Err(e) => {
             return oc_codemode::codemode::ExecResult::Failure {
@@ -810,7 +862,7 @@ impl Tool for ExecuteTool {
     }
     fn definition(&self, _ctx: &DefinitionContext) -> ToolDefinition {
         execute_definition(&self.0).unwrap_or_else(|| {
-            ToolDefinition::new(execute_tool::NAME, execute_tool::DESCRIPTION, execute_tool::input_schema())
+            ToolDefinition::new(execute_tool::NAME, execute_tool::description(self.0.full), execute_tool::input_schema_for(self.0.full))
         })
     }
     async fn execute(&self, input: Value, ctx: ToolContext) -> Result<ToolResult, ToolError> {

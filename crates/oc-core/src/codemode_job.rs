@@ -1,8 +1,8 @@
 //! Background slow Code Mode scripts (`core/src/codemode/job.ts`, 2.3.1 #64343, behind `full_codemode`).
 //!
-//! A session's `execute` call runs as a `codemode` job. Still running after [`FOREGROUND`], or moved by a
-//! session-wide background request, it leaves the step with a receipt, and its result arrives later in the session
-//! as a `<codemode>` synthetic message. Nested waits inside the script (a shell command's job) don't hold the
+//! A session's `execute` call runs as a `codemode` job. Started with `background: true`, still running after its
+//! `timeout` (2 minutes by default, 2.4.5), or moved by a session-wide background request, it leaves the step with a
+//! receipt, and its result arrives later in the session as a `<background-result>` synthetic message. Nested waits inside the script (a shell command's job) don't hold the
 //! session (`Job.BlockingParent`), and the script's progress stops once it detaches.
 
 use std::sync::Arc;
@@ -19,8 +19,47 @@ use crate::app::App;
 
 pub const KIND: &str = "codemode";
 pub const TITLE: &str = "Code Mode script";
-/// How long a session's `execute` call waits for its script before moving it to the background.
-pub const FOREGROUND: std::time::Duration = std::time::Duration::from_secs(10);
+/// How long a session's `execute` call waits for its script before moving it to the background, when the call names
+/// no `timeout` (`BLOCK_TIMEOUT`).
+pub const FOREGROUND: std::time::Duration = std::time::Duration::from_millis(oc_codemode::execute_tool::BLOCK_TIMEOUT_MS);
+
+/// The execute call's own `timeout` (milliseconds) and `background` inputs, which only exist with `full_codemode`.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Options {
+    pub timeout: Option<u64>,
+    pub background: bool,
+}
+
+impl Options {
+    /// The options of an execute call's input; invalid values are left to the input check.
+    pub fn of(input: &Value) -> Self {
+        Self {
+            timeout: input.get("timeout").and_then(Value::as_u64).filter(|t| *t > 0),
+            background: input.get("background").and_then(Value::as_bool) == Some(true),
+        }
+    }
+}
+
+/// The notice ID for a run that no restart can resume: the run's own ascending ID behind `msg_`, so it sorts with the
+/// session's messages and a later boot reuses it (`noticeID`).
+pub fn notice_id(run_id: &str) -> String {
+    let rest = run_id.strip_prefix("cmr_").or_else(|| run_id.strip_prefix("cm_")).unwrap_or(run_id);
+    format!("msg_{rest}")
+}
+
+/// How long a call waited before its script moved to the background, as its receipt says it (`waited`).
+fn waited(timeout: Option<u64>) -> String {
+    match timeout {
+        None => "2 minutes".into(),
+        Some(ms) if ms % 60_000 == 0 => format!("{} minute{}", ms / 60_000, if ms == 60_000 { "" } else { "s" }),
+        Some(ms) => format!("{} seconds", crate::codemode_job::seconds(ms)),
+    }
+}
+
+/// `timeout / 1000` as JavaScript prints it.
+fn seconds(ms: u64) -> String {
+    oc_codemode::number::to_string(ms as f64 / 1000.0)
+}
 
 /// A new script's job ID (`cm_<ascending>`).
 pub fn id() -> String {
@@ -39,9 +78,22 @@ pub fn notice(id: &str, status: JobStatus, output: Option<&str>, error: Option<&
     ("Script".into(), oc_tools::background_result::render(&format!("kind=\"codemode\" id=\"{id}\" state=\"{state}\""), body), metadata)
 }
 
-/// The receipt a backgrounded script's call returns.
-pub fn receipt(id: &str) -> ToolResult {
-    let text = format!("Script {id} is still running; its result will arrive in this session.");
+/// What a script that moved to the background reports on its call, before its result arrives as a notice
+/// (`backgrounded`): a restart's resumed job says it this way.
+pub fn backgrounded(id: &str) -> String {
+    format!("Script {id} is still running; its result will arrive in this session.")
+}
+
+/// The receipt a backgrounded script's call returns: started in the background, or moved there after its wait.
+pub fn receipt(id: &str, options: Options) -> ToolResult {
+    let text = if options.background {
+        format!("Script {id} started in the background. Its result will arrive as a <background-result> message, even after you end your turn.")
+    } else {
+        format!(
+            "Script {id} is still running after {} and moved to the background. Its result will arrive as a <background-result> message, even after you end your turn. Do other work or end your turn; don't poll or run it again.",
+            waited(options.timeout)
+        )
+    };
     let mut metadata = Metadata::new();
     metadata.insert("jobID".into(), json!(id));
     ToolResult {
@@ -60,8 +112,12 @@ pub struct Output {
 }
 
 impl Output {
+    fn bound(&self, result: ToolResult) -> ToolResult {
+        oc_tools::tool_output::truncate(result, self.max_lines, self.max_bytes, &self.data)
+    }
+
     fn truncate(&self, text: String) -> String {
-        let bounded = oc_tools::tool_output::truncate(ToolResult::text(text), self.max_lines, self.max_bytes, &self.data);
+        let bounded = self.bound(ToolResult::text(text));
         bounded
             .content
             .iter()
@@ -112,7 +168,7 @@ impl Drop for CancelOnDrop {
 
 /// `CodeModeJob.execute`: runs a session's `execute` call as the job `id`. `ctx.host` is the host the script's
 /// tools use, whose waits name `id` as their blocking parent.
-pub async fn run(app: Arc<App>, id: String, ctx: ToolContext, output: Output, execute: Execute) -> Exit {
+pub async fn run(app: Arc<App>, id: String, ctx: ToolContext, output: Output, options: Options, execute: Execute) -> Exit {
     let session_id = ctx.session_id.clone();
     let (result_tx, mut result_rx) = tokio::sync::watch::channel::<Option<Exit>>(None);
     let attached = Arc::new(Attached::default());
@@ -138,12 +194,22 @@ pub async fn run(app: Arc<App>, id: String, ctx: ToolContext, output: Output, ex
         let cancel = job_ctx.cancel.clone();
         let _interrupt = cancel.clone().drop_guard();
         let exit = execute(job_ctx).await;
+        // With one text part, bounding the result gives the same text as bounding the body, so the full output is
+        // saved once and the step's own truncation keeps the bounded result (2.4.5).
+        let single = exit.as_ref().is_ok_and(|result| {
+            result.metadata.as_ref().is_none_or(|m| !m.contains_key("truncated"))
+                && result.content.iter().filter(|part| matches!(part, ToolContent::Text { .. })).count() == 1
+        });
+        let exit = match exit {
+            Ok(result) if single => Ok(run_output.bound(result)),
+            other => other,
+        };
         let _ = result_tx.send(Some(exit.clone()));
         match exit {
             Err(error) if error.kind == ToolErrorKind::Interrupted => Err(error.message),
             Err(error) => Err(run_output.truncate(error.model_message())),
             Ok(result) => {
-                let body = run_output.truncate(text_of(&result));
+                let body = if single { text_of(&result) } else { run_output.truncate(text_of(&result)) };
                 let failed = result.metadata.as_ref().and_then(|m| m.get("error")) == Some(&Value::Bool(true));
                 if failed { Err(body) } else { Ok(body) }
             }
@@ -163,11 +229,17 @@ pub async fn run(app: Arc<App>, id: String, ctx: ToolContext, output: Output, ex
         run,
     });
     let mut cancel_job = CancelOnDrop { app: app.clone(), id: id.clone(), armed: true };
-    let blocked = tokio::select! {
-        blocked = tokio::time::timeout(FOREGROUND, app.jobs.block(&id, &session_id)) => blocked.ok().flatten(),
-        _ = ctx.cancel.cancelled() => {
-            // Dropping the guard cancels the job.
-            return Err(ToolError::interrupted());
+    // A background script doesn't wait; any other waits up to its `timeout`, 2 minutes by default.
+    let wait = options.timeout.map(std::time::Duration::from_millis).unwrap_or(FOREGROUND);
+    let blocked = if options.background {
+        None
+    } else {
+        tokio::select! {
+            blocked = tokio::time::timeout(wait, app.jobs.block(&id, &session_id)) => blocked.ok().flatten(),
+            _ = ctx.cancel.cancelled() => {
+                // Dropping the guard cancels the job.
+                return Err(ToolError::interrupted());
+            }
         }
     };
     if let Some(JobBlockResult::Finished(_)) = &blocked {
@@ -182,7 +254,7 @@ pub async fn run(app: Arc<App>, id: String, ctx: ToolContext, output: Output, ex
     // The last progress update is out before the tool row becomes terminal.
     *attached.detached.lock() = true;
     tokio::spawn(report(app, id.clone(), session_id, notification_id, result_rx, output));
-    Ok(receipt(&id))
+    Ok(receipt(&id, options))
 }
 
 /// Admits the script's result in its session once its job settles, and acknowledges the job's row.
@@ -278,9 +350,39 @@ mod tests {
             "<background-result kind=\"codemode\" id=\"cm_3\" state=\"cancelled\">\nInterrupted by server restart.\n</background-result>"
         );
         assert_eq!(notice("cm_4", JobStatus::Cancelled, None, None).1, "<background-result kind=\"codemode\" id=\"cm_4\" state=\"cancelled\">\ncancelled\n</background-result>");
-        let receipt = receipt("cm_5");
-        assert_eq!(receipt.output, Some(json!({ "output": "Script cm_5 is still running; its result will arrive in this session.", "toolCalls": [], "files": [] })));
+        let moved = "Script cm_5 is still running after 2 minutes and moved to the background. Its result will arrive as a <background-result> message, even after you end your turn. Do other work or end your turn; don't poll or run it again.";
+        let receipt = receipt("cm_5", Options::default());
+        assert_eq!(receipt.output, Some(json!({ "output": moved, "toolCalls": [], "files": [] })));
+        assert_eq!(receipt.content, vec![ToolContent::Text { text: moved.into() }]);
         assert_eq!(serde_json::to_value(receipt.metadata).unwrap(), json!({ "jobID": "cm_5" }));
         assert!(id().starts_with("cm_"));
+        assert_eq!(backgrounded("cm_6"), "Script cm_6 is still running; its result will arrive in this session.");
+    }
+
+    /// codemode-execute-options.test.ts: the receipts of a script started in the background and of one that outlived
+    /// its wait, which names the wait as given.
+    #[test]
+    fn receipts_name_the_wait() {
+        let text = |options| match receipt("cm_1", options).content.remove(0) {
+            ToolContent::Text { text } => text,
+            other => panic!("{other:?}"),
+        };
+        assert_eq!(
+            text(Options { timeout: None, background: true }),
+            "Script cm_1 started in the background. Its result will arrive as a <background-result> message, even after you end your turn."
+        );
+        let after = |timeout| text(Options { timeout: Some(timeout), background: false });
+        assert!(after(60_000).contains("still running after 1 minute and moved"));
+        assert!(after(180_000).contains("still running after 3 minutes and moved"));
+        assert!(after(50).contains("still running after 0.05 seconds and moved"));
+        assert!(after(1_500).contains("still running after 1.5 seconds and moved"));
+        assert_eq!(Options::of(&json!({ "code": "1", "timeout": 50, "background": false })), Options { timeout: Some(50), background: false });
+        assert_eq!(Options::of(&json!({ "code": "1", "background": true })), Options { timeout: None, background: true });
+    }
+
+    #[test]
+    fn notice_ids() {
+        assert_eq!(notice_id("cm_0123abc"), "msg_0123abc");
+        assert_eq!(notice_id("cmr_0123abc"), "msg_0123abc");
     }
 }

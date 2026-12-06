@@ -299,7 +299,8 @@ impl Tool for AutomationTool {
     }
 
     fn options(&self) -> ToolOptions {
-        ToolOptions::codemode(NAMESPACE)
+        // `list` is safe to repeat (2.4.5).
+        ToolOptions { idempotent: self.kind == Kind::List, ..ToolOptions::codemode(NAMESPACE) }
     }
 
     fn definition(&self, _ctx: &DefinitionContext) -> ToolDefinition {
