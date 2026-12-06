@@ -304,7 +304,7 @@ async fn scenarios() {
             assert!(!request["tools"].as_array().unwrap().is_empty(), "the unchanged request keeps its tools");
             // The normal request's system message, its conversation, then the summary prompt.
             assert_eq!(request["messages"].as_array().unwrap().len(), 1 + normal.messages.len() + 1, "background={background}");
-            assert_eq!(last_text(request), build_prompt(false, false));
+            assert_eq!(last_text(request), build_prompt(false, false, false));
             assert_eq!(request["max_completion_tokens"], json!(BUFFER), "background={background}");
         }
     })
@@ -358,7 +358,7 @@ async fn scenarios() {
         assert_eq!(requests.len(), 2);
         assert!(!requests[1]["tools"].as_array().unwrap().is_empty());
         assert_eq!(requests[1]["max_completion_tokens"], json!(BUFFER));
-        assert_eq!(last_text(&requests[1]), build_prompt(false, false));
+        assert_eq!(last_text(&requests[1]), build_prompt(false, false, false));
     })
     .await;
 

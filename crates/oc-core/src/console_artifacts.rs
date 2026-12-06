@@ -1,9 +1,11 @@
-//! The `console` artifact provider (`packages/core/src/plugin/provider/opencode-artifacts.ts`, 2.3.1, #63929):
+//! The `console` artifact provider (`packages/core/src/plugin/provider/opencode-artifacts.ts`, 2.4.5, #63929):
 //! while a location's Console config says the member may share artifacts (`x-opencode-artifacts`), OpenCode Console
 //! is the location's default artifact provider. Publishing uploads only the files Console doesn't store yet
 //! (`/api/artifacts/prepare`, then `PUT /api/artifacts/blobs/<sha256>`), then publishes them under the artifact's
 //! slug (`PUT /api/artifacts/<slug>`), which comes from the title once (`artifact-slug:<id>` in the plugin's
-//! storage). While event watches run, publishing names the session, so the artifact's comments wake it.
+//! storage). While event watches run, publishing names the session, so the artifact's comments wake it: a subagent's
+//! root session, the one a person talks to. Reading lists the published files (`/api/artifacts/<slug>/files`), with
+//! UTF-8 text inlined up to Console's limit, and downloads the rest as blobs of the listed revision.
 
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -143,8 +145,12 @@ impl Sender {
         })
     }
 
-    /// Deleting one Console no longer has, such as one deleted in Console, succeeds.
     async fn send(&self, method: reqwest::Method, path: &str, body: Body) -> Result<String, String> {
+        self.send_bytes(method, path, body).await.map(|bytes| String::from_utf8_lossy(&bytes).into_owned())
+    }
+
+    /// Deleting one Console no longer has, such as one deleted in Console, succeeds.
+    async fn send_bytes(&self, method: reqwest::Method, path: &str, body: Body) -> Result<Vec<u8>, String> {
         let url = format!("{}{path}", self.server);
         let mut request = self.http.request(method.clone(), &url).header("accept", "application/json");
         for (name, value) in &self.headers {
@@ -159,16 +165,18 @@ impl Sender {
         let transport = |_: reqwest::Error| format!("Transport error ({method} {url})");
         let response = request.send().await.map_err(transport)?;
         let status = response.status().as_u16();
-        let text = response.text().await.map_err(transport)?;
+        let bytes = response.bytes().await.map_err(transport)?.to_vec();
         if status < 300 || (method == reqwest::Method::DELETE && status == 404) {
-            return Ok(text);
+            return Ok(bytes);
         }
+        let text = String::from_utf8_lossy(&bytes);
         let problem = serde_json::from_str::<Value>(&text).ok().filter(|body| {
             body.is_object() && body.get("message").is_none_or(Value::is_string) && body.get("owner").is_none_or(Value::is_string)
         });
         let field = |key: &str| problem.as_ref().and_then(|p| p.get(key)).and_then(Value::as_str).map(str::to_string);
         Err(match field("owner") {
             Some(owner) => format!("{owner} already shared an OpenCode Console artifact named {}; give this one another title", self.slug),
+            None if status == 404 && method == reqwest::Method::GET => format!("OpenCode Console has no artifact named {}", self.slug),
             None if status == 404 => "Artifacts are off for this OpenCode Console workspace".to_string(),
             None => field("message").unwrap_or_else(|| format!("OpenCode Console answered {status}")),
         })
@@ -185,8 +193,30 @@ fn short_title(title: &str) -> String {
     oc_tools::util::js::trim(&String::from_utf16_lossy(&units)).to_string()
 }
 
+/// The session a person talks to: a subagent's root (`OpencodeWatches.rootSession`).
+fn root_session(db: &oc_storage::Database, session_id: &str) -> Result<String, String> {
+    let mut current = session_id.to_string();
+    // A parent chain is short; the bound only guards against a cycle.
+    for _ in 0..1000 {
+        let session = db.session_get(&current).map_err(|e| e.to_string())?.ok_or_else(|| format!("Session not found: {current}"))?;
+        match session.parent_id {
+            Some(parent) => current = parent,
+            None => return Ok(current),
+        }
+    }
+    Err(format!("Session {session_id} has no root"))
+}
+
 /// Uploads only the files Console doesn't store yet, then publishes them as the artifact `slug`; Console's URL.
-async fn publish(current: &Current, slug: &str, title: &str, files: &[(String, Vec<u8>)], session_id: Option<&str>, replace: bool) -> Result<String, String> {
+async fn publish(
+    db: &oc_storage::Database,
+    current: &Current,
+    slug: &str,
+    title: &str,
+    files: &[(String, Vec<u8>)],
+    session_id: Option<&str>,
+    replace: bool,
+) -> Result<String, String> {
     let sender = Sender::new(current, slug).await?;
     let files: Vec<(&str, &[u8], String)> = files.iter().map(|(path, bytes)| (path.as_str(), bytes.as_slice(), sha256(bytes))).collect();
     let mut prepare = Map::new();
@@ -200,6 +230,11 @@ async fn publish(current: &Current, slug: &str, title: &str, files: &[(String, V
         .ok()
         .and_then(|v| v.get("missing")?.as_array()?.iter().map(|s| s.as_str().map(str::to_string)).collect::<Option<Vec<_>>>())
         .ok_or_else(|| "Expected { missing: string[] }".to_string())?;
+    // Comments are for the person, so they wake the root session, not a subagent that has finished.
+    let session_id = match session_id.filter(|_| current.wakes) {
+        Some(session) => Some(root_session(db, session)?),
+        None => None,
+    };
     // Files with the same bytes upload once.
     let mut uploads: Vec<(String, Vec<u8>)> = Vec::new();
     for (_, bytes, sha) in &files {
@@ -224,9 +259,7 @@ async fn publish(current: &Current, slug: &str, title: &str, files: &[(String, V
     if replace {
         body.insert("replace".into(), json!(true));
     }
-    if current.wakes
-        && let Some(session) = session_id
-    {
+    if let Some(session) = session_id {
         body.insert("sessionID".into(), json!(session));
     }
     let published = sender.send(reqwest::Method::PUT, &format!("/api/artifacts/{slug}"), Body::Json(Value::Object(body))).await?;
@@ -258,7 +291,7 @@ pub async fn create(
 ) -> Result<String, String> {
     let current = connected(location)?;
     let slug = new_slug(title, id);
-    let url = publish(&current, &slug, title, files, session_id, false).await?;
+    let url = publish(db, &current, &slug, title, files, session_id, false).await?;
     db.kv_set(&storage_key(&slug_key(id)), &json!(slug)).map_err(|e| e.to_string())?;
     Ok(url)
 }
@@ -274,12 +307,59 @@ pub async fn update(
 ) -> Result<String, String> {
     let current = connected(location)?;
     let slug = slug_of(db, id)?;
-    publish(&current, &slug, title, files, session_id, true).await
+    publish(db, &current, &slug, title, files, session_id, true).await
 }
 
-/// `read`: Console has no API that returns an artifact's files.
-pub fn read() -> Result<Vec<(String, Vec<u8>)>, String> {
-    Err("OpenCode Console can't return an artifact's files yet".into())
+/// `read`: the published files, in Console's order. Console inlines UTF-8 text files up to a limit; the rest download
+/// as blobs of the same revision.
+pub async fn read(db: &oc_storage::Database, location: &str, id: &str) -> Result<Vec<(String, Vec<u8>)>, String> {
+    let current = connected(location)?;
+    let slug = slug_of(db, id)?;
+    let sender = Sender::new(&current, &slug).await?;
+    let listing = sender.send(reqwest::Method::GET, &format!("/api/artifacts/{slug}/files"), Body::None).await?;
+    let listing: Value = serde_json::from_str(&listing).map_err(|e| format!("SyntaxError: {e}"))?;
+    let expected = || "Expected { revision: number, files: { path, sha256, text? }[] }".to_string();
+    let revision = listing.get("revision").and_then(Value::as_f64).ok_or_else(expected)?;
+    let mut entries: Vec<(String, String, Option<String>)> = Vec::new();
+    for file in listing.get("files").and_then(Value::as_array).ok_or_else(expected)? {
+        let path = file.get("path").and_then(Value::as_str).ok_or_else(expected)?;
+        let sha = file.get("sha256").and_then(Value::as_str).ok_or_else(expected)?;
+        let text = match file.get("text") {
+            None => None,
+            Some(Value::String(text)) => Some(text.clone()),
+            Some(_) => return Err(expected()),
+        };
+        entries.push((path.to_string(), sha.to_string(), text));
+    }
+    // As JavaScript prints the number.
+    let revision = if revision.fract() == 0.0 && revision.abs() < 1e21 { format!("{}", revision as i64) } else { format!("{revision}") };
+    let sender = &sender;
+    let slug = &slug;
+    let revision = &revision;
+    let results: Vec<Result<(String, Vec<u8>), String>> = futures::stream::iter(entries)
+        .map(move |(path, sha, text)| async move {
+            match text {
+                Some(text) => Ok((path, text.into_bytes())),
+                None => {
+                    let query = url::form_urlencoded::Serializer::new(String::new()).append_pair("revision", revision).finish();
+                    let bytes = sender.send_bytes(reqwest::Method::GET, &format!("/api/artifacts/{slug}/blobs/{sha}?{query}"), Body::None).await?;
+                    Ok((path, bytes))
+                }
+            }
+        })
+        .buffered(4)
+        .collect()
+        .await;
+    // `Object.fromEntries`: a repeated path keeps its first place and its last bytes.
+    let mut files: Vec<(String, Vec<u8>)> = Vec::new();
+    for result in results {
+        let (path, bytes) = result?;
+        match files.iter_mut().find(|(p, _)| *p == path) {
+            Some(slot) => slot.1 = bytes,
+            None => files.push((path, bytes)),
+        }
+    }
+    Ok(files)
 }
 
 /// `delete`: removes the artifact from Console and forgets its slug.

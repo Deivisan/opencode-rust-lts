@@ -70,6 +70,17 @@ impl Database {
         Self::open_in(Path::new(":memory:"), None)
     }
 
+    /// An in-memory database with only the migrations up to and including `through` applied, for tests that run the
+    /// later ones over existing data (`crate::migrate::apply` runs them).
+    #[doc(hidden)]
+    pub fn memory_through(through: &str) -> anyhow::Result<Self> {
+        let conn = Connection::open_in_memory()?;
+        conn.execute_batch("PRAGMA foreign_keys = ON;")?;
+        let db = Database { conn: Arc::new(Mutex::new(conn)), path: Path::new(":memory:").to_path_buf() };
+        crate::migrate::apply_through(&db, through)?;
+        Ok(db)
+    }
+
     /// Run `f` with exclusive access to the connection.
     pub fn with<T>(&self, f: impl FnOnce(&Connection) -> rusqlite::Result<T>) -> anyhow::Result<T> {
         let conn = self.conn.lock();

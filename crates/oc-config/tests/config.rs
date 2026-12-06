@@ -49,6 +49,7 @@ fn loader(_tmp: &Tmp, directory: &Path, global: &Path, options: Options) -> Load
         options,
         wellknown: None,
         integrations: Vec::new(),
+        project_id: None,
     }
 }
 
@@ -1096,4 +1097,95 @@ fn entries_serialize_like_the_http_api() {
     );
     let back: Vec<Entry> = serde_json::from_str(&serde_json::to_string(&entries).unwrap()).unwrap();
     assert_eq!(back, entries);
+}
+
+// Ports of `packages/core/test/config/overlay.test.ts` (2.4.5) that concern loading: the project overlay dir
+// `<config>/project/<project-id>/` is read like an extra `.opencode` dir that ranks above the repo's own.
+
+fn overlay_loader(tmp: &Tmp, directory: &Path, global: &Path, project: &str, options: Options) -> Loader {
+    let mut l = loader(tmp, directory, global, options);
+    l.project_id = Some(project.to_string());
+    l
+}
+
+#[test]
+fn project_overlay_loads_above_the_repo_and_only_for_its_project() {
+    let tmp = Tmp::new();
+    let global = tmp.mkdir("global");
+    let repo = tmp.mkdir("repo");
+    tmp.write("global/opencode.json", r#"{"$schema":"global","experimental":{"project_overlay":true}}"#);
+    tmp.write("repo/.opencode/opencode.json", r#"{"$schema":"repo-dot"}"#);
+    tmp.write("global/project/prj_one/opencode.json", r#"{"$schema":"overlay"}"#);
+    let options = Options { content: Some(r#"{"$schema":"content"}"#.into()), ..Default::default() };
+
+    let (sources, entries, inputs) =
+        block_on(overlay_loader(&tmp, &repo, &global, "prj_one", options.clone()).entries_with_inputs()).unwrap();
+    let rendered: Vec<String> = entries.iter().filter(|e| in_fixture(&tmp, e)).map(schema_or_path).collect();
+    let overlay = global.join("project").join("prj_one");
+    let s = |p: &Path| p.to_string_lossy().to_string();
+    assert_eq!(rendered, vec![
+        "global".to_string(),
+        s(&global),
+        "repo-dot".into(),
+        s(&repo.join(".opencode")),
+        "overlay".into(),
+        s(&overlay),
+        "content".into(),
+    ]);
+    assert_eq!(sources.project.last(), Some(&ProjectRoot { path: overlay.clone(), present: true }));
+    assert!(inputs.contains(&overlay.join("opencode.json")));
+
+    // Another project reads none of it.
+    let (sources, entries) =
+        block_on(overlay_loader(&tmp, &repo, &global, "prj_two", options).entries()).unwrap();
+    assert!(!entries.iter().map(schema_or_path).any(|s| s == "overlay"));
+    assert!(sources.project.iter().all(|r| r.path != overlay));
+}
+
+#[test]
+fn project_overlay_stays_out_when_the_flag_is_off() {
+    let tmp = Tmp::new();
+    let global = tmp.mkdir("global");
+    let repo = tmp.mkdir("repo");
+    tmp.write("global/opencode.json", r#"{"experimental":{"project_overlay":true}}"#);
+    tmp.write("repo/.opencode/opencode.json", r#"{"experimental":{"project_overlay":false}}"#);
+    // The overlay cannot turn itself on: the flag resolves without it.
+    tmp.write("global/project/prj_one/opencode.json", r#"{"$schema":"overlay","experimental":{"project_overlay":true}}"#);
+    let (sources, entries) =
+        block_on(overlay_loader(&tmp, &repo, &global, "prj_one", Options::default()).entries()).unwrap();
+    assert!(!entries.iter().map(schema_or_path).any(|s| s == "overlay"));
+    assert!(sources.project.iter().all(|r| !r.path.starts_with(global.join("project"))));
+}
+
+#[test]
+fn project_overlay_is_watched_before_it_exists_and_skips_the_global_project() {
+    let tmp = Tmp::new();
+    let global = tmp.mkdir("global");
+    let repo = tmp.mkdir("repo");
+    tmp.write("global/opencode.json", r#"{"experimental":{"project_overlay":true}}"#);
+    let overlay = global.join("project").join("prj_one");
+
+    let (sources, _, inputs) =
+        block_on(overlay_loader(&tmp, &repo, &global, "prj_one", Options::default()).entries_with_inputs()).unwrap();
+    assert_eq!(sources.project.last(), Some(&ProjectRoot { path: overlay.clone(), present: false }));
+    // Creating it later reloads the config: its files are inputs, and the global config dir's recursive watch
+    // covers it.
+    assert!(inputs.contains(&overlay.join("opencode.jsonc")));
+    assert!(plan(&sources).iter().any(|t| matches!(t, WatchTarget::Directory { path, .. } if path == &global)));
+
+    // Loaded once it is there.
+    tmp.write("global/project/prj_one/opencode.json", r#"{"$schema":"later"}"#);
+    let (_, entries) =
+        block_on(overlay_loader(&tmp, &repo, &global, "prj_one", Options::default()).entries()).unwrap();
+    assert!(entries.iter().map(schema_or_path).any(|s| s == "later"));
+
+    for (project, options) in [
+        ("global", Options::default()),
+        ("prj_one", Options { global: Some(false), ..Default::default() }),
+        ("prj_one", Options { project: Some(false), ..Default::default() }),
+    ] {
+        let (sources, entries) = block_on(overlay_loader(&tmp, &repo, &global, project, options).entries()).unwrap();
+        assert!(sources.project.iter().all(|r| !r.path.starts_with(global.join("project"))), "{project}");
+        assert!(!entries.iter().map(schema_or_path).any(|s| s == "later"), "{project}");
+    }
 }

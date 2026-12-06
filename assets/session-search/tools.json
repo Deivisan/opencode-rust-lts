@@ -1,0 +1,321 @@
+[
+ {
+  "name": "search",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "query": {
+     "type": "string",
+     "description": "Distinctive keywords, names, numbers or phrases. Omit to list sessions."
+    },
+    "scope": {
+     "type": "string",
+     "enum": [
+      "project",
+      "all"
+     ],
+     "description": "Which sessions to cover: \"project\" (default) for this project, \"all\" for every project."
+    },
+    "sessionID": {
+     "type": "string",
+     "pattern": "^ses",
+     "description": "Search only inside this session, in any project."
+    },
+    "directory": {
+     "type": "string",
+     "description": "Only sessions in this directory or below it."
+    },
+    "subagents": {
+     "type": "boolean",
+     "description": "When listing, include subagent sessions (default false). Searches include them by default."
+    },
+    "limit": {
+     "type": "integer",
+     "description": "Max sessions. Default 5 when searching (max 20), 20 when listing (max 100)."
+    },
+    "offset": {
+     "type": "integer",
+     "minimum": 0,
+     "description": "When listing, skip this many sessions."
+    }
+   },
+   "additionalProperties": false
+  },
+  "outputSchema": {
+   "type": "object",
+   "properties": {
+    "next": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "string",
+       "enum": [
+        "Infinity",
+        "-Infinity",
+        "NaN"
+       ]
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "results": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "properties": {
+       "sessionID": {
+        "type": "string",
+        "pattern": "^ses"
+       },
+       "title": {
+        "type": "string"
+       },
+       "directory": {
+        "type": "string"
+       },
+       "created": {
+        "type": "string"
+       },
+       "updated": {
+        "type": "string"
+       },
+       "parentID": {
+        "type": "string",
+        "pattern": "^ses"
+       },
+       "matches": {
+        "type": "array",
+        "items": {
+         "type": "object",
+         "properties": {
+          "messageID": {
+           "type": "string",
+           "pattern": "^msg_"
+          },
+          "type": {
+           "type": "string"
+          },
+          "time": {
+           "type": "string"
+          },
+          "snippet": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "type",
+          "time",
+          "snippet"
+         ],
+         "additionalProperties": false
+        }
+       }
+      },
+      "required": [
+       "sessionID",
+       "title",
+       "directory",
+       "created",
+       "updated",
+       "matches"
+      ],
+      "additionalProperties": false
+     }
+    },
+    "sessions": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "properties": {
+       "sessionID": {
+        "type": "string",
+        "pattern": "^ses"
+       },
+       "title": {
+        "type": "string"
+       },
+       "directory": {
+        "type": "string"
+       },
+       "created": {
+        "type": "string"
+       },
+       "updated": {
+        "type": "string"
+       },
+       "parentID": {
+        "type": "string",
+        "pattern": "^ses"
+       }
+      },
+      "required": [
+       "sessionID",
+       "title",
+       "directory",
+       "created",
+       "updated"
+      ],
+      "additionalProperties": false
+     }
+    }
+   },
+   "additionalProperties": false
+  }
+ },
+ {
+  "name": "read",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "sessionID": {
+     "type": "string",
+     "pattern": "^ses",
+     "description": "Session to read."
+    },
+    "messageID": {
+     "type": "string",
+     "pattern": "^msg_",
+     "description": "Anchor message, from session.search or a cursor. Omit to start from the newest or oldest message."
+    },
+    "direction": {
+     "type": "string",
+     "enum": [
+      "around",
+      "before",
+      "after"
+     ],
+     "description": "Which messages to read relative to the anchor (default \"around\"). Without messageID, \"around\" and \"before\" read the newest messages and \"after\" the oldest."
+    },
+    "limit": {
+     "type": "integer",
+     "description": "Number of messages. Default 7, at most 50."
+    },
+    "full": {
+     "type": "boolean",
+     "description": "Show each tool call's full input, output and error, and include system messages. Default false."
+    }
+   },
+   "required": [
+    "sessionID"
+   ],
+   "additionalProperties": false
+  },
+  "outputSchema": {
+   "type": "object",
+   "properties": {
+    "session": {
+     "type": "object",
+     "properties": {
+      "sessionID": {
+       "type": "string",
+       "pattern": "^ses"
+      },
+      "title": {
+       "type": "string"
+      },
+      "directory": {
+       "type": "string"
+      },
+      "created": {
+       "type": "string"
+      },
+      "updated": {
+       "type": "string"
+      },
+      "parentID": {
+       "type": "string",
+       "pattern": "^ses"
+      }
+     },
+     "required": [
+      "sessionID",
+      "title",
+      "directory",
+      "created",
+      "updated"
+     ],
+     "additionalProperties": false
+    },
+    "older": {
+     "type": "string",
+     "pattern": "^msg_"
+    },
+    "newer": {
+     "type": "string",
+     "pattern": "^msg_"
+    },
+    "messages": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "properties": {
+       "messageID": {
+        "type": "string",
+        "pattern": "^msg_"
+       },
+       "type": {
+        "type": "string"
+       },
+       "time": {
+        "type": "string"
+       },
+       "text": {
+        "type": "string"
+       },
+       "calls": {
+        "type": "array",
+        "items": {
+         "anyOf": [
+          {
+           "type": "string"
+          },
+          {
+           "type": "object",
+           "properties": {
+            "name": {
+             "type": "string"
+            },
+            "status": {
+             "type": "string"
+            },
+            "error": {
+             "type": "string"
+            },
+            "input": {
+             "type": "string"
+            },
+            "output": {
+             "type": "string"
+            }
+           },
+           "required": [
+            "name",
+            "status"
+           ],
+           "additionalProperties": false
+          }
+         ]
+        }
+       }
+      },
+      "required": [
+       "messageID",
+       "type",
+       "time"
+      ],
+      "additionalProperties": false
+     }
+    }
+   },
+   "required": [
+    "session",
+    "messages"
+   ],
+   "additionalProperties": false
+  }
+ }
+]

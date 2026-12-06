@@ -46,6 +46,10 @@ pub struct App {
     /// `ServerHandoff`: raised while this server hands its Code Mode scripts to the next one (2.4.5); only
     /// `full_codemode` reads it.
     pub server_handoff: Arc<crate::handoff::ServerHandoff>,
+    /// `SessionSearchBuild`: the session search build, which a location with `sqlite_fts` on lets go.
+    pub search_build: Arc<crate::session_search::build::SearchBuild>,
+    /// The `home_memory` maintenance tick.
+    pub home_memory: crate::home_memory::HomeMemory,
 }
 
 /// Moves a session to an absolute directory; the error is the move's failure message.
@@ -187,7 +191,10 @@ impl App {
                 .map(|s| oc_schema::types::LocationRef { directory: s.location.directory, workspace_id: s.location.workspace_id });
             updates.publish("experimental.job.updated", serde_json::json!({ "info": listed.to_value() }), location);
         }));
+        let search_build = crate::session_search::build::SearchBuild::new(db.clone());
         Arc::new(App {
+            search_build,
+            home_memory: Default::default(),
             plugins,
             global,
             sessions: Sessions::new(bus.clone(), version.clone()),

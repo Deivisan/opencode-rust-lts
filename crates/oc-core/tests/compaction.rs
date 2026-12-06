@@ -297,16 +297,16 @@ fn prompt_verbatim() {
         "The previous response did not fill in the required summary template. Do not call tools. Return the summary as text using the exact section headings from the template."
     );
     assert_eq!(
-        build_prompt(false, false),
+        build_prompt(false, false, false),
         format!(
             "You MUST summarize the conversation above into a structured summary that will be given to another agent to resume the work.\n\n{}",
             shared()
         )
     );
     // `legacy` only matters for updates
-    assert_eq!(build_prompt(false, true), build_prompt(false, false));
+    assert_eq!(build_prompt(false, true, false), build_prompt(false, false, false));
     assert_eq!(
-        build_prompt(true, false),
+        build_prompt(true, false, false),
         format!(
             "Update the existing checkpoint in the conversation above into one consolidated summary.\n\n{}\n\n{}",
             UPDATE_TAIL.join("\n\n"),
@@ -314,7 +314,7 @@ fn prompt_verbatim() {
         )
     );
     assert_eq!(
-        build_prompt(true, true),
+        build_prompt(true, true, false),
         format!(
             "Update the existing checkpoint in the conversation above into one consolidated summary.\n\nThe existing checkpoint was written with an earlier format that recorded far more detail than this one asks for. Rewrite it at the level of detail described below rather than carrying its detail forward. Keep its requirements, decisions, and open questions; they came from earlier conversation with the user.\n\n{}\n\n{}",
             UPDATE_TAIL.join("\n\n"),
@@ -934,7 +934,7 @@ async fn compacts_against_mock_provider() {
         let messages = bodies[0]["messages"].as_array().unwrap();
         let last = messages.last().unwrap();
         assert_eq!(last["role"], "user");
-        assert_eq!(last["content"].as_str().map(str::to_string).unwrap_or_else(|| last["content"][0]["text"].as_str().unwrap().to_string()), build_prompt(false, false));
+        assert_eq!(last["content"].as_str().map(str::to_string).unwrap_or_else(|| last["content"][0]["text"].as_str().unwrap().to_string()), build_prompt(false, false, false));
         let raw = serde_json::to_string(messages).unwrap();
         assert!(raw.contains("first question") && raw.contains("answer 1"));
         assert!(!raw.contains("second question"), "{raw}");

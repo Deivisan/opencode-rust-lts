@@ -277,6 +277,7 @@ pub fn tool_plugin(tool: &dyn Tool) -> Option<&'static str> {
         _ if crate::console_watches::is_watch_tool(tool) => crate::console_config::PLUGIN_ID,
         _ if crate::session_interrupt_tool::is_interrupt_tool(tool) => crate::session_interrupt_tool::PLUGIN_ID,
         crate::cancel_tool::NAME if tool.options().namespace.is_none() && !tool.options().codemode => crate::cancel_tool::PLUGIN_ID,
+        _ if crate::session_search::tools::is_search_tool(tool) => crate::session_search::tools::PLUGIN_ID,
         _ if matches!(tool.options().namespace.as_deref(), Some("opencode" | "opencode.session")) => "opencode.tools",
         _ => return None,
     })
@@ -1581,6 +1582,21 @@ impl Plugins {
     pub async fn references(&self, location: &Location, global: &oc_util::Global) -> Vec<crate::reference::Info> {
         let configured =
             if self.builtin_enabled(&location.key, "opencode.config.reference") { crate::reference::list(location, global) } else { vec![] };
+        // `opencode.home-memory` (a `pre` plugin) adds the `files` workspace first; a configured `files` replaces it.
+        let configured = if self.builtin_enabled(&location.key, crate::home_memory::PLUGIN_ID)
+            && oc_config::flag::enabled(&location.entries, "home_memory")
+        {
+            let mut out = vec![crate::home_memory::reference(global)];
+            for info in configured {
+                match out.iter_mut().find(|i| i.name == info.name) {
+                    Some(existing) => *existing = info,
+                    None => out.push(info),
+                }
+            }
+            out
+        } else {
+            configured
+        };
         if self.host.get().is_none() {
             return configured;
         }

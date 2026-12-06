@@ -223,6 +223,8 @@ pub struct Loader {
     pub wellknown: Option<Arc<dyn WellKnown>>,
     /// Documents integration connections contribute (`Config.integration`), such as the OpenCode Console's.
     pub integrations: Vec<Entry>,
+    /// The location's project, which names its personal overlay dir (`project_overlay`).
+    pub project_id: Option<String>,
 }
 
 impl Loader {
@@ -234,7 +236,25 @@ impl Loader {
             options,
             wellknown: None,
             integrations: Vec::new(),
+            project_id: None,
         }
+    }
+
+    /// The location's project, for the `project_overlay` dir (`ConfigDiscovery.overlay`).
+    pub fn with_project(mut self, project_id: impl Into<String>) -> Loader {
+        self.project_id = Some(project_id.into());
+        self
+    }
+
+    /// `ConfigDiscovery.overlay`: the project's personal config dir under the global config dir, layered above the
+    /// repo's own `.opencode` dirs. None for the global project or when global or project config is off.
+    pub fn overlay(&self) -> Option<discovery::ProjectRoot> {
+        if self.options.global == Some(false) || self.options.project == Some(false) {
+            return None;
+        }
+        let id = self.project_id.as_deref().filter(|id| *id != "global")?;
+        let path = self.global_config.join("project").join(id);
+        Some(discovery::ProjectRoot { present: path.is_dir(), path })
     }
 
     /// Load these integration documents right after managed policies (`Config.integration`).
@@ -312,6 +332,12 @@ impl Loader {
 
     /// [`Loader::load`] recording the config inputs it read in `references`.
     pub async fn load_with(&self, sources: &Sources, references: &References) -> Result<Vec<Entry>, LoadError> {
+        Ok(self.load_effective(sources, references).await?.0)
+    }
+
+    /// [`Loader::load_with`] that also returns the sources it used: `sources` plus the project overlay dir, when
+    /// `project_overlay` is on.
+    pub async fn load_effective(&self, sources: &Sources, references: &References) -> Result<(Vec<Entry>, Sources), LoadError> {
         // Managed settings load last so they override everything, and MDM preferences outrank the
         // system directory as in V1. Policies evaluate in reverse load order, so managed policies split
         // off and load first to keep final file-based authority.
@@ -382,7 +408,22 @@ impl Loader {
         // Integration documents load right after managed policies: every remote, user, and project layer
         // overrides their settings, and since policies evaluate earliest-loaded first, only managed policies
         // outrank theirs.
-        Ok([managed_policies, integrated, wellknown, self.load_local_with(sources, references)?, managed_settings].concat())
+        let (local, content) = self.load_local_parts(sources, references)?;
+        let below = [managed_policies, integrated, wellknown, local].concat();
+        let above = [content, managed_settings].concat();
+        // The flag service reads config, so `project_overlay` resolves from everything but the overlay itself.
+        let overlay = if crate::flag::enabled(&[below.as_slice(), above.as_slice()].concat(), "project_overlay") {
+            self.overlay()
+        } else {
+            None
+        };
+        let overlaid = match overlay.as_ref().filter(|root| root.present) {
+            Some(root) => load_directory_with(&root.path, references)?,
+            None => vec![],
+        };
+        let mut effective = sources.clone();
+        effective.project.extend(overlay);
+        Ok(([below, overlaid, above].concat(), effective))
     }
 
     /// Wellknown-less, managed-less local entries, in priority order.
@@ -391,6 +432,12 @@ impl Loader {
     }
 
     fn load_local_with(&self, sources: &Sources, references: &References) -> Result<Vec<Entry>, LoadError> {
+        let (local, content) = self.load_local_parts(sources, references)?;
+        Ok([local, content].concat())
+    }
+
+    /// The local entries below the project overlay (global, explicit, direct, `.opencode` dirs) and above it (content).
+    fn load_local_parts(&self, sources: &Sources, references: &References) -> Result<(Vec<Entry>, Vec<Entry>), LoadError> {
         let mut direct = Vec::new();
         for file in &sources.direct {
             if let Some(entry) = load_file_with(file, references)? {
@@ -413,7 +460,7 @@ impl Loader {
         for root in sources.project.iter().filter(|r| r.present) {
             project.extend(load_directory_with(&root.path, references)?);
         }
-        Ok([global, explicit, direct, project, content].concat())
+        Ok(([global, explicit, direct, project].concat(), content))
     }
 
     /// Discover and load in one step.
@@ -424,9 +471,9 @@ impl Loader {
 
     /// [`Loader::entries`] with the paths whose changes feed the loaded config (`ConfigWatch.inputs`).
     pub async fn entries_with_inputs(&self) -> Result<(Sources, Vec<Entry>, crate::discovery::Inputs), LoadError> {
-        let sources = self.discover();
+        let discovered = self.discover();
         let references = References::default();
-        let entries = self.load_with(&sources, &references).await?;
+        let (entries, sources) = self.load_effective(&discovered, &references).await?;
         let references = references.into_inner().unwrap_or_else(|e| e.into_inner());
         let inputs = crate::discovery::inputs(&sources, &references);
         Ok((sources, entries, inputs))

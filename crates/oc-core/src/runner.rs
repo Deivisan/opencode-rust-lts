@@ -270,6 +270,8 @@ impl Engine {
         if inserted && full_codemode(&loc.entries) {
             self.sweep_codemode_snapshots();
         }
+        self.search_build_check(&loc);
+        self.home_memory_check(&loc);
         // The goal plugin's activation pauses goals an earlier process left active.
         if inserted && self.app.plugins.builtin_enabled(&loc.key, crate::goal::PLUGIN_ID) {
             self.goal_scan();
@@ -536,6 +538,8 @@ impl Engine {
         crate::reference::refresh(&self.app, crate::reference::list(&next, &self.app.global));
         self.locations.lock().insert(directory.to_string(), next.clone());
         self.app.plugins.ensure_reload(&next);
+        self.search_build_check(&next);
+        self.home_memory_check(&next);
         let key = next.directory.display().to_string();
         let mcp = self.mcps.lock().await.get(&key).cloned();
         if let Some(mcp) = mcp {
@@ -547,6 +551,29 @@ impl Engine {
             Some(oc_schema::types::LocationRef { directory: directory.to_string(), workspace_id: None }),
         );
         Ok(next)
+    }
+
+    /// `opencode.home-memory`: a location with `home_memory` on prepares the personal workspace and keeps the hourly
+    /// maintenance tick going while some loaded location has it.
+    fn home_memory_check(&self, location: &Location) {
+        if !crate::home_memory::active(&self.app, location) {
+            return;
+        }
+        let me = self.me.clone();
+        crate::home_memory::HomeMemory::activate(&self.app, move || {
+            let Some(engine) = me.upgrade() else { return false };
+            let locations: Vec<Arc<Location>> = engine.locations.lock().values().cloned().collect();
+            locations.iter().any(|l| crate::home_memory::active(&engine.app, l))
+        });
+    }
+
+    /// `opencode.config.session-search`: a location with `sqlite_fts` on lets the session search build go.
+    fn search_build_check(&self, location: &Location) {
+        if self.app.plugins.builtin_enabled(&location.key, crate::session_search::CONFIG_PLUGIN_ID)
+            && oc_config::flag::enabled(&location.entries, "sqlite_fts")
+        {
+            self.app.search_build.start();
+        }
     }
 
     /// The MCP manager for a location (started lazily, events forwarded to the bus).
@@ -790,6 +817,12 @@ impl Engine {
         {
             let tool = crate::session_interrupt_tool::SessionInterruptTool::new(&self.app);
             crate::plugins::insert_tools(&mut registry, crate::session_interrupt_tool::PLUGIN_ID, vec![tool]);
+        }
+        // `opencode.tool.session-search` adds `opencode.session.search` and `read` while `sqlite_fts` is on.
+        if oc_config::flag::enabled(&location.entries, "sqlite_fts")
+            && self.app.plugins.enabled(key).is_none_or(|enabled| enabled.iter().any(|e| e == crate::session_search::tools::PLUGIN_ID))
+        {
+            crate::plugins::insert_tools(&mut registry, crate::session_search::tools::PLUGIN_ID, crate::session_search::tools::tools(&self.app.db));
         }
         // `opencode.tools.mcp-events` always adds `list_mcp_events`.
         if self.app.plugins.enabled(key).is_none_or(|enabled| enabled.iter().any(|e| e == crate::mcp_events::PLUGIN_ID)) {

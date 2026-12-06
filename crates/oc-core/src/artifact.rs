@@ -530,8 +530,14 @@ impl<'a> Service<'a> {
         let registry = self.registry().await;
         let provider = self.resolve_provider(&registry, Some(&existing.info.provider))?;
         let files = match &provider.handles {
-            None if provider.is_console() => crate::console_artifacts::read().map_err(|m| provider_error(&provider, m))?,
-            None => read_directory_files(&self.item_dir(id)),
+            None if provider.is_console() => {
+                crate::console_artifacts::read(&self.app.db, self.key(), id).await.map_err(|m| provider_error(&provider, m))?
+            }
+            None => {
+                let lock = write_lock(id);
+                let _held = lock.lock();
+                read_directory_files(&self.item_dir(id))
+            }
             Some(h) => {
                 let out = self.call(&provider, &h.read, vec![json!(id)]).await?;
                 js_entries(out.as_object().into_iter().flatten().map(|(k, v)| {
@@ -587,6 +593,8 @@ impl<'a> Service<'a> {
                     crate::console_artifacts::delete(&self.app.db, self.key(), id).await.map_err(|m| provider_error(&provider, m))?;
                 }
                 None => {
+                    let lock = write_lock(id);
+                    let _held = lock.lock();
                     let _ = std::fs::remove_dir_all(self.item_dir(id));
                 }
                 Some(h) => {
@@ -646,6 +654,8 @@ impl<'a> Service<'a> {
                 url.map(Some).map_err(|m| provider_error(provider, m))
             }
             None => {
+                let lock = write_lock(id);
+                let _held = lock.lock();
                 replace_directory_files(&self.item_dir(id), files)
                     .map_err(|_| Error::Provider { provider_id: provider.id.clone(), message: None })?;
                 Ok(Some(view_url(id)))
@@ -767,6 +777,15 @@ fn detect_file_mime(path: &str, bytes: &[u8]) -> String {
         Some(mime) => mime.to_string(),
         None => oc_tools::mime::detect(bytes).to_string(),
     }
+}
+
+/// The service is location-scoped while artifact directories are global, so one lock per artifact is shared by every
+/// location in this process (`lockFor`). It serializes directory swaps so two writes cannot move the same directory out
+/// from under each other; the local provider's work under it is synchronous.
+fn write_lock(id: &str) -> std::sync::Arc<parking_lot::Mutex<()>> {
+    static LOCKS: std::sync::LazyLock<parking_lot::Mutex<std::collections::HashMap<String, std::sync::Arc<parking_lot::Mutex<()>>>>> =
+        std::sync::LazyLock::new(Default::default);
+    LOCKS.lock().entry(id.to_string()).or_default().clone()
 }
 
 /// `replaceDirectoryFiles`: writes the files into a staging directory, then swaps it in for `base`.

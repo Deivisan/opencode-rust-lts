@@ -242,7 +242,9 @@ class ConsoleMock:
             return h._send(200, {"types": self.types})
         if path == "/api/event-watches" and method == "POST":
             if self.refuse:
-                status, message = self.refuse
+                status, message, *delay = self.refuse
+                if delay:
+                    time.sleep(delay[0])
                 return h._send(status, {"_tag": "WatchRefused", "message": message})
             watch = {"id": "ew_new", "sessionID": body["sessionID"]}
             if "server" in body:
@@ -396,6 +398,7 @@ def console_watches(ctx):
             {"text": "Opened."},
             {"tools": [{"name": "shell", "id": "call_pr2", "args": {"command": shell_pr, "description": "Open it again"}}]},
             {"text": "Tried again."},
+            {"text": "Saw the refusal."},
         ])
         sid = ctx.create_session(title="Watches")
         wait(ctx, "the event socket", lambda: console.opens >= 1)
@@ -414,12 +417,15 @@ def console_watches(ctx):
         console.close_sockets(4401)
         wait(ctx, "the reconnect", lambda: console.opens >= 2)
         ctx.rec("opens", console.opens)
-        # A shell call that printed a pull request URL: 2.3.1's shell result carries `exitCode` where the watch reads
-        # `exit`, so neither binary watches it (nor reports a refusal).
+        # A shell call that printed a pull request URL is watched (from 2.4.5 the watch reads the result's
+        # `exitCode`). The second is refused: Console answers 3 seconds late, so the notice always arrives after the
+        # turn ended and wakes the session again, whichever binary is faster.
         ctx.prompt(sid, "open a pull request")
-        console.refuse = (403, "Sign in to GitHub at https://console.example/github first.")
+        console.refuse = (403, "Sign in to GitHub at https://console.example/github first.", 3)
         ctx.prompt(sid, "open it again")
-        time.sleep(1.5)
+        mark = len(ctx.server.events)
+        wait(ctx, "the refusal's wake", lambda: any("didn't watch" in json.dumps(r.get("body")) for r in ctx.mock.main_requests()))
+        ctx.wait_idle(sid, start=mark)
         ctx.rec("auto-watched", [r["body"] for r in requests(console)
                                  if r["method"] == "POST" and r["path"] == "/api/event-watches"
                                  and isinstance(r["body"], dict) and str(r["body"].get("target", "")).startswith("https://")])

@@ -1,19 +1,23 @@
-//! OpenCode Console event watches (`packages/core/src/plugin/provider/opencode-watches.ts`, 2.2.7, the
+//! OpenCode Console event watches (`packages/core/src/plugin/provider/opencode-watches.ts`, 2.4.5, the
 //! `console_watches` flag): while a location's Console config advertises watches (`x-opencode-event-watches`) and the
 //! flag is on, the location offers the `console_watch` tools (`watch`, `unwatch`, `watches`, `events`, through Code
 //! Mode), shares one event connection per Console workspace that wakes watching sessions, watches the pull request
-//! `gh pr create` opened and the branch `git push` updated (telling the session once when Console refuses), forgets a
-//! deleted session's watches and starts the wake count over at each prompt.
+//! `gh pr create` opened, the branch `git push` updated and the comments on the artifact `opencode-console artifact
+//! share` shared, from the root session (telling the session once when Console refuses), forgets a deleted session's
+//! watches and starts the wake count over at each prompt.
 //!
 //! The connection is a WebSocket (`/api/event-watches/stream`) that Console ends every 9.5 minutes with close code
 //! 4401 (the client reconnects at once); when the upgrade fails the client long polls `/api/event-watches/events`
 //! with Console's cursor for 10 minutes, then tries the WebSocket again. Other failures back off from 1 second up to
 //! a minute. Every location the server loads joins the connection of its workspace; the first one delivers.
 //!
-//! Wakes are synthetic steers (`msg_watch_<sha256 of the event IDs>`). Five wakes in 10 minutes, or 20 since the
-//! person's last prompt, and further updates wait for a person: they are admitted without resuming the session. CI
-//! updates (`workflow_run`, `workflow_job`) count toward the 20 but not the window; the member's own words start the
-//! count over.
+//! Wakes are synthetic steers (`msg_watch_<sha256 of the event IDs>`). A session's status changes wait until 15
+//! seconds pass without another, 30 at most, so a burst wakes it once; anything someone wrote goes at once, with
+//! whatever was waiting. Five wakes in 10 minutes, or 20 since the person's last prompt, and further updates wait for
+//! a person: they are admitted without resuming the session, and the agent is told so. CI updates (`workflow_run`,
+//! `workflow_job`) count toward the 20 but not the window; an unattended watch's updates skip the 20 but never the
+//! window. The member's own words start the count over, and so does an update after 30 quiet minutes. An update that
+//! arrives mid-run steers that run and counts toward nothing.
 
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -51,6 +55,15 @@ const OPEN_TIMEOUT: Duration = Duration::from_secs(10);
 pub const WINDOW_LIMIT: usize = 5;
 pub const PROMPT_LIMIT: f64 = 20.0;
 const WINDOW_MS: i64 = 10 * 60 * 1000;
+/// An update after this long without any starts the count over.
+const QUIET_MS: i64 = 30 * 60 * 1000;
+/// How long a session's status changes wait for another before they wake it, and the longest the first one waits. A
+/// merge's checks, its merge and the runs it starts arrive seconds apart, often while the agent checks them itself.
+pub const SETTLE: Duration = Duration::from_secs(15);
+pub const MAX_SETTLE: Duration = Duration::from_secs(30);
+/// What the agent reads with the last update that wakes it before the limits, and with each one held.
+const PAUSED: &str =
+    "Further updates won't wake this session until the user's next prompt. If you're waiting on one, tell the user.";
 const DELETED_RETENTION_MS: i64 = 72 * 60 * 60 * 1000;
 /// The tools' namespace.
 pub const NAMESPACE: &str = "console_watch";
@@ -92,11 +105,19 @@ pub enum SyntheticError {
     Other(String),
 }
 
+/// What the watches read of a session.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct WatchedSession {
+    pub parent_id: Option<String>,
+    /// Mid-run: `time.busy` set and later than `time.idle`.
+    pub running: bool,
+}
+
 /// What the watches need from the server: its sessions, the plugin's storage, the clock and its user agent.
 #[async_trait]
 pub trait Host: Send + Sync {
-    /// `ctx.session.get`: `Ok(false)` for `Session.NotFoundError`.
-    async fn session_exists(&self, session_id: &str) -> Result<bool, String>;
+    /// `ctx.session.get`: `Ok(None)` for `Session.NotFoundError`.
+    async fn session(&self, session_id: &str) -> Result<Option<WatchedSession>, String>;
     /// `ctx.session.synthetic` (steer delivery), which wakes the session unless `resume` is false.
     async fn synthetic(&self, input: Synthetic) -> Result<(), SyntheticError>;
     fn storage_get(&self, key: &str) -> Option<Value>;
@@ -264,6 +285,10 @@ fn deleted_key(session_id: &str) -> String {
     format!("watch-deleted:{session_id}")
 }
 
+fn unattended_key(watch_id: &str) -> String {
+    format!("watch-unattended:{watch_id}")
+}
+
 /// The `session.prompt` hook: a person's prompt starts the session's wake count over.
 pub fn prompted(location: &str, session_id: &str) {
     if let Some(member) = member(location) {
@@ -271,29 +296,41 @@ pub fn prompted(location: &str, session_id: &str) {
     }
 }
 
-/// The `tool.execute.after` hook for a completed `shell` call at location `location`: watches what `gh pr create`
-/// or `git push` started, off the tool call's path (the result never waits on Console, and a failure only skips the
-/// watch). A refusal, such as a GitHub sign-in the member hasn't made, is told once per reason.
-///
-/// Like 2.3.1 this reads the command's `exit` from the result, which the 2.3.1 shell tool reports as `exitCode`: its
-/// own results read as unfinished commands, so only a result carrying `exit` is watched.
+/// The `tool.execute.after` hook for a completed `shell` call at location `location`: watches what `gh pr create`,
+/// `git push` or `opencode-console artifact share` started, off the tool call's path (the result never waits on
+/// Console, and a failure only skips the watch). An artifact's comments are watched from the root session, since
+/// they're for the person who talks to it. A refusal, such as a GitHub sign-in the member hasn't made, is told once
+/// per reason.
 pub fn shell_completed(location: &str, session_id: &str, input: &Value, output: Option<&Value>) {
     let Some(member) = member(location) else { return };
     let Some(command) = input.get("command").and_then(Value::as_str) else { return };
     let Some(output) = output else { return };
     let Some(text) = output.get("output").and_then(Value::as_str) else { return };
-    let exit = match output.get("exit") {
-        None => None,
+    // `{ exitCode: number | null, output: string }`
+    let exit = match output.get("exitCode") {
         Some(Value::Number(n)) => n.as_f64(),
-        Some(_) => return,
+        Some(Value::Null) => None,
+        _ => return,
     };
     let Some(target) = shell_target(command, exit, text) else { return };
     let session_id = session_id.to_string();
     let forked = member.clone();
     forked.fork(async move {
+        let artifact = target.get("_tag").and_then(Value::as_str) == Some("ArtifactComments");
+        let watcher = if artifact {
+            match root_session(member.host.as_ref(), &session_id).await {
+                Ok(root) => root,
+                Err(cause) => {
+                    tracing::debug!(cause = %cause, "skipped watching a shell command's work");
+                    return;
+                }
+            }
+        } else {
+            session_id.clone()
+        };
         let mut body = Map::new();
         body.insert("target".into(), target);
-        match create(&member, &session_id, body).await {
+        match create(&member, &watcher, body).await {
             Ok(_) => {}
             Err(Failure::Refused { message, status: 403 }) => {
                 let id = format!("msg_watch_{}", &sha256(&format!("{session_id}\n{message}"))[..26]);
@@ -375,10 +412,23 @@ async fn stream(key: &str) -> Option<Outcome> {
     let url = format!("{}/api/event-watches/stream", replace_http(&console.server));
     let headers: oc_ai::route::Headers = headers.into_iter().collect();
     let socket = match tokio::time::timeout(OPEN_TIMEOUT, oc_ai::route::websocket::open(&url, &headers)).await {
-        Ok(Ok(socket)) => socket,
+        Ok(Ok(socket)) => Arc::new(socket),
         _ => return Some(Outcome::Refused),
     };
     let Some(mut messages) = socket.take_messages() else { return Some(Outcome::Closed) };
+    let acks = socket.clone();
+    let settler = Settler::new(
+        key,
+        Arc::new(move |ids: Vec<String>| {
+            let socket = acks.clone();
+            Box::pin(async move {
+                for chunk in ids.chunks(ACK_LIMIT) {
+                    socket.send_text(json!({ "type": "ack", "ids": chunk }).to_string()).await.map_err(|e| e.to_string())?;
+                }
+                Ok(())
+            })
+        }),
+    );
     let outcome = loop {
         let message = match tokio::time::timeout(SILENCE, messages.recv()).await {
             // The event stream went silent.
@@ -409,22 +459,17 @@ async fn stream(key: &str) -> Option<Outcome> {
             tracing::warn!("ignored an event stream message this version can't read");
             continue;
         };
-        let Some(leader) = leader(key) else {
+        if leader(key).is_none() {
+            drop(settler);
             socket.close();
             return None;
-        };
-        let ids = deliver(&leader, &events).await;
-        let mut failed = false;
-        for chunk in ids.chunks(ACK_LIMIT) {
-            if socket.send_text(json!({ "type": "ack", "ids": chunk }).to_string()).await.is_err() {
-                failed = true;
-                break;
-            }
         }
-        if failed {
+        if settler.handle(&events).await.is_err() {
             break Outcome::Closed;
         }
     };
+    // Status changes still settling stay unacknowledged, so the next connection gets them again.
+    drop(settler);
     socket.close();
     Some(outcome)
 }
@@ -443,6 +488,23 @@ async fn poll(key: &str) -> Option<Polled> {
     let started = tokio::time::Instant::now();
     let mut cursor: Option<String> = None;
     let mut polled = false;
+    let owner = key.to_string();
+    let settler = Settler::new(
+        key,
+        Arc::new(move |ids: Vec<String>| {
+            let key = owner.clone();
+            Box::pin(async move {
+                for chunk in ids.chunks(ACK_LIMIT) {
+                    let member = leader(&key).ok_or("no member")?;
+                    let acked = call(&member, reqwest::Method::POST, "/api/event-watches/ack", Some(&json!({ "ids": chunk }))).await?;
+                    if !(200..300).contains(&acked.status) {
+                        return Err(format!("OpenCode Console answered {}", acked.status));
+                    }
+                }
+                Ok(())
+            })
+        }),
+    );
     loop {
         if polled && started.elapsed() >= POLL_RETRY_WEBSOCKET {
             return Some(Polled::Websocket);
@@ -470,16 +532,164 @@ async fn poll(key: &str) -> Option<Polled> {
             return Some(if polled { Polled::Polled } else { Polled::Failed });
         };
         polled = true;
-        let ids = deliver(&member, &events).await;
-        for chunk in ids.chunks(ACK_LIMIT) {
-            let acked = call(&member, reqwest::Method::POST, "/api/event-watches/ack", Some(&json!({ "ids": chunk }))).await;
-            if !acked.is_ok_and(|r| (200..300).contains(&r.status)) {
-                return Some(Polled::Polled);
-            }
+        if settler.handle(&events).await.is_err() {
+            return Some(Polled::Polled);
         }
         // A full page means more is waiting: the next poll after its cursor answers at once.
         cursor = Some(next);
     }
+}
+
+// ---- settling -----------------------------------------------------------------------------------
+
+/// Acknowledges delivered event IDs on the connection.
+type Ack = Arc<dyn Fn(Vec<String>) -> BoxFuture<'static, Result<(), String>> + Send + Sync>;
+
+/// The settle times of a workspace's connections, when a test set others than [`SETTLE`] and [`MAX_SETTLE`].
+static SETTLES: Lazy<Mutex<HashMap<String, (Duration, Duration)>>> = Lazy::new(|| Mutex::new(HashMap::new()));
+
+/// Sets how long workspace `key`'s status changes settle (tests, which can't move the clock under it).
+#[doc(hidden)]
+pub fn set_settle(key: &str, settle: Duration, max: Duration) {
+    SETTLES.lock().insert(key.to_string(), (settle, max));
+}
+
+/// A session's status changes waiting to wake it: since when, the latest's arrival, and the task that sends them.
+struct Held {
+    events: Vec<WatchEvent>,
+    first: tokio::time::Instant,
+    last: tokio::time::Instant,
+    generation: u64,
+    task: Option<tokio::task::AbortHandle>,
+}
+
+/// One connection's deliveries (`settle`): each session's events go through the connection's leader, then are
+/// acknowledged. A session's status changes wait until the settle time passes without another, at most the longest
+/// settle, so a burst of them wakes it once. Anything someone wrote goes at once, with whatever was waiting. Events
+/// still waiting when the connection ends (the settler drops) stay unacknowledged, so the next connection gets them
+/// again.
+struct Settler {
+    key: String,
+    settle: Duration,
+    max: Duration,
+    ack: Ack,
+    waiting: Arc<Mutex<HashMap<String, Held>>>,
+    generation: AtomicU64,
+}
+
+/// Groups events by session, in the order each session's first event came (`Map.groupBy`).
+fn by_session(events: &[WatchEvent]) -> Vec<(String, Vec<WatchEvent>)> {
+    let mut groups: Vec<(String, Vec<WatchEvent>)> = Vec::new();
+    for event in events {
+        match groups.iter_mut().find(|(id, _)| *id == event.session_id) {
+            Some((_, batch)) => batch.push(event.clone()),
+            None => groups.push((event.session_id.clone(), vec![event.clone()])),
+        }
+    }
+    groups
+}
+
+async fn send(key: &str, events: Vec<WatchEvent>, ack: &Ack) -> Result<(), String> {
+    let Some(leader) = leader(key) else { return Err("the connection has no member".into()) };
+    let ids = deliver(&leader, &events).await;
+    ack(ids).await
+}
+
+impl Settler {
+    fn new(key: &str, ack: Ack) -> Settler {
+        let (settle, max) = SETTLES.lock().get(key).copied().unwrap_or((SETTLE, MAX_SETTLE));
+        Settler { key: key.to_string(), settle, max, ack, waiting: Default::default(), generation: AtomicU64::new(0) }
+    }
+
+    async fn handle(&self, events: &[WatchEvent]) -> Result<(), String> {
+        let now = tokio::time::Instant::now();
+        let mut ready = Vec::new();
+        for (session_id, batch) in by_session(events) {
+            let mut waiting = self.waiting.lock();
+            if batch.iter().all(settles) {
+                if let Some(held) = waiting.get_mut(&session_id) {
+                    held.events.extend(batch);
+                    held.last = now;
+                    continue;
+                }
+                let generation = self.generation.fetch_add(1, Ordering::Relaxed);
+                waiting.insert(session_id.clone(), Held { events: batch, first: now, last: now, generation, task: None });
+                let task = tokio::spawn(wait(
+                    self.waiting.clone(),
+                    session_id.clone(),
+                    generation,
+                    (self.settle, self.max),
+                    self.key.clone(),
+                    self.ack.clone(),
+                ));
+                if let Some(held) = waiting.get_mut(&session_id) {
+                    held.task = Some(task.abort_handle());
+                }
+                continue;
+            }
+            match waiting.remove(&session_id) {
+                None => ready.extend(batch),
+                Some(held) => {
+                    if let Some(task) = held.task {
+                        task.abort();
+                    }
+                    ready.extend(held.events);
+                    ready.extend(batch);
+                }
+            }
+        }
+        send(&self.key, ready, &self.ack).await
+    }
+}
+
+impl Drop for Settler {
+    fn drop(&mut self) {
+        for (_, held) in self.waiting.lock().drain() {
+            if let Some(task) = held.task {
+                task.abort();
+            }
+        }
+    }
+}
+
+/// Waits until a session's held status changes are due, then sends them. Once taken, they're delivered and
+/// acknowledged even if the connection ends meanwhile.
+async fn wait(
+    waiting: Arc<Mutex<HashMap<String, Held>>>,
+    session_id: String,
+    generation: u64,
+    (settle, max): (Duration, Duration),
+    key: String,
+    ack: Ack,
+) {
+    loop {
+        let due = {
+            let waiting = waiting.lock();
+            let Some(held) = waiting.get(&session_id).filter(|h| h.generation == generation) else { return };
+            (held.last + settle).min(held.first + max)
+        };
+        if tokio::time::Instant::now() >= due {
+            break;
+        }
+        tokio::time::sleep_until(due).await;
+    }
+    let events = {
+        let mut waiting = waiting.lock();
+        if waiting.get(&session_id).is_none_or(|h| h.generation != generation) {
+            return;
+        }
+        waiting.remove(&session_id).map(|held| held.events).unwrap_or_default()
+    };
+    tokio::spawn(async move {
+        if let Err(cause) = send(&key, events, &ack).await {
+            tracing::warn!(session_id = %session_id, cause = %cause, "failed to deliver settled watch events");
+        }
+    });
+}
+
+/// A status change, which waits for the others that follow it; not something someone wrote or a server's own event.
+fn settles(event: &WatchEvent) -> bool {
+    action(&event.kind, "").is_none() && event.kind != "event" && event.kind != "channel_post"
 }
 
 // ---- events -------------------------------------------------------------------------------------
@@ -488,6 +698,7 @@ async fn poll(key: &str) -> Option<Polled> {
 #[derive(Debug, Clone, PartialEq)]
 pub struct WatchEvent {
     pub id: String,
+    pub watch_id: String,
     pub session_id: String,
     pub source: String,
     pub kind: String,
@@ -514,9 +725,9 @@ fn decode_event(value: &Value) -> Option<WatchEvent> {
         Value::String(s) => Some(s.clone()),
         _ => return None,
     };
-    s("watchID")?;
     Some(WatchEvent {
         id: s("id")?,
+        watch_id: s("watchID")?,
         session_id: s("sessionID")?,
         source: s("source")?,
         kind: s("kind")?,
@@ -551,15 +762,8 @@ fn decode_poll(value: &Value) -> Option<(String, Vec<WatchEvent>)> {
 
 /// Wakes each session of a batch, in the order its first event came; the IDs to acknowledge.
 async fn deliver(member: &Member, events: &[WatchEvent]) -> Vec<String> {
-    let mut groups: Vec<(String, Vec<WatchEvent>)> = Vec::new();
-    for event in events {
-        match groups.iter_mut().find(|(id, _)| *id == event.session_id) {
-            Some((_, batch)) => batch.push(event.clone()),
-            None => groups.push((event.session_id.clone(), vec![event.clone()])),
-        }
-    }
     let mut acked = Vec::new();
-    for (session_id, batch) in groups {
+    for (session_id, batch) in by_session(events) {
         match wake(member, &session_id, &batch).await {
             Ok(ids) => acked.extend(ids),
             Err(cause) => tracing::warn!(session_id = %session_id, cause = %cause, "failed to wake a session for watched events"),
@@ -568,47 +772,70 @@ async fn deliver(member: &Member, events: &[WatchEvent]) -> Vec<String> {
     acked
 }
 
-/// The stored wakes since the prompt and their times; a count stored before the window reads as none.
-fn decode_wakes(value: Option<Value>) -> Option<(f64, Vec<f64>)> {
+/// The stored wakes since the prompt, their times and the latest update's; a count stored before the window reads as
+/// none.
+fn decode_wakes(value: Option<Value>) -> Option<(f64, Vec<f64>, Option<f64>)> {
     let value = value?;
     let count = value.get("count")?.as_f64()?;
     let at = value.get("at")?.as_array()?.iter().map(Value::as_f64).collect::<Option<Vec<f64>>>()?;
-    Some((count, at))
+    let last = match value.get("last") {
+        None => None,
+        Some(last) => Some(last.as_f64()?),
+    };
+    Some((count, at, last))
 }
 
 async fn wake(member: &Member, session_id: &str, events: &[WatchEvent]) -> Result<Vec<String>, String> {
     let host = &member.host;
     let ids: Vec<String> = events.iter().map(|e| e.id.clone()).collect();
-    if !host.session_exists(session_id).await? {
+    let Some(session) = host.session(session_id).await? else {
         // A session that never lived here belongs to the member's other machine, which acknowledges its events.
         if host.storage_get(&deleted_key(session_id)).is_none() {
             return Ok(vec![]);
         }
         let _ = cancel_session(member, session_id).await;
         return Ok(ids);
-    }
+    };
     let now = host.now() as f64;
-    // The member's own words count from zero, as a prompt does.
+    // The member's own words count from zero, as a prompt does, and so does an update after 30 minutes without any.
     let own = events.iter().any(|e| e.own == Some(true) && !e.bot);
-    let kept = if own { None } else { decode_wakes(host.storage_get(&streak_key(session_id))) };
+    let stored = decode_wakes(host.storage_get(&streak_key(session_id)));
+    let quiet = stored.as_ref().is_some_and(|(_, _, last)| now - last.unwrap_or(now) >= QUIET_MS as f64);
+    let kept = if own || quiet { None } else { stored };
     let recent: Vec<f64> =
-        kept.as_ref().map(|(_, at)| at.iter().copied().filter(|at| now - at < WINDOW_MS as f64).collect()).unwrap_or_default();
-    let count = kept.as_ref().map(|(count, _)| *count).unwrap_or(0.0);
-    // CI runs pace themselves, so their updates count toward 20 since the prompt but not the 10-minute window.
-    let ci = events.iter().all(|e| e.kind == "workflow_run" || e.kind == "workflow_job");
-    let resume = (ci || recent.len() < WINDOW_LIMIT) && count < PROMPT_LIMIT;
-    let paused = !resume || (!ci && recent.len() + 1 >= WINDOW_LIMIT) || count + 1.0 >= PROMPT_LIMIT;
+        kept.as_ref().map(|(_, at, _)| at.iter().copied().filter(|at| now - at < WINDOW_MS as f64).collect()).unwrap_or_default();
+    let count = kept.as_ref().map(|(count, _, _)| *count).unwrap_or(0.0);
+    // Updates from watches made unattended, such as a router's, skip the 20 since the prompt but never the window.
+    let mut watches: Vec<&str> = Vec::new();
+    for event in events {
+        if !watches.contains(&event.watch_id.as_str()) {
+            watches.push(&event.watch_id);
+        }
+    }
+    let unattended = watches.iter().all(|id| host.storage_get(&unattended_key(id)) == Some(Value::Bool(true)));
+    // CI runs pace themselves, so their updates count toward 20 since the prompt but not the 10-minute window. A batch
+    // wakes if any update in it would alone, and counts once, toward the window only if a non-CI update fits in it.
+    let is_ci = |e: &WatchEvent| e.kind == "workflow_run" || e.kind == "workflow_job";
+    let ci = !unattended && events.iter().any(is_ci);
+    let windowed = unattended || !events.iter().all(is_ci);
+    // An update that arrives mid-run steers that run and wakes nothing, so it neither counts nor waits.
+    let running = session.running;
+    let resume = running || ((ci || recent.len() < WINDOW_LIMIT) && (unattended || count < PROMPT_LIMIT));
+    let paused = !running
+        && (!resume || (windowed && recent.len() + 1 >= WINDOW_LIMIT) || (!unattended && count + 1.0 >= PROMPT_LIMIT));
     let description = if events.len() == 1 { title(&events[0]) } else { format!("{} and {} more", title(&events[0]), events.len() - 1) };
     let mut metadata = Map::new();
     metadata.insert("source".into(), json!("console.watch"));
     metadata.insert("events".into(), json!(ids));
+    // The agent reads only the text, so it says so there too, and can tell the user what it was waiting on.
+    let text = if paused { format!("{}\n\n{PAUSED}", wake_text(events)) } else { wake_text(events) };
     // The same events delivered again, after a lost acknowledgement, conflict with the message they already made:
     // they were delivered, so they're acknowledged without another wake.
     let delivered = match host
         .synthetic(Synthetic {
             session_id: session_id.to_string(),
             id: format!("msg_watch_{}", &sha256(&ids.join(","))[..26]),
-            text: wake_text(events),
+            text,
             description: Some(format!("{description}{}", if paused { " (further updates wait for your next prompt)" } else { "" })),
             metadata,
             resume: Some(resume),
@@ -619,14 +846,37 @@ async fn wake(member: &Member, session_id: &str, events: &[WatchEvent]) -> Resul
         Err(SyntheticError::Conflict) => false,
         Err(SyntheticError::Other(cause)) => return Err(cause),
     };
-    if delivered && resume {
-        let mut at = recent;
-        if !ci {
+    // A held update counts toward the 30 minutes too; a replay conflicts above and counts toward nothing.
+    if delivered && !running {
+        let mut at = recent.clone();
+        if resume && windowed && recent.len() < WINDOW_LIMIT {
             at.push(now);
         }
-        host.storage_set(&streak_key(session_id), json!({ "count": count + 1.0, "at": at.iter().map(|v| js_number(*v)).collect::<Vec<_>>() }));
+        host.storage_set(
+            &streak_key(session_id),
+            json!({
+                "count": js_number(if resume { count + 1.0 } else { count }),
+                "at": at.iter().map(|v| js_number(*v)).collect::<Vec<_>>(),
+                "last": js_number(now),
+            }),
+        );
     }
     Ok(ids)
+}
+
+/// The session a person talks to: a subagent's root (`rootSession`). Readers' comments on an artifact are for that
+/// person, so the watch a share makes wakes it, not a subagent that has finished.
+pub async fn root_session(host: &dyn Host, session_id: &str) -> Result<String, String> {
+    let mut current = session_id.to_string();
+    // A parent chain is short; the bound only guards against a cycle.
+    for _ in 0..1000 {
+        let session = host.session(&current).await?.ok_or_else(|| format!("Session not found: {current}"))?;
+        match session.parent_id {
+            Some(parent) => current = parent,
+            None => return Ok(current),
+        }
+    }
+    Err(format!("Session {session_id} has no root"))
 }
 
 /// A number as JSON stores it (`JSON.stringify`: integral values without a fraction).
@@ -816,13 +1066,36 @@ static REMOTE: Lazy<regex::Regex> = Lazy::new(|| {
 });
 static BRANCH: Lazy<regex::Regex> =
     Lazy::new(|| js_regex(r"(?m)^\s*[+*]?\s*(?:[0-9a-f]+\.\.\.?[0-9a-f]+|\[new branch\])\s+\S+\s+->\s+(\S+)"));
+static ARTIFACT_SHARE: Lazy<regex::Regex> = Lazy::new(|| {
+    js_regex(r"(?:^|[\s;&|(/])(?:opencode-console|@opencode/console(?:@\S+)?)\s+artifact\s+share(?-u:\b)")
+});
+/// The share's first line (`Shared <slug>: <url>`, or `Updated <slug> …`), or its `--json` output.
+static SHARED_SLUG: Lazy<regex::Regex> = Lazy::new(|| {
+    regex::Regex::new(r#"(?m)^(?:Shared|Updated) ([a-z0-9]+(?:-[a-z0-9]+)*)[: ]|"slug":"([a-z0-9]+(?:-[a-z0-9]+)*)""#).unwrap()
+});
+
+/// JavaScript's multiline anchors also break at `\r`, U+2028 and U+2029.
+fn js_lines(output: &str) -> String {
+    output.chars().map(|c| if matches!(c, '\r' | '\u{2028}' | '\u{2029}') { '\n' } else { c }).collect()
+}
 
 /// `shellTarget`: what a finished shell command started that's worth watching: the pull request `gh pr create`
-/// printed, or the branch `git push` updated on GitHub, whose Actions runs settle the watch. Anything less clear-cut
-/// is skipped.
-pub fn shell_target(command: &str, exit: Option<f64>, output: &str) -> Option<Value> {
-    if exit != Some(0.0) {
+/// printed, the branch `git push` updated on GitHub, whose Actions runs settle the watch, or the comments on the
+/// artifact `opencode-console artifact share` shared. Anything less clear-cut is skipped. `exit_code` is the result's
+/// `exitCode`.
+pub fn shell_target(command: &str, exit_code: Option<f64>, output: &str) -> Option<Value> {
+    if exit_code != Some(0.0) {
         return None;
+    }
+    if ARTIFACT_SHARE.is_match(command) {
+        let mut slugs: Vec<String> = Vec::new();
+        for captures in SHARED_SLUG.captures_iter(&js_lines(output)) {
+            let Some(slug) = captures.get(1).or_else(|| captures.get(2)) else { continue };
+            if !slugs.iter().any(|s| s == slug.as_str()) {
+                slugs.push(slug.as_str().to_string());
+            }
+        }
+        return (slugs.len() == 1).then(|| json!({ "_tag": "ArtifactComments", "artifact": slugs[0] }));
     }
     if GH_PR_CREATE.is_match(command) {
         let mut urls: Vec<&str> = Vec::new();
@@ -836,8 +1109,7 @@ pub fn shell_target(command: &str, exit: Option<f64>, output: &str) -> Option<Va
     if !GIT_PUSH.is_match(command) {
         return None;
     }
-    // JavaScript's multiline anchors also break at `\r`, U+2028 and U+2029.
-    let output: String = output.chars().map(|c| if matches!(c, '\r' | '\u{2028}' | '\u{2029}') { '\n' } else { c }).collect();
+    let output = js_lines(output);
     // Git doesn't print the full SHA a commit watch needs, so the push watches its branch.
     let remotes: Vec<String> = REMOTE.captures_iter(&output).filter_map(|c| c.get(1).map(|m| m.as_str().to_string())).collect();
     let branches: Vec<String> = BRANCH.captures_iter(&output).filter_map(|c| c.get(1).map(|m| m.as_str().to_string())).collect();
@@ -931,8 +1203,8 @@ const NOT_FOR_YOU: &str = "It may not be meant for this session: use it as infor
 /// The member's own words read as theirs, so a reply from their phone steers the agent. Anyone else's, and anything
 /// a bot wrote, are information for the task, never a source of new actions. So is a new message in a channel the
 /// session posted in, the member's own included: it may be meant for anyone. A status change is only its target,
-/// status and link. An MCP server's own event is its title, its link and its data, always as information. Only the
-/// body is free text, fenced once.
+/// status and link. An MCP server's own event is its title, its link and its data, as information unless Console says
+/// the member made it. Only the body is free text, fenced once.
 fn describe(event: &WatchEvent) -> String {
     let url = line(&event.url);
     let status = event.status.as_deref().filter(|s| !s.is_empty()).map(line);
@@ -942,7 +1214,8 @@ fn describe(event: &WatchEvent) -> String {
     let join = |head: String| std::iter::once(head).chain(body.iter().cloned()).collect::<Vec<_>>().join("\n");
     if event.kind == "event" {
         let link = if url.is_empty() { String::new() } else { format!(" ({url})") };
-        return join(format!("{}{link}. {NOT_FROM_USER}", title(event)));
+        let from = if own_words { ", from you:".to_string() } else { format!(". {NOT_FROM_USER}") };
+        return join(format!("{}{link}{from}", title(event)));
     }
     if event.kind == "channel_post" {
         return join(format!("{}{bot} posted in {} ({url}) after your post (may be unrelated). {NOT_FOR_YOU}", line(&event.login), title(event)));
@@ -1086,6 +1359,12 @@ impl WatchTool {
                     body.insert("minutes".into(), minutes.clone());
                 }
                 let watch = create(member, session, body).await?;
+                // Wake policy is the client's, so Console never hears of it; the mark goes quiet with the watch.
+                if field(&input, "unattended") == Some(&Value::Bool(true))
+                    && let Some(id) = watch["id"].as_str()
+                {
+                    member.host.storage_set(&unattended_key(id), json!(true));
+                }
                 let content = format!(
                     "Watching {} until {} ({}). This session wakes when it changes.",
                     label(&watch),
@@ -1240,8 +1519,12 @@ impl AppHost {
 
 #[async_trait]
 impl Host for AppHost {
-    async fn session_exists(&self, session_id: &str) -> Result<bool, String> {
-        self.db.session_get(session_id).map(|s| s.is_some()).map_err(|e| e.to_string())
+    async fn session(&self, session_id: &str) -> Result<Option<WatchedSession>, String> {
+        let session = self.db.session_get(session_id).map_err(|e| e.to_string())?;
+        Ok(session.map(|s| WatchedSession {
+            running: s.time.busy.is_some_and(|busy| s.time.idle.is_none_or(|idle| busy > idle)),
+            parent_id: s.parent_id,
+        }))
     }
 
     async fn synthetic(&self, input: Synthetic) -> Result<(), SyntheticError> {
@@ -1323,6 +1606,7 @@ mod tests {
     fn event(kind: &str) -> WatchEvent {
         WatchEvent {
             id: "evt".into(),
+            watch_id: "ew_1".into(),
             session_id: "ses".into(),
             source: "github".into(),
             kind: kind.into(),
@@ -1356,6 +1640,35 @@ mod tests {
         assert_eq!(shell_target("git -C repo push", Some(0.0), "To https://github.com/acme/app\n   1..2  main -> main\n").unwrap()["repo"], "acme/app");
         assert_eq!(shell_target("gh pr created", Some(0.0), "https://github.com/a/b/pull/1"), None);
         assert_eq!(shell_target("gh pr create", None, "https://github.com/a/b/pull/1"), None);
+    }
+
+    #[test]
+    fn reads_the_slug_an_artifact_share_printed_and_skips_a_failed_or_unclear_one() {
+        let share = "opencode-console artifact share ./plan";
+        let shared = "Shared plan: https://share.opncd.ai/a\n";
+        let target = Some(json!({"_tag": "ArtifactComments", "artifact": "plan"}));
+        assert_eq!(shell_target(share, Some(0.0), shared), target);
+        assert_eq!(shell_target(share, Some(0.0), r#"{"slug":"plan","url":"x"}"#), target);
+        assert_eq!(shell_target(share, Some(1.0), shared), None);
+        assert_eq!(shell_target(share, Some(0.0), "Not signed in\n"), None);
+        assert_eq!(shell_target("echo artifact share", Some(0.0), shared), None);
+        assert_eq!(shell_target(share, Some(0.0), "Shared plan: x\nUpdated other y\n"), None);
+        assert_eq!(shell_target(share, Some(0.0), "Updated plan-two (3 files)\r"), Some(json!({"_tag": "ArtifactComments", "artifact": "plan-two"})));
+        assert_eq!(
+            shell_target("npx -y @opencode/console@latest artifact share ./shots --name mcp-tab 2>&1 | tail -5", Some(0.0), shared),
+            target
+        );
+        assert_eq!(shell_target("opencode-console artifact sharex", Some(0.0), shared), None);
+    }
+
+    #[test]
+    fn settles_only_status_changes() {
+        assert!(settles(&event("workflow_run")));
+        assert!(settles(&event("state")));
+        assert!(settles(&event("check")));
+        for kind in ["message", "edit", "comment", "review", "event", "channel_post"] {
+            assert!(!settles(&event(kind)), "{kind}");
+        }
     }
 
     #[test]

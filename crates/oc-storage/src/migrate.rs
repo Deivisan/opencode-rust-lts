@@ -65,11 +65,34 @@ fn apply_only(db: &Database, data_dir: Option<&Path>) -> anyhow::Result<()> {
         seed_from_drizzle(db)?;
         done = db.with(completed)?;
     }
+    run(db, data_dir, &done, None)
+}
+
+/// `DatabaseMigration.applyOnly` over the migrations up to and including `through`, on an empty database, for tests
+/// that need an older schema to run later migrations over. A later [`apply`] runs the rest.
+pub fn apply_through(db: &Database, through: &str) -> anyhow::Result<()> {
+    anyhow::ensure!(MIGRATIONS.iter().any(|(id, _)| *id == through), "no migration {through}");
+    db.with(|c| c.execute_batch("CREATE TABLE IF NOT EXISTS \"migration\" (id TEXT PRIMARY KEY, time_completed INTEGER NOT NULL)"))?;
+    let done = db.with(completed)?;
+    run(db, None, &done, Some(through))
+}
+
+fn run(db: &Database, data_dir: Option<&Path>, done: &HashSet<String>, through: Option<&str>) -> anyhow::Result<()> {
     for (id, sql) in MIGRATIONS {
         if done.contains(*id) {
+            if through == Some(*id) {
+                break;
+            }
             continue;
         }
-        let fk_off = *id == "20260823191254_nullable_workspace_binding";
+        // The migrations upstream runs with `foreignKeys: false`: the pragma is a no-op inside their transaction.
+        let fk_off = matches!(
+            *id,
+            "20260410174513_workspace-name"
+                | "20260604172448_event_sourced_session_input"
+                | "20260612174303_project_dir_strategy"
+                | "20260823191254_nullable_workspace_binding"
+        );
         if fk_off {
             db.with(|c| c.execute_batch("PRAGMA foreign_keys = OFF"))?;
         }
@@ -83,6 +106,9 @@ fn apply_only(db: &Database, data_dir: Option<&Path>) -> anyhow::Result<()> {
         }
         result?;
         tracing::info!(id = *id, "applied migration");
+        if through == Some(*id) {
+            break;
+        }
     }
     Ok(())
 }
@@ -128,6 +154,15 @@ fn seed_from_drizzle(db: &Database) -> anyhow::Result<()> {
 fn run_migration(c: &Connection, id: &str, sql: &str, data_dir: Option<&Path>) -> anyhow::Result<()> {
     let stmts = statements(sql);
     match id {
+        // Copies `name` when the workspace table has it, and an empty name otherwise.
+        "20260410174513_workspace-name" => {
+            let mut s = c.prepare("PRAGMA table_info(`workspace`)")?;
+            let cols = s.query_map([], |r| r.get::<_, String>(1))?.collect::<rusqlite::Result<Vec<_>>>()?;
+            let name = if cols.iter().any(|n| n == "name") { "`name`" } else { "''" };
+            for st in stmts {
+                c.execute_batch(&st.replace("${name}", name))?;
+            }
+        }
         "20260511173437_session-metadata" => {
             let mut s = c.prepare("PRAGMA table_info(`session`)")?;
             let cols = s.query_map([], |r| r.get::<_, String>(1))?.collect::<rusqlite::Result<Vec<_>>>()?;

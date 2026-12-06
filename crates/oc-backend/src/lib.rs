@@ -81,6 +81,8 @@ pub async fn start(
     }
     // Automations run from any server process (`service`, `serve` or `--standalone`); the table holds their state.
     automations::start(&engine);
+    // Likewise the one-time session search build, once a location has `sqlite_fts` on.
+    tokio::spawn(engine.app.search_build.clone().run());
     Ok((server, engine))
 }
 

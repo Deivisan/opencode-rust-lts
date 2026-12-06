@@ -135,10 +135,15 @@ pub const NUDGE: &str = "The previous response did not fill in the required summ
 /// Summaries written with the previous template carry this catch-all heading.
 pub const LEGACY_HEADING: &str = "## Additional Context";
 
-/// `buildPrompt(update, legacy)`
-pub fn build_prompt(update: bool, legacy: bool) -> String {
+/// `buildPrompt(update, legacy, jobs)`. `jobs`: the `compaction_jobs` flag, under which the checkpoint lists the
+/// session's subagents and background jobs itself.
+pub fn build_prompt(update: bool, legacy: bool, jobs: bool) -> String {
+    let intro = format!(
+        "Summarize only what the user and the assistant said and did. Leave out instructions and setup the assistant was given rather than told by the user: repository conventions, instruction files such as AGENTS.md, and environment details like {}. The next agent receives current versions of all of these separately.",
+        if jobs { "this session's ID" } else { "the session ID" }
+    );
     let shared = [
-        "Summarize only what the user and the assistant said and did. Leave out instructions and setup the assistant was given rather than told by the user: repository conventions, instruction files such as AGENTS.md, and environment details like the session ID. The next agent receives current versions of all of these separately.",
+        intro.as_str(),
         SUMMARY_TEMPLATE,
         SUMMARY_RULES,
         "Do not continue the task or call tools.",
@@ -156,7 +161,11 @@ pub fn build_prompt(update: bool, legacy: bool) -> String {
     }
     parts.push("Newer history always takes precedence over the existing checkpoint. Preserve previous information unless newer history clearly contradicts, supersedes, resolves, or makes it stale. If something is no longer relevant to continuing the work, you may remove it.");
     parts.push("Incorporate newer requirements, decisions, progress, and context. Reconcile Work State and Next Move: move completed work out of Active, remove resolved blockers and answered questions, and preserve unresolved or pending work.");
-    parts.push("Return only the updated Markdown sections. Do not reproduce the `<conversation-checkpoint>`, `<summary>`, or `<recent-context>` wrapper tags from the previous checkpoint.");
+    parts.push(if jobs {
+        "Return only the updated Markdown sections. Do not reproduce the `<conversation-checkpoint>`, `<summary>`, `<recent-context>`, `<subagents>`, or `<background-work>` wrapper tags from the previous checkpoint."
+    } else {
+        "Return only the updated Markdown sections. Do not reproduce the `<conversation-checkpoint>`, `<summary>`, or `<recent-context>` wrapper tags from the previous checkpoint."
+    });
     parts.extend(shared);
     parts.join("\n\n")
 }
@@ -1200,7 +1209,11 @@ impl Run<'_> {
         // A background summary covers all of its messages; what follows them is kept when it is swapped in.
         let keep_id = if self.background.is_some() { None } else { split.keep_id };
         let previous = previous_compaction(messages).and_then(previous_summary);
-        let prompt = build_prompt(previous.is_some(), previous.is_some_and(|s| s.contains(LEGACY_HEADING)));
+        let prompt = build_prompt(
+            previous.is_some(),
+            previous.is_some_and(|s| s.contains(LEGACY_HEADING)),
+            oc_config::flag::enabled(&self.loaded.sel.location.entries, "compaction_jobs"),
+        );
         let prepared = self.prepare(messages, budget).await?;
         // Size the unchanged request with the number that decided to compact: the last response's count plus an
         // estimate of what came after it. Characters overstate a conversation whose old reasoning the provider drops.
@@ -1257,7 +1270,16 @@ impl Run<'_> {
                 })?;
                 Ok(CompactOutcome::Failed(error))
             }
-            Ok(res) => {
+            Ok(mut res) => {
+                // Read when the compaction lands, not when its summary was written: a background summary may
+                // predate them.
+                if oc_config::flag::enabled(&self.loaded.sel.location.entries, "compaction_jobs")
+                    && let Some(lists) = crate::compaction_lists::collect(&self.engine.app, &self.session_id)
+                {
+                    let mut metadata = lists;
+                    metadata.extend(res.metadata.take().unwrap_or_default());
+                    res.metadata = Some(metadata);
+                }
                 self.engine.app.bus.commit(vec![Durable1 {
                     event: SessionEvent::CompactionEnded {
                         session_id: self.session_id.clone(),

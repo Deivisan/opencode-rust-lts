@@ -47,6 +47,12 @@ const WatchInput = Schema.Struct({
       description: "How long to watch from now, in minutes; the event type's own default otherwise",
     }),
   ),
+  unattended: Schema.optional(
+    Schema.Boolean.annotate({
+      description:
+        "For a session whose job is to keep handling a stream unattended, such as a router: its updates keep waking the session past 20 since the user's last prompt, though never more than 5 in 10 minutes",
+    }),
+  ),
 })
 const definitions = [
   ["watch", WatchInput, Watch, true],
@@ -59,7 +65,7 @@ const definitions = [
     description: "",
     input,
     output,
-    options: { namespace: "console_watch", codemode: true, ...(pinned ? { pinned } : {}) },
+    options: { namespace: "console_watch", codemode: pinned ? { pinned: true } : true },
   })
   return { name, inputSchema: definition.inputSchema, outputSchema: definition.outputSchema }
 })

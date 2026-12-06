@@ -79,7 +79,8 @@ impl Location {
         let project = project::resolve_and_persist(bus, &directory).await?;
         // The OpenCode Console's workspace config, when the location is signed in (`Config.integration`).
         let mut loader = oc_config::load::Loader::new(global, directory.clone(), oc_config::discovery::Options::from_env())
-            .with_integrations(crate::console_config::documents(&key));
+            .with_integrations(crate::console_config::documents(&key))
+            .with_project(project.id.clone());
         if let Some(wellknown) = wellknown {
             loader = loader.with_wellknown(wellknown);
         }

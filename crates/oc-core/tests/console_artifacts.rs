@@ -1,5 +1,6 @@
-//! The `console` artifact provider (2.3.1 `packages/core/test/plugin/provider-opencode-artifacts.test.ts`, #63929),
-//! against a fake Console in-process that stores blobs by digest and answers `prepare` with the ones it lacks.
+//! The `console` artifact provider (2.4.5 `packages/core/test/plugin/provider-opencode-artifacts.test.ts`, #63929),
+//! against a fake Console in-process that stores blobs by digest, answers `prepare` with the ones it lacks, and lists
+//! the last published revision with only `index.html` inlined.
 //!
 //! The provider is offered the way the runner offers it once the Console config carries the header
 //! (`console_artifacts::sync`); the config fetch and its periodic check are covered side by side in
@@ -24,6 +25,12 @@ use serde_json::{Value, json};
 #[derive(Default)]
 struct ConsoleState {
     blobs: Vec<String>,
+    /// The stored blobs' bytes, by digest.
+    bytes: std::collections::HashMap<String, Vec<u8>>,
+    /// Blob downloads, as `<sha256>?<query>`.
+    blob_reads: Vec<String>,
+    /// Console no longer has the artifact, as when it was deleted there.
+    gone: bool,
     uploads: Vec<String>,
     prepared: Vec<Value>,
     published: Vec<(String, Value)>,
@@ -63,9 +70,34 @@ async fn routes(State(console): State<FakeConsole>, method: Method, uri: Uri, he
         state.prepared.push(body);
         return axum::Json(json!({ "missing": missing })).into_response();
     }
+    if method == Method::GET && path.ends_with("/files") {
+        if state.gone {
+            return (StatusCode::NOT_FOUND, "Not found").into_response();
+        }
+        let published = state.published.last().unwrap().1.clone();
+        let files: Vec<Value> = published["files"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|file| {
+                let mut file = file.clone();
+                if file["path"] == "index.html" {
+                    let bytes = state.bytes[file["sha256"].as_str().unwrap()].clone();
+                    file["text"] = json!(String::from_utf8(bytes).unwrap());
+                }
+                file
+            })
+            .collect();
+        return axum::Json(json!({ "revision": state.published.len(), "files": files })).into_response();
+    }
+    if method == Method::GET && path.contains("/blobs/") {
+        state.blob_reads.push(format!("{slug}?{}", uri.query().unwrap_or_default()));
+        return state.bytes.get(&slug).cloned().unwrap_or_default().into_response();
+    }
     if path.starts_with("/api/artifacts/blobs/") {
         state.uploads.push(slug.clone());
         state.blobs.push(slug.clone());
+        state.bytes.insert(slug.clone(), body.to_vec());
         return axum::Json(json!({ "sha256": slug, "bytes": body.len() })).into_response();
     }
     if path.starts_with("/api/artifacts/") && method == Method::PUT {
@@ -249,12 +281,54 @@ async fn publishes_with_the_session_and_returns_consoles_url_an_update_keeps_the
         assert_eq!(state.published[1].1["sessionID"], json!(session));
     }
 
-    // Console has no API that returns an artifact's files.
-    let error = h.service().get(&created.id).await.unwrap_err();
-    assert_eq!(error.message(), "Artifact provider console failed: OpenCode Console can't return an artifact's files yet");
-
     h.service().remove(&created.id).await.unwrap();
     assert_eq!(h.console.state.lock().deleted, [slug]);
+}
+
+#[tokio::test]
+async fn publishes_a_subagents_artifact_with_its_root_session_so_comments_wake_the_session_a_person_talks_to() {
+    let h = start().await;
+    h.offer(true).await;
+    let root = h.session().await;
+    let at = oc_schema::types::LocationRef { directory: h.location.key.clone(), workspace_id: None };
+    let subagent = h
+        .app
+        .sessions
+        .create(oc_core::session::CreateInput { location: Some(at), parent_id: Some(root.clone()), ..Default::default() })
+        .await
+        .unwrap()
+        .id;
+    h.service().create(CreateInput { title: "Screens".into(), files: files(), session_id: Some(subagent), ..Default::default() }).await.unwrap();
+    assert_eq!(h.console.state.lock().published[0].1["sessionID"], json!(root));
+}
+
+#[tokio::test]
+async fn reads_the_files_back_downloading_the_ones_console_doesnt_inline_from_the_listed_revision() {
+    let h = start().await;
+    h.offer(true).await;
+    let created = h.service().create(CreateInput { title: "Report".into(), files: files(), ..Default::default() }).await.unwrap();
+    let content = h.service().get(&created.id).await.unwrap();
+    let read: Vec<(String, String)> =
+        content["files"].as_object().unwrap().iter().map(|(path, text)| (path.clone(), text.as_str().unwrap().to_string())).collect();
+    let mut expected = files();
+    expected.sort();
+    let mut read = read;
+    read.sort();
+    assert_eq!(read, expected);
+    let reads = h.console.state.lock().blob_reads.clone();
+    assert_eq!(reads.len(), 1, "{reads:?}");
+    assert!(regex::Regex::new(r"^[0-9a-f]{64}\?revision=1$").unwrap().is_match(&reads[0]), "{reads:?}");
+}
+
+#[tokio::test]
+async fn says_console_has_no_such_artifact_when_it_was_deleted_there() {
+    let h = start().await;
+    h.offer(true).await;
+    let created = h.service().create(CreateInput { title: "Report".into(), files: files(), ..Default::default() }).await.unwrap();
+    h.console.state.lock().gone = true;
+    let slug = h.console.state.lock().published[0].0.clone();
+    let error = h.service().get(&created.id).await.unwrap_err();
+    assert_eq!(error.message(), format!("Artifact provider console failed: OpenCode Console has no artifact named {slug}"));
 }
 
 #[tokio::test]

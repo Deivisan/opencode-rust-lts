@@ -323,3 +323,44 @@ Filled in as batches land.
   suspend/resume and the snapshot codec (no script resumes after a restart or handoff, and nothing writes snapshots);
   the step handoff on a daemon ticket alone, with the flag off; the shell's `retain`/`release` around a durable call;
   `agent()` workers' session markers, which the `cancel` tool checks (S10).
+- **S11** (done): the core opt-ins. Each stays off unless its flag is on, as in a release build. `compaction_jobs`:
+  a checkpoint lists the session's direct subagents (running ones first, then at most 10 idle ones, 20 in all, titles
+  cut at 120 characters) and its own running background jobs (at most 20, commands cut at 200 characters), read
+  when the compaction lands. The compaction prompt names this session's ID and the next request renders the
+  `<subagents>` list. `sqlite_fts`: an FTS5 index over session titles and message text, kept current by SQLite
+  triggers over a `session_search_source` view. Both of upstream's layouts are supported: `compact` (contentless,
+  removing by rowid, SQLite 3.43+) and `text`, and the SQL is upstream's own. The state lives in `kv['session.search']`
+  with a version, so a version change rebuilds the index and a newer index is left alone. Existing history is built in
+  the background in chunks, pausing for writers and giving up after repeated failures. `opencode.session.search` and
+  `opencode.session.read` come through Code Mode with upstream's schemas and descriptions (regenerated from the 2.4.5
+  source by `scripts/session-search-schemas.ts`), including accent folding, phrases, prefixes, `AND`/`OR`/`NOT`, a
+  scope of `all`, and pages that never repeat. `home_memory`: the `files` reference, the same workspace from every
+  project (`<data>/files` with `memory`, `memory/projects`, `docs` and `scripts`, plus `<config>/skills`), and an
+  hourly tick. Once a day the tick prompts an archived "Memory maintenance" session in the home directory with the
+  top-level conversations since the last run, and reuses that session on later days. A day with nothing new only
+  moves the mark. `project_overlay`: `<config>/project/<project-id>/` loads as one more `.opencode` dir ranked above
+  the repo's own, so its skills, agents and config win, for its project only and never for the global project. The
+  flag is resolved from the config without the overlay, and the dir is watched before it exists. Console watches
+  follow 2.4.5:
+  - Status changes settle into one wake after 15 quiet seconds, 30 at most. Anyone's words (a review, a comment, an
+    MCP event) flush the held ones at once. Held events stay unacknowledged, so a closed socket replays them.
+  - A paused wake tells the agent so. A wake during a running turn doesn't count. `unattended: true` watches are never
+    paused by the prompt limit. A CI failure still wakes after a full window, and 30 quiet minutes reset the count.
+  - The shell result's `exitCode` is read, so `gh pr create` is watched again. `opencode-console artifact share`
+    output becomes an `ArtifactComments` watch on the root session.
+  - An event the member made reads ", from you:".
+  Console artifacts: publishing names the root session, an artifact's files are read back (the text Console inlines,
+  the rest as blobs of the listed revision), and each local artifact directory gets a write lock. Porting the search
+  index's migration test turned up an old gap: ocd ran the `workspace-name` migration's SQL with upstream's
+  `${name}` placeholder left in, so a database from before April 2026 could not be upgraded. It now copies `name`
+  when the table has it, as upstream does, and the four migrations upstream runs with foreign keys off run so in ocd.
+  Upstream's tests ported: session-search-index (with the run of every migration since `session_part` over a live
+  index), session-search and session-search-build; session-compaction's subagent and background cases; home-memory;
+  config/overlay; provider-opencode-watches (settling, flushes, unattended, paused text, exit codes, root sessions);
+  provider-opencode-artifacts (root session, read back, a gone artifact). Focused tests cover the flags staying off,
+  the tick's daily cycle against a mock provider on 127.0.0.1, and the overlay's inputs. Side by side with the 2.4.5
+  binary, in the new `opt245` group: all 6 scenarios are identical. The `console231` group is 5 of 5 identical
+  once its scenario expects 2.4.5's shell watch. Left: upstream's `idempotent` Code Mode option on the two search
+  tools (ocd's tool options have no such field, and nothing in ocd reads it yet); the maintenance run itself and the
+  burst's 30-second cap are covered by tests only, not compared side by side; an overlay created after start is
+  covered by the watch-plan check, not by a side-by-side run.
