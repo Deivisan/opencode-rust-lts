@@ -33,6 +33,8 @@ struct Credentialed {
     // The token last sent. A 401 refreshes only while the row still holds it: another connection or process may
     // have refreshed it already.
     presented: Mutex<Option<String>>,
+    // A refresh token rejected ahead of expiry is not sent again until a 401 decides.
+    spent: Mutex<Option<String>>,
 }
 
 fn is_oauth(value: &Value) -> bool {
@@ -59,6 +61,7 @@ pub fn connect_provider(
             id: found.id,
             fetch: fetch.failing_server_errors(),
             presented: Mutex::new(None),
+            spent: Mutex::new(None),
         }),
     }
 }
@@ -75,19 +78,30 @@ impl ConnectAuth {
     }
 
     /// `token()`: the stored access token. Refreshing ahead needs the discovery the login saved: a token that expires
-    /// within 30 seconds is refreshed first, and if that fails the current token goes out and a 401 decides.
+    /// within 30 seconds is refreshed first, and if that fails the current token goes out and a 401 decides. Only a
+    /// refresh after a 401 signs out: one ahead of expiry that is rejected keeps the credential, and its refresh
+    /// token is not tried ahead again.
     pub async fn token(&self) -> Result<Option<String>, McpError> {
         let Some(credential) = &self.credential else { return Ok(None) };
         let current = credential.read().await?;
+        let spent = credential.spent.lock().clone();
         let ahead = current.as_ref().is_some_and(|current| {
-            !text(current, "refresh").is_empty()
+            let token = text(current, "refresh");
+            !token.is_empty()
+                && spent.as_deref() != Some(token)
                 && discovery_from_credential(current).is_some()
                 && refresh::expiring(current, now_ms(), REFRESH_AHEAD_MS)
         });
         let value = if ahead {
-            match credential.refresh(|current| refresh::expiring(current, now_ms(), REFRESH_AHEAD_MS), None).await {
+            let stale = |current: &Value| refresh::expiring(current, now_ms(), REFRESH_AHEAD_MS);
+            match credential.refresh(stale, None, false).await {
                 Ok(value) => value,
-                Err(_) => current,
+                Err(error) => {
+                    if matches!(error, RefreshError::Rejected(_)) {
+                        *credential.spent.lock() = current.as_ref().map(|c| text(c, "refresh").to_string());
+                    }
+                    current
+                }
             }
         } else {
             current
@@ -112,7 +126,7 @@ impl ConnectAuth {
         }
         let resource_metadata_url = parse_www_authenticate(headers).resource_metadata_url;
         let stale = move |current: &Value| Some(text(current, "access")) == rejected.as_deref();
-        match credential.refresh(stale, resource_metadata_url).await {
+        match credential.refresh(stale, resource_metadata_url, true).await {
             Ok(Some(_)) => Ok(()),
             Ok(None) | Err(RefreshError::Rejected(_)) | Err(RefreshError::IssuerChanged(_)) => Err(refused()),
             Err(RefreshError::Defect(message)) => Err(McpError::other(message)),
@@ -131,8 +145,9 @@ impl Credentialed {
         Ok(row.map(|r| r.value).filter(is_oauth))
     }
 
-    /// `credentials.refresh(id, {stale, refresh: exchange})`; a rejected refresh removes the credential under the lock.
-    async fn refresh<S>(&self, stale: S, resource_metadata_url: Option<Url>) -> Result<Option<Value>, RefreshError>
+    /// `credentials.refresh(id, {stale, refresh: exchange})`; with `sign_out`, a rejected refresh removes the credential
+    /// under the lock.
+    async fn refresh<S>(&self, stale: S, resource_metadata_url: Option<Url>, sign_out: bool) -> Result<Option<Value>, RefreshError>
     where
         S: FnOnce(&Value) -> bool + Send + 'static,
     {
@@ -141,7 +156,7 @@ impl Credentialed {
         refresh::refresh_credential(self.credentials.clone(), &self.id, stale, move |current| {
             async move {
                 let result = refresh::exchange(&config, &fetch, &current, resource_metadata_url.as_ref()).await;
-                if let Err(RefreshError::Rejected(reason)) = &result {
+                if sign_out && let Err(RefreshError::Rejected(reason)) = &result {
                     tracing::warn!(credentialID = %id, reason = %reason, "mcp oauth credential invalidated");
                     credentials.remove(&id).await.map_err(|e| RefreshError::Defect(e.to_string()))?;
                 }

@@ -167,3 +167,20 @@ Filled in as batches land.
   The 10 that differ, differ only in the Code Mode catalog line of the system prompt (`automation (5 tools, none
   shown)`), which is S4's. Their error texts, request bodies and events match. Left: oc-mcp's cancelled page (S6), the
   AI SDK host's family timeout and the snapshot refresh (S17), Interactions tool updates (core sends none).
+- **S6** (done): MCP resilience is on, as in 2.4.5. Each server saves the tools and instructions it lists (KV rows
+  `mcp/tools/<sha256>`, pruned once per process after 30 days) and offers them from the next start before it connects.
+  A server that drops, fails to reconnect, needs a sign-in or whose session expired keeps its last tools;
+  `mcp.tools.changed` and `mcp.skills.changed` fire when they appear or vanish. A call, prompt, resource read or event
+  subscription reconnects it after a backoff (1 s doubling to 10 s). A server that never connected retries from the
+  step loop (2 s·4ⁿ, six times) without holding a step. One that isn't there (missing command, 404/410) is not
+  retried and loses its saved tools. A credential switch swaps to the new account's saved tools. A call cut off by our
+  own reconnect, or whose reply stream ended unresumed, fails saying it may already have run; one an expiry refused is
+  sent again. Also: a 400 `No valid session ID provided` is an expired session, a 401 at connect after a refresh (or
+  to the `auto` probe) needs a sign-in, a rejected refresh ahead of expiry keeps the login, the modern list-change
+  listen is reopened with backoff, and attached clients' instructions replace a configured server's of the same
+  name. Stdio close already didn't wait for a spawn (ocd spawns synchronously). Upstream's resilience, cache, quirk
+  rows, list-changed, attach, events and OAuth tests are ported (`tests/resilience.rs` and others). Side by side with
+  the 2.4.5 binary: the new `mcp245` group (drop, saved tools across a restart, 400 session quirk with a probe 401)
+  identical, and the earlier MCP groups 20 of 21 (the other differs only in which Code Mode tools the catalog
+  shows, S4's change). Left for S12: `mcp_skills` (skills are saved and retained as an
+  empty list until then).

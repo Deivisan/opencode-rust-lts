@@ -294,11 +294,13 @@ fn spawn_error(command: &str, error: &std::io::Error) -> McpError {
         std::io::ErrorKind::PermissionDenied => "EACCES",
         _ => "",
     };
-    // A platform error either way: connecting again would fail the same way (`repeats`).
+    // A platform error either way: connecting again would fail the same way (`repeats`). A command or working
+    // directory that doesn't exist means the server isn't there (`missing`).
+    let not_found = error.kind() == std::io::ErrorKind::NotFound;
     if code.is_empty() {
-        McpError::Network { message: format!("spawn {command} {error}"), code: None }
+        McpError::Platform { message: format!("spawn {command} {error}"), not_found }
     } else {
-        McpError::Network { message: format!("spawn {command} {code}"), code: None }
+        McpError::Platform { message: format!("spawn {command} {code}"), not_found }
     }
 }
 

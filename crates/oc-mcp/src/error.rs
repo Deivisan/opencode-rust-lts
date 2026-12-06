@@ -14,6 +14,9 @@ pub enum SdkErrorCode {
     CapabilityNotSupported,
     RequestTimeout,
     ConnectionClosed,
+    /// The request's response stream ended, and could not be resumed, before its response arrived (upstream's SDK
+    /// patch).
+    ResponseStreamEnded,
     SendFailed,
     InvalidResult,
     UnsupportedResultType,
@@ -38,6 +41,7 @@ impl SdkErrorCode {
             Self::CapabilityNotSupported => "CAPABILITY_NOT_SUPPORTED",
             Self::RequestTimeout => "REQUEST_TIMEOUT",
             Self::ConnectionClosed => "CONNECTION_CLOSED",
+            Self::ResponseStreamEnded => "RESPONSE_STREAM_ENDED",
             Self::SendFailed => "SEND_FAILED",
             Self::InvalidResult => "INVALID_RESULT",
             Self::UnsupportedResultType => "UNSUPPORTED_RESULT_TYPE",
@@ -103,9 +107,20 @@ pub enum McpError {
     /// A fetch-level network failure (a `TypeError` carrying `code` upstream). Transient.
     #[error("{message}")]
     Network { message: String, code: Option<String> },
+    /// A spawn that failed (a `PlatformError`); `not_found`: the command or working directory doesn't exist.
+    #[error("{message}")]
+    Platform { message: String, not_found: bool },
     /// `MCP server session expired: <server>` (`MCP.SessionExpiredError`).
     #[error("MCP server session expired: {server}")]
     SessionExpired { server: String },
+    /// A request still in flight when the reconnect after a session expiry closed its client
+    /// (`MCP.RequestInterruptedError`). It had been sent, so unlike an expiry the server may have acted on it.
+    #[error("MCP request to {server} was interrupted when the connection was replaced")]
+    RequestInterrupted { server: String },
+    /// A request whose response stream ended before its reply arrived and could not be resumed
+    /// (`MCP.ReplyLostError`). It had been sent, so the server may have acted on it.
+    #[error("MCP request to {server} lost its reply: the response stream ended and could not be resumed")]
+    ReplyLost { server: String },
     /// The server refused a request's credential even after a refresh, or there is none it would take: only a new
     /// login helps (`MCP.NeedsAuthError`).
     #[error("{message}")]
@@ -144,7 +159,7 @@ impl McpError {
             // The authorization server could not refresh the token for now.
             Self::OAuth { code, .. } if code == "temporarily_unavailable" => true,
             // A network failure, or a platform error such as a spawn that failed.
-            Self::Network { .. } => true,
+            Self::Network { .. } | Self::Platform { .. } => true,
             other => other.is_transient(),
         }
     }
@@ -169,6 +184,20 @@ impl McpError {
         matches!(self, Self::Sdk { code: SdkErrorCode::ConnectionClosed, .. })
     }
 
+    /// `negotiated`: a failed `auto` probe wraps the error it hit.
+    pub fn negotiated(&self) -> &McpError {
+        match self {
+            Self::Sdk { code: SdkErrorCode::EraNegotiationFailed, cause: Some(cause), .. } => cause.negotiated(),
+            other => other,
+        }
+    }
+
+    /// `missing`: the server isn't there, a local command or working directory that doesn't exist, or a URL that
+    /// answers 404 or 410.
+    pub fn missing(&self) -> bool {
+        matches!(self, Self::Platform { not_found: true, .. } | Self::Http { status: 404 | 410, .. })
+    }
+
     pub fn http_status(&self) -> Option<u16> {
         match self {
             Self::Http { status, .. } => Some(*status),
@@ -185,8 +214,10 @@ impl McpError {
             Self::Unauthorized(_) => "UnauthorizedError",
             Self::InsufficientScope(_) => "InsufficientScopeError",
             Self::OAuth { .. } => "OAuthError",
-            Self::Network { .. } => "TypeError",
+            Self::Network { .. } | Self::Platform { .. } => "TypeError",
             Self::SessionExpired { .. } => "MCP.SessionExpiredError",
+            Self::RequestInterrupted { .. } => "MCP.RequestInterruptedError",
+            Self::ReplyLost { .. } => "MCP.ReplyLostError",
             Self::NeedsAuth { .. } => "MCP.NeedsAuthError",
             Self::Aborted(_) => "AbortError",
             Self::Other(_) => "Error",

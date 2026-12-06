@@ -14,13 +14,15 @@ use serde_json::{Value, json};
 use tokio::sync::{broadcast, watch};
 
 use crate::config::{ServerConfig, apply_codemode_defaults};
-use crate::connection::{ConnectError, Connection};
+use crate::connection::{ConnectError, Connection, Refusal};
 use crate::error::McpError;
-use crate::link::{AuthProvider, Kind, Link, LinkEvents, LinkInput, Listed, Runner};
+use crate::lifecycle::{Phase, Starting, Transition};
+use crate::link::{AuthProvider, KINDS, Kind, Link, LinkEvents, LinkInput, Listed, Runner, Snapshot};
 use crate::oauth::fetch::Fetcher;
 use crate::oauth::{self, AuthorizeHandle, AuthorizeOptions, McpCredentialStore};
 use crate::pool::{self, McpPool, PoolInput, Pooled, Selection};
 use crate::protocol::ElicitationHandler;
+use crate::resilience::{self, Retained, Retry, SavedStore};
 use crate::types::{
     ClientInfo, McpEvent, Prompt, PromptResult, Resource, ResourceCatalog, ResourceContent, ResourceContentPart,
     ResourceTemplate, ServerInfo, Status, Tool, ToolResult,
@@ -35,16 +37,6 @@ pub enum ManagerError {
     ToolCall { server: String, tool: String, message: String },
     #[error("{0}")]
     Other(String),
-}
-
-/// `unavailable()` (`index.ts:65-76`).
-pub fn unavailable_message(server: &str, status: &Status) -> String {
-    match status {
-        Status::Failed { error } => format!("MCP server \"{server}\" is not connected: {error}. Reconnect it from /mcps."),
-        Status::NeedsAuth { error } => format!("MCP server \"{server}\" needs authentication: {error}. Sign in from /mcps."),
-        Status::Disabled => format!("MCP server \"{server}\" is disabled."),
-        _ => format!("MCP server \"{server}\" is not connected."),
-    }
 }
 
 /// Why `subscribe` or `follow` cannot follow a server's events (`MCP.NotFoundError`).
@@ -215,6 +207,11 @@ pub struct ManagerOptions {
     /// The process's connection pool (`McpPool.Service`): servers with `pool: true` share one connection with every
     /// other Location that configures them identically. Without one, every server connects on its own.
     pub pool: Option<McpPool>,
+    /// Where servers save the tools, instructions and skills they list (KV rows `mcp/tools/<sha256>`), so a server
+    /// that is down at boot still serves its last tools. Without one, nothing is saved.
+    pub saved: Option<Arc<dyn SavedStore>>,
+    /// The Location's workspace, part of every saved listing's key.
+    pub workspace_id: Option<String>,
 }
 
 #[derive(Default)]
@@ -235,42 +232,6 @@ impl KeyedMutex {
 /// How long a model call may wait for a server that is still connecting, counted from when it began
 /// (`STARTUP_GRACE_MS`).
 pub const STARTUP_GRACE: std::time::Duration = std::time::Duration::from_millis(2_000);
-
-/// The connection attempt in flight: when it began and a latch that opens once it settles.
-struct Attempt {
-    started: tokio::time::Instant,
-    settled: watch::Sender<bool>,
-}
-
-impl Attempt {
-    fn new(started: tokio::time::Instant) -> Self {
-        Self { started, settled: watch::channel(false).0 }
-    }
-}
-
-/// Where a server stands apart from its connection (`Phase`). Only the connection says whether it is connected.
-enum Phase {
-    /// An attempt is in flight.
-    Starting(Attempt),
-    /// Nothing in flight and nothing wrong: connected while the connection is live, between connections otherwise.
-    Idle,
-    Disabled,
-    /// `failed` or `needs_auth`.
-    Failed(Status),
-}
-
-/// A change of [`Phase`] (`Transition`).
-enum Transition {
-    Connecting(Attempt),
-    /// The attempt ended without anything wrong: it connected, was interrupted, or its server went away.
-    Settled,
-    Disabled,
-    Failed(Status),
-}
-
-struct EntryState {
-    phase: Phase,
-}
 
 /// A server's connection: its own, a pooled one (`McpConnection.Connection`), or none for a config that can't be
 /// used as written (`McpConnection.invalid`): every attempt fails with the reason, and nothing ever connects.
@@ -314,13 +275,22 @@ impl Conn {
         }
     }
 
+    /// The skills the connection listed, `None` until it listed them.
+    fn skills(&self) -> Option<Listed> {
+        match self {
+            Conn::Direct(link) => link.skills(),
+            Conn::Pooled(pooled) => pooled.skills(),
+            Conn::Invalid { .. } => None,
+        }
+    }
+
     fn start(&self) -> BoxFuture<'_, ()> {
         match self {
             Conn::Direct(link) => link.start(),
             Conn::Pooled(pooled) => pooled.start(),
             Conn::Invalid { reason, events } => Box::pin(async move {
                 events.connecting().await;
-                events.failed(Status::failed(reason.clone()), false).await;
+                events.failed(Status::failed(reason.clone()), None).await;
                 events.settled().await;
             }),
         }
@@ -354,11 +324,17 @@ struct Entry {
     integration_id: Option<String>,
     /// Why the config can't be used as written (`MCP.InvalidConfigError`).
     invalid: Option<String>,
-    state: Mutex<EntryState>,
+    phase: Mutex<Phase>,
     startup: watch::Sender<bool>,
     conn: OnceLock<Conn>,
     /// The initial reconcile already announced this start's `pending` status, before `set_servers` returned.
     announced: AtomicBool,
+    /// The credential that authenticated this connection: `Some(None)` for anonymous, `None` before the first
+    /// selection.
+    credential: Mutex<Option<Option<String>>>,
+    /// The last tool list the server served, as read (`tagged.source`): what a shared connection that already emptied
+    /// its catalogs falls back to.
+    tagged: Mutex<Option<Listed>>,
 }
 
 impl Entry {
@@ -375,10 +351,12 @@ impl Entry {
             config,
             integration_id,
             invalid,
-            state: Mutex::new(EntryState { phase: Phase::Starting(Attempt::new(started)) }),
+            phase: Mutex::new(Phase::Starting(Starting::new(started))),
             startup: watch::channel(false).0,
             conn: OnceLock::new(),
             announced: AtomicBool::new(false),
+            credential: Mutex::new(None),
+            tagged: Mutex::new(None),
         })
     }
 
@@ -386,39 +364,39 @@ impl Entry {
         self.conn.get().expect("entry connection")
     }
 
-    /// `advance`: every phase change goes through here. Leaving an attempt opens its latch, so no one waits out its
-    /// startup window for nothing.
-    fn advance(&self, transition: Transition) {
-        let mut state = self.state.lock();
-        let next = match transition {
-            // A server still starting keeps the startup window it began with.
-            Transition::Connecting(attempt) => match state.phase {
-                Phase::Starting(_) => return,
-                _ => Phase::Starting(attempt),
-            },
-            Transition::Settled => match state.phase {
-                Phase::Starting(_) => Phase::Idle,
-                _ => return,
-            },
-            Transition::Disabled => Phase::Disabled,
-            Transition::Failed(failure) => Phase::Failed(failure),
-        };
-        if let Phase::Starting(attempt) = std::mem::replace(&mut state.phase, next) {
-            attempt.settled.send_replace(true);
-        }
+    /// `advance`: every phase change goes through here. Returns whether retained tools appeared or vanished, so the
+    /// caller can announce it.
+    fn advance(&self, transition: Transition) -> bool {
+        self.phase.lock().advance(transition)
     }
 
     fn starting(&self) -> bool {
-        matches!(self.state.lock().phase, Phase::Starting(_))
+        self.phase.lock().starting().is_some()
     }
 
     fn disabled(&self) -> bool {
-        matches!(self.state.lock().phase, Phase::Disabled)
+        self.phase.lock().disabled()
+    }
+
+    fn needs_auth(&self) -> bool {
+        self.phase.lock().needs_auth()
+    }
+
+    fn retained(&self) -> Option<Retained> {
+        self.phase.lock().retained().cloned()
+    }
+
+    fn retry(&self) -> Option<Retry> {
+        self.phase.lock().retry()
+    }
+
+    fn unavailable(&self, server: &str) -> String {
+        self.phase.lock().unavailable(server)
     }
 
     /// `status`: connected only while idle with a live connection.
     fn status(&self) -> Status {
-        let idle = matches!(self.state.lock().phase, Phase::Idle);
+        let idle = matches!(*self.phase.lock(), Phase::Idle { .. });
         if idle && self.connection().is_some() {
             return Status::Connected;
         }
@@ -427,11 +405,7 @@ impl Entry {
 
     /// `offline`: what a server reports while it has no live connection.
     fn offline(&self) -> Status {
-        match &self.state.lock().phase {
-            Phase::Starting(_) | Phase::Idle => Status::Pending,
-            Phase::Disabled => Status::Disabled,
-            Phase::Failed(failure) => failure.clone(),
-        }
+        self.phase.lock().offline()
     }
 
     fn connection(&self) -> Option<Arc<Connection>> {
@@ -447,16 +421,55 @@ impl Entry {
         let _ = rx.wait_for(|open| *open).await;
     }
 
-    /// The connection's tool list tagged for this server.
+    fn credential_id(&self) -> Option<String> {
+        self.credential.lock().clone().flatten()
+    }
+
+    /// The tools a request may call: the connection's, or the ones the server kept from its last listing while it is
+    /// down, tagged for this server.
     fn tools(&self, name: &str) -> Vec<Tool> {
         let codemode = self.config.codemode();
-        let Some(listed) = self.conn.get().and_then(Conn::tools) else { return Vec::new() };
+        let source = self.conn.get().and_then(Conn::tools).or_else(|| self.retained().map(|r| r.tools));
+        let Some(listed) = source else { return Vec::new() };
+        *self.tagged.lock() = Some(listed.clone());
         listed.iter().filter_map(|t| Tool::from_raw(name, codemode, t.clone())).collect()
     }
 
     fn prompts(&self, name: &str) -> Vec<Prompt> {
         let Some(listed) = self.conn.get().and_then(Conn::prompts) else { return Vec::new() };
         listed.iter().filter_map(|p| Prompt::from_raw(name, p.clone())).collect()
+    }
+
+    /// `snapshotOf`: the last listed tools, instructions and skills, for retention across a drop or restart. A shared
+    /// connection may already have emptied its catalogs, so this falls back to the last tagged list too.
+    fn snapshot(&self, snapshot: Option<Snapshot>) -> Option<Retained> {
+        let kept = self.retained();
+        let (tools, instructions, skills) = match snapshot {
+            Some(snapshot) => (snapshot.tools, snapshot.instructions, snapshot.skills),
+            None => {
+                let conn = self.conn.get();
+                let tools = conn
+                    .and_then(Conn::tools)
+                    .or_else(|| kept.as_ref().map(|k| k.tools.clone()))
+                    .or_else(|| self.tagged.lock().clone());
+                let instructions = self
+                    .connection()
+                    .and_then(|c| c.instructions())
+                    .or_else(|| kept.as_ref().and_then(|k| k.instructions.clone()));
+                (tools, instructions, conn.and_then(Conn::skills))
+            }
+        };
+        let skills = skills.or_else(|| kept.map(|k| k.skills)).unwrap_or_else(crate::link::no_skills);
+        tools.map(|tools| Retained { tools, instructions, skills })
+    }
+}
+
+/// `fail`: the transition a connection failure takes.
+fn fail(failure: Status, retained: Option<Retained>, retry: Option<Retry>) -> Transition {
+    match failure {
+        Status::NeedsAuth { error } => Transition::NeedsAuth { error, retained },
+        Status::Failed { error } => Transition::Failed { error, retained, retry },
+        other => Transition::Failed { error: format!("{other:?}"), retained, retry },
     }
 }
 
@@ -478,7 +491,7 @@ impl LinkEvents for EntryEvents {
     async fn connecting(&self) {
         let Some((manager, entry)) = self.parts() else { return };
         // A server still pending from creation keeps the window that started with its entry.
-        entry.advance(Transition::Connecting(Attempt::new(tokio::time::Instant::now())));
+        entry.advance(Transition::Connecting(tokio::time::Instant::now()));
         // Announce the handshake so connect() and credential reconnects don't show a stale disabled/failed status for
         // the duration of the connection attempt. The initial reconcile announced the first one already.
         if entry.announced.swap(false, Ordering::SeqCst) {
@@ -489,23 +502,61 @@ impl LinkEvents for EntryEvents {
 
     async fn connected(&self) {
         let Some((manager, entry)) = self.parts() else { return };
-        entry.advance(Transition::Settled);
+        // Only skills the connection has yet to list still show the retained ones, until it lists them.
+        let kept = entry.retained();
+        let pending = kept.filter(|_| entry.conn().skills().is_none());
+        entry.advance(Transition::Reset(
+            pending.map(|kept| Retained { tools: Arc::new(Vec::new()), instructions: None, skills: kept.skills }),
+        ));
+        manager.save(&entry);
         let tools = entry.conn.get().and_then(Conn::tools).map(|t| t.len()).unwrap_or_default();
         tracing::info!(server = %self.name, tools, "mcp connected");
         // Announce every list a consumer may read, since each reads them only on these events. A connection another
         // Location already holds has loaded its prompts, and no later change would tell this one; prompts still
         // loading read empty now and announce themselves later.
-        let server = || self.name.clone();
-        manager.publish(McpEvent::ToolsChanged { server: server() });
-        manager.publish(McpEvent::ResourcesChanged { server: server() });
-        manager.publish(McpEvent::PromptsChanged { server: server() });
-        manager.publish(McpEvent::StatusChanged { server: server() });
+        for kind in KINDS {
+            manager.publish(changed(kind, &self.name));
+        }
+        manager.publish(McpEvent::StatusChanged { server: self.name.clone() });
     }
 
-    async fn failed(&self, failure: Status, _answered: bool) {
+    async fn failed(&self, failure: Status, refusal: Option<Refusal>) {
         let Some((manager, entry)) = self.parts() else { return };
-        tracing::warn!(server = %self.name, status = ?failure, "mcp connect failed");
-        entry.advance(Transition::Failed(failure));
+        let previous = entry.retry();
+        let now = tokio::time::Instant::now();
+        // A server that isn't there (a local command that doesn't exist, a URL that answers 404 or 410) is gone: it
+        // isn't retried, and its saved tools go with it. A first start that a remote server answered and refused
+        // would fail the same way again, as would one that needs auth or has an invalid config; a local process that
+        // exited, or a server that couldn't be reached for now, may come back.
+        let gone = refusal == Some(Refusal::Missing);
+        let kept = if gone { None } else { entry.retained() };
+        let retry = if gone {
+            None
+        } else if kept.is_some() {
+            Some(resilience::next_retry(previous, now))
+        } else if matches!(failure, Status::Failed { .. })
+            && entry.invalid.is_none()
+            && !(refusal == Some(Refusal::Answered) && matches!(entry.config, ServerConfig::Remote(_)))
+        {
+            resilience::next_cold_start_retry(previous, now)
+        } else {
+            None
+        };
+        if gone && let Some(store) = manager.inner.options.saved.clone() {
+            for key in manager.saved_keys(&entry, entry.credential_id().as_deref()) {
+                store.remove(&key);
+            }
+        }
+        let reconnect = kept.is_some();
+        let changed = entry.advance(fail(failure.clone(), kept, retry));
+        if reconnect {
+            tracing::warn!(server = %self.name, error = ?failure, "mcp reconnect failed");
+        } else {
+            tracing::warn!(server = %self.name, status = ?failure, "mcp connect failed");
+        }
+        if changed {
+            manager.retained_changed(&self.name);
+        }
         manager.publish(McpEvent::StatusChanged { server: self.name.clone() });
     }
 
@@ -517,21 +568,54 @@ impl LinkEvents for EntryEvents {
         }
     }
 
-    async fn closed(&self, failure: Status) {
+    /// A connection that ended on its own keeps its last tools unless it needs auth. Only a request may revive it
+    /// (`drop`).
+    async fn closed(&self, failure: Status, snapshot: Option<Snapshot>) {
         let Some((manager, entry)) = self.parts() else { return };
-        entry.advance(Transition::Failed(failure));
+        let retained = entry.snapshot(snapshot);
+        let error = match &failure {
+            Status::Failed { error } | Status::NeedsAuth { error } => error.clone(),
+            other => format!("{other:?}"),
+        };
+        let changed = entry.advance(fail(failure, retained, Some(Retry::now())));
         entry.conn().stop().await;
+        tracing::warn!(server = %self.name, error = %error, "mcp connection dropped");
+        if changed {
+            manager.retained_changed(&self.name);
+        }
+        manager.publish(McpEvent::StatusChanged { server: self.name.clone() });
+    }
+
+    /// The connection performs the recovery itself, which matters when a pool owns that connection.
+    async fn expired(&self) {
+        let Some((manager, entry)) = self.parts() else { return };
+        let retained = entry.snapshot(None);
+        entry.advance(Transition::Failed { error: "MCP session expired".into(), retained, retry: Some(Retry::now()) });
         manager.publish(McpEvent::StatusChanged { server: self.name.clone() });
     }
 
     async fn changed(&self, kind: Kind) {
         let Some(manager) = self.manager.upgrade().map(|inner| McpManager { inner }) else { return };
-        let server = self.name.clone();
-        manager.publish(match kind {
-            Kind::Tools => McpEvent::ToolsChanged { server },
-            Kind::Resources => McpEvent::ResourcesChanged { server },
-            Kind::Prompts => McpEvent::PromptsChanged { server },
-        });
+        if let Some(entry) = self.entry.upgrade() {
+            if kind == Kind::Skills && entry.conn.get().and_then(Conn::skills).is_some() && entry.retained().is_some() {
+                entry.advance(Transition::Retain(None));
+            }
+            if matches!(kind, Kind::Tools | Kind::Skills) {
+                manager.save(&entry);
+            }
+        }
+        manager.publish(changed(kind, &self.name));
+    }
+}
+
+/// The event announcing that a catalog of `server` changed (`changes`).
+fn changed(kind: Kind, server: &str) -> McpEvent {
+    let server = server.to_string();
+    match kind {
+        Kind::Tools => McpEvent::ToolsChanged { server },
+        Kind::Resources => McpEvent::ResourcesChanged { server },
+        Kind::Prompts => McpEvent::PromptsChanged { server },
+        Kind::Skills => McpEvent::SkillsChanged { server },
     }
 }
 
@@ -666,6 +750,13 @@ impl McpManager {
             attached_locks: KeyedMutex::default(),
             next_attached: Default::default(),
         });
+        // `fork(pool.maintenance)`: expired saved listings are pruned once per process.
+        if let Some(store) = inner.options.saved.clone() {
+            match &inner.options.pool {
+                Some(pool) => pool.maintain(store),
+                None => resilience::prune_in_background(store),
+            }
+        }
         // `tool/mcp.ts`: after the initial registration, `ToolsChanged` bursts settle for 100 ms before the
         // registry reads the tools again.
         if let Ok(runtime) = tokio::runtime::Handle::try_current() {
@@ -774,6 +865,8 @@ impl McpManager {
                 }
             }
             *self.inner.applied.lock() = Some(servers);
+            // Saved tools are available before any connection starts, so the first step need not wait for them.
+            futures::future::join_all(entries.iter().map(|(name, entry)| self.load(name, entry))).await;
             // Initial connections stay asynchronous so one slow server does not block startup.
             let mut starting = Vec::new();
             for (name, entry) in entries {
@@ -829,17 +922,21 @@ impl McpManager {
     }
 
     /// `disposeServer`.
-    async fn dispose_server(entry: &Entry) {
-        entry.advance(Transition::Settled);
+    async fn dispose_server(&self, name: &str, entry: &Entry) {
+        let changed = entry.advance(Transition::Reset(None));
         entry.conn().stop().await;
+        if changed {
+            self.retained_changed(name);
+        }
     }
 
     async fn replace_server(&self, name: &str, config: ServerConfig) {
         if let Some(previous) = self.entry(name) {
-            Self::dispose_server(&previous).await;
+            self.dispose_server(name, &previous).await;
         }
         let entry = self.make_entry(name, config, tokio::time::Instant::now());
         self.inner.entries.lock().insert(name.to_string(), entry.clone());
+        self.load(name, &entry).await;
         if entry.config.disabled() {
             entry.advance(Transition::Disabled);
             self.publish(McpEvent::StatusChanged { server: name.to_string() });
@@ -853,7 +950,7 @@ impl McpManager {
 
     async fn remove_server(&self, name: &str) {
         let Some(entry) = self.entry(name) else { return };
-        Self::dispose_server(&entry).await;
+        self.dispose_server(name, &entry).await;
         // Credentials are keyed by name + URL and intentionally survive removal.
         self.inner.entries.lock().shift_remove(name);
         self.publish(McpEvent::StatusChanged { server: name.to_string() });
@@ -865,19 +962,14 @@ impl McpManager {
         let options = &self.inner.options;
         let weak_entry = Arc::downgrade(&entry);
         let credentials = options.credentials.clone();
-        // The credential one start connects with: the integration's latest, or none. Read it once per start and pass
-        // the result along, so anything keyed on it and the provider it builds agree on the account.
+        // The credential one start connects with (`selectCredential`).
         let select_credential = {
-            let (weak, credentials) = (weak_entry.clone(), credentials.clone());
+            let (weak, manager, server) = (weak_entry.clone(), Arc::downgrade(&self.inner), name.to_string());
             move || {
-                let (weak, credentials) = (weak.clone(), credentials.clone());
+                let (weak, manager, server) = (weak.clone(), manager.clone(), server.clone());
                 async move {
-                    let Some(entry) = weak.upgrade() else { return Ok(None) };
-                    let (ServerConfig::Remote(_), Some(integration_id), Some(store)) = (&entry.config, &entry.integration_id, &credentials)
-                    else {
-                        return Ok(None);
-                    };
-                    store.list(integration_id).await.map(|mut rows| rows.pop()).map_err(|e| e.to_string())
+                    let (Some(entry), Some(inner)) = (weak.upgrade(), manager.upgrade()) else { return Ok(None) };
+                    McpManager { inner }.select_credential(&server, &entry, true).await
                 }
             }
         };
@@ -961,6 +1053,161 @@ impl McpManager {
         entry
     }
 
+    /// Retained tools and skills appear and vanish together (`retainedChanged`).
+    fn retained_changed(&self, name: &str) {
+        self.publish(McpEvent::ToolsChanged { server: name.to_string() });
+        self.publish(McpEvent::SkillsChanged { server: name.to_string() });
+    }
+
+    /// The credential one start connects with: the integration's latest, or none (`selectCredential`). Read it once
+    /// per start and pass the result along, so anything keyed on it and the provider it builds agree on the account.
+    /// If another process switched accounts, the previous account's retained tools go at the source.
+    async fn select_credential(
+        &self,
+        name: &str,
+        entry: &Entry,
+        clear: bool,
+    ) -> Result<Option<crate::oauth::StoredCredential>, String> {
+        let (ServerConfig::Remote(_), Some(integration_id)) = (&entry.config, &entry.integration_id) else {
+            return Ok(None);
+        };
+        let credential = match &self.inner.options.credentials {
+            Some(store) => store.list(integration_id).await.map(|mut rows| rows.pop()).map_err(|e| e.to_string())?,
+            None => None,
+        };
+        let selected = credential.as_ref().map(|c| c.id.clone());
+        let previous = entry.credential.lock().replace(selected.clone());
+        if clear && previous.is_some_and(|previous| previous != selected) && entry.advance(Transition::Retain(None)) {
+            self.retained_changed(name);
+        }
+        Ok(credential)
+    }
+
+    /// `savedKeys`: where a server's listing is saved. A local server saves under its resolved working directory and
+    /// without one, and reads the first it finds.
+    fn saved_keys(&self, entry: &Entry, credential: Option<&str>) -> Vec<String> {
+        let workspace = self.inner.options.workspace_id.as_deref();
+        let key = |cwd: Option<&str>| resilience::saved_key(workspace, &entry.config, credential, cwd);
+        match &entry.config {
+            ServerConfig::Local(local) => {
+                let cwd = crate::connection::resolve_cwd(&self.inner.options.directory, local.cwd.as_deref());
+                vec![key(Some(&cwd.to_string_lossy())), key(None)]
+            }
+            ServerConfig::Remote(_) => vec![key(None)],
+        }
+    }
+
+    /// `readSaved`: the listing a server saved under its current credential, if any.
+    async fn read_saved(&self, name: &str, entry: &Entry) -> Option<Retained> {
+        let store = self.inner.options.saved.clone()?;
+        if entry.config.disabled() {
+            return None;
+        }
+        let credential = self.select_credential(name, entry, false).await.ok().flatten();
+        self.saved_keys(entry, credential.as_ref().map(|c| c.id.as_str())).into_iter().find_map(|key| {
+            let saved = resilience::decode_saved(&store.get(&key)?)?;
+            // Saved skills are used only once MCP Skills is enabled; until then a saved listing restores none.
+            Some(Retained { tools: Arc::new(saved.tools), instructions: saved.instructions, skills: crate::link::no_skills() })
+        })
+    }
+
+    /// `load`: a server starts out with the listing it saved last.
+    async fn load(&self, name: &str, entry: &Entry) {
+        if let Some(saved) = self.read_saved(name, entry).await
+            && entry.advance(Transition::Retain(Some(saved)))
+        {
+            self.retained_changed(name);
+        }
+    }
+
+    /// `save`: the listing and its credential identity are captured before writing, so a later reconnect cannot save
+    /// one connection's tools under another connection's key.
+    fn save(&self, entry: &Entry) {
+        let Some(store) = self.inner.options.saved.clone() else { return };
+        let Some(tools) = entry.conn.get().and_then(Conn::tools) else { return };
+        let instructions = entry.connection().and_then(|c| c.instructions());
+        let skills = entry
+            .conn()
+            .skills()
+            .or_else(|| entry.retained().map(|r| r.skills))
+            .unwrap_or_else(crate::link::no_skills);
+        let value = resilience::encode_saved(resilience::now_ms(), &tools, instructions.as_deref(), &skills);
+        for key in self.saved_keys(entry, entry.credential_id().as_deref()) {
+            store.set(&key, &value);
+        }
+    }
+
+    /// `ensureReady`: a server waiting to reconnect reconnects once its backoff is due, and one waiting for sign-in
+    /// checks for an account another process selected.
+    async fn ensure_ready(&self, name: &str, entry: &Arc<Entry>) {
+        let (name, entry) = (name.to_string(), entry.clone());
+        if entry.retry().is_some() {
+            let _ = self
+                .transition(move |this| async move {
+                    let _guard = this.inner.locks.lock(&name).await;
+                    this.revive(&entry).await;
+                    Ok(())
+                })
+                .await;
+        } else if entry.needs_auth() {
+            let _ = self
+                .transition(move |this| async move {
+                    let _guard = this.inner.locks.lock(&name).await;
+                    this.reauthenticate(&name, &entry).await;
+                    Ok(())
+                })
+                .await;
+        }
+    }
+
+    /// `revive`: reconnects only when a request needs the server. The caller holds the server lock, so concurrent
+    /// requests share one attempt; a failed attempt leaves its backoff in place for the others to observe.
+    async fn revive(&self, entry: &Entry) {
+        let Some(scheduled) = entry.retry() else { return };
+        if entry.connection().is_some() || tokio::time::Instant::now() < scheduled.retry_at {
+            return;
+        }
+        entry.conn().start().await;
+    }
+
+    /// `reauthenticate`: credential events reach only this process, so a server waiting for sign-in also checks for an
+    /// account another process selected. Runs under the server lock.
+    async fn reauthenticate(&self, name: &str, entry: &Arc<Entry>) {
+        if !self.entry(name).is_some_and(|current| Arc::ptr_eq(&current, entry)) || !entry.needs_auth() {
+            return;
+        }
+        let previous = entry.credential.lock().clone();
+        let Ok(selected) = self.select_credential(name, entry, true).await else { return };
+        if previous == Some(selected.map(|c| c.id)) {
+            return;
+        }
+        self.switch_credential(name, entry).await;
+    }
+
+    /// `switchCredential`: another account's tools never carry over, even when the new start ends in needs_auth; the
+    /// server swaps directly to a listing saved for the new credential (or none) in one step. Runs under the server
+    /// lock.
+    async fn switch_credential(&self, name: &str, entry: &Entry) {
+        entry.conn().stop().await;
+        let previous = entry.retained();
+        let saved = self.read_saved(name, entry).await;
+        let changed = previous.is_some() || saved.is_some();
+        entry.advance(Transition::Reset(saved));
+        if changed {
+            self.retained_changed(name);
+        }
+        entry.conn().start().await;
+    }
+
+    /// `connected`: the server once its startup settled and, when a reconnect is due, after it.
+    async fn connected(&self, name: &str) -> Result<(Arc<Entry>, Option<Arc<Connection>>), ManagerError> {
+        let entry = self.require(name)?;
+        entry.await_startup().await;
+        self.ensure_ready(name, &entry).await;
+        let client = entry.connection();
+        Ok((entry, client))
+    }
+
     // ---- public interface -------------------------------------------------------------------    // ---- public interface -------------------------------------------------------------------
 
     /// `servers()`: `{name, status, title?, integrationID?}` sorted by name.
@@ -1000,14 +1247,28 @@ impl McpManager {
     /// window ([`STARTUP_GRACE`] from when its attempt began) ends. Servers past their window never wait.
     pub async fn await_startup(&self) {
         let now = tokio::time::Instant::now();
-        let waits: Vec<_> = self
-            .inner
-            .entries
-            .lock()
-            .values()
-            .filter_map(|entry| {
-                let state = entry.state.lock();
-                let Phase::Starting(attempt) = &state.phase else { return None };
+        let entries: Vec<(String, Arc<Entry>)> =
+            self.inner.entries.lock().iter().map(|(k, v)| (k.clone(), v.clone())).collect();
+        // Servers without retained tools have nothing a call could revive, so a due cold-start retry runs here.
+        for (name, entry) in &entries {
+            let due = entry.retry().is_some_and(|retry| now >= retry.retry_at);
+            if due && entry.retained().is_none() {
+                let (this, name, entry) = (self.clone(), name.clone(), entry.clone());
+                Callbacks(Arc::downgrade(&self.inner)).run(Box::pin(async move {
+                    let _guard = this.inner.locks.lock(&name).await;
+                    this.revive(&entry).await;
+                }));
+            }
+        }
+        let waits: Vec<_> = entries
+            .iter()
+            .filter_map(|(_, entry)| {
+                let phase = entry.phase.lock();
+                let attempt = phase.starting()?;
+                // Background retries never hold a step; only a first start or a manual reconnect does.
+                if attempt.retained.is_some() || attempt.retry.is_some() {
+                    return None;
+                }
                 let deadline = attempt.started + STARTUP_GRACE;
                 (deadline > now).then(|| (attempt.settled.subscribe(), deadline))
             })
@@ -1053,6 +1314,8 @@ impl McpManager {
         self.transition(move |this| async move {
             let _guard = this.inner.locks.lock(&server).await;
             let entry = this.require(&server)?;
+            // `restart`: a manual reconnect keeps the last tools until the new connection lists its own.
+            entry.advance(Transition::Reset(entry.snapshot(None)));
             entry.conn().stop().await;
             entry.conn().start().await;
             Ok(())
@@ -1067,7 +1330,9 @@ impl McpManager {
             let _guard = this.inner.locks.lock(&server).await;
             let entry = this.require(&server)?;
             entry.conn().stop().await;
-            entry.advance(Transition::Disabled);
+            if entry.advance(Transition::Disabled) {
+                this.retained_changed(&server);
+            }
             this.publish(McpEvent::StatusChanged { server });
             Ok(())
         })
@@ -1130,11 +1395,11 @@ impl McpManager {
         if let Some(client) = client
             && (client.tools.lock().iter().any(|t| t.name == name) || self.entry(server).is_none())
         {
-            let result = client.connection.call_tool(name, args, session_id).await.map_err(|error| ManagerError::ToolCall {
-                server: server.to_string(),
-                tool: name.to_string(),
-                message: format!("MCP tool \"{name}\" on client \"{server}\" failed: {error}"),
-            })?;
+            let result = client
+                .connection
+                .call_tool(name, args, session_id)
+                .await
+                .map_err(|error| tool_call_error(server, name, "client", &error))?;
             return Ok(ToolResult {
                 server: server.to_string(),
                 tool: name.to_string(),
@@ -1143,27 +1408,32 @@ impl McpManager {
                 content: result.content,
             });
         }
-        let entry = self.require(server)?;
-        entry.await_startup().await;
-        let Some(connection) = entry.connection() else {
+        let (entry, connection) = self.connected(server).await?;
+        let Some(connection) = connection else {
             return Err(ManagerError::ToolCall {
                 server: server.to_string(),
                 tool: name.to_string(),
-                message: unavailable_message(server, &entry.offline()),
+                message: entry.unavailable(server),
             });
         };
+        // A call our own reconnect cut off had been sent and may have run, so it fails here instead of being sent
+        // again: the interruption never reaches `recovering`.
         let result = entry
             .conn()
             .recovering(connection, |c, elicitation| {
                 let args = args.clone();
-                async move { c.call_tool_for(name, args, session_id, elicitation).await }
+                async move {
+                    match c.call_tool_for(name, args, session_id, elicitation).await {
+                        Err(McpError::RequestInterrupted { .. }) => Ok(Err(format!(
+                            "MCP tool \"{name}\" on server \"{server}\" was interrupted when the connection was replaced. It may already have run, and OpenCode did not repeat it. Check before calling it again."
+                        ))),
+                        other => other.map(Ok),
+                    }
+                }
             })
             .await
-            .map_err(|error| ManagerError::ToolCall {
-                server: server.to_string(),
-                tool: name.to_string(),
-                message: format!("MCP tool \"{name}\" on server \"{server}\" failed: {error}"),
-            })?;
+            .map_err(|error| tool_call_error(server, name, "server", &error))?
+            .map_err(|message| ManagerError::ToolCall { server: server.to_string(), tool: name.to_string(), message })?;
         Ok(ToolResult {
             server: server.to_string(),
             tool: name.to_string(),
@@ -1173,15 +1443,29 @@ impl McpManager {
         })
     }
 
-    /// Each connected server's trimmed, non-empty `instructions`, sorted by server.
+    /// Each server's trimmed, non-empty `instructions`, sorted by server: a connected server's own, or the ones it
+    /// kept from its last listing while it is down. An attached client's instructions speak for its name, as its
+    /// tools do; the newest live one serves.
     pub fn instructions(&self) -> Vec<(String, String)> {
+        let clients: Vec<(String, String)> = self
+            .inner
+            .attached
+            .lock()
+            .iter()
+            .filter_map(|(name, stack)| stack.last()?.connection.instructions().map(|i| (name.clone(), i)))
+            .collect();
         let mut out: Vec<(String, String)> = self
             .inner
             .entries
             .lock()
             .iter()
-            .filter_map(|(name, e)| e.connection().and_then(|c| c.instructions()).map(|i| (name.clone(), i)))
+            .filter(|(name, _)| !clients.iter().any(|(client, _)| client == *name))
+            .filter_map(|(name, e)| {
+                let instructions = e.connection().and_then(|c| c.instructions()).or_else(|| e.retained()?.instructions);
+                instructions.map(|i| (name.clone(), i))
+            })
             .collect();
+        out.extend(clients);
         out.sort_by(|a, b| locale_cmp(&a.0, &b.0));
         out
     }
@@ -1201,9 +1485,8 @@ impl McpManager {
         name: &str,
         args: Option<IndexMap<String, String>>,
     ) -> Result<Option<PromptResult>, ManagerError> {
-        let entry = self.require(server)?;
-        entry.await_startup().await;
-        let Some(connection) = entry.connection() else { return Ok(None) };
+        let (entry, connection) = self.connected(server).await?;
+        let Some(connection) = connection else { return Ok(None) };
         let result = entry
             .conn()
             .recovering(connection, |c, elicitation| {
@@ -1271,17 +1554,15 @@ impl McpManager {
 
     /// Catalog of one server (errors propagate).
     pub async fn resources(&self, server: &str) -> Result<ResourceCatalog, McpError> {
-        let entry = self.require(server).map_err(|e| McpError::other(e.to_string()))?;
-        entry.await_startup().await;
-        let Some(connection) = entry.connection() else { return Ok(ResourceCatalog::default()) };
+        let (entry, connection) = self.connected(server).await.map_err(|e| McpError::other(e.to_string()))?;
+        let Some(connection) = connection else { return Ok(ResourceCatalog::default()) };
         Ok(merge_catalogs(vec![self.load_catalog(server, &entry, connection).await?]))
     }
 
     /// `resources/read`; `Ok(None)` when not connected or the server lacks resources.
     pub async fn read_resource(&self, server: &str, uri: &str) -> Result<Option<ResourceContent>, McpError> {
-        let entry = self.require(server).map_err(|e| McpError::other(e.to_string()))?;
-        entry.await_startup().await;
-        let Some(connection) = entry.connection() else { return Ok(None) };
+        let (entry, connection) = self.connected(server).await.map_err(|e| McpError::other(e.to_string()))?;
+        let Some(connection) = connection else { return Ok(None) };
         let result = entry
             .conn()
             .recovering(connection, |c, elicitation| async move { c.read_resource_for(uri, elicitation).await })
@@ -1328,18 +1609,18 @@ impl McpManager {
 
     /// Experimental: MCP Events of a connected server that offers them.
     pub async fn events(&self, server: &str) -> Result<Option<crate::events::Events>, ManagerError> {
-        let entry = self.require(server)?;
-        entry.await_startup().await;
+        let (entry, _) = self.connected(server).await?;
         Ok(entry.conn.get().and_then(Conn::events))
     }
 
     /// What `follow` opens each time: the events of `server` while it is connected (`Mcp.follow`'s `open`). Fails
     /// with [`FollowError::Unavailable`] when following can't go on, and with `Ok(Err)` to retry later.
-    fn follow_events(&self, server: &str) -> Result<Result<crate::events::Events, String>, FollowError> {
+    async fn follow_events(&self, server: &str) -> Result<Result<crate::events::Events, String>, FollowError> {
         let unavailable = |message: &str| FollowError::Unavailable { server: server.to_string(), message: message.into() };
         let Some(entry) = self.entry(server).filter(|entry| !entry.disabled()) else {
             return Err(unavailable("The MCP server was removed or disabled."));
         };
+        self.ensure_ready(server, &entry).await;
         if entry.connection().is_none() {
             return Ok(Err(format!("MCP server {server} is not connected")));
         }
@@ -1377,7 +1658,7 @@ impl McpManager {
                     return;
                 }
                 let failure: FollowError = 'open: {
-                    let events = match this.follow_events(&server) {
+                    let events = match this.follow_events(&server).await {
                         Err(ended) => break 'open ended,
                         Ok(Err(message)) => break 'open FollowError::Ended(EventStreamError::Broken(message)),
                         Ok(Ok(events)) => events,
@@ -1462,8 +1743,24 @@ impl McpManager {
                 if this.closing() || tx.send(Ok(EventUpdate::Pending)).is_err() {
                     return;
                 }
+                // Wake waiting subscriptions as soon as the server connects instead of sleeping out the backoff timer.
+                let mut statuses = this.subscribe();
+                let connects = async {
+                    loop {
+                        match statuses.recv().await {
+                            Ok(McpEvent::StatusChanged { server: changed })
+                                if changed == server && this.entry(&server).is_some_and(|e| e.connection().is_some()) =>
+                            {
+                                return;
+                            }
+                            Err(broadcast::error::RecvError::Closed) => std::future::pending::<()>().await,
+                            _ => {}
+                        }
+                    }
+                };
                 tokio::select! {
                     _ = tokio::time::sleep(reopen_delay(attempt)) => {}
+                    _ = connects => {}
                     _ = tx.closed() => return,
                 }
                 attempt += 1;
@@ -1687,8 +1984,7 @@ impl McpManager {
         if entry.integration_id.as_deref() != Some(integration_id) || entry.disabled() {
             return;
         }
-        entry.conn().stop().await;
-        entry.conn().start().await;
+        self.switch_credential(&name, &entry).await;
     }
 
     /// Stops every server (Location disposal), publishing nothing. Servers stop in parallel, so one slow server's stop grace does not delay
@@ -1849,6 +2145,18 @@ struct AttachState {
 }
 
 /// `toAttachedTools`: an attached client's tools, tagged with its name and without a Code Mode setting of their own.
+/// A failed tool call's message. A lost reply is final: the call had been sent and may have run, so it is not sent
+/// again.
+fn tool_call_error(server: &str, tool: &str, owner: &str, error: &McpError) -> ManagerError {
+    let message = match error {
+        McpError::ReplyLost { .. } => format!(
+            "MCP tool \"{tool}\" on {owner} \"{server}\" lost its reply before it finished. It may already have run, and OpenCode did not repeat it. Check before calling it again."
+        ),
+        error => format!("MCP tool \"{tool}\" on {owner} \"{server}\" failed: {error}"),
+    };
+    ManagerError::ToolCall { server: server.to_string(), tool: tool.to_string(), message }
+}
+
 fn attached_tools(name: &str, listed: Vec<serde_json::Map<String, Value>>) -> Vec<Tool> {
     listed.into_iter().filter_map(|raw| Tool::from_raw(name, None, raw)).collect()
 }
@@ -1882,6 +2190,7 @@ mod tests {
             credentials: None,
             elicitation: None,
             pool: None,
+            ..Default::default()
         });
         let seen: Arc<Mutex<Vec<McpEvent>>> = Arc::default();
         let sink_seen = seen.clone();
@@ -1898,21 +2207,6 @@ mod tests {
         assert_eq!(seen[..3], [status("off"), status("a"), status("b")], "{seen:?}");
         let statuses: Vec<(String, Status)> = manager.servers().into_iter().map(|s| (s.name, s.status)).collect();
         assert!(statuses.contains(&("off".into(), Status::Disabled)), "{statuses:?}");
-    }
-
-    #[test]
-    fn unavailable_messages() {
-        assert_eq!(
-            unavailable_message("s", &Status::failed("boom")),
-            "MCP server \"s\" is not connected: boom. Reconnect it from /mcps."
-        );
-        assert_eq!(
-            unavailable_message("s", &Status::needs_auth("x")),
-            "MCP server \"s\" needs authentication: x. Sign in from /mcps."
-        );
-        assert_eq!(unavailable_message("s", &Status::Disabled), "MCP server \"s\" is disabled.");
-        assert_eq!(unavailable_message("s", &Status::Pending), "MCP server \"s\" is not connected.");
-        assert_eq!(ManagerError::NotFound("x".into()).to_string(), "MCP server not found: x");
     }
 
     #[test]

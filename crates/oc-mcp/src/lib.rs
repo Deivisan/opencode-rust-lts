@@ -9,12 +9,14 @@ pub mod connection;
 pub mod error;
 pub mod events;
 pub mod jsonrpc;
+pub mod lifecycle;
 pub mod link;
 pub mod manager;
 pub mod naming;
 pub mod oauth;
 pub mod pool;
 pub mod protocol;
+pub mod resilience;
 pub mod tool_check;
 pub mod transport;
 pub mod types;
@@ -23,10 +25,11 @@ pub use config::{
     LocalConfig, McpSection, OAuthConfig, OAuthSetting, Protocol, RemoteConfig, ServerConfig, TimeoutConfig,
     apply_codemode_defaults, merge_documents,
 };
-pub use connection::{ConnectError, Connection};
+pub use connection::{ConnectError, Connection, Refusal};
 pub use error::McpError;
 pub use manager::{Attachment, ManagerError, ManagerOptions, McpManager};
 pub use pool::McpPool;
 pub use oauth::{AuthorizeHandle, McpCredentialStore, MemoryCredentialStore, StoredCredential};
 pub use protocol::ElicitationHandler;
+pub use resilience::{MemorySavedStore, SavedStore};
 pub use types::*;

@@ -41,6 +41,8 @@ pub struct Options {
     pub event_pages: Option<Vec<Vec<Value>>>,
     /// The first this many `events/stream` requests fail with -32603 "Temporary failure".
     pub failed_opens: usize,
+    /// The `instructions` the server gives.
+    pub instructions: Option<String>,
 }
 
 impl Options {
@@ -55,6 +57,7 @@ impl Options {
             events_list_changed: flag("FAKE_EVENTS_LIST_CHANGED"),
             pid_file: std::env::var("FAKE_PID_FILE").ok(),
             wire_log: std::env::var("FAKE_WIRE_LOG").ok(),
+            instructions: std::env::var("FAKE_INSTRUCTIONS").ok(),
             ..Default::default()
         }
     }
@@ -177,11 +180,12 @@ impl Fake {
             "server/discover" => {
                 let capabilities = params.get("_meta").and_then(|m| m.get("io.modelcontextprotocol/clientCapabilities")).cloned();
                 self.state.lock().capabilities = capabilities;
-                Reply::Message(self.result(
-                    &id,
-                    json!({"supportedVersions": ["2026-07-28"], "capabilities": self.capabilities(), "ttlMs": 0, "cacheScope": "private"}),
-                    true,
-                ))
+                let mut result =
+                    json!({"supportedVersions": ["2026-07-28"], "capabilities": self.capabilities(), "ttlMs": 0, "cacheScope": "private"});
+                if let Some(instructions) = &self.options.instructions {
+                    result["instructions"] = json!(instructions);
+                }
+                Reply::Message(self.result(&id, result, true))
             }
             "initialize" => {
                 let capabilities = params.get("capabilities").cloned();
@@ -399,6 +403,11 @@ pub struct Http {
 }
 
 impl Http {
+    /// How many `subscriptions/listen` streams are open.
+    pub fn listening(&self) -> usize {
+        self.listeners.lock().len()
+    }
+
     pub fn send_tool_list_changed(&self) {
         for listener in self.listeners.lock().iter() {
             let _ = listener.send(Some(json!({"jsonrpc": "2.0", "method": "notifications/tools/list_changed"})));

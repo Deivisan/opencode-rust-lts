@@ -13,22 +13,41 @@ use serde_json::{Map, Value};
 use url::Url;
 
 use crate::config::ServerConfig;
-use crate::connection::{ConnectError, ConnectOptions, Connection};
+use crate::connection::{ConnectError, ConnectOptions, Connection, Refusal};
 use crate::error::McpError;
 use crate::oauth::ConnectAuth;
 use crate::protocol::ElicitationHandler;
 use crate::types::{ClientInfo, Status};
 
-/// A catalog the server can change: its tools, prompts or resources.
+/// A catalog the server can change: its tools, resources, prompts or skills.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Kind {
     Tools,
-    Prompts,
     Resources,
+    Prompts,
+    Skills,
 }
 
-/// A raw listed item (tool or prompt), as the connection checked it.
+/// The catalogs in the order a teardown announces them (`KINDS`).
+pub const KINDS: [Kind; 4] = [Kind::Tools, Kind::Resources, Kind::Prompts, Kind::Skills];
+
+/// A raw listed item (tool, prompt or skill), as the connection checked it.
 pub type Listed = Arc<Vec<Map<String, Value>>>;
+
+/// What a connection listed last, taken before it is torn down (`Snapshot`).
+#[derive(Debug, Clone, Default)]
+pub struct Snapshot {
+    pub tools: Option<Listed>,
+    pub instructions: Option<String>,
+    pub skills: Option<Listed>,
+}
+
+/// The skills a connection lists through MCP Skills. A connection lists none until `mcp_skills` is ported, so a live
+/// one has listed this empty list.
+pub(crate) fn no_skills() -> Listed {
+    static EMPTY: Lazy<Listed> = Lazy::new(|| Arc::new(Vec::new()));
+    EMPTY.clone()
+}
 
 /// What a connection reports to its owner. Each runs inline, in order, so the owner can keep its own state and
 /// publish in step with the connection.
@@ -38,14 +57,17 @@ pub trait LinkEvents: Send + Sync {
     async fn connecting(&self);
     /// The attempt connected and listed its tools.
     async fn connected(&self);
-    /// `failure` is `failed` or `needs_auth`; `answered` is true when the server was reached but refused or broke
-    /// the handshake.
-    async fn failed(&self, failure: Status, answered: bool);
+    /// `failure` is `failed` or `needs_auth`; `refusal` says why connecting the same way again would fail the same
+    /// way.
+    async fn failed(&self, failure: Status, refusal: Option<Refusal>);
     /// The attempt ended, however it ended.
     async fn settled(&self);
     /// The live connection ended on its own: it closed (`failed`), or the server refused its credential
-    /// (`needs_auth`). Runs under the lock; the owner decides how to stop.
-    async fn closed(&self, failure: Status);
+    /// (`needs_auth`). Runs under the lock; the owner decides how to stop. A shared connection passes what it listed,
+    /// since it empties its catalogs before its holders hear of it.
+    async fn closed(&self, failure: Status, snapshot: Option<Snapshot>);
+    /// A request found the session expired, before the connection stops and reconnects.
+    async fn expired(&self) {}
     /// A catalog changed: the server said so, or the connection was torn down and every catalog emptied.
     async fn changed(&self, kind: Kind);
     /// Shared connections only: the server negotiated an older protocol than 2026-07-28, so the attempt closed right
@@ -154,6 +176,21 @@ impl Link {
         self.state.lock().prompts.clone()
     }
 
+    /// The skills the server listed through MCP Skills: none yet while it is not connected.
+    pub fn skills(&self) -> Option<Listed> {
+        self.state.lock().client.as_ref().map(|_| no_skills())
+    }
+
+    /// What the live connection listed, before a teardown empties it.
+    pub fn snapshot(&self) -> Snapshot {
+        let state = self.state.lock();
+        Snapshot {
+            tools: state.tools.clone(),
+            instructions: state.client.as_ref().and_then(|c| c.instructions()),
+            skills: state.client.as_ref().map(|_| no_skills()),
+        }
+    }
+
     fn is_live(&self, client: &Arc<Connection>) -> bool {
         self.state.lock().client.as_ref().is_some_and(|c| Arc::ptr_eq(c, client))
     }
@@ -204,6 +241,7 @@ impl Link {
             return;
         }
         tracing::info!(server = %self.input.name, "mcp session expired, reconnecting");
+        self.input.events.expired().await;
         self.stop().await;
         self.start().await;
     }
@@ -213,7 +251,7 @@ impl Link {
     async fn refused(&self, client: &Arc<Connection>, message: String) {
         let _guard = self.input.lock.lock().await;
         if self.is_live(client) {
-            self.input.events.closed(Status::NeedsAuth { error: message }).await;
+            self.input.events.closed(Status::NeedsAuth { error: message }, None).await;
         }
     }
 
@@ -230,16 +268,16 @@ impl Link {
         result
     }
 
-    /// Runs a request against `client` and, if that request observed a session expiry, reconnects and runs it once
-    /// more against the replacement. A request the server refused for authorization ends the connection; any other
-    /// failure passes through.
+    /// Runs a request against `client` and, if that request observed a session expiry or was cut off by the reconnect
+    /// after one, reconnects and runs it once more against the replacement. A request the server refused for
+    /// authorization ends the connection; any other failure passes through.
     pub async fn recovering<T, F, Fut>(&self, client: Arc<Connection>, run: F) -> Result<T, McpError>
     where
         F: Fn(Arc<Connection>) -> Fut,
         Fut: std::future::Future<Output = Result<T, McpError>>,
     {
         match self.attempt_on(client.clone(), &run).await {
-            Err(error @ McpError::SessionExpired { .. }) => {
+            Err(error @ (McpError::SessionExpired { .. } | McpError::RequestInterrupted { .. })) => {
                 self.recover(&client).await;
                 // A retry after reconnecting runs on the new client, so a refusal there must end that one.
                 match self.client() {
@@ -257,7 +295,7 @@ impl Link {
         client.on_close(move |reason| {
             let (Some(this), Some(client)) = (weak.upgrade(), target.upgrade()) else { return };
             this.when_live(&client, move |this, _| {
-                Box::pin(async move { this.input.events.closed(Status::Failed { error: reason }).await })
+                Box::pin(async move { this.input.events.closed(Status::Failed { error: reason }, None).await })
             });
         });
         // Background refreshes (list-changed) can observe the expiry too; they do not retry, so reconnect here for
@@ -289,6 +327,7 @@ impl Link {
         });
         let weak = self.this.clone();
         let target = Arc::downgrade(client);
+        // MCP Skills announces a changed skill list as a resource list change; no skills are listed yet.
         client.on_resources_changed(move || {
             let (Some(this), Some(client)) = (weak.upgrade(), target.upgrade()) else { return };
             this.when_live(&client, |this, _| Box::pin(async move { this.input.events.changed(Kind::Resources).await }));
@@ -311,7 +350,7 @@ impl Link {
         if let ServerConfig::Remote(remote) = &input.config
             && Url::parse(&remote.url).is_err()
         {
-            return input.events.failed(Status::failed(format!("Invalid MCP server URL: {}", remote.url)), false).await;
+            return input.events.failed(Status::failed(format!("Invalid MCP server URL: {}", remote.url)), None).await;
         }
         self.state.lock().open = true;
         let result = async {
@@ -370,11 +409,11 @@ impl Link {
             }
             Err(error) => {
                 self.state.lock().open = false;
-                let (status, answered) = match error {
-                    ConnectError::NeedsAuth { message, .. } => (Status::NeedsAuth { error: message }, false),
-                    ConnectError::Connect { message, answered, .. } => (Status::Failed { error: message }, answered),
+                let (status, refusal) = match error {
+                    ConnectError::NeedsAuth { message, .. } => (Status::NeedsAuth { error: message }, None),
+                    ConnectError::Connect { message, refusal, .. } => (Status::Failed { error: message }, refusal),
                 };
-                input.events.failed(status, answered).await;
+                input.events.failed(status, refusal).await;
             }
         }
     }
@@ -395,9 +434,9 @@ impl Link {
             if let Some(client) = client {
                 client.close().await;
             }
-            self.input.events.changed(Kind::Tools).await;
-            self.input.events.changed(Kind::Resources).await;
-            self.input.events.changed(Kind::Prompts).await;
+            for kind in KINDS {
+                self.input.events.changed(kind).await;
+            }
         })
     }
 }

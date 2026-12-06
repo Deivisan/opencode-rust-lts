@@ -118,6 +118,7 @@ async fn open_with(
         credentials: None,
         elicitation,
         pool: Some(pool.clone()),
+        ..Default::default()
     });
     let events: Arc<Mutex<Vec<McpEvent>>> = Arc::default();
     let seen = events.clone();
@@ -334,7 +335,12 @@ async fn keeps_pooling_a_server_that_was_down_or_refused_when_first_tried() {
         let pool = McpPool::new();
         let (_root, d0, d1) = directories();
         let a = open(name, remote(&server.url, json!({})), &pool, &d0).await;
-        assert!(matches!(a.status(name), Some(Status::Failed { .. })), "{code}: {:?}", a.status(name));
+        // A 401 at the probe needs a login (2.4.5); the others fail.
+        let refused = match code {
+            401 => matches!(a.status(name), Some(Status::NeedsAuth { .. })),
+            _ => matches!(a.status(name), Some(Status::Failed { .. })),
+        };
+        assert!(refused, "{code}: {:?}", a.status(name));
         // The startup retries transient failures, and nothing tries a private connection afterwards.
         assert_eq!(*server.refused.lock(), attempts, "{code}");
         assert_eq!(ignored(name), Vec::<String>::new());
@@ -508,9 +514,9 @@ async fn asks_every_holder_about_an_elicitation_no_request_claims_and_takes_the_
     impl LinkEvents for Quiet {
         async fn connecting(&self) {}
         async fn connected(&self) {}
-        async fn failed(&self, _: Status, _: bool) {}
+        async fn failed(&self, _: Status, _: Option<oc_mcp::Refusal>) {}
         async fn settled(&self) {}
-        async fn closed(&self, _: Status) {}
+        async fn closed(&self, _: Status, _: Option<oc_mcp::link::Snapshot>) {}
         async fn changed(&self, _: oc_mcp::link::Kind) {}
     }
     let server = modern::serve_http(Options::default()).await;
@@ -651,4 +657,90 @@ async fn shares_one_local_process_fails_every_holder_when_it_dies_and_closes_it_
     b.manager.call_tool("process", "echo", None, None).await.unwrap();
     b.manager.shutdown().await;
     until("the process to exit", || !alive(second)).await;
+}
+
+/// Kills the processes whose ids a fixture wrote to `pids` (POSIX `kill -9`).
+#[cfg(unix)]
+fn kill(pids: &Path) {
+    for pid in lines(pids) {
+        std::process::Command::new("kill").args(["-9", &pid]).status().unwrap();
+    }
+}
+
+/// #67913: a shared connection empties its catalogs when its process dies, so each Location keeps what the drop
+/// snapshot listed, instructions included, even one that never read its tools before.
+#[cfg(unix)]
+#[tokio::test]
+async fn retains_tools_and_instructions_from_a_shared_pool_snapshot() {
+    let (root, d0, d1) = directories();
+    let pids = root.path().join("pids");
+    let config = local(&[("FAKE_PID_FILE", &pids.display().to_string()), ("FAKE_INSTRUCTIONS", "Use the shared fixture.")], Some(&d0));
+    let pool = McpPool::new();
+    let a = open("fixture", config.clone(), &pool, &d0).await;
+    let b = open("fixture", config, &pool, &d1).await;
+    for place in [&a, &b] {
+        assert_eq!(place.status("fixture"), Some(Status::Connected));
+    }
+    let instructions = a.manager.instructions();
+    assert_eq!(instructions, [("fixture".to_string(), "Use the shared fixture.".to_string())]);
+    assert_eq!(lines(&pids).len(), 1);
+
+    kill(&pids);
+    for place in [&a, &b] {
+        until("the pooled drop", || matches!(place.status("fixture"), Some(Status::Failed { .. }))).await;
+    }
+    for place in [&a, &b] {
+        assert!(!place.manager.tools().is_empty());
+        assert_eq!(place.manager.instructions(), instructions);
+    }
+    a.manager.shutdown().await;
+    b.manager.shutdown().await;
+}
+
+/// An event subscription revives a dropped server when it opens (2.4.5).
+#[cfg(unix)]
+#[tokio::test]
+async fn event_subscriptions_revive_a_dropped_server_when_they_open() {
+    let (root, d0, _) = directories();
+    let pids = root.path().join("pids");
+    let mut config = local(&[("FAKE_PID_FILE", &pids.display().to_string()), ("FAKE_EVENTS", "1")], Some(&d0));
+    if let ServerConfig::Local(local) = &mut config {
+        local.pool = None;
+    }
+    let place = open("fixture", config, &McpPool::new(), &d0).await;
+    assert_eq!(place.status("fixture"), Some(Status::Connected));
+    kill(&pids);
+    until("the dropped connection", || matches!(place.status("fixture"), Some(Status::Failed { .. }))).await;
+
+    place.manager.subscribe_events("fixture", "job.finished", None, None).await.unwrap();
+    until("the revived connection", || place.status("fixture") == Some(Status::Connected)).await;
+    assert_eq!(lines(&pids).len(), 2);
+    place.manager.shutdown().await;
+}
+
+/// #67901: the `subscriptions/listen` a modern connection holds for list changes is reopened after the server ends it,
+/// each list is read again to catch changes missed meanwhile, and later changes still arrive.
+#[tokio::test]
+async fn reopens_a_list_change_listen_the_server_ended_and_keeps_delivering_tool_list_changes() {
+    let server = modern::serve_http(Options { list_changed: true, ..Default::default() }).await;
+    let (_root, d0, _) = directories();
+    let manager = McpManager::new(ManagerOptions { directory: d0.clone(), ..Default::default() });
+    let mut config = remote(&server.url, json!({}));
+    if let ServerConfig::Remote(remote) = &mut config {
+        remote.pool = None;
+    }
+    manager.set_servers(IndexMap::from([("fixture".to_string(), config)])).await;
+    manager.wait_ready("fixture").await.unwrap();
+    assert_eq!(manager.status("fixture"), Some(Status::Connected));
+    until("the listen", || server.listening() == 1).await;
+    let lists = server.fake.state.lock().tool_lists;
+
+    server.close_listens();
+    until("the reopened listen", || server.listening() == 1).await;
+    until("the relist", || server.fake.state.lock().tool_lists == lists + 1).await;
+
+    server.send_tool_list_changed();
+    until("the announced change", || server.fake.state.lock().tool_lists == lists + 2).await;
+    assert_eq!(server.listening(), 1);
+    manager.shutdown().await;
 }

@@ -27,20 +27,35 @@ const PROBE_TIMEOUT: Duration = Duration::from_millis(5_000);
 /// SEP-2243 HeaderMismatch; the SDK does not export the constant.
 const HEADER_MISMATCH: i64 = -32020;
 
+/// Why connecting the same way again would fail the same way (`ConnectError.refusal`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Refusal {
+    /// The server was reached but refused or broke the handshake, so only different connect options might succeed.
+    Answered,
+    /// The server isn't there: a local command or working directory that doesn't exist, or a URL that answers 404 or
+    /// 410.
+    Missing,
+}
+
 /// Why a connect failed (`MCP.NeedsAuthError` / `MCP.ConnectError`).
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum ConnectError {
     #[error("{message}")]
     NeedsAuth { server: String, message: String },
-    /// `answered`: the server was reached but refused or broke the handshake, so connecting again, or differently,
-    /// would not necessarily fail the same way.
     #[error("{message}")]
-    Connect { server: String, message: String, answered: bool },
+    Connect { server: String, message: String, refusal: Option<Refusal> },
 }
 
 impl ConnectError {
     pub fn connect(server: &str, message: impl Into<String>) -> ConnectError {
-        ConnectError::Connect { server: server.to_string(), message: message.into(), answered: false }
+        ConnectError::Connect { server: server.to_string(), message: message.into(), refusal: None }
+    }
+
+    pub fn refusal(&self) -> Option<Refusal> {
+        match self {
+            ConnectError::Connect { refusal, .. } => *refusal,
+            ConnectError::NeedsAuth { .. } => None,
+        }
     }
 }
 
@@ -80,6 +95,51 @@ pub struct Connection {
     closed: Mutex<bool>,
     /// MCP Events, when the connection declared them and negotiated 2026-07-28 with a server that offers them.
     events: Option<Arc<crate::events::EventsState>>,
+    /// Holds the list-change listen stream of a 2026-07-28 connection open.
+    listener: Mutex<Option<tokio::task::JoinHandle<()>>>,
+}
+
+/// On a modern connection list changes arrive on the `subscriptions/listen` stream opened during connect, which the
+/// client never reopens. Held for the connection's life like the event list listen: a listen the server ends or
+/// drops, or that failed to open, is reopened after the same backoff (`reopen`), then each list is relisted to catch
+/// changes missed while it was closed. A refusal is not retried.
+fn hold_list_changes(server: &str, client: &Arc<Client>, timeout: Duration) -> Option<tokio::task::JoinHandle<()>> {
+    if !client.is_modern() {
+        return None;
+    }
+    let filter = client.list_changed_filter()?;
+    let opened = client.take_auto_listen();
+    let (weak, server) = (Arc::downgrade(client), server.to_string());
+    Some(tokio::spawn(async move {
+        let mut opened = opened;
+        let mut attempt = 0;
+        loop {
+            let error = match opened.take() {
+                Some(mut listen) => {
+                    let _ = (&mut listen.closed).await;
+                    McpError::other("the server closed the listen stream")
+                }
+                None => {
+                    let Some(client) = weak.upgrade() else { return };
+                    match client.listen(filter.clone(), timeout, None).await {
+                        Ok(mut listen) => {
+                            client.relist_all();
+                            drop(client);
+                            let _ = (&mut listen.closed).await;
+                            McpError::other("the server closed the listen stream")
+                        }
+                        Err(error) => error,
+                    }
+                }
+            };
+            tracing::warn!(server = %server, error = %error.describe(), "MCP list change listener stopped");
+            if matches!(error, McpError::Protocol { .. } | McpError::UnsupportedProtocolVersion { .. }) {
+                return;
+            }
+            tokio::time::sleep(crate::events::reopen_delay(attempt)).await;
+            attempt += 1;
+        }
+    }))
 }
 
 /// `file://` URL for a directory (`pathToFileURL(directory).href`).
@@ -260,7 +320,13 @@ fn map_failure(
     error: McpError,
 ) -> McpError {
     // A tool call that relists first can fail with the list's already mapped expiry.
-    if matches!(error, McpError::SessionExpired { .. } | McpError::NeedsAuth { .. }) {
+    if matches!(
+        error,
+        McpError::SessionExpired { .. }
+            | McpError::RequestInterrupted { .. }
+            | McpError::ReplyLost { .. }
+            | McpError::NeedsAuth { .. }
+    ) {
         return error;
     }
     // The server refused the credential even after a refresh, or there is none it would take: only a new login helps.
@@ -271,6 +337,14 @@ fn map_failure(
         McpError::Unauthorized(_) | McpError::Http { code: SdkErrorCode::ClientHttpAuthentication, .. }
     ) {
         return McpError::NeedsAuth { server: server.to_string(), message: error.describe() };
+    }
+    // Upstream's SDK patch fails a request whose response stream ended once nothing is left to resume it from.
+    if error.sdk_code() == Some(SdkErrorCode::ResponseStreamEnded) {
+        return McpError::ReplyLost { server: server.to_string() };
+    }
+    // Reconnecting after an expiry closes this client, aborting any other calls still in flight on it.
+    if session.lock().reported && error.is_connection_closed() {
+        return McpError::RequestInterrupted { server: server.to_string() };
     }
     let status = error.http_status();
     let Some(status) = status else { return McpError::other(explain(&error, last_error)) };
@@ -283,7 +357,8 @@ fn map_failure(
     };
     // Some servers answer a method they don't implement with a 404 that carries a JSON-RPC method-not-found error.
     let expired = (status == 404 && !method_not_found(&text))
-        || (status == 400 && text.contains("Bad Request: Server not initialized"));
+        || (status == 400
+            && (text.contains("Bad Request: Server not initialized") || text.contains("No valid session ID provided")));
     if !expired {
         return McpError::other(explain(&error, last_error));
     }
@@ -314,19 +389,34 @@ fn method_not_found(body: &str) -> bool {
 pub const ATTACHED_EXECUTION_TIMEOUT: Duration = Duration::from_secs(10 * 60);
 
 fn connect_error(server: &str, error: &McpError, last_error: &Mutex<Option<String>>) -> ConnectError {
-    match error {
+    let cause = error.negotiated();
+    // A server that refuses a token it just saw refreshed needs a new login; connecting again would refresh in a loop.
+    match cause {
         McpError::Unauthorized(message) | McpError::InsufficientScope(message) => {
-            ConnectError::NeedsAuth { server: server.to_string(), message: message.clone() }
+            return ConnectError::NeedsAuth { server: server.to_string(), message: message.clone() };
         }
-        McpError::UnsupportedProtocolVersion { message, supported, .. } => ConnectError::connect(
+        McpError::Http { code: SdkErrorCode::ClientHttpAuthentication, message, .. } => {
+            return ConnectError::NeedsAuth { server: server.to_string(), message: message.clone() };
+        }
+        _ => {}
+    }
+    if let McpError::UnsupportedProtocolVersion { message, supported, .. } = error {
+        return ConnectError::connect(
             server,
             format!(
                 "{message}; the server supports {}. Set \"protocol\" for this server to one of those or to \"legacy\".",
                 supported.join(", ")
             ),
-        ),
-        other => ConnectError::Connect { server: server.to_string(), message: explain(other, last_error), answered: !other.repeats() },
+        );
     }
+    let refusal = if cause.missing() {
+        Some(Refusal::Missing)
+    } else if cause.repeats() {
+        None
+    } else {
+        Some(Refusal::Answered)
+    };
+    ConnectError::Connect { server: server.to_string(), message: explain(error, last_error), refusal }
 }
 
 impl Connection {
@@ -478,6 +568,7 @@ impl Connection {
                 Arc::new(move |error| map_failure(&client, &name, &session, &last_error, error));
             crate::events::EventsState::start(server, opened.client.clone(), catalog, failure)
         });
+        let listener = hold_list_changes(server, &opened.client, catalog);
         Ok(Connection {
             server: server.to_string(),
             client: opened.client,
@@ -487,6 +578,7 @@ impl Connection {
             execution: Duration::from_millis(TimeoutConfig::execution_ms(config.timeout())),
             closed: Mutex::new(false),
             events,
+            listener: Mutex::new(listener),
         })
     }
 
@@ -530,6 +622,7 @@ impl Connection {
             execution: ATTACHED_EXECUTION_TIMEOUT,
             closed: Mutex::new(false),
             events: None,
+            listener: Mutex::new(None),
         })
     }
 
@@ -747,6 +840,9 @@ impl Connection {
         self.client.clear_on_error();
         if let Some(events) = &self.events {
             events.stop();
+        }
+        if let Some(listener) = self.listener.lock().take() {
+            listener.abort();
         }
         let transport = self.client.transport().clone();
         let reported = self.session.lock().reported;

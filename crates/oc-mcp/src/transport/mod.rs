@@ -23,6 +23,19 @@ pub enum TransportEvent {
     Error(McpError),
     /// `onclose`.
     Closed,
+    /// A request's stream ended without its response (`onRequestStreamEnd`). Delivered in order after the messages the
+    /// stream carried, so the client sees a response before the end of its stream.
+    StreamEnded(StreamEnd),
+}
+
+/// The callback a [`TransportEvent::StreamEnded`] runs.
+#[derive(Clone)]
+pub struct StreamEnd(pub Arc<dyn Fn() + Send + Sync>);
+
+impl std::fmt::Debug for StreamEnd {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("StreamEnd")
+    }
 }
 
 pub type EventSink = mpsc::UnboundedSender<TransportEvent>;

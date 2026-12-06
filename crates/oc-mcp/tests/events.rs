@@ -59,6 +59,7 @@ async fn location(server: &Http, protocol: Option<&str>) -> Location {
         credentials: None,
         elicitation: None,
         pool: None,
+        ..Default::default()
     });
     let published: Arc<Mutex<Vec<McpEvent>>> = Arc::default();
     let (tx, changes) = tokio::sync::watch::channel(0usize);
@@ -591,6 +592,7 @@ async fn reports_pending_and_keeps_following_while_a_reconnect_tears_the_old_con
         credentials: None,
         elicitation: None,
         pool: None,
+        ..Default::default()
     });
     let armed = Arc::new(std::sync::atomic::AtomicBool::new(false));
     let during: Arc<Mutex<Vec<Status>>> = Arc::default();

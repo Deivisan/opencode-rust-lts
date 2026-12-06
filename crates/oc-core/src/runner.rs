@@ -536,7 +536,7 @@ impl Engine {
         let sink: oc_mcp::manager::EventSink = Arc::new(move |ev: &oc_mcp::types::McpEvent| {
             bus.publish(ev.event_type(), ev.payload(), Some(loc.clone()));
         });
-        let m = crate::mcp::manager(self.models.credential_store(), self.app.global.locks(), &self.app.forms, location, &self.app.version, &self.app.plugins, &self.app.mcp_pool, sink).await;
+        let m = crate::mcp::manager(self.models.credential_store(), self.app.global.locks(), &self.app.forms, location, &self.app.version, &self.app.plugins, &self.app.mcp_pool, Some(Arc::new(crate::mcp::McpSaved(self.app.db.clone()))), sink).await;
         // `Credential.Event.Switched` for a server's integration (an OAuth login through the
         // integration API) brings that server back online with the new credential.
         let mut events = self.app.bus.subscribe();

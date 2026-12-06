@@ -28,6 +28,20 @@ impl Database {
         Ok(())
     }
 
+    /// Deletes the rows under `prefix` last written before `before_ms`, or whose value has no `updated` field, but
+    /// never one written after `scanned_at_ms`: a write landing after the scan keeps its row (`McpResilience.prune`).
+    pub fn kv_prune(&self, prefix: &str, scanned_at_ms: i64, before_ms: i64) -> anyhow::Result<usize> {
+        let end = prefix_end(prefix);
+        let removed = self.with(|c| {
+            c.execute(
+                "DELETE FROM kv WHERE key >= ?1 AND (?2 IS NULL OR key < ?2) AND time_updated <= ?3 \
+                 AND (time_updated < ?4 OR json_extract(value, '$.updated') IS NULL)",
+                params![prefix, end, scanned_at_ms, before_ms],
+            )
+        })?;
+        Ok(removed)
+    }
+
     /// `scan({prefix, after?, limit?})` → (entries, next)
     pub fn kv_scan(
         &self,
@@ -71,4 +85,30 @@ fn prefix_end(prefix: &str) -> Option<String> {
         }
     }
     None
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn prune_removes_only_expired_or_malformed_rows_under_the_prefix() {
+        let db = Database::memory().unwrap();
+        let at = |key: &str, value: Value, time: i64| {
+            db.kv_set(key, &value).unwrap();
+            db.with(|c| c.execute("UPDATE kv SET time_updated = ? WHERE key = ?", params![time, key])).unwrap();
+        };
+        at("mcp/tools/old", json!({"updated": 1, "tools": []}), 100);
+        at("mcp/tools/fresh", json!({"updated": 1, "tools": []}), 900);
+        at("mcp/tools/malformed", json!({"tools": []}), 900);
+        at("mcp/tools/later", json!({"tools": []}), 2_000);
+        at("other/old", json!({"updated": 1}), 100);
+        assert_eq!(db.kv_prune("mcp/tools/", 1_000, 500).unwrap(), 2);
+        assert!(db.kv_get("mcp/tools/old").unwrap().is_none());
+        assert!(db.kv_get("mcp/tools/malformed").unwrap().is_none());
+        assert!(db.kv_get("mcp/tools/fresh").unwrap().is_some());
+        assert!(db.kv_get("mcp/tools/later").unwrap().is_some());
+        assert!(db.kv_get("other/old").unwrap().is_some());
+    }
 }

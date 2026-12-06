@@ -184,6 +184,7 @@ fn manager(directory: PathBuf) -> McpManager {
         credentials: None,
         elicitation: None,
         pool: None,
+        ..Default::default()
     })
 }
 
@@ -255,6 +256,7 @@ async fn stdio_lifecycle_tools_and_calls() {
             &McpEvent::ToolsChanged { server: server() },
             &McpEvent::ResourcesChanged { server: server() },
             &McpEvent::PromptsChanged { server: server() },
+            &McpEvent::SkillsChanged { server: server() },
             &McpEvent::StatusChanged { server: server() },
             &McpEvent::PromptsChanged { server: server() },
         ]
@@ -407,8 +409,11 @@ async fn stdio_lifecycle_tools_and_calls() {
     let Status::Failed { error } = status else { unreachable!() };
     assert!(error.starts_with("Connection closed: MCP server process exited with code 3: "), "{error}");
     assert!(error.contains("fatal: crashed on purpose"), "{error}");
-    let error = manager.call_tool("my.fake", "echo", None, None).await.unwrap_err();
-    assert!(error.to_string().starts_with("MCP server \"my.fake\" is not connected: Connection closed: MCP server process exited"));
+    // The dropped server keeps its tools, and the next call reconnects it (2.4.5).
+    assert_eq!(manager.tools().len(), 11);
+    let result = manager.call_tool("my.fake", "echo", None, None).await.unwrap();
+    assert!(!result.is_error);
+    assert_eq!(manager.status("my.fake"), Some(Status::Connected));
 
     // Remove.
     manager.remove("my.fake").await.unwrap();
@@ -699,6 +704,7 @@ async fn framing(mode: &str) -> (Vec<Value>, Vec<String>) {
                 oc_mcp::transport::TransportEvent::Message(m) => messages.push(m),
                 oc_mcp::transport::TransportEvent::Error(e) => errors.push(e.to_string()),
                 oc_mcp::transport::TransportEvent::Closed => break,
+                oc_mcp::transport::TransportEvent::StreamEnded(_) => {}
             }
         }
     };

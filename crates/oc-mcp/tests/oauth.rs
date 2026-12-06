@@ -322,6 +322,49 @@ async fn sends_the_current_token_when_the_refresh_ahead_fails() {
     assert_eq!(setup.stored().await, pair("a1", "r1"));
 }
 
+/// #67997: only a refresh after a 401 signs out. One ahead of expiry that the authorization server rejects keeps the
+/// credential, sends the current token, and is not tried ahead again with the same refresh token.
+#[tokio::test]
+async fn keeps_the_credential_when_a_refresh_ahead_of_expiry_is_rejected_and_signs_out_only_on_the_401() {
+    let server = serve(Arc::new(move |req, origin| match (req.method.as_str(), req.path.as_str()) {
+        (_, "/.well-known/oauth-authorization-server/as") => json(200, as_metadata(&format!("{origin}/as"))),
+        ("POST", "/as/token") => json(400, json!({"error": "invalid_grant"})),
+        _ => status(404),
+    }))
+    .await;
+    let discovery = json!({"authorizationServer": server.url("/as"), "resource": server.url("/mcp")});
+    let setup = Setup::new(&server.url("/mcp"), Some(now() + 10_000), json!({"discovery": discovery}), None).await;
+    let provider = setup.provider().await;
+    assert_eq!(provider.token().await.unwrap().as_deref(), Some("a1"));
+    assert_eq!(provider.token().await.unwrap().as_deref(), Some("a1"));
+    assert_eq!(token_requests(&server).len(), 1);
+    assert_eq!(setup.stored().await, pair("a1", "r1"));
+    let error = provider.on_unauthorized(&HeaderMap::new()).await.unwrap_err();
+    assert!(matches!(error, oc_mcp::McpError::Unauthorized(_)), "{error:?}");
+    assert_eq!(setup.stored().await, None);
+}
+
+/// #67044: a server that still refuses the token it just saw refreshed needs a new login after one refresh, instead of
+/// failing and refreshing again on every connect.
+#[tokio::test]
+async fn needs_a_sign_in_after_one_refresh_when_the_server_still_refuses_the_refreshed_token() {
+    let server = serve(Arc::new(move |req, origin| match (req.method.as_str(), req.path.as_str()) {
+        (_, "/.well-known/oauth-authorization-server") => json(200, as_metadata(origin)),
+        ("POST", "/token") => {
+            json(200, json!({"access_token": "a2", "token_type": "Bearer", "refresh_token": "r2", "expires_in": 3600}))
+        }
+        (_, "/mcp") => status(401),
+        _ => status(404),
+    }))
+    .await;
+    let setup = Setup::new(&server.url("/mcp"), None, json!({}), None).await;
+    match connect(setup.provider().await, &setup.config).await {
+        Err(ConnectError::NeedsAuth { .. }) => {}
+        other => panic!("{:?}", other.err()),
+    }
+    assert_eq!(refresh_tokens(&server), ["r1"]);
+}
+
 #[tokio::test]
 async fn leaves_tokens_with_time_left_without_a_lifetime_or_saved_without_discovery_to_the_401() {
     let (server, discovery) = issuer_server(false).await;

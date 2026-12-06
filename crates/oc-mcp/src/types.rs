@@ -310,6 +310,8 @@ pub enum McpEvent {
     StatusChanged { server: String },
     /// `mcp.prompts.changed` (core-local)
     PromptsChanged { server: String },
+    /// `mcp.skills.changed` (internal): the skills a server lists, or the ones it kept while down, changed.
+    SkillsChanged { server: String },
     /// `experimental.mcp.event` (public): one event of a followed subscription, `{id, server, name, eventId,
     /// timestamp, data, cursor, truncated?}`.
     ExperimentalEvent { data: Value },
@@ -324,6 +326,7 @@ impl McpEvent {
             Self::ResourcesChanged { .. } => "mcp.resources.changed",
             Self::StatusChanged { .. } => "mcp.status.changed",
             Self::PromptsChanged { .. } => "mcp.prompts.changed",
+            Self::SkillsChanged { .. } => "mcp.skills.changed",
             Self::ExperimentalEvent { .. } => "experimental.mcp.event",
             Self::ExperimentalSubscriptionChanged { .. } => "experimental.mcp.subscription.changed",
         }
@@ -335,7 +338,8 @@ impl McpEvent {
             Self::ToolsChanged { server }
             | Self::ResourcesChanged { server }
             | Self::StatusChanged { server }
-            | Self::PromptsChanged { server } => server,
+            | Self::PromptsChanged { server }
+            | Self::SkillsChanged { server } => server,
             Self::ExperimentalEvent { data } => data.get("server").and_then(Value::as_str).unwrap_or_default(),
             Self::ExperimentalSubscriptionChanged { .. } => "",
         }

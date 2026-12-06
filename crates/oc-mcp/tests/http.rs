@@ -251,6 +251,7 @@ fn manager(credentials: Option<Arc<dyn McpCredentialStore>>) -> McpManager {
         credentials,
         elicitation: None,
         pool: None,
+        ..Default::default()
     })
 }
 
@@ -392,7 +393,8 @@ async fn http_refused_tool_call_ends_in_needs_auth() {
     let error = manager.call_tool("web", "hello", Some(json!({"name": "bob"})), None).await.unwrap_err();
     assert_eq!(error.to_string(), r#"MCP tool "hello" on server "web" failed: Unauthorized"#);
     assert_eq!(manager.status("web"), Some(Status::needs_auth("Unauthorized")));
-    assert!(manager.tools().is_empty());
+    // The server keeps its tools while it waits for a new login (2.4.5).
+    assert_eq!(manager.tools().len(), 1);
     // Later calls say so instead of trying the refused credential again.
     let requests = fake.lock().requests.len();
     let error = manager.call_tool("web", "hello", None, None).await.unwrap_err();
@@ -422,11 +424,14 @@ async fn http_unreachable_and_invalid_url() {
     manager.wait_ready("bad").await.unwrap();
     assert_eq!(manager.status("bad"), Some(Status::failed("Invalid MCP server URL: not a url")));
 
-    // 401 without OAuth integration → failed: on the auto probe with the SDK's negotiation text, on the legacy
-    // handshake with the HTTP status appended.
+    // 401 without OAuth integration: the auto probe's negotiation failure carries the SDK's authentication code, so it
+    // needs auth (2.4.5); the legacy handshake fails with the HTTP status appended.
     let (_fake, port) = start_fake(|f| f.require_token = Some("x".into())).await;
     load(&manager, "noauth", remote(port, Some(OAuthSetting::Disabled))).await;
-    assert_eq!(manager.status("noauth"), Some(Status::failed("Version negotiation failed: the server requires authorization (HTTP 401)")));
+    assert_eq!(
+        manager.status("noauth"),
+        Some(Status::needs_auth("Version negotiation failed: the server requires authorization (HTTP 401)"))
+    );
     let mut legacy = remote(port, Some(OAuthSetting::Disabled));
     legacy.set_protocol(Some(oc_mcp::Protocol::Legacy));
     load(&manager, "noauth-legacy", legacy).await;

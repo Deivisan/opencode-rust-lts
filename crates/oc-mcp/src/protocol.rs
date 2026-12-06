@@ -262,6 +262,7 @@ impl Client {
                     TransportEvent::Message(message) => client.on_message(message),
                     TransportEvent::Error(error) => client.on_error(&error),
                     TransportEvent::Closed => client.on_close(),
+                    TransportEvent::StreamEnded(end) => (end.0)(),
                 }
             }
         });
@@ -812,7 +813,24 @@ impl Client {
         }
         let per_request = self.is_modern() && self.transport.has_per_request_stream();
         let request_cancel = per_request.then(CancellationToken::new);
-        let send_options = SendOptions { request_cancel: request_cancel.clone(), headers: options.headers.clone(), ..Default::default() };
+        // Upstream's SDK patch: a response stream that ended, and could not be resumed, before this request's response
+        // arrived fails it. Stream ends reach the reader after the messages the stream carried, so a response that
+        // arrived first has already settled the request.
+        let (ended_tx, ended_rx) = oneshot::channel::<()>();
+        let on_stream_end: Arc<dyn Fn() + Send + Sync> = {
+            let (client, key, ended) = (self.weak(), key.clone(), Mutex::new(Some(ended_tx)));
+            Arc::new(move || {
+                let pending = client.upgrade().is_some_and(|client| client.pending.lock().contains_key(&key));
+                if let (true, Some(ended)) = (pending, ended.lock().take()) {
+                    let _ = ended.send(());
+                }
+            })
+        };
+        let send_options = SendOptions {
+            request_cancel: request_cancel.clone(),
+            headers: options.headers.clone(),
+            on_stream_end: Some(on_stream_end),
+        };
         let transport = self.transport.clone();
         let (send_err_tx, send_err_rx) = oneshot::channel::<McpError>();
         tokio::spawn(async move {
@@ -827,7 +845,17 @@ impl Client {
                 Ok(response) => Ok(response),
                 Err(_) => Err(McpError::connection_closed()),
             },
-            Ok(error) = send_err_rx => Err(error),
+            // Closing the transport aborts the requests it is still sending; the SDK's close rejects them as a closed
+            // connection first.
+            Ok(error) = send_err_rx => match error {
+                McpError::Aborted(_) => Err(McpError::connection_closed()),
+                error => Err(error),
+            },
+            Ok(()) = ended_rx => {
+                let error = McpError::sdk(SdkErrorCode::ResponseStreamEnded, "Response stream ended before the response arrived");
+                self.cancel_request(id, &error.to_js_string(), request_cancel.as_ref()).await;
+                Err(error)
+            }
             _ = tokio::time::sleep(timeout) => {
                 self.cancel_request(id, &McpError::request_timeout().to_js_string(), request_cancel.as_ref()).await;
                 Err(McpError::request_timeout())
@@ -932,6 +960,41 @@ impl Client {
         let caps = self.server_capabilities.read().clone().unwrap_or(Value::Null);
         let flag = |key: &str| caps.get(key).and_then(|c| c.get("listChanged")).and_then(Value::as_bool) == Some(true);
         *self.list_changed.write() = (flag("tools"), flag("prompts"), flag("resources"));
+    }
+
+    /// The `subscriptions/listen` filter for the lists the server announces changes of, or `None` when it announces
+    /// none.
+    pub(crate) fn list_changed_filter(&self) -> Option<Value> {
+        let (tools, prompts, resources) = *self.list_changed.read();
+        let mut filter = Map::new();
+        if tools {
+            filter.insert("toolsListChanged".into(), json!(true));
+        }
+        if prompts {
+            filter.insert("promptsListChanged".into(), json!(true));
+        }
+        if resources {
+            filter.insert("resourcesListChanged".into(), json!(true));
+        }
+        (!filter.is_empty()).then_some(Value::Object(filter))
+    }
+
+    /// The listen stream the connect opened for list changes, when it opened.
+    pub(crate) fn take_auto_listen(&self) -> Option<Listen> {
+        self.auto_listen.lock().take()
+    }
+
+    /// Reports every announced list as changed, so the owner lists each again.
+    pub(crate) fn relist_all(&self) {
+        let (tools, prompts, resources) = *self.list_changed.read();
+        let callbacks = self.callbacks.read();
+        let pick = [(tools, callbacks.tools.clone()), (prompts, callbacks.prompts.clone()), (resources, callbacks.resources.clone())];
+        drop(callbacks);
+        for (announced, callback) in pick {
+            if let (true, Some(callback)) = (announced, callback) {
+                callback();
+            }
+        }
     }
 
     /// Era negotiation: `Ok(None)` = legacy, `Ok(Some(version, discover))` = modern.
@@ -1096,22 +1159,9 @@ impl Client {
         *self.negotiated.write() = Some(version.clone());
         self.transport.set_protocol_version(&version);
         self.setup_list_changed();
-        let (tools, prompts, resources) = *self.list_changed.read();
-        let mut filter = Map::new();
-        if tools {
-            filter.insert("toolsListChanged".into(), json!(true));
-        }
-        if prompts {
-            filter.insert("promptsListChanged".into(), json!(true));
-        }
-        if resources {
-            filter.insert("resourcesListChanged".into(), json!(true));
-        }
-        if filter.is_empty() {
-            return;
-        }
-        // The auto-opened subscription; its errors are only reported.
-        match self.listen(Value::Object(filter), timeout, None).await {
+        let Some(filter) = self.list_changed_filter() else { return };
+        // The auto-opened subscription; its errors are only reported (the connection reopens it).
+        match self.listen(filter, timeout, None).await {
             // Held for the connection's life: the server ending it ends it.
             Ok(listen) => *self.auto_listen.lock() = Some(listen),
             Err(error) => self.on_error(&error),

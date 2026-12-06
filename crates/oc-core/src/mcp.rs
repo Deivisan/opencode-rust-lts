@@ -76,6 +76,34 @@ pub async fn servers(plugins: &crate::plugins::Plugins, location: &Location) -> 
     plugins.mcp_servers(location, oc_mcp::config::merge_documents(s.iter())).await
 }
 
+/// Saved MCP listings in the database's `kv` table (`McpResilience` over `KV.Service`). A failed read or write only
+/// loses the saved listing, so it is logged and ignored.
+pub struct McpSaved(pub oc_storage::db::Database);
+
+impl oc_mcp::resilience::SavedStore for McpSaved {
+    fn get(&self, key: &str) -> Option<Value> {
+        self.0.kv_get(key).inspect_err(|error| tracing::warn!(%error, "mcp saved tools read failed")).ok().flatten()
+    }
+
+    fn set(&self, key: &str, value: &Value) {
+        if let Err(error) = self.0.kv_set(key, value) {
+            tracing::warn!(%error, "mcp saved tools write failed");
+        }
+    }
+
+    fn remove(&self, key: &str) {
+        if let Err(error) = self.0.kv_remove(key) {
+            tracing::warn!(%error, "mcp saved tools removal failed");
+        }
+    }
+
+    fn prune(&self, scanned_at_ms: i64, before_ms: i64) {
+        if let Err(error) = self.0.kv_prune(oc_mcp::resilience::SAVED_PREFIX, scanned_at_ms, before_ms) {
+            tracing::warn!(%error, "mcp saved tools prune failed");
+        }
+    }
+}
+
 /// The location's MCP manager. `sink` receives its events from the first one on (the startup statuses
 /// included), before the servers are set.
 #[allow(clippy::too_many_arguments)]
@@ -87,10 +115,13 @@ pub async fn manager(
     version: &str,
     plugins: &crate::plugins::Plugins,
     pool: &oc_mcp::McpPool,
+    saved: Option<Arc<dyn oc_mcp::resilience::SavedStore>>,
     sink: oc_mcp::manager::EventSink,
 ) -> Arc<McpManager> {
     let manager = Arc::new(McpManager::new(ManagerOptions {
         pool: Some(pool.clone()),
+        saved,
+        workspace_id: None,
         directory: location.directory.clone(),
         client_info: ClientInfo { name: "opencode".into(), version: version.into() },
         credentials: Some(Arc::new(McpCreds(credentials, Some(locks)))),
@@ -362,6 +393,25 @@ mod elicitation_tests {
     use super::*;
     use serde_json::json;
 
+    /// Saved MCP listings live in the `kv` table: read back, removed, and pruned after 30 days (`McpResilience`).
+    #[test]
+    fn saved_listings_round_trip_through_the_kv_table() {
+        use oc_mcp::resilience::{self, SavedStore};
+        let db = oc_storage::db::Database::memory().unwrap();
+        let saved = McpSaved(db.clone());
+        let value = resilience::encode_saved(resilience::now_ms(), &[], Some("Use it."), &[]);
+        saved.set("mcp/tools/a", &value);
+        assert_eq!(saved.get("mcp/tools/a"), Some(value.clone()));
+        saved.set("mcp/tools/b", &value);
+        saved.remove("mcp/tools/b");
+        assert_eq!(saved.get("mcp/tools/b"), None);
+        db.kv_set("mcp/tools/old", &value).unwrap();
+        db.with(|c| c.execute("UPDATE kv SET time_updated = 1 WHERE key = 'mcp/tools/old'", [])).unwrap();
+        resilience::prune(&saved);
+        assert_eq!(saved.get("mcp/tools/old"), None);
+        assert_eq!(saved.get("mcp/tools/a"), Some(value));
+    }
+
     /// `register` in `mcp/index.ts`: remote servers become `mcp_<hash>` OAuth integrations (recorded
     /// from upstream 2.1.4's `integration.list`), `oauth: false` and local servers don't, and
     /// removed servers drop out.
@@ -374,6 +424,7 @@ mod elicitation_tests {
             credentials: None,
             elicitation: None,
             pool: None,
+            ..Default::default()
         }));
         let servers = |v: serde_json::Value| serde_json::from_value::<indexmap::IndexMap<String, oc_mcp::config::ServerConfig>>(v).unwrap();
         manager

@@ -19,7 +19,7 @@ use serde_json::Value;
 use tokio_util::sync::CancellationToken;
 use url::Url;
 
-use super::{EventSink, SendOptions, Transport, TransportEvent, TransportKind};
+use super::{EventSink, SendOptions, StreamEnd, Transport, TransportEvent, TransportKind};
 use crate::error::{McpError, SdkErrorCode};
 use crate::jsonrpc;
 use crate::oauth::ConnectAuth;
@@ -417,7 +417,7 @@ impl HttpTransport {
             let _ = response.bytes().await;
             if status == 405 {
                 if let Some(end) = &options.on_stream_end {
-                    end();
+                    self.emit(TransportEvent::StreamEnded(StreamEnd(end.clone())));
                 }
                 return Ok(());
             }
@@ -447,7 +447,7 @@ impl HttpTransport {
                 "Maximum reconnection attempts ({MAX_RECONNECTION_RETRIES}) exceeded."
             ))));
             if let Some(end) = &options.on_stream_end {
-                end();
+                self.emit(TransportEvent::StreamEnded(StreamEnd(end.clone())));
             }
             return;
         }
@@ -535,7 +535,7 @@ impl HttpTransport {
             if (reconnectable || has_priming) && !received_response {
                 self.schedule_reconnection(next, 0);
             } else if let Some(end) = &options.on_stream_end {
-                end();
+                self.emit(TransportEvent::StreamEnded(StreamEnd(end.clone())));
             }
         });
     }

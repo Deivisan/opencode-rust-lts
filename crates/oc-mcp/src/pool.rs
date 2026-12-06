@@ -21,9 +21,9 @@ use tokio::sync::watch;
 use tokio_util::sync::CancellationToken;
 
 use crate::config::{Protocol, ServerConfig};
-use crate::connection::Connection;
+use crate::connection::{Connection, Refusal};
 use crate::error::McpError;
-use crate::link::{AuthProvider, Kind, Link, LinkEvents, LinkInput, Listed, Lock, Spawn};
+use crate::link::{AuthProvider, KINDS, Kind, Link, LinkEvents, LinkInput, Listed, Lock, Snapshot, Spawn};
 use crate::protocol::ElicitationHandler;
 use crate::types::{ClientInfo, Status};
 
@@ -134,7 +134,7 @@ pub fn key(input: &KeyInput<'_>) -> String {
 pub struct Holder {
     auth_provider: AuthProvider,
     elicitation: Arc<dyn ElicitationHandler>,
-    closed: Box<dyn Fn(Status) + Send + Sync>,
+    closed: Box<dyn Fn(Status, Snapshot) + Send + Sync>,
     changed: Box<dyn Fn(Kind) + Send + Sync>,
 }
 
@@ -142,7 +142,7 @@ pub struct Holder {
 enum Outcome {
     Connected,
     Private,
-    Failed(Status),
+    Failed(Status, Option<Refusal>),
 }
 
 struct Slot {
@@ -182,6 +182,8 @@ struct Inner {
     slots: Mutex<HashMap<String, Arc<Slot>>>,
     /// Keys whose server negotiated legacy or refused the pooled handshake. Kept for the life of the process.
     unpoolable: Mutex<HashSet<String>>,
+    /// Expired saved tool listings are pruned once for this pool (`maintenance`).
+    maintained: AtomicBool,
     /// The subset that negotiated legacy. Their private connections skip the 2026-07-28 probe; a refusal proves
     /// nothing about the protocol, so those keep the configured one.
     legacy: Mutex<HashSet<String>>,
@@ -207,6 +209,14 @@ struct Opening {
 impl McpPool {
     pub fn new() -> McpPool {
         McpPool::default()
+    }
+
+    /// `maintenance`: prunes expired saved tool listings, once for this pool, in the background.
+    pub fn maintain(&self, store: Arc<dyn crate::resilience::SavedStore>) {
+        if self.inner.maintained.swap(true, Ordering::SeqCst) {
+            return;
+        }
+        crate::resilience::prune_in_background(store);
     }
 
     fn unpoolable(&self, key: &str) -> bool {
@@ -294,7 +304,7 @@ impl McpPool {
                     .cloned()
                     .or_else(|| panic.downcast_ref::<&str>().map(|s| s.to_string()))
                     .unwrap_or_else(|| "MCP pool attempt failed".to_string());
-                slot.settle(Outcome::Failed(Status::Failed { error }));
+                slot.settle(Outcome::Failed(Status::Failed { error }, None));
             }
         });
     }
@@ -347,7 +357,7 @@ impl Slot {
         let settled = outcome.wait_for(Option::is_some).await.map(|o| o.clone());
         match settled {
             Ok(Some(outcome)) => outcome,
-            _ => Outcome::Failed(Status::failed("MCP pool closed")),
+            _ => Outcome::Failed(Status::failed("MCP pool closed"), None),
         }
     }
 }
@@ -371,9 +381,10 @@ impl LinkEvents for SlotEvents {
 
     /// A server that answered but refused the pooled handshake, such as one that wants roots, may still accept the
     /// Location's own connection; anything unreachable would only fail again.
-    async fn failed(&self, failure: Status, answered: bool) {
+    async fn failed(&self, failure: Status, refusal: Option<Refusal>) {
         let Some((pool, slot)) = self.parts() else { return };
         pool.detach(&slot.key, &slot);
+        let answered = refusal == Some(Refusal::Answered);
         if answered {
             pool.inner.unpoolable.lock().insert(slot.key.clone());
             let error = match &failure {
@@ -382,7 +393,7 @@ impl LinkEvents for SlotEvents {
             };
             tracing::warn!(server = %slot.name, error = %error, "mcp pool ignored: server refused the shared connection");
         }
-        slot.settle(if answered { Outcome::Private } else { Outcome::Failed(failure) });
+        slot.settle(if answered { Outcome::Private } else { Outcome::Failed(failure, refusal) });
     }
 
     async fn legacy(&self, version: Option<String>) {
@@ -396,13 +407,15 @@ impl LinkEvents for SlotEvents {
 
     async fn settled(&self) {}
 
-    async fn closed(&self, failure: Status) {
+    async fn closed(&self, failure: Status, _snapshot: Option<Snapshot>) {
         let Some((pool, slot)) = self.parts() else { return };
         pool.detach(&slot.key, &slot);
         let holders: Vec<Arc<Holder>> = std::mem::take(&mut *slot.holders.lock());
+        // Taken before the stop empties the catalogs, so every holder keeps what the connection listed.
+        let snapshot = slot.link().snapshot();
         slot.link().stop().await;
         for holder in holders {
-            (holder.closed)(failure.clone());
+            (holder.closed)(failure.clone(), snapshot.clone());
         }
     }
 
@@ -567,6 +580,10 @@ impl Pooled {
         self.live().prompts()
     }
 
+    pub fn skills(&self) -> Option<Listed> {
+        self.client().map(|_| crate::link::no_skills())
+    }
+
     /// Holder callbacks run in the Location's own callback runtime, under its lock, and only while the claim they
     /// belong to is the current one.
     fn current(&self, holder: &Weak<Holder>, work: impl FnOnce(Arc<dyn LinkEvents>) -> BoxFuture<'static, ()> + Send + 'static) {
@@ -607,9 +624,11 @@ impl Pooled {
             Holder {
                 auth_provider: selected.auth_provider.clone(),
                 elicitation: self.elicit.clone().unwrap_or_else(|| Arc::new(Cancel)),
-                closed: Box::new(move |failure| {
+                closed: Box::new(move |failure, snapshot| {
                     if let Some(this) = closer.upgrade() {
-                        this.current(&closed_holder, move |events| Box::pin(async move { events.closed(failure).await }));
+                        this.current(&closed_holder, move |events| {
+                            Box::pin(async move { events.closed(failure, Some(snapshot)).await })
+                        });
                     }
                 }),
                 changed: Box::new(move |kind| {
@@ -638,9 +657,10 @@ impl Pooled {
                 self.clear().await;
                 false
             }
-            Outcome::Failed(failure) => {
+            Outcome::Failed(failure, refusal) => {
                 self.clear().await;
-                events.failed(failure, false).await;
+                // Only a server that isn't there says so to every holder; an answered refusal went private.
+                events.failed(failure, refusal.filter(|r| *r == Refusal::Missing)).await;
                 events.settled().await;
                 true
             }
@@ -684,9 +704,9 @@ impl Pooled {
                 return self.private().stop().await;
             }
             self.clear().await;
-            self.input.events.changed(Kind::Tools).await;
-            self.input.events.changed(Kind::Resources).await;
-            self.input.events.changed(Kind::Prompts).await;
+            for kind in KINDS {
+                self.input.events.changed(kind).await;
+            }
         })
     }
 

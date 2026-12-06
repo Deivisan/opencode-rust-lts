@@ -157,6 +157,7 @@ mod tests {
                 TransportEvent::Message(message) => format!("message {message}"),
                 TransportEvent::Error(error) => format!("error {error}"),
                 TransportEvent::Closed => "closed".to_string(),
+                TransportEvent::StreamEnded(_) => "stream ended".to_string(),
             });
         }
         out
