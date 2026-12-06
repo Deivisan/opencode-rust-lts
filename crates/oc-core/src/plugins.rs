@@ -1573,6 +1573,14 @@ impl Plugins {
         let compat = self.builtin_enabled(&location.key, "opencode.config.compatibility");
         let config = self.builtin_enabled(&location.key, "opencode.config.skill");
         let mut skills = crate::skills::with_sources(builtin, location, global, compat, config).await;
+        // `opencode.mcp.skill` (with `mcp_skills`) registers the skills MCP servers serve after every other source,
+        // under IDs no other skill has.
+        if self.builtin_enabled(&location.key, "opencode.mcp.skill")
+            && let Some(mcp) = crate::mcp_skills::get(&location.key)
+        {
+            let local: std::collections::HashSet<String> = skills.iter().map(|s| s.id.clone()).collect();
+            skills.extend(mcp.skills(&|id| local.contains(id)));
+        }
         let policies = self.policies(location);
         skills.retain(|skill| crate::policy::skill_allowed(&policies, &skill.id));
         skills
@@ -2347,6 +2355,7 @@ fn skill_from_json(v: &Value) -> Option<oc_config::sources::Skill> {
         path: PathBuf::from(v.get("path").and_then(Value::as_str).unwrap_or_default()),
         content: v.get("content").and_then(Value::as_str).unwrap_or_default().to_string(),
         files: Vec::new(),
+        origin: None,
     })
 }
 
@@ -3163,6 +3172,7 @@ mod tests {
             path: format!("skill://{id}/SKILL.md").into(),
             content: String::new(),
             files: files.into_iter().map(|(a, b)| (a.to_string(), b.to_string())).collect(),
+            origin: None,
         };
         let json = skill_files_json(&[skill("deploy", vec![("a.md", "A"), ("b/c.sh", "C")]), skill("plain", vec![])]);
         assert_eq!(json, serde_json::json!([["deploy", [["a.md", "A"], ["b/c.sh", "C"]]]]));

@@ -42,8 +42,8 @@ pub struct Snapshot {
     pub skills: Option<Listed>,
 }
 
-/// The skills a connection lists through MCP Skills. A connection lists none until `mcp_skills` is ported, so a live
-/// one has listed this empty list.
+/// No skills: what a connection that doesn't offer MCP Skills lists, and what a server without saved or listed skills
+/// keeps.
 pub(crate) fn no_skills() -> Listed {
     static EMPTY: Lazy<Listed> = Lazy::new(|| Arc::new(Vec::new()));
     EMPTY.clone()
@@ -112,6 +112,8 @@ pub struct LinkInput {
     /// Serves several Locations: it answers no `roots/list`, since no one directory owns it, and skips the
     /// per-endpoint handshake turn, since it is already the only connection for its key.
     pub shared: bool,
+    /// Lists the server's MCP Skills when it offers them (`mcp_skills`).
+    pub skills: bool,
     pub client_info: ClientInfo,
     pub auth_provider: AuthProvider,
     pub elicitation: Option<Arc<dyn ElicitationHandler>>,
@@ -145,6 +147,8 @@ struct State {
     client: Option<Arc<Connection>>,
     tools: Option<Listed>,
     prompts: Option<Listed>,
+    /// The skill entries as listed, when the server offers MCP Skills; `None` until listed.
+    skills: Option<Listed>,
 }
 
 /// `McpConnection.make`: one server connection.
@@ -176,9 +180,10 @@ impl Link {
         self.state.lock().prompts.clone()
     }
 
-    /// The skills the server listed through MCP Skills: none yet while it is not connected.
+    /// The skills the server listed through MCP Skills: `None` while it is not connected or has yet to list them, and
+    /// none for a server that doesn't offer them.
     pub fn skills(&self) -> Option<Listed> {
-        self.state.lock().client.as_ref().map(|_| no_skills())
+        self.state.lock().skills.clone()
     }
 
     /// What the live connection listed, before a teardown empties it.
@@ -187,7 +192,7 @@ impl Link {
         Snapshot {
             tools: state.tools.clone(),
             instructions: state.client.as_ref().and_then(|c| c.instructions()),
-            skills: state.client.as_ref().map(|_| no_skills()),
+            skills: state.skills.clone(),
         }
     }
 
@@ -231,6 +236,20 @@ impl Link {
         let Ok(prompts) = client.prompts().await else { return };
         self.update(client, |state| state.prompts = Some(Arc::new(prompts)));
         self.input.events.changed(Kind::Prompts).await;
+    }
+
+    /// Relists the skills of a server that offers MCP Skills. A failed refresh keeps the last list, or none yet.
+    async fn refresh_skills(&self, client: &Arc<Connection>) {
+        if !client.offers_skills() {
+            return;
+        }
+        match client.skills().await {
+            Ok(skills) => {
+                self.update(client, |state| state.skills = Some(Arc::new(skills)));
+                self.input.events.changed(Kind::Skills).await;
+            }
+            Err(error) => tracing::warn!(server = %self.input.name, error = %error, "mcp skills list failed"),
+        }
     }
 
     /// Re-establishes a connection whose HTTP session the server dropped, unless another path already replaced it
@@ -327,10 +346,15 @@ impl Link {
         });
         let weak = self.this.clone();
         let target = Arc::downgrade(client);
-        // MCP Skills announces a changed skill list as a resource list change; no skills are listed yet.
+        // MCP Skills announces a changed skill list as a resource list change.
         client.on_resources_changed(move || {
             let (Some(this), Some(client)) = (weak.upgrade(), target.upgrade()) else { return };
-            this.when_live(&client, |this, _| Box::pin(async move { this.input.events.changed(Kind::Resources).await }));
+            this.when_live(&client, |this, client| {
+                Box::pin(async move {
+                    this.input.events.changed(Kind::Resources).await;
+                    this.refresh_skills(&client).await;
+                })
+            });
         });
     }
 
@@ -372,6 +396,7 @@ impl Link {
                 roots: !input.shared,
                 // Every connection declares MCP Events (`McpConnection.make`).
                 events: true,
+                skills: input.skills,
             })
             .await?;
             if input.shared && !client.modern() {
@@ -402,10 +427,13 @@ impl Link {
                     state.client = Some(client.clone());
                     state.tools = Some(Arc::new(tools));
                     state.prompts = Some(Arc::new(Vec::new()));
+                    // Not listed yet when the server offers MCP Skills.
+                    state.skills = if client.offers_skills() { None } else { Some(no_skills()) };
                 }
                 self.watch(&client);
                 input.events.connected().await;
                 self.when_live(&client, |this, client| Box::pin(async move { this.refresh_prompts(&client).await }));
+                self.when_live(&client, |this, client| Box::pin(async move { this.refresh_skills(&client).await }));
             }
             Err(error) => {
                 self.state.lock().open = false;
@@ -429,6 +457,7 @@ impl Link {
                 state.open = false;
                 state.tools = None;
                 state.prompts = None;
+                state.skills = None;
                 state.client.take()
             };
             if let Some(client) = client {

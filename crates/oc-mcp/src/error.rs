@@ -125,6 +125,10 @@ pub enum McpError {
     /// login helps (`MCP.NeedsAuthError`).
     #[error("{message}")]
     NeedsAuth { server: String, message: String },
+    /// A skill file the server served doesn't match its entry: not listed, or a different size, digest or frontmatter
+    /// (`McpClient.SkillMismatchError`). `check` is `unlisted`, `size`, `digest` or `frontmatter`.
+    #[error("{message}")]
+    SkillMismatch { uri: String, check: String, message: String },
     /// Request aborted by the caller (`AbortError`).
     #[error("{0}")]
     Aborted(String),
@@ -219,6 +223,7 @@ impl McpError {
             Self::RequestInterrupted { .. } => "MCP.RequestInterruptedError",
             Self::ReplyLost { .. } => "MCP.ReplyLostError",
             Self::NeedsAuth { .. } => "MCP.NeedsAuthError",
+            Self::SkillMismatch { .. } => "McpClient.SkillMismatchError",
             Self::Aborted(_) => "AbortError",
             Self::Other(_) => "Error",
         }

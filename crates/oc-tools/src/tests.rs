@@ -366,6 +366,7 @@ async fn skill_tool_returns_directory_and_content() {
         path: "skill://effect/SKILL.md".into(),
         content: "Body".into(),
         files: vec![("references/a.md".into(), "A".into())],
+        origin: None,
     };
     host.skills.lock().push(skill.clone());
     let ok = run(&tools::skill::SkillTool, json!({"id": "effect"}), ctx).await.unwrap();
@@ -479,6 +480,7 @@ async fn read_skill_uris() {
         path: path.into(),
         content: content.into(),
         files,
+        origin: None,
     };
     host.skills.lock().push(skill(
         "guide",

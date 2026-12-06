@@ -364,3 +364,36 @@ Filled in as batches land.
   tools (ocd's tool options have no such field, and nothing in ocd reads it yet); the maintenance run itself and the
   burst's 30-second cap are covered by tests only, not compared side by side; an overlay created after start is
   covered by the watch-plan check, not by a side-by-side run.
+- **S12** (done): `mcp_skills` and `model_speeds`, both off unless their flag is on, as in a release build. With
+  `mcp_skills`, ocd declares the io.modelcontextprotocol/skills extension, and a server that offers it with resources
+  lists its skills through `skills/list` (on 2026-07-28 each page, `skills/get` result and `resources/read` result
+  must carry `ttlMs` and `cacheScope`). A skill is named `<server>:<skill>`, with a `/` or `\` in the server name
+  percent-encoded (#68228). Skills with the same name are told apart by their parent folders, or by a hash of the URI
+  when no folder differs. `<server>:<SKILL.md uri>` names a skill the server confirms through `skills/get`; once
+  confirmed it keeps an ID from its whole path. Files are read only when used, through `resources/read`, and each is
+  checked against the size, digest and frontmatter the entry lists. Skills are saved and retained with the server's
+  tools (S6), so a server that drops or is down at start keeps offering them, and `mcp.skills.changed` reloads them
+  only when a version changed (#68067). The skill tool, `read` on `skill://`, the skill file route (502
+  `SkillLoadError`), prompt attachments and skill activation load them. They ask for the versioned approval
+  (`<id>@<version>`, saving only that) and start the text with `This skill comes from MCP server "<s>", not from this
+  machine.`. With `model_speeds`, a models.dev model's service tiers are models of their own, marked as speeds of
+  the standard model and listed slowest first. `priority` is called `fast` when there is no `fast` tier, a tier
+  whose ID is already taken is skipped, and AI SDK packages without a native counterpart get none. Each speed is
+  priced by its tier's multiplier and sends its tier (`serviceTier`, the Messages API's `speed`, or Converse's
+  `additionalModelRequestFields`). Modes the tiers don't cover stay. The catalog is cached for each speeds view, and
+  a speed is offered only while its model is. The Sign in with ChatGPT account's tiers already narrowed the speeds
+  through S5's `account_allows` (#67469), and the speed models carry the base model's ID, so this needed no change.
+  In the TUI, a model and its speeds are one entry with a speed selector (`speed.cycle` and `speed.list`, unbound;
+  `/speed`, alias `/fast`; `N× price` footers). A model runs at the speed last used with it, its speeds share its
+  variant, favorites and recents saved at a speed count as the model, and the footer shows the speed after the
+  variant. Upstream's normalize, skills and speed cases are ported (`oc-mcp/tests/skills.rs`,
+  `oc-core/tests/mcp_skills.rs`, the models.dev catalog tests and their comparison with upstream's normalize under
+  Bun, and `oc-tui` speed tests), and focused tests cover the rest. Side by side with the 2.4.5 binary, the new
+  `optmcp245` group is 5 of 5 identical: the listing, file route, skill tool, `read`, activation and unconfirmed and
+  tampered files; the flag off (no `skills/*` or `resources/*` request); speeds listed, priced and sent as
+  `service_tier`; and speeds off. As regressions, `mcp245`, `mcpopt231_*`, `api243_skill_file`,
+  `freeform_models_dev_openai` and `providers243_model_types` are identical, and `tools227_read` and
+  `loop_command_skill` differ only by the version line of the `report` skill. Not compared: the ChatGPT account's
+  tiers (needs a sign-in), the TUI pickers (unit tests only) and skills over a pooled connection (an oc-mcp test).
+  An invalid read result is reported in ocd's words (`Invalid result for resources/read: ttlMs and cacheScope are
+  required`) rather than as the SDK's schema issues. Left: mini mode has no speed selector.

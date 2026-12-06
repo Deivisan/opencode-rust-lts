@@ -361,6 +361,7 @@ pub fn skill_block(id: &str, name: &str, skill_path: &Path, content: &str, files
             path: skill_path.to_path_buf(),
             content: content.into(),
             files: files.to_vec(),
+            origin: None,
         };
         return oc_tools::tools::skill::prepare(&skill).1;
     }

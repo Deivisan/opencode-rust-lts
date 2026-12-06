@@ -3,7 +3,7 @@
 
 use async_trait::async_trait;
 use oc_ai::catalog::models_dev::{
-    body_digest, bundled, cache_key, decode_catalog, decode_snapshot, filter_snapshots, integrations, normalize,
+    body_digest, bundled, cache_key, decode_catalog, decode_snapshot, decode_snapshot_with, filter_snapshots, integrations, normalize,
     released, CatalogCache, HttpGet, HttpResponse, IntegrationMethod, MemoryCache, ModelsDev, ModelsDevOptions, Snapshot,
     CATALOG_PATH, DEFAULT_CACHE_KEY,
 };
@@ -1278,4 +1278,115 @@ fn uses_the_recommended_api_and_its_variants() {
     let vertex = data.iter().find(|s| s.info.id == "google-vertex").unwrap();
     let model = vertex.models.iter().find(|m| m.id == "acme-1").unwrap();
     assert_ne!(model.package.clone().unwrap_or_else(|| vertex.info.package.clone()), "@opencode/ai/providers/google/interactions");
+}
+
+/// models.test.ts (2.4.3) "lists each service tier as a model of its own, marked as a speed of the model".
+#[test]
+fn lists_each_service_tier_as_a_model_of_its_own_marked_as_a_speed_of_the_model() {
+    let api = |protocol: &str, package: &str| json!({protocol: {"base_url": "https://api.acme.test/v1", "sdk": {"opencodeai": package}}});
+    let tiers = |list: Value| json!({"tools": {"supported": true}, "reasoning": {"supported": false}, "service_tier": list});
+    let opencode = api("chat-completions", "@opencode/ai/providers/openai-compatible");
+    let catalog = json!({"acme": {"id": "acme", "name": "Acme", "env": ["ACME_API_KEY"], "models": {
+        "acme-1": source_model("acme-1", json!({
+            "name": "Acme One", "api": opencode,
+            "capabilities": tiers(json!(["ultrafast", "priority", "flex"])),
+            "cost": {"text": {"input": {"price": 2}, "output": {"price": 10}}, "multipliers": [
+                {"when": {"service_tier": {"equals": "priority"}}, "factor": 2},
+                // Only the multiplier whose dates hold today applies.
+                {"when": {"service_tier": {"equals": "ultrafast"}, "date": {"lt": "2020-01-01"}}, "factor": 3},
+                {"when": {"service_tier": {"equals": "ultrafast"}, "date": {"gte": "2020-01-01"}}, "factor": 6}
+            ]},
+            "experimental": {"modes": {
+                // Kept in the catalog for versions that don't read the tiers; the tier takes its place.
+                "fast": {"service_tier": "priority", "body": {"service_tier": "priority"}, "headers": {"x-old": "1"}},
+                "pro": {"body": {"reasoning": {"mode": "pro"}}}
+            }}
+        })),
+        // A real model already has the ID the tier would take.
+        "acme-2": source_model("acme-2", json!({"api": opencode, "capabilities": tiers(json!(["flex"]))})),
+        "acme-2-flex": source_model("acme-2-flex", json!({"api": opencode})),
+        "claude": source_model("claude", json!({"capabilities": tiers(json!(["fast"])), "api": api("messages", "@opencode/ai/providers/anthropic")})),
+        "nova": source_model("nova", json!({"capabilities": tiers(json!(["priority", "ultrafast"])), "api": api("converse", "@opencode/ai/providers/amazon-bedrock")})),
+        // No tier list: its mode still says how to ask for the speed.
+        "kimi": source_model("kimi", json!({"api": opencode, "experimental": {"modes": {"priority": {"body": {"service_tier": "priority"}}}}})),
+        // An AI SDK package without a native counterpart doesn't know where a tier goes in the request.
+        "sdk": source_model("sdk", json!({"capabilities": tiers(json!(["priority"])),
+            "api": {"chat-completions": {"base_url": "https://api.acme.test/v1", "sdk": {"aisdk": "@acme/ai-sdk-provider"}}}}))
+    }}})
+    .to_string();
+    let data = decode_snapshot_with(&catalog, true).unwrap();
+    let acme = &data[0];
+    let model = |id: &str| acme.models.iter().find(|m| m.id == id).cloned().unwrap();
+    let speed = |m: &oc_ai::catalog::types::ModelInfo| m.experimental.as_ref().and_then(|e| e.speed.clone()).map(|s| (s.base, s.id, s.faster));
+    // Slowest first, whatever order the catalog lists them in. "priority" is the tier known as fast.
+    let listed: Vec<(String, String, Option<String>)> =
+        acme.models.iter().map(|m| (m.id.clone(), m.name.clone(), speed(m).map(|s| s.1))).collect();
+    let expected: Vec<(&str, &str, Option<&str>)> = vec![
+        ("acme-1", "Acme One", None),
+        ("acme-1-flex", "Acme One Flex", Some("flex")),
+        ("acme-1-fast", "Acme One Fast", Some("fast")),
+        ("acme-1-ultrafast", "Acme One Ultrafast", Some("ultrafast")),
+        ("acme-1-pro", "Acme One Pro", None),
+        ("acme-2", "acme-2", None),
+        ("acme-2-flex", "acme-2-flex", None),
+        ("claude", "claude", None),
+        ("claude-fast", "claude Fast", Some("fast")),
+        ("nova", "nova", None),
+        ("nova-fast", "nova Fast", Some("fast")),
+        ("nova-ultrafast", "nova Ultrafast", Some("ultrafast")),
+        ("kimi", "kimi", None),
+        ("kimi-priority", "kimi Priority", Some("priority")),
+        ("sdk", "sdk", None),
+    ];
+    assert_eq!(listed, expected.into_iter().map(|(a, b, c)| (a.to_string(), b.to_string(), c.map(String::from))).collect::<Vec<_>>());
+    let flex = model("acme-1-flex");
+    assert_eq!(flex.model_id, "acme-1");
+    assert_eq!(speed(&flex), Some(("acme-1".into(), "flex".into(), false)));
+    assert_eq!(serde_json::to_value(&flex.settings).unwrap()["serviceTier"], "flex");
+    // A tier without a multiplier keeps the base prices.
+    assert_eq!((flex.cost[0].input, flex.cost[0].output), (2.0, 10.0));
+    let fast = model("acme-1-fast");
+    assert_eq!(speed(&fast), Some(("acme-1".into(), "fast".into(), true)));
+    assert_eq!(serde_json::to_value(&fast.settings).unwrap()["serviceTier"], "priority");
+    assert_eq!((fast.cost[0].input, fast.cost[0].output), (4.0, 20.0));
+    assert!(fast.body.is_none() && fast.headers.is_none());
+    assert_eq!(model("acme-1-ultrafast").cost[0].input, 12.0);
+    assert_eq!(serde_json::to_value(&model("acme-1-pro").body).unwrap(), json!({"reasoning": {"mode": "pro"}}));
+    // The Messages API calls its fast tier a speed, and Converse only names Bedrock's own tiers.
+    assert_eq!(serde_json::to_value(&model("claude-fast").settings).unwrap()["speed"], "fast");
+    assert_eq!(serde_json::to_value(&model("nova-fast").settings).unwrap()["serviceTier"], "priority");
+    assert_eq!(serde_json::to_value(&model("nova-ultrafast").body).unwrap(), json!({"additionalModelRequestFields": {"service_tier": "ultrafast"}}));
+    let kimi = model("kimi-priority");
+    assert_eq!(speed(&kimi), Some(("kimi".into(), "priority".into(), true)));
+    assert_eq!(serde_json::to_value(&kimi.body).unwrap(), json!({"service_tier": "priority"}));
+
+    // Without speeds only the modes are models, as before, and nothing is marked.
+    let plain = &decode_snapshot(&catalog).unwrap()[0];
+    let ids: Vec<&str> = plain.models.iter().map(|m| m.id.as_str()).collect();
+    assert_eq!(ids, ["acme-1", "acme-1-fast", "acme-1-pro", "acme-2", "acme-2-flex", "claude", "nova", "kimi", "kimi-priority", "sdk"]);
+    assert!(plain.models.iter().all(|m| m.experimental.is_none()));
+    let old = plain.models.iter().find(|m| m.id == "acme-1-fast").unwrap();
+    assert_eq!(serde_json::to_value(&old.body).unwrap(), json!({"service_tier": "priority"}));
+    assert_eq!(serde_json::to_value(&old.headers).unwrap(), json!({"x-old": "1"}));
+}
+
+/// models-dev.ts `get(speeds)`: the catalog is normalized and cached for each view.
+#[tokio::test]
+async fn caches_the_catalog_for_each_speeds_view() {
+    let cache = Arc::new(MemoryCache::default());
+    let catalog = json!({"acme": {"id": "acme", "name": "Acme", "env": ["ACME_API_KEY"], "models": {
+        "acme-1": source_model("acme-1", json!({
+            "api": {"chat-completions": {"base_url": "https://api.acme.test/v1", "sdk": {"opencodeai": "@opencode/ai/providers/openai-compatible"}}},
+            "capabilities": {"tools": {"supported": true}, "reasoning": {"supported": false}, "service_tier": ["priority"]}
+        }))
+    }}});
+    write_cache(&cache, &catalog, now()).await;
+    let service = ModelsDev::new(options(false, true), cache, MockHttp::new(&catalog, 200));
+    let ids = |data: &[Snapshot]| data[0].models.iter().map(|m| m.id.clone()).collect::<Vec<_>>();
+    let plain = service.get_with(false).await.unwrap();
+    let speeds = service.get_with(true).await.unwrap();
+    assert_eq!(ids(&plain), ["acme-1"]);
+    assert_eq!(ids(&speeds), ["acme-1", "acme-1-fast"]);
+    assert!(Arc::ptr_eq(&plain, &service.get().await.unwrap()));
+    assert!(Arc::ptr_eq(&speeds, &service.get_with(true).await.unwrap()));
 }

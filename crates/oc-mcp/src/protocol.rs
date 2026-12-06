@@ -182,6 +182,8 @@ pub struct ClientConfig {
     pub without_roots: bool,
     /// Declares MCP Events (`extensions: {"io.modelcontextprotocol/events": {}}`) and routes its notifications.
     pub events: bool,
+    /// Declares MCP Skills (`extensions: {"io.modelcontextprotocol/skills": {}}`).
+    pub skills: bool,
 }
 
 enum Pending {
@@ -230,8 +232,15 @@ impl Client {
         if !config.without_roots {
             capabilities.insert("roots".into(), json!({}));
         }
-        if config.events {
-            capabilities.insert("extensions".into(), json!({ EVENTS_EXTENSION: {} }));
+        if config.events || config.skills {
+            let mut extensions = Map::new();
+            if config.events {
+                extensions.insert(EVENTS_EXTENSION.into(), json!({}));
+            }
+            if config.skills {
+                extensions.insert(crate::skills::SKILLS_EXTENSION.into(), json!({}));
+            }
+            capabilities.insert("extensions".into(), Value::Object(extensions));
         }
         let client = Arc::new_cyclic(|this| Self {
             this: this.clone(),
@@ -1251,7 +1260,19 @@ impl Client {
     }
 
     pub async fn list_all(&self, method: &str, key: &str, options: &RequestOptions) -> Result<Vec<Value>, McpError> {
+        self.list_checked(method, key, options, |_| Ok(())).await
+    }
+
+    /// [`Client::list_all`] with each page checked by `check` first.
+    pub async fn list_checked(
+        &self,
+        method: &str,
+        key: &str,
+        options: &RequestOptions,
+        check: impl Fn(&Value) -> Result<(), McpError>,
+    ) -> Result<Vec<Value>, McpError> {
         let first = self.request(method, None, options).await?;
+        check(&first)?;
         let mut items: Vec<Value> = first.get(key).and_then(Value::as_array).cloned().ok_or_else(|| {
             McpError::sdk(SdkErrorCode::InvalidResult, format!("Invalid result for {method}: {key} must be an array"))
         })?;
@@ -1270,6 +1291,7 @@ impl Client {
             }
             seen.insert(c.clone());
             let page = self.request(method, Some(json!({"cursor": c})), options).await?;
+            check(&page)?;
             if let Some(more) = page.get(key).and_then(Value::as_array) {
                 items.extend(more.iter().cloned());
             }

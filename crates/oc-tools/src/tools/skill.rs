@@ -111,13 +111,16 @@ impl Tool for SkillTool {
     async fn execute(&self, input: Value, ctx: ToolContext) -> Result<ToolResult, ToolError> {
         let input: Input = decode(input)?;
         let leaf = format!("Unable to load skill {}", input.id);
-        let skill = match ctx.host.get_skill(&input.id).await {
+        let skill = match ctx.host.resolve_skill(&input.id).await {
             Ok(Some(skill)) => skill,
             Ok(None) => return Err(ToolError::new(leaf)),
             Err(m) => return Err(ToolError::with_cause(leaf, ErrorCause::Error(m))),
         };
-        super::assert(&ctx, "skill", vec![skill.id.clone()], Some(vec![skill.id.clone()]), None).await.map_err(super::perm(leaf))?;
-        let (directory, output) = prepare(&skill);
+        // An MCP skill's approval covers its version, so a changed skill is asked about again.
+        let (resources, save) = skill.approval();
+        super::assert(&ctx, "skill", resources, Some(save), None).await.map_err(super::perm(leaf.clone()))?;
+        let content = ctx.host.skill_instructions(&skill).await.map_err(|m| ToolError::with_cause(leaf, ErrorCause::Error(m)))?;
+        let (directory, output) = prepare(&SkillInfo { content, ..skill.clone() });
         Ok(ToolResult::text(output.clone())
             .with_output(json!({"directory": directory, "content": output}))
             .with_metadata(meta(vec![("name", json!(skill.name)), ("directory", json!(directory))])))
@@ -132,7 +135,7 @@ mod tests {
     #[test]
     fn prepares_in_memory_skills() {
         let files = vec![("SKILL.md".into(), "ignored".into()), ("references/b.md".into(), "B".into()), ("references/a.md".into(), "A".into())];
-        let skill = SkillInfo { id: "review".into(), name: "Review".into(), description: None, path: "skill://review/SKILL.md".into(), content: "Body".into(), files };
+        let skill = SkillInfo { id: "review".into(), name: "Review".into(), description: None, path: "skill://review/SKILL.md".into(), content: "Body".into(), files, origin: None };
         let (directory, output) = prepare(&skill);
         assert_eq!(directory, "skill://review");
         assert_eq!(output, to_model_output(&skill, &["skill://review/references/a.md".into(), "skill://review/references/b.md".into()]));
@@ -149,7 +152,7 @@ mod tests {
         std::fs::write(root.join("SKILL.md"), "x").unwrap();
         std::fs::write(root.join("scripts/run.sh"), "x").unwrap();
         std::fs::write(root.join(".hidden"), "x").unwrap();
-        let skill = SkillInfo { id: "my-skill".into(), name: "My Skill".into(), description: None, path: root.join("SKILL.md"), content: "\n# Body\n".into(), files: vec![] };
+        let skill = SkillInfo { id: "my-skill".into(), name: "My Skill".into(), description: None, path: root.join("SKILL.md"), content: "\n# Body\n".into(), files: vec![], origin: None };
         let (directory, output) = prepare(&skill);
         let d = root.to_string_lossy();
         assert_eq!(directory, d);

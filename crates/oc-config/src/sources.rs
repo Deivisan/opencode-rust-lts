@@ -281,6 +281,17 @@ pub struct Skill {
     /// (`Skill.files`). Only the Console plugin attaches them; they are not part of `Skill.Info`.
     #[serde(skip)]
     pub files: Vec<(String, String)>,
+    /// Where a skill that didn't come from this machine came from (`Skill.Origin`): the MCP server that serves it
+    /// (`mcp_skills`). Its content and files load on demand; `files` then holds only their paths.
+    #[serde(skip)]
+    pub origin: Option<SkillOrigin>,
+}
+
+/// `Skill.Origin`: the MCP server a skill comes from, and its version, which changes whenever any of its files does.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SkillOrigin {
+    pub server: String,
+    pub version: String,
 }
 
 /// Why a skill file was skipped.
@@ -339,6 +350,7 @@ pub fn parse_skill(directory: &Path, file: &Path, content: &str) -> Result<Skill
         path: file.to_path_buf(),
         content: markdown.content,
         files: Vec::new(),
+        origin: None,
     })
 }
 

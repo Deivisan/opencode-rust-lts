@@ -7,8 +7,8 @@ use super::config::{ConfigReasoning, ConfigReasoningBudget};
 use super::models_dev_v1::{is_v1, to_v2};
 use super::native::{native, NativeContext};
 use super::types::{
-    aisdk, headers_from_value, package_name, supports_text, Activation, Capabilities, Cost, CostCache, CostTier,
-    HeaderMap, Limit, ModelInfo, ModelStatus, ModelTime, ProviderInfo, Variant, CATALOG_PACKAGES,
+    aisdk, headers_from_value, is_aisdk, package_name, supports_text, Activation, Capabilities, Cost, CostCache, CostTier,
+    HeaderMap, Limit, ModelExperimental, ModelInfo, ModelSpeed, ModelStatus, ModelTime, ProviderInfo, Variant, CATALOG_PACKAGES,
 };
 use super::variant;
 use crate::json::Object;
@@ -389,8 +389,7 @@ struct SourceModel {
     tools: bool,
     reasoning: ConfigReasoning,
     temperature: Option<bool>,
-    /// `capabilities.service_tier` (decoded for its shape; the speeds that read it are opt-in).
-    #[allow(dead_code)]
+    /// `capabilities.service_tier`: the speeds (`model_speeds`) list each tier as a model of its own.
     service_tier: Option<Vec<String>>,
     limit: Option<SourceLimit>,
     cost: Option<SourceCost>,
@@ -535,6 +534,8 @@ fn d_provider(value: &Value) -> Option<SourceProvider<'_>> {
 
 #[derive(Debug, Clone)]
 struct Route {
+    /// The API's name (`messages`, `responses`, `converse`…), which says where a service tier goes in a request.
+    protocol: String,
     /// Unset for a realtime model: a voice session starts through its API, not a package.
     package: Option<String>,
     freeform: Option<Vec<FreeformFormat>>,
@@ -597,7 +598,8 @@ fn route(provider_id: &str, model: &SourceModel, unknown: &mut IndexSet<String>)
             (protocol, api, opencodeai)
         })
         .collect();
-    let bare = |package: Option<String>, api: &SourceApi| Route {
+    let bare = |protocol: &str, package: Option<String>, api: &SourceApi| Route {
+        protocol: protocol.to_string(),
         package,
         freeform: None,
         base_url: api.base_url.clone().filter(|u| !u.is_empty()),
@@ -605,14 +607,14 @@ fn route(provider_id: &str, model: &SourceModel, unknown: &mut IndexSet<String>)
     };
     // A voice session starts through the model's first API, by the API's name, with no package.
     if model.kind == "realtime" {
-        let (_, api, _) = apis.first()?;
-        return Some(bare(None, api));
+        let (protocol, api, _) = apis.first()?;
+        return Some(bare(protocol, None, api));
     }
     // A transcription model names the transcription protocol of its `transcriptions` API
     // (`protocols/openai-transcription`), which isn't a provider package: it's kept for the model's caller to load.
     if model.kind == "transcription" {
         let (_, api, _) = apis.iter().find(|(protocol, api, _)| protocol == "transcriptions" && truthy(&api.opencodeai))?;
-        return Some(bare(api.opencodeai.clone(), api));
+        return Some(bare("transcriptions", api.opencodeai.clone(), api));
     }
     let suffix = format!("/{}s", model.kind);
     let eligible = |(_, api, opencodeai): &(String, SourceApi, Option<String>)| {
@@ -665,7 +667,7 @@ fn route(provider_id: &str, model: &SourceModel, unknown: &mut IndexSet<String>)
     // An empty base_url is how models.dev says it has no URL for the API.
     let base_url = if BUILDS_OWN_URL.contains(&package.as_str()) { None } else { api.base_url.clone().filter(|u| !u.is_empty()) };
     let freeform = api.freeform.as_ref().map(|names| names.iter().filter_map(|name| FreeformFormat::parse(name)).collect());
-    Some(Route { package: Some(package), freeform, base_url, compatibility: has_compatibility.then_some(compatibility) })
+    Some(Route { protocol, package: Some(package), freeform, base_url, compatibility: has_compatibility.then_some(compatibility) })
 }
 
 /// `mostCommon(values)`: the most frequent value, the first seen on ties.
@@ -942,7 +944,10 @@ struct ModelInput {
     cost: Option<Vec<Cost>>,
     headers: Option<HeaderMap>,
     body: Option<Object>,
+    /// Request settings, over the per-model ones (`request.settings`).
+    settings: Option<Object>,
     variants: Option<Vec<Variant>>,
+    speed: Option<ModelSpeed>,
 }
 
 fn model_info(provider_id: &str, provider: &ProviderDefaults<'_>, id: String, model: &SourceModel, route: &Route, input: ModelInput) -> ModelInfo {
@@ -955,6 +960,9 @@ fn model_info(provider_id: &str, provider: &ProviderDefaults<'_>, id: String, mo
     }
     if route.package.as_deref().is_some_and(|p| COMPATIBLE.contains(&p)) {
         settings.insert("provider".into(), json!(provider_id));
+    }
+    for (key, value) in input.settings.into_iter().flatten() {
+        settings.insert(key, value);
     }
     let limit = model.limit.as_ref();
     ModelInfo {
@@ -978,7 +986,7 @@ fn model_info(provider_id: &str, provider: &ProviderDefaults<'_>, id: String, mo
             temperature: model.temperature,
         },
         variants: input.variants.unwrap_or_default(),
-        experimental: None,
+        experimental: input.speed.map(|speed| ModelExperimental { speed: Some(speed) }),
         time: ModelTime { released: released(&model.release_date) },
         cost: input.cost.unwrap_or_else(|| cost(model.cost.as_ref())),
         status: match model.status.as_deref() {
@@ -996,8 +1004,44 @@ fn model_info(provider_id: &str, provider: &ProviderDefaults<'_>, id: String, mo
     }
 }
 
+/// The service tiers models.dev names, slowest first. Any other tier counts as faster than the standard one.
+const TIERS: [&str; 5] = ["standby", "flex", "priority", "fast", "ultrafast"];
+const SLOWER: [&str; 2] = ["standby", "flex"];
+
+fn tier_rank(tier: &str) -> usize {
+    TIERS.iter().position(|t| *t == tier).unwrap_or(TIERS.len())
+}
+
+/// `tierRequest`: how a model is asked for a service tier. The request code of each API puts the `serviceTier`
+/// setting where that API reads it; the Messages API calls its fast tier a speed, and Converse only names Bedrock's
+/// own tiers, read as one of a model's request fields.
+fn tier_request(protocol: &str, tier: &str) -> (Option<Object>, Option<Object>) {
+    let object = |value: Value| value.as_object().cloned();
+    if protocol == "messages" && tier == "fast" {
+        return (object(json!({"speed": "fast"})), None);
+    }
+    if protocol == "converse" && tier != "priority" && tier != "flex" {
+        return (None, object(json!({"additionalModelRequestFields": {"service_tier": tier}})));
+    }
+    (object(json!({"serviceTier": tier})), None)
+}
+
+fn capitalized(text: &str) -> String {
+    let mut chars = text.chars();
+    match chars.next() {
+        Some(c) => c.to_uppercase().collect::<String>() + chars.as_str(),
+        None => String::new(),
+    }
+}
+
 /// `normalize(catalog)`: models.dev v2 (or v1, converted) providers → catalog snapshots.
 pub fn normalize(input: &Object) -> Vec<Snapshot> {
+    normalize_with(input, false)
+}
+
+/// `normalize(catalog, speeds)`: `speeds` (`model_speeds`) also lists each of a model's service tiers as a model of
+/// its own ("gpt-5.5-fast"), marked as a speed of it.
+pub fn normalize_with(input: &Object, speeds: bool) -> Vec<Snapshot> {
     let converted;
     let catalog = if is_v1(input) {
         converted = to_v2(input);
@@ -1082,12 +1126,49 @@ pub fn normalize(input: &Object) -> Vec<Snapshot> {
             let variants = variant::resolve(&probe, &variant::supports(&model.reasoning));
             base.variants = variants.clone();
             models.push(base);
-            for (mode, options) in model.modes.iter().flatten().filter_map(|(k, v)| d_mode(v).map(|m| (k, m))) {
-                let mut chars = mode.chars();
-                let capitalized = match chars.next() {
-                    Some(c) => c.to_uppercase().collect::<String>() + chars.as_str(),
-                    None => String::new(),
-                };
+            let modes: Vec<(&String, SourceMode)> = model.modes.iter().flatten().filter_map(|(k, v)| d_mode(v).map(|m| (k, m))).collect();
+            // Each service tier is a model of its own ("gpt-5.5-fast"), marked as a speed of this one. Only the request
+            // code of an @opencode/ai package knows where a tier goes in the request.
+            let mut tiers: Vec<&str> = if speeds && !is_aisdk(route.package.as_deref()) {
+                model.service_tier.iter().flatten().map(String::as_str).collect()
+            } else {
+                vec![]
+            };
+            tiers.sort_by_key(|tier| tier_rank(tier));
+            let speed = |name: &str, tier: &str| {
+                speeds.then(|| ModelSpeed { base: model.id.clone(), id: name.to_string(), faster: !SLOWER.contains(&tier) })
+            };
+            for tier in &tiers {
+                // "priority" is the tier people know as fast.
+                let name = if *tier == "priority" && !tiers.contains(&"fast") { "fast" } else { tier };
+                let speed_id = format!("{}-{name}", model.id);
+                if sources.iter().any(|(m, _)| m.id == speed_id) {
+                    continue;
+                }
+                // Until every tier has a multiplier, a mode for the tier may still carry its price.
+                let mode = modes.iter().find(|(key, options)| options.service_tier.as_deref().unwrap_or(key) == *tier);
+                let priced = SourceMode { cost: mode.and_then(|(_, m)| m.cost.clone()), ..Default::default() };
+                let (settings, body) = tier_request(&route.protocol, tier);
+                models.push(model_info(
+                    &provider_id,
+                    &defaults,
+                    speed_id,
+                    model,
+                    route,
+                    ModelInput {
+                        name: Some(format!("{} {}", model.name, capitalized(name))),
+                        cost: Some(mode_cost(model, &base_cost, tier, &priced)),
+                        settings,
+                        body,
+                        variants: Some(variants.clone()),
+                        speed: speed(name, tier),
+                        ..Default::default()
+                    },
+                ));
+            }
+            // A mode says how to ask for it itself. models.dev keeps the modes of a service tier for versions that
+            // don't read the tiers, so here they only add what the tiers don't cover, such as OpenAI's "pro".
+            for (mode, options) in modes.iter().filter(|(mode, options)| !tiers.contains(&options.service_tier.as_deref().unwrap_or(mode))) {
                 models.push(model_info(
                     &provider_id,
                     &defaults,
@@ -1095,11 +1176,13 @@ pub fn normalize(input: &Object) -> Vec<Snapshot> {
                     model,
                     route,
                     ModelInput {
-                        name: Some(format!("{} {capitalized}", model.name)),
-                        cost: Some(mode_cost(model, &base_cost, mode, &options)),
+                        name: Some(format!("{} {}", model.name, capitalized(mode))),
+                        cost: Some(mode_cost(model, &base_cost, mode, options)),
                         headers: options.headers.clone(),
                         body: options.body.clone(),
                         variants: Some(variants.clone()),
+                        speed: if TIERS.contains(&mode.as_str()) { speed(mode, mode) } else { None },
+                        ..Default::default()
                     },
                 ));
             }
@@ -1151,7 +1234,12 @@ pub fn decode_catalog(text: &str) -> Result<Object, String> {
 
 /// `decodeSnapshot(text)`: decode and normalize a catalog text.
 pub fn decode_snapshot(text: &str) -> Result<Vec<Snapshot>, String> {
-    decode_catalog(text).map(|catalog| normalize(&catalog))
+    decode_snapshot_with(text, false)
+}
+
+/// `decodeSnapshot(text, speeds)`.
+pub fn decode_snapshot_with(text: &str, speeds: bool) -> Result<Vec<Snapshot>, String> {
+    decode_catalog(text).map(|catalog| normalize_with(&catalog, speeds))
 }
 
 /// Bedrock entries that require inference profiles on Bedrock Runtime.
@@ -1204,12 +1292,17 @@ pub fn filter_snapshots(data: &[Snapshot]) -> Vec<Snapshot> {
         .collect()
 }
 
-static BUNDLED: OnceLock<Arc<Vec<Snapshot>>> = OnceLock::new();
+static BUNDLED: [OnceLock<Arc<Vec<Snapshot>>>; 2] = [OnceLock::new(), OnceLock::new()];
 
 /// The bundled snapshot, decoded and normalized once per process.
 pub fn bundled() -> Arc<Vec<Snapshot>> {
-    BUNDLED
-        .get_or_init(|| Arc::new(decode_catalog(SNAPSHOT).map(|c| normalize(&c)).unwrap_or_default()))
+    bundled_with(false)
+}
+
+/// [`bundled`] normalized with or without speeds, each once per process.
+pub fn bundled_with(speeds: bool) -> Arc<Vec<Snapshot>> {
+    BUNDLED[speeds as usize]
+        .get_or_init(|| Arc::new(decode_catalog(SNAPSHOT).map(|c| normalize_with(&c, speeds)).unwrap_or_default()))
         .clone()
 }
 
@@ -1233,8 +1326,8 @@ async fn decode_off_worker(text: String) -> Result<Object, ModelsDevError> {
 }
 
 /// [`normalize`] off the runtime's workers.
-async fn normalize_off_worker(catalog: Object) -> Result<Vec<Snapshot>, ModelsDevError> {
-    off_worker(move || normalize(&catalog)).await.ok_or_else(|| ModelsDevError(CANCELLED.into()))
+async fn normalize_off_worker(catalog: Object, speeds: bool) -> Result<Vec<Snapshot>, ModelsDevError> {
+    off_worker(move || normalize_with(&catalog, speeds)).await.ok_or_else(|| ModelsDevError(CANCELLED.into()))
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -1416,7 +1509,8 @@ pub struct ModelsDev {
     http: Arc<dyn HttpGet>,
     key: String,
     meta_key: String,
-    memo: parking_lot::Mutex<Option<Arc<Vec<Snapshot>>>>,
+    /// Without and with speeds.
+    memo: parking_lot::Mutex<[Option<Arc<Vec<Snapshot>>>; 2]>,
     /// Bumped (under `memo`) by every [`ModelsDev::invalidate`], so a read that began before one is not memoized.
     generation: std::sync::atomic::AtomicU64,
     populating: tokio::sync::Mutex<()>,
@@ -1439,7 +1533,7 @@ impl ModelsDev {
             http,
             key,
             meta_key,
-            memo: parking_lot::Mutex::new(None),
+            memo: parking_lot::Mutex::new([None, None]),
             generation: std::sync::atomic::AtomicU64::new(0),
             populating: tokio::sync::Mutex::new(()),
             lock: tokio::sync::Mutex::new(()),
@@ -1583,21 +1677,21 @@ impl ModelsDev {
         Ok(catalog)
     }
 
-    async fn populate(&self) -> Result<Vec<Snapshot>, ModelsDevError> {
+    async fn populate(&self, speeds: bool) -> Result<Vec<Snapshot>, ModelsDevError> {
         if let Some(file) = &self.options.file {
             if let Ok(text) = tokio::fs::read_to_string(file).await {
-                if let Some(Ok(snapshots)) = off_worker(move || decode_snapshot(&text)).await {
+                if let Some(Ok(snapshots)) = off_worker(move || decode_snapshot_with(&text, speeds)).await {
                     return Ok(snapshots);
                 }
             }
         }
         if self.options.file.is_none() {
             if let Some(cached) = self.load_from_cache().await {
-                return normalize_off_worker(cached.catalog).await;
+                return normalize_off_worker(cached.catalog, speeds).await;
             }
         }
         if self.options.snapshot {
-            return off_worker(|| bundled().as_ref().clone()).await.ok_or_else(|| ModelsDevError(CANCELLED.into()));
+            return off_worker(move || bundled_with(speeds).as_ref().clone()).await.ok_or_else(|| ModelsDevError(CANCELLED.into()));
         }
         if !self.options.fetch {
             return Ok(vec![]);
@@ -1605,29 +1699,35 @@ impl ModelsDev {
         let _guard = self.lock.lock().await;
         if self.options.file.is_none() {
             if let Some(stored) = self.load_from_cache().await {
-                return normalize_off_worker(stored.catalog).await;
+                return normalize_off_worker(stored.catalog, speeds).await;
             }
         }
-        normalize_off_worker(self.fetch_and_write().await?).await
+        normalize_off_worker(self.fetch_and_write().await?, speeds).await
     }
 
     /// The memoized catalog (single-flight; failures are not memoized).
     pub async fn get(&self) -> Result<Arc<Vec<Snapshot>>, ModelsDevError> {
+        self.get_with(false).await
+    }
+
+    /// `get(speeds)`: the memoized catalog, normalized with or without speeds and cached for each.
+    pub async fn get_with(&self, speeds: bool) -> Result<Arc<Vec<Snapshot>>, ModelsDevError> {
+        let slot = speeds as usize;
         self.start().await;
         self.start_pending_refresh();
-        if let Some(value) = self.memo.lock().clone() {
+        if let Some(value) = self.memo.lock()[slot].clone() {
             return Ok(value);
         }
         let _flight = self.populating.lock().await;
         loop {
-            if let Some(value) = self.memo.lock().clone() {
+            if let Some(value) = self.memo.lock()[slot].clone() {
                 return Ok(value);
             }
             let generation = self.generation.load(std::sync::atomic::Ordering::SeqCst);
-            let value = Arc::new(self.populate().await?);
+            let value = Arc::new(self.populate(speeds).await?);
             let mut memo = self.memo.lock();
             if self.generation.load(std::sync::atomic::Ordering::SeqCst) == generation {
-                *memo = Some(value.clone());
+                memo[slot] = Some(value.clone());
                 return Ok(value);
             }
             // A refresh replaced the catalog while this read decoded the previous one: read it again.
@@ -1637,7 +1737,7 @@ impl ModelsDev {
     /// Drop the memoized catalog.
     pub fn invalidate(&self) {
         let mut memo = self.memo.lock();
-        *memo = None;
+        *memo = [None, None];
         self.generation.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
     }
 

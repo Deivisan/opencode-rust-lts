@@ -1,0 +1,210 @@
+"""2.4.5's opt-in `mcp_skills` and `model_speeds` (`experimental` flags, off by default as in a release build).
+
+MCP Skills: a server offering the io.modelcontextprotocol/skills extension lists its skills as `<server>:<skill>`;
+the skill tool, `read` on `skill://`, the skill file route and skill activation load them from the server, checking
+each file against the digest it listed; `<server>:<SKILL.md uri>` names a skill the server confirms without listing
+it. The server is `fake_mcp_modern.py --skills`.
+
+Model speeds: with the flag on, a models.dev model's service tiers are listed as models of their own (`gpt-5.5-fast`,
+`gpt-5.5-flex`) marked as speeds of the standard model, each sending its tier with the request."""
+import os
+import sys
+import time
+import urllib.parse
+
+from parity.mcp243 import _settled
+from parity.registry import scenario
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+FAKE = os.path.join(HERE, "fake_mcp_modern.py")
+
+
+def _server(*args):
+    return {"type": "local", "command": [sys.executable, FAKE, "--skills", *args], "codemode": False,
+            "timeout": {"startup": 10000}}
+
+
+def _config(flag, *args):
+    extra = {"mcp": {"servers": {"team": _server(*args)}}, "permission": {"*": "allow"}}
+    if flag:
+        extra["experimental"] = {"mcp_skills": True}
+    return extra
+
+
+def _skills(ctx):
+    _, data = ctx.call("skills", "GET", f"/api/skill?directory={urllib.parse.quote(ctx.project)}", record=False)
+    items = data.get("data", data) if isinstance(data, dict) else data
+    return [s for s in items or [] if isinstance(s, dict) and ":" in (s.get("id") or "")]
+
+
+def _listed(ctx, want, timeout=20):
+    """The MCP skills once `want` of them are listed (or whatever is listed when the time is up)."""
+    deadline = time.time() + timeout
+    while True:
+        found = _skills(ctx)
+        if len(found) >= want or time.time() > deadline:
+            return found
+        time.sleep(0.25)
+
+
+def _tool_outputs(ctx, sid):
+    _, data = ctx.call("messages", "GET", f"/api/session/{sid}/message", record=False)
+    out = []
+    for message in (data or {}).get("data", []) if isinstance(data, dict) else []:
+        for part in message.get("content") or []:
+            if part.get("type") != "tool":
+                continue
+            state = part.get("state") or {}
+            out.append({"tool": part.get("tool") or part.get("name"), "status": state.get("status"),
+                        "input": state.get("input"), "output": state.get("output"), "error": state.get("error")})
+    return out
+
+
+def _skill_text(ctx):
+    """Each model request's mention of the MCP skills: the skill tool's description and the system prompt lines
+    naming `team:`."""
+    out = []
+    for r in ctx.mock.main_requests():
+        body = r["body"] if isinstance(r["body"], dict) else {}
+        lines = []
+        for tool in body.get("tools") or []:
+            fn = tool.get("function") or tool
+            if fn.get("name") == "skill":
+                lines += [line for line in (fn.get("description") or "").splitlines() if "team:" in line]
+        for m in body.get("messages") or []:
+            if m.get("role") == "system":
+                content = m.get("content")
+                text = content if isinstance(content, str) else " ".join(
+                    c.get("text", "") for c in content or [] if isinstance(c, dict))
+                lines += [line for line in text.splitlines() if "team:" in line]
+        out.append(lines)
+    return out
+
+
+def _files(ctx, label, skill, files):
+    for name in files:
+        ctx.call(f"{label}.{name}", "GET", f"/api/experimental/skill/{urllib.parse.quote(skill, safe=':')}/file/{name}")
+
+
+def call(name, args, id):
+    return {"name": name, "args": args, "id": id}
+
+
+@scenario("optmcp245", timeout=180)
+def optmcp245_skills(ctx):
+    """`mcp_skills` on: the listing, the skill file route, the skill tool (listed and confirmed-only skills),
+    `read` on a skill's files and activating it."""
+    ctx.set_script([
+        {"tools": [call("skill", {"id": "team:deploy"}, "call_listed")]},
+        {"tools": [call("read", {"path": "skill://team:deploy/scripts/run.sh"}, "call_file")]},
+        {"tools": [call("read", {"path": "skill://team:deploy/nope.md"}, "call_missing")]},
+        {"tools": [call("skill", {"id": "team:skill://billing/disputes/SKILL.md"}, "call_confirmed")]},
+        {"tools": [call("skill", {"id": "team:skill://billing/none/SKILL.md"}, "call_unconfirmed")]},
+        {"text": "Done."},
+    ])
+    ctx.make_project(config_extra=_config(True))
+    ctx.start()
+    sid = ctx.create_session()
+    ctx.rec("skills", _listed(ctx, 1))
+    _files(ctx, "file", "team:deploy", ["SKILL.md", "scripts/run.sh", "missing.md"])
+    ctx.prompt(sid, "use the skills", timeout=90)
+    ctx.rec("tools", _tool_outputs(ctx, sid))
+    ctx.rec("skills.after", [s.get("id") for s in _skills(ctx)])
+    ctx.call("activate", "POST", f"/api/experimental/session/{sid}/skill", {"id": "team:deploy", "resume": False})
+    ctx.call("activate.unknown", "POST", f"/api/experimental/session/{sid}/skill", {"id": "team:nope", "resume": False})
+    ctx.call("messages", "GET", f"/api/session/{sid}/message")
+    ctx.rec("llm.skills", _skill_text(ctx))
+    ctx.record_llm()
+
+
+@scenario("optmcp245", timeout=120)
+def optmcp245_skills_off(ctx):
+    """`mcp_skills` off (the default): the same server's skills are neither asked for nor listed."""
+    wire = os.path.join(ctx.work, "wire.log")
+    ctx.set_script([])
+    ctx.make_project(config_extra=_config(False, f"--wire-log={wire}"))
+    if os.path.exists(wire):
+        os.remove(wire)
+    ctx.start()
+    ctx.create_session()
+    ctx.rec("servers", {name: s["status"]["status"] for name, s in _settled(ctx).items()})
+    time.sleep(1.0)
+    ctx.rec("skills", _skills(ctx))
+    _files(ctx, "file", "team:deploy", ["SKILL.md"])
+    try:
+        with open(wire) as f:
+            methods = sorted({m for m in f.read().splitlines() if m.startswith(("skills/", "resources/"))})
+    except OSError:
+        methods = None
+    ctx.rec("wire.skills", methods)
+
+
+@scenario("optmcp245", timeout=150)
+def optmcp245_skills_tampered(ctx):
+    """A skill file that no longer matches its listed digest: the file route and `read` refuse it."""
+    ctx.set_script([
+        {"tools": [call("read", {"path": "skill://team:deploy/scripts/run.sh"}, "call_file")]},
+        {"tools": [call("skill", {"id": "team:deploy"}, "call_skill")]},
+        {"text": "Done."},
+    ])
+    tamper = os.path.join(ctx.state, "tamper")
+    ctx.make_project(config_extra=_config(True, f"--tamper={tamper}"))
+    with open(tamper, "w") as f:
+        f.write("on")
+    ctx.start()
+    sid = ctx.create_session()
+    ctx.rec("skills", [s.get("id") for s in _listed(ctx, 1)])
+    _files(ctx, "file", "team:deploy", ["SKILL.md", "scripts/run.sh"])
+    ctx.prompt(sid, "read it", timeout=90)
+    ctx.rec("tools", _tool_outputs(ctx, sid))
+
+
+def _openai(ctx, speeds):
+    extra = {"model": "openai/gpt-5.5", "providers": {"openai": {
+        "settings": {"baseURL": f"http://127.0.0.1:{ctx.mock.port}/v1", "apiKey": "test", "transport": "http"}}}}
+    if speeds:
+        extra["experimental"] = {"model_speeds": True}
+    return extra
+
+
+def _models(ctx, ids):
+    deadline = time.time() + 20
+    while True:
+        _, models = ctx.call("models", "GET", f"/api/model?directory={urllib.parse.quote(ctx.project)}", record=False)
+        items = models.get("data", models) if isinstance(models, dict) else models
+        items = [m for m in items or [] if isinstance(m, dict) and m.get("providerID") == "openai"]
+        if items or time.time() > deadline:
+            break
+        time.sleep(0.25)
+    return {m["id"]: {k: m.get(k) for k in ("name", "cost", "experimental", "enabled", "variants")}
+            for m in items if any(m["id"] == i or m["id"].startswith(i + "-") for i in ids)}
+
+
+@scenario("optmcp245", hold_for_title=0)
+def optmcp245_speeds(ctx):
+    """`model_speeds` on: GPT-5.5's and GPT-5.5 Pro's service tiers are listed as models marked as their speeds
+    (`priority` named `fast` when there is no `fast` tier, priced per tier), and a prompt to each speed sends its
+    service tier to the mock."""
+    ctx.set_script([{"text": "Fast."}, {"text": "Flex."}, {"text": "Standard."}])
+    ctx.make_project(config_extra=_openai(ctx, True))
+    ctx.start()
+    ctx.rec("models", _models(ctx, ["gpt-5.5"]))
+    for model in ("gpt-5.5-fast", "gpt-5.5-flex", "gpt-5.5"):
+        sid = ctx.create_session(title=model, model={"providerID": "openai", "id": model})
+        ctx.prompt(sid, "hello")
+    ctx.stop()
+    out = []
+    for r in ctx.mock.main_requests():
+        body = r["body"] if isinstance(r["body"], dict) else {}
+        out.append({"path": r.get("path"), "model": body.get("model"), "service_tier": body.get("service_tier")})
+    ctx.rec("llm.tiers", out)
+
+
+@scenario("optmcp245", hold_for_title=0)
+def optmcp245_speeds_off(ctx):
+    """`model_speeds` off (the default): only the catalog's modes are models (`gpt-5.5-fast`, `gpt-5.5-flex`, as
+    before), none marked as a speed and none for GPT-5.5 Pro's tiers."""
+    ctx.set_script([])
+    ctx.make_project(config_extra=_openai(ctx, False))
+    ctx.start()
+    ctx.rec("models", {k: v["experimental"] for k, v in sorted(_models(ctx, ["gpt-5.5"]).items())})

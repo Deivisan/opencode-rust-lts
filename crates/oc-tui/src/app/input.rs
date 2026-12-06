@@ -76,6 +76,8 @@ const BASE: &[&str] = &[
     "agent.cycle.reverse",
     "variant.cycle",
     "variant.list",
+    "speed.cycle",
+    "speed.list",
     "mcp.list",
     "provider.connect",
     "opencode.settings",
@@ -1631,10 +1633,16 @@ impl App {
                 self.dialogs.clear();
                 self.set_agent(v);
             }
+            "speed" => {
+                self.dialogs.clear();
+                self.set_speed(if v == "standard" { None } else { Some(v) });
+            }
             "variant" => {
                 self.dialogs.clear();
                 if let Some(mut m) = self.current_model() {
-                    self.models.set_variant(&format!("{}/{}", m.provider_id, m.id), Some(v));
+                    // A model's speeds share its variant.
+                    let key = self.variant_key(&m);
+                    self.models.set_variant(&key, Some(v));
                     m.variant = if v == "default" { None } else { Some(v.into()) };
                     self.set_model(m, false);
                 }
@@ -1643,7 +1651,7 @@ impl App {
                 self.dialogs.clear();
                 if let Some((p, m)) = v.strip_prefix("section:").unwrap_or(v).split_once('/') {
                     let mref = ModelRef { provider_id: p.into(), id: m.into(), variant: None };
-                    self.set_model(mref, true);
+                    self.choose_model(mref, true);
                     let info = self.current_model_info();
                     if let Some(info) = info
                         && !info.variants.is_empty()
@@ -1835,8 +1843,8 @@ impl App {
             ("worktrees", _) => self.worktree_action(id, v),
             ("model", "model.dialog.favorite") => {
                 if let Some((p, m)) = v.as_deref().map(|v| v.strip_prefix("section:").unwrap_or(v)).and_then(|v| v.split_once('/')) {
-                    let fav = self.models.is_favorite(p, m);
-                    self.models.set_favorite(p, m, !fav);
+                    let (p, m) = (p.to_string(), m.to_string());
+                    self.toggle_favorite_model(&p, &m);
                     let provider = self.dialogs.last().and_then(|d| d.data.get("provider").and_then(|p| p.as_str()).map(|p| p.to_string()));
                     let priority: Vec<String> = self.dialogs.last().and_then(|d| serde_json::from_value(d.data["priority"].clone()).ok()).unwrap_or_default();
                     let (filter, selected) = self.dialogs.last_mut().and_then(|d| d.sel()).map(|s| (s.filter.clone(), s.selected_value())).unwrap_or_default();

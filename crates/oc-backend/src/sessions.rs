@@ -388,11 +388,18 @@ impl Engine {
                         out.push(SkillAttachment { id: attachment.id.clone(), name: name.clone(), text: None, mention });
                         continue;
                     }
-                    let Some(skill) = registry.iter().find(|s| s.id == attachment.id) else {
+                    // Resolves an MCP skill named by its `<server>:<SKILL.md URI>` too, failing with why it couldn't load.
+                    let resolved = oc_core::mcp_skills::resolve(&self.app.plugins, &loc.location, &registry, &attachment.id)
+                        .await
+                        .map_err(|error| ApiError::skill_load(&error.skill, error.to_string()))?;
+                    let Some(skill) = resolved else {
                         return Err(ApiError::invalid_request(format!("Skill not found: {}", attachment.id)).with_field("skills"));
                     };
                     prepared.insert(skill.id.clone(), skill.name.clone());
-                    let (id, name, path, content, extra) = (skill.id.clone(), skill.name.clone(), skill.path.clone(), skill.content.clone(), skill.files.clone());
+                    let content = oc_core::mcp_skills::skill_instructions(&loc.key, &skill)
+                        .await
+                        .map_err(|error| ApiError::skill_load(&error.skill, error.to_string()))?;
+                    let (id, name, path, extra) = (skill.id.clone(), skill.name.clone(), skill.path.clone(), skill.files.clone());
                     let text = tokio::task::spawn_blocking(move || oc_core::discovery::skill_block(&id, &name, &path, &content, &extra))
                         .await
                         .map_err(defect)?;
@@ -927,9 +934,10 @@ impl Engine {
         let Some(skill) = skills.into_iter().find(|s| s.id == skill_id) else {
             return Err(ApiError::skill_not_found(skill_id));
         };
+        let text = oc_core::mcp_skills::skill_instructions(&loc.key, &skill).await.map_err(|error| ApiError::skill_load(&error.skill, error.to_string()))?;
         self.app
             .bus
-            .commit_one(SessionEvent::SkillActivated { session_id: id.into(), id: skill.id, name: skill.name, text: skill.content })
+            .commit_one(SessionEvent::SkillActivated { session_id: id.into(), id: skill.id, name: skill.name, text })
             .map_err(|e| defect_chain(e))?;
         if resume != Some(false)
             && let Some(c) = self.app.coordinator.get().cloned() {

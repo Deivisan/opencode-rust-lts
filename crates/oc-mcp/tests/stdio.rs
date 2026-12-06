@@ -598,6 +598,7 @@ async fn stdio_handshake_declares_capabilities() {
             root_uri: "file:///tmp".into(),
             without_roots: false,
             events: false,
+            skills: false,
         },
     );
     client.connect(Duration::from_secs(20)).await.unwrap();

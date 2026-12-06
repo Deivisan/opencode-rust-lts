@@ -15,7 +15,12 @@ Flags:
   --params-log=PATH with --events: append the params (without the `_meta` envelope) of every `events/*` request
   --emit=PATH       with --events: while PATH holds JSON lines `{"eventId", "data", "cursor"}`, send each line once as
                     `notifications/events/event` (name `job.finished`) on every open stream
+  --skills          offer MCP Skills (the io.modelcontextprotocol/skills extension, with resources): `skills/list` lists
+                    `deploy` (`SKILL.md` and `scripts/run.sh`), `skills/get` also confirms the unlisted
+                    `billing/disputes`, and `resources/read` serves their files
+  --tamper=PATH     with --skills: while PATH exists, serve every skill file with its last character changed
 """
+import hashlib
 import json
 import os
 import sys
@@ -36,7 +41,9 @@ LEGACY = "--legacy" in ARGS
 EXIT_ON_DISCOVER = "--exit-on-discover" in ARGS
 SILENT_DISCOVER = "--silent-discover" in ARGS
 EVENTS = "--events" in ARGS
+SKILLS = "--skills" in ARGS
 PID_FILE, WIRE_LOG, EMIT, PARAMS_LOG = opt("pid-file"), opt("wire-log"), opt("emit"), opt("params-log")
+TAMPER = opt("tamper")
 SUBSCRIPTION = "io.modelcontextprotocol/subscriptionId"
 lock = threading.Lock()
 streams = []  # open events/stream request ids
@@ -61,6 +68,9 @@ def capabilities():
     caps = {"tools": {}}
     if EVENTS:
         caps["extensions"] = {"io.modelcontextprotocol/events": {}}
+    if SKILLS:
+        caps["resources"] = {}
+        caps.setdefault("extensions", {})["io.modelcontextprotocol/skills"] = {}
     return caps
 
 
@@ -71,6 +81,32 @@ EVENT_TYPES = [
      "payloadSchema": {"type": "object", "properties": {"status": {"type": "string"}}, "required": ["status"]}},
     {"name": "poll.only", "delivery": ["poll"], "inputSchema": {}, "payloadSchema": {}},
 ]
+
+
+SKILL_FILES = {
+    "deploy": {"SKILL.md": "---\nname: deploy\ndescription: Deploy the app\n---\n# Deploy\n\nRun scripts/run.sh.\n",
+               "scripts/run.sh": "echo run\n"},
+    "billing/disputes": {"SKILL.md": "---\nname: disputes\ndescription: Handle disputes\n---\n# Disputes\n\nBe kind.\n"},
+}
+LISTED = ["deploy"]
+
+
+def skill_entry(path):
+    files = SKILL_FILES[path]
+    head = files["SKILL.md"].split("---\n")[1]
+    frontmatter = dict(line.split(": ", 1) for line in head.splitlines() if ": " in line)
+    resources = [{"uri": f"skill://{path}/{name}", "size": len(text.encode()),
+                  "digest": "sha256:" + hashlib.sha256(text.encode()).hexdigest()} for name, text in files.items()]
+    return {"uri": f"skill://{path}/SKILL.md", "frontmatter": frontmatter,
+            "resources": sorted(resources, key=lambda r: r["uri"])}
+
+
+def skill_file(uri):
+    for path, files in SKILL_FILES.items():
+        for name, text in files.items():
+            if uri == f"skill://{path}/{name}":
+                return text[:-1] + "!" if TAMPER and os.path.exists(TAMPER) else text
+    return None
 
 
 def emitter():
@@ -153,6 +189,27 @@ for line in sys.stdin:
         send({"jsonrpc": "2.0", "method": "notifications/events/active",
               "params": {"cursor": params.get("cursor") or "c0", "truncated": False, "heartbeatMs": 30000,
                          "_meta": {SUBSCRIPTION: mid}}})
+    elif method == "skills/list" and SKILLS:
+        hints = {"ttlMs": 0, "cacheScope": "private"} if modern else {}
+        send({"jsonrpc": "2.0", "id": mid, "result": wrap({"skills": [skill_entry(p) for p in LISTED], **hints})})
+    elif method == "skills/get" and SKILLS:
+        found = [p for p in SKILL_FILES if f"skill://{p}/SKILL.md" == params.get("uri")]
+        if found:
+            hints = {"ttlMs": 0, "cacheScope": "private"} if modern else {}
+            send({"jsonrpc": "2.0", "id": mid, "result": wrap({"skill": skill_entry(found[0]), **hints})})
+        else:
+            send({"jsonrpc": "2.0", "id": mid, "error": {"code": -32002, "message": f"Skill not found: {params.get('uri')}"}})
+    elif method in ("resources/list", "resources/templates/list") and SKILLS:
+        hints = {"ttlMs": 0, "cacheScope": "private"} if modern else {}
+        key = "resources" if method == "resources/list" else "resourceTemplates"
+        send({"jsonrpc": "2.0", "id": mid, "result": wrap({key: [], **hints})})
+    elif method == "resources/read" and SKILLS:
+        text = skill_file(params.get("uri"))
+        if text is None:
+            send({"jsonrpc": "2.0", "id": mid, "error": {"code": -32002, "message": f"Resource not found: {params.get('uri')}"}})
+        else:
+            hints = {"ttlMs": 0, "cacheScope": "private"} if modern else {}
+            send({"jsonrpc": "2.0", "id": mid, "result": wrap({"contents": [{"uri": params["uri"], "text": text}], **hints})})
     elif method == "ping":
         send({"jsonrpc": "2.0", "id": mid, "result": wrap({})})
     else:

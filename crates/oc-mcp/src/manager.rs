@@ -212,6 +212,9 @@ pub struct ManagerOptions {
     pub saved: Option<Arc<dyn SavedStore>>,
     /// The Location's workspace, part of every saved listing's key.
     pub workspace_id: Option<String>,
+    /// Lists the skills servers offer through MCP Skills (`mcp_skills`). Read once, when the Location's MCP service
+    /// starts.
+    pub skills: bool,
 }
 
 #[derive(Default)]
@@ -998,6 +1001,7 @@ impl McpManager {
             config: entry.config.clone(),
             directory: options.directory.clone(),
             shared: false,
+            skills: options.skills,
             client_info: options.client_info.clone(),
             auth_provider,
             elicitation: options.elicitation.clone(),
@@ -1014,7 +1018,7 @@ impl McpManager {
             None => Conn::Direct(Link::new(link)),
             Some(pool) => {
                 let config = link.config.clone();
-                let (directory, client_info) = (options.directory.clone(), options.client_info.clone());
+                let (directory, client_info, skills) = (options.directory.clone(), options.client_info.clone(), options.skills);
                 let select: pool::Select = Arc::new(move || {
                     let (config, directory, client_info) = (config.clone(), directory.clone(), client_info.clone());
                     let (select_credential, provider) = (select_credential.clone(), provider.clone());
@@ -1028,6 +1032,7 @@ impl McpManager {
                                 cwd: Some(&cwd),
                                 credential: None,
                                 client_info: Some(&client_info),
+                                skills,
                             });
                             return Selection { key, auth_provider: crate::link::no_auth() };
                         }
@@ -1038,6 +1043,7 @@ impl McpManager {
                             cwd: None,
                             credential: id.as_deref(),
                             client_info: Some(&client_info),
+                            skills,
                         });
                         let auth_provider: AuthProvider = Arc::new(move || {
                             let result = credential.clone().map(|c| provider(c));
@@ -1106,8 +1112,13 @@ impl McpManager {
         let credential = self.select_credential(name, entry, false).await.ok().flatten();
         self.saved_keys(entry, credential.as_ref().map(|c| c.id.as_str())).into_iter().find_map(|key| {
             let saved = resilience::decode_saved(&store.get(&key)?)?;
-            // Saved skills are used only once MCP Skills is enabled; until then a saved listing restores none.
-            Some(Retained { tools: Arc::new(saved.tools), instructions: saved.instructions, skills: crate::link::no_skills() })
+            // Saved skills are checked against the skill entry schema, and used only with MCP Skills on.
+            let skills = if self.inner.options.skills && !saved.skills.is_empty() {
+                Arc::new(crate::skills::decode_saved(&saved.skills))
+            } else {
+                crate::link::no_skills()
+            };
+            Some(Retained { tools: Arc::new(saved.tools), instructions: saved.instructions, skills })
         })
     }
 
@@ -1592,6 +1603,68 @@ impl McpManager {
             })
             .collect();
         Ok(Some(ResourceContent { server: server.to_string(), uri: uri.to_string(), contents }))
+    }
+
+    // ---- MCP Skills (experimental) ------------------------------------------------------------
+
+    /// `skills()`: the skill entries servers list through MCP Skills, or, for a server that is down, the ones it kept.
+    /// None without `mcp_skills`. Experimental: MCP Skills is a beta extension.
+    pub fn skills(&self) -> Vec<(String, crate::skills::SkillEntry)> {
+        if !self.inner.options.skills {
+            return vec![];
+        }
+        let entries: Vec<(String, Arc<Entry>)> = self.inner.entries.lock().iter().map(|(n, e)| (n.clone(), e.clone())).collect();
+        entries
+            .into_iter()
+            .flat_map(|(name, entry)| {
+                let listed = entry.conn.get().and_then(Conn::skills).or_else(|| entry.retained().map(|r| r.skills)).unwrap_or_default();
+                listed.iter().map(|skill| (name.clone(), skill.clone())).collect::<Vec<_>>()
+            })
+            .collect()
+    }
+
+    /// `getSkill`: one skill of a server by its `SKILL.md` URI, listed or not (`skills/get`). No file is read.
+    pub async fn get_skill(&self, server: &str, uri: &str) -> Result<crate::skills::SkillEntry, McpError> {
+        let (entry, connection) = self.connected(server).await.map_err(|e| McpError::other(e.to_string()))?;
+        let Some(connection) = connection else { return Err(McpError::other(entry.unavailable(server))) };
+        let name = server.to_string();
+        entry
+            .conn()
+            .recovering(connection, |c, _| {
+                let name = name.clone();
+                async move {
+                    if !c.offers_skills() {
+                        return Err(McpError::other(format!("MCP server \"{name}\" does not offer skills")));
+                    }
+                    c.get_skill(uri).await
+                }
+            })
+            .await
+    }
+
+    /// `readSkill`: one verified file of a skill from the server that listed it, its `SKILL.md` when `reference` is
+    /// `None`.
+    pub async fn read_skill(
+        &self,
+        server: &str,
+        skill: &crate::skills::SkillEntry,
+        reference: Option<&str>,
+    ) -> Result<crate::skills::SkillFile, McpError> {
+        let (entry, connection) = self.connected(server).await.map_err(|e| McpError::other(e.to_string()))?;
+        let Some(connection) = connection else { return Err(McpError::other(entry.unavailable(server))) };
+        let name = server.to_string();
+        entry
+            .conn()
+            .recovering(connection, |c, _| {
+                let name = name.clone();
+                async move {
+                    if !c.offers_skills() {
+                        return Err(McpError::other(format!("MCP server \"{name}\" does not offer skills")));
+                    }
+                    c.read_skill(skill, reference).await
+                }
+            })
+            .await
     }
 
     // ---- MCP Events (experimental) ------------------------------------------------------------

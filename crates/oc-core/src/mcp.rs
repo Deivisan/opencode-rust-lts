@@ -116,9 +116,11 @@ pub async fn manager(
     plugins: &crate::plugins::Plugins,
     pool: &oc_mcp::McpPool,
     saved: Option<Arc<dyn oc_mcp::resilience::SavedStore>>,
+    skills: bool,
     sink: oc_mcp::manager::EventSink,
 ) -> Arc<McpManager> {
     let manager = Arc::new(McpManager::new(ManagerOptions {
+        skills,
         pool: Some(pool.clone()),
         saved,
         workspace_id: None,

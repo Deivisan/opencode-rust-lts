@@ -118,6 +118,47 @@ pub struct SkillInfo {
     pub content: String,
     /// The in-memory files of a `skill://` skill besides `SKILL.md` (`Skill.files`), by path from its root.
     pub files: Vec<(String, String)>,
+    /// The MCP server a skill comes from (`Skill.Origin`, `mcp_skills`). Its content and files load on demand through
+    /// [`ToolHost::skill_instructions`] and [`ToolHost::skill_file`]; `files` then holds only their paths.
+    pub origin: Option<SkillOrigin>,
+}
+
+/// `Skill.Origin`: the MCP server a skill comes from, and its version, which changes whenever any of its files does.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SkillOrigin {
+    pub server: String,
+    pub version: String,
+}
+
+impl SkillInfo {
+    /// `Skill.approval`: what the `skill` permission is checked against, the ID plus `<id>@<version>` for a skill that
+    /// has a version, and what approving saves, the exact version, so a changed skill is asked about again.
+    pub fn approval(&self) -> (Vec<String>, Vec<String>) {
+        match &self.origin {
+            Some(origin) => {
+                let versioned = format!("{}@{}", self.id, origin.version);
+                (vec![self.id.clone(), versioned.clone()], vec![versioned])
+            }
+            None => (vec![self.id.clone()], vec![self.id.clone()]),
+        }
+    }
+
+    /// `Skill.instructions` for a loaded body: led by where the skill came from when that isn't this machine.
+    pub fn introduce(&self, body: String) -> String {
+        match &self.origin {
+            Some(origin) => format!("This skill comes from MCP server \"{}\", not from this machine.\n\n{body}", origin.server),
+            None => body,
+        }
+    }
+}
+
+/// Why one of a skill's files couldn't be read (`Skill.read`).
+#[derive(Debug, Clone, PartialEq)]
+pub enum SkillFileError {
+    /// Not one of the skill's files.
+    NotFound,
+    /// It loads on demand and failed to load (`Skill.LoadError`'s message).
+    Load(String),
 }
 
 /// Session summary for subagent/opencode tools.
@@ -390,6 +431,25 @@ pub trait ToolHost: Send + Sync {
 
     async fn list_skills(&self) -> Result<Vec<SkillInfo>, String> {
         Ok(Vec::new())
+    }
+
+    /// `Skill.resolve`: the skill with this ID, or the one a source finds for it, such as an MCP skill named by
+    /// `<server>:<SKILL.md uri>`. `Err` is why it couldn't load.
+    async fn resolve_skill(&self, id: &str) -> Result<Option<SkillInfo>, String> {
+        self.get_skill(id).await
+    }
+
+    /// `Skill.instructions`: the body as the model is given it. `Err` is why it couldn't load.
+    async fn skill_instructions(&self, skill: &SkillInfo) -> Result<String, String> {
+        Ok(skill.introduce(skill.content.clone()))
+    }
+
+    /// `Skill.read`: one file of an in-memory skill by its path from the skill's folder; `SKILL.md` is the body.
+    async fn skill_file(&self, skill: &SkillInfo, file: &str) -> Result<Vec<u8>, SkillFileError> {
+        if file == "SKILL.md" {
+            return Ok(skill.content.clone().into_bytes());
+        }
+        skill.files.iter().find(|(path, _)| path == file).map(|(_, text)| text.clone().into_bytes()).ok_or(SkillFileError::NotFound)
     }
 
     // ---------------------------------------------------------------- sessions / agents / models

@@ -4,9 +4,9 @@
 
 #![recursion_limit = "256"]
 
-use oc_ai::catalog::models_dev::{decode_snapshot, Snapshot, SNAPSHOT};
+use oc_ai::catalog::models_dev::{decode_snapshot_with, Snapshot, SNAPSHOT};
 use serde_json::{json, Value};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 fn upstream_core() -> Option<(PathBuf, PathBuf)> {
     let scratch = std::env::var("OCD_SCRATCH").ok()?;
@@ -15,7 +15,7 @@ fn upstream_core() -> Option<(PathBuf, PathBuf)> {
     (core.join("models-dev.ts").is_file() && bun.is_file()).then_some((core, bun))
 }
 
-fn upstream_normalize(core: &PathBuf, bun: &PathBuf, catalog: &str) -> Value {
+fn upstream_normalize(core: &Path, bun: &Path, catalog: &str, speeds: bool) -> Value {
     // In the upstream core package, so `effect` resolves from its packages (Bun never installs them).
     let dir = tempfile::tempdir_in(core.parent().unwrap()).unwrap();
     let script = dir.path().join("normalize.ts");
@@ -25,7 +25,7 @@ fn upstream_normalize(core: &PathBuf, bun: &PathBuf, catalog: &str) -> Value {
             r#"import {{ Effect }} from "effect"
 import {{ readFileSync, writeFileSync }} from "node:fs"
 const {{ ModelsDev }} = await import({core:?} + "/models-dev.ts")
-const result = await Effect.runPromise(ModelsDev.decodeSnapshot(readFileSync(process.argv[2], "utf8")))
+const result = await Effect.runPromise(ModelsDev.decodeSnapshot(readFileSync(process.argv[2], "utf8"), process.argv[4] === "1"))
 writeFileSync(process.argv[3], JSON.stringify(result))
 "#,
             core = core.display().to_string()
@@ -40,6 +40,7 @@ writeFileSync(process.argv[3], JSON.stringify(result))
         .arg(&script)
         .arg(&input)
         .arg(dir.path().join("out.json"))
+        .arg(if speeds { "1" } else { "0" })
         .current_dir(core.parent().unwrap())
         .output()
         .unwrap();
@@ -68,12 +69,17 @@ fn ours(data: &[Snapshot]) -> Value {
 }
 
 fn compare(catalog: &str) {
+    compare_with(catalog, false);
+}
+
+/// [`compare`] with `speeds` (`model_speeds`): each service tier listed as a model of its own.
+fn compare_with(catalog: &str, speeds: bool) {
     let Some((core, bun)) = upstream_core() else {
         eprintln!("upstream 2.4.5 checkout or bun not found (set OCD_SCRATCH and OCD_BUN_PATH); skipping");
         return;
     };
-    let expected = numbers(upstream_normalize(&core, &bun, catalog));
-    let actual = numbers(ours(&decode_snapshot(catalog).unwrap()));
+    let expected = numbers(upstream_normalize(&core, &bun, catalog, speeds));
+    let actual = numbers(ours(&decode_snapshot_with(catalog, speeds).unwrap()));
     let (expected, actual) = (expected.as_array().unwrap(), actual.as_array().unwrap());
     assert_eq!(
         actual.iter().map(|p| p["info"]["id"].clone()).collect::<Vec<_>>(),
@@ -101,6 +107,75 @@ fn compare(catalog: &str) {
 #[test]
 fn bundled_snapshot_normalizes_like_upstream() {
     compare(SNAPSHOT);
+}
+
+#[test]
+fn bundled_snapshot_with_speeds_normalizes_like_upstream() {
+    compare_with(SNAPSHOT, true);
+}
+
+/// models.test.ts "lists each service tier as a model of its own, marked as a speed of the model".
+#[test]
+fn service_tiers_normalize_like_upstream() {
+    let api = |protocol: &str, package: &str| json!({protocol: {"base_url": "https://api.acme.test/v1", "sdk": {"opencodeai": package}}});
+    let model = |id: &str, extra: Value| {
+        let mut m = json!({
+            "id": id, "type": "chat", "name": id, "release_date": "2026-01-01",
+            "modalities": {"input": ["text"], "output": ["text"]},
+            "capabilities": {"tools": {"supported": true}, "reasoning": {"supported": false}},
+            "api": api("responses", "@opencode/ai/providers/openai/responses"),
+        });
+        for (k, v) in extra.as_object().unwrap() {
+            m[k] = v.clone();
+        }
+        m
+    };
+    let tiers = |list: Value| json!({"tools": {"supported": true}, "reasoning": {"supported": false}, "service_tier": list});
+    let catalog = json!({
+        "acme": {"id": "acme", "name": "Acme", "env": ["ACME_KEY"], "models": {
+            "acme-1": model("acme-1", json!({
+                "name": "Acme One",
+                "capabilities": tiers(json!(["ultrafast", "priority", "flex"])),
+                "cost": {"text": {"input": {"price": 2}, "output": {"price": 10}}, "multipliers": [
+                    {"when": {"service_tier": {"equals": "priority"}}, "factor": 2},
+                    {"when": {"service_tier": {"equals": "ultrafast"}, "date": {"lt": "2020-01-01"}}, "factor": 3},
+                    {"when": {"service_tier": {"equals": "ultrafast"}, "date": {"gte": "2020-01-01"}}, "factor": 6}
+                ]},
+                "experimental": {"modes": {
+                    "fast": {"service_tier": "priority", "body": {"service_tier": "priority"}, "headers": {"x-old": "1"}},
+                    "pro": {"body": {"reasoning": {"mode": "pro"}}}
+                }}
+            })),
+            "acme-2": model("acme-2", json!({"capabilities": tiers(json!(["flex"]))})),
+            "acme-2-flex": model("acme-2-flex", json!({})),
+            "claude": model("claude", json!({"capabilities": tiers(json!(["fast"])), "api": api("messages", "@opencode/ai/providers/anthropic")})),
+            "nova": model("nova", json!({"capabilities": tiers(json!(["priority", "ultrafast"])), "api": api("converse", "@opencode/ai/providers/amazon-bedrock")})),
+            "kimi": model("kimi", json!({"experimental": {"modes": {"priority": {"body": {"service_tier": "priority"}}}}})),
+            "standby": model("standby", json!({"capabilities": tiers(json!(["standby", "custom", "flex"]))})),
+            "sdk-tiers": model("sdk-tiers", json!({
+                "capabilities": tiers(json!(["priority"])),
+                "api": {"chat-completions": {"base_url": "https://api.acme.test/v1", "sdk": {"aisdk": "@ai-sdk/openai-compatible"}}}
+            })),
+            "tier-priced": model("tier-priced", json!({
+                "capabilities": tiers(json!(["flex"])),
+                "cost": {"text": {
+                    "input": {"price": 2.5, "cache": {"read": 0.25}, "overrides": [
+                        {"when": {"context": {"gt": 272000}}, "price": 5, "cache": {"read": 0.5}},
+                        {"when": {"service_tier": {"equals": "flex"}}, "price": 1.25, "cache": {"read": 0.13}},
+                        {"when": {"service_tier": {"equals": "flex"}, "context": {"gt": 272000}}, "price": 2.5, "cache": {"read": 0.25}}
+                    ]},
+                    "output": {"price": 15, "overrides": [
+                        {"when": {"context": {"gt": 272000}}, "price": 22.5},
+                        {"when": {"service_tier": {"equals": "flex"}}, "price": 7.5},
+                        {"when": {"service_tier": {"equals": "flex"}, "context": {"gt": 272000}}, "price": 11.25}
+                    ]}
+                }}
+            }))
+        }}
+    })
+    .to_string();
+    compare_with(&catalog, true);
+    compare_with(&catalog, false);
 }
 
 #[test]
@@ -228,4 +303,5 @@ fn edge_cases_normalize_like_upstream() {
         "invalid": {"id": "invalid", "name": 1, "env": [], "models": {}},
     });
     compare(&catalog.to_string());
+    compare_with(&catalog.to_string(), true);
 }

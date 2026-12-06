@@ -74,6 +74,8 @@ pub struct ConnectOptions<'a> {
     /// Experimental: declares MCP Events, a beta extension, and exposes [`crate::events::Events`] for a 2026-07-28
     /// server that offers them.
     pub events: bool,
+    /// Experimental: declares MCP Skills, a beta extension, for a server that offers them with resources.
+    pub skills: bool,
 }
 
 type Callback = Arc<dyn Fn() + Send + Sync>;
@@ -97,6 +99,8 @@ pub struct Connection {
     events: Option<Arc<crate::events::EventsState>>,
     /// Holds the list-change listen stream of a 2026-07-28 connection open.
     listener: Mutex<Option<tokio::task::JoinHandle<()>>>,
+    /// MCP Skills, when the connection declared them and the server offers them with resources.
+    skills: bool,
 }
 
 /// On a modern connection list changes arrive on the `subscriptions/listen` stream opened during connect, which the
@@ -140,6 +144,20 @@ fn hold_list_changes(server: &str, client: &Arc<Client>, timeout: Duration) -> O
             attempt += 1;
         }
     }))
+}
+
+/// MCP Skills results on 2026-07-28 extend `CacheableResult`, so a page without `ttlMs` and `cacheScope` is invalid;
+/// the 2025-11-25 backport has neither.
+fn cache_fields(result: &Value, modern: bool) -> Result<(), McpError> {
+    if !modern {
+        return Ok(());
+    }
+    let ttl = result.get("ttlMs").and_then(Value::as_u64).is_some();
+    let scope = matches!(result.get("cacheScope").and_then(Value::as_str), Some("public" | "private"));
+    if ttl && scope {
+        return Ok(());
+    }
+    Err(McpError::sdk(crate::error::SdkErrorCode::InvalidResult, "Invalid result: ttlMs and cacheScope are required"))
 }
 
 /// `file://` URL for a directory (`pathToFileURL(directory).href`).
@@ -247,6 +265,7 @@ async fn initialize(
             client_info: options.client_info,
             roots: options.roots,
             events: options.events,
+            skills: options.skills,
             negotiation: Some(protocol),
             probe: (protocol == Protocol::Auto).then(|| PROBE_TIMEOUT.min(configured)),
             startup,
@@ -265,6 +284,7 @@ struct Handshake<'a> {
     client_info: &'a ClientInfo,
     roots: bool,
     events: bool,
+    skills: bool,
     negotiation: Option<crate::config::Protocol>,
     /// How long the version probe waits, when shorter than `startup`.
     probe: Option<Duration>,
@@ -290,6 +310,7 @@ async fn handshake(
             root_uri: file_url(options.directory),
             without_roots: !options.roots,
             events: options.events,
+            skills: options.skills,
         },
     );
     let name = server.to_string();
@@ -430,7 +451,7 @@ impl Connection {
         elicitation: Option<Arc<dyn ElicitationHandler>>,
         client_info: &ClientInfo,
     ) -> Result<Connection, ConnectError> {
-        Self::open(ConnectOptions { server, config, directory, auth_provider, elicitation, client_info, roots: true, events: false })
+        Self::open(ConnectOptions { server, config, directory, auth_provider, elicitation, client_info, roots: true, events: false, skills: false })
             .await
     }
 
@@ -569,6 +590,10 @@ impl Connection {
             crate::events::EventsState::start(server, opened.client.clone(), catalog, failure)
         });
         let listener = hold_list_changes(server, &opened.client, catalog);
+        // MCP Skills (SEP-2640), a beta extension, serves skill files as resources.
+        let skills = options.skills
+            && opened.client.has_resources()
+            && crate::skills::declared(opened.client.server_capabilities().as_ref());
         Ok(Connection {
             server: server.to_string(),
             client: opened.client,
@@ -579,6 +604,7 @@ impl Connection {
             closed: Mutex::new(false),
             events,
             listener: Mutex::new(listener),
+            skills,
         })
     }
 
@@ -603,6 +629,7 @@ impl Connection {
                 client_info,
                 roots: true,
                 events: false,
+                skills: false,
                 negotiation: Some(crate::config::Protocol::Legacy),
                 probe: None,
                 startup: Duration::from_millis(TimeoutConfig::startup_ms(None)),
@@ -623,6 +650,7 @@ impl Connection {
             closed: Mutex::new(false),
             events: None,
             listener: Mutex::new(None),
+            skills: false,
         })
     }
 
@@ -779,6 +807,79 @@ impl Connection {
     }
 
     /// `tools/call` with `arguments: args ?? {}` and `_meta["ai.opencode/sessionID"]` when known.
+    /// MCP Skills, when the connection declared them and the server offers them with resources. Experimental: MCP
+    /// Skills is a beta extension.
+    pub fn offers_skills(&self) -> bool {
+        self.skills
+    }
+
+    /// Every valid skill the server lists (`skills/list`, every page); invalid entries are logged and skipped. No file
+    /// is read.
+    pub async fn skills(&self) -> Result<Vec<crate::skills::SkillEntry>, McpError> {
+        let options = self.catalog_options();
+        let modern = self.modern();
+        let items = self
+            .list_value("list MCP skills", || {
+                self.client.list_checked(crate::skills::SKILLS_LIST_METHOD, "skills", &options, |page| cache_fields(page, modern))
+            })
+            .await?;
+        let (skills, invalid) = crate::skills::partition_entries(&items);
+        for entry in invalid {
+            tracing::warn!(server = %self.server, uri = ?entry.uri, reason = %entry.reason, "skipping invalid MCP skill");
+        }
+        Ok(skills)
+    }
+
+    /// One skill by its `SKILL.md` URI, listed or not (`skills/get`). No file is read.
+    pub async fn get_skill(&self, uri: &str) -> Result<crate::skills::SkillEntry, McpError> {
+        let result = self.request("get MCP skill", crate::skills::SKILLS_GET_METHOD, json!({"uri": uri}), false, None).await?;
+        let invalid = |message: String| McpError::sdk(crate::error::SdkErrorCode::InvalidResult, message);
+        cache_fields(&result, self.modern()).map_err(|e| self.failure(e))?;
+        let entry = match crate::skills::check_entry(result.get("skill").unwrap_or(&Value::Null)) {
+            Ok(entry) => entry,
+            Err(problems) => return Err(invalid(format!("skills/get returned an invalid entry for {uri}: {}", problems.join("; ")))),
+        };
+        let listed = crate::skills::entry_uri(&entry);
+        if crate::skills::uri::canonical_uri(listed) != crate::skills::uri::canonical_uri(uri) {
+            return Err(invalid(format!("skills/get for {uri} returned {listed}")));
+        }
+        Ok(entry)
+    }
+
+    /// Reads one file of a listed skill, its `SKILL.md` when `reference` is `None`, and checks its size, digest and,
+    /// for `SKILL.md`, frontmatter against the entry.
+    pub async fn read_skill(&self, entry: &crate::skills::SkillEntry, reference: Option<&str>) -> Result<crate::skills::SkillFile, McpError> {
+        use crate::skills::ReadFailure;
+        let failure = |failure: ReadFailure| match failure {
+            ReadFailure::Mismatch { check, uri, message } => McpError::SkillMismatch { uri, check: check.as_str().to_string(), message },
+            ReadFailure::Invalid(message) => McpError::sdk(crate::error::SdkErrorCode::InvalidResult, message),
+        };
+        let result = async {
+            if let Err(problems) = crate::skills::check_entry(&Value::Object(entry.clone())) {
+                return Err(McpError::other(format!(
+                    "{} is not a valid skill entry: {}",
+                    crate::skills::entry_uri(entry),
+                    problems.join("; ")
+                )));
+            }
+            let target = crate::skills::resolve_target(entry, reference).map_err(failure)?;
+            let read = self.request("read MCP resource", "resources/read", json!({"uri": target.uri}), false, None).await?;
+            // On 2026-07-28 a read result is cacheable too.
+            if cache_fields(&read, self.modern()).is_err() {
+                return Err(McpError::sdk(
+                    crate::error::SdkErrorCode::InvalidResult,
+                    "Invalid result for resources/read: ttlMs and cacheScope are required",
+                ));
+            }
+            crate::skills::verify(entry, &target, &read).map_err(failure)
+        }
+        .await;
+        if let Err(error) = &result {
+            tracing::warn!(server = %self.server, error = %error, "failed to read MCP skill file");
+        }
+        result
+    }
+
     pub async fn call_tool(&self, name: &str, args: Option<Value>, session_id: Option<&str>) -> Result<CallToolResult, McpError> {
         self.call_tool_for(name, args, session_id, None).await
     }

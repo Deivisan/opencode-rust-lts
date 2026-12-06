@@ -1440,11 +1440,11 @@ impl Backend for Engine {
         }
         let skills = self.skills(&loc).await;
         let skill = skills.iter().find(|s| s.id == req.skill_id).ok_or_else(|| ApiError::skill_not_found(&req.skill_id))?;
-        let data = if req.file == "SKILL.md" {
-            skill.content.clone()
-        } else {
-            let file = skill.files.iter().find(|(path, _)| *path == req.file);
-            file.map(|(_, text)| text.clone()).ok_or_else(|| ApiError::file_not_found(&req.file))?
+        let data = match oc_core::mcp_skills::read(&loc.key, skill, &req.file).await {
+            Ok(data) => data,
+            Err(oc_core::mcp_skills::ReadError::NotFound) => return Err(ApiError::skill_not_found(&req.skill_id)),
+            Err(oc_core::mcp_skills::ReadError::FileNotFound) => return Err(ApiError::file_not_found(&req.file)),
+            Err(oc_core::mcp_skills::ReadError::Load(error)) => return Err(ApiError::skill_load(&req.skill_id, error.to_string())),
         };
         Ok(oc_server::SkillFile { data: data.into() })
     }

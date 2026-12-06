@@ -486,6 +486,11 @@ impl VirtualFiles {
         VirtualFiles { files }
     }
 
+    /// Files by path from the skill's root, as loaded.
+    pub fn from_files(files: Vec<(String, Vec<u8>)>) -> Self {
+        VirtualFiles { files }
+    }
+
     /// The directory `dir` ("" for the root): its children, or `None` when no file lies under it.
     fn list(&self, dir: &str) -> Option<Vec<(String, ListType)>> {
         let prefix = if dir.is_empty() { String::new() } else { format!("{dir}/") };
@@ -957,9 +962,26 @@ impl ReadTool {
             Ok(_) => return Err(not_found()),
             Err(message) => return Err(ToolError::with_cause(leaf, ErrorCause::Error(message))),
         };
-        super::assert(ctx, "skill", vec![skill.id.clone()], Some(vec![skill.id.clone()]), None).await.map_err(super::perm(leaf.clone()))?;
+        let (resources, save) = skill.approval();
+        super::assert(ctx, "skill", resources, Some(save), None).await.map_err(super::perm(leaf.clone()))?;
         super::assert(ctx, "read", vec![parsed.uri.clone()], Some(vec!["*".into()]), None).await.map_err(super::perm(leaf))?;
-        let output = match VirtualFiles::new(&skill.content, &skill.files).read(&parsed.target, &input.path, page) {
+        // Only the requested file is loaded (an MCP skill's files load on demand); the rest stay empty, which is enough
+        // for directory listings.
+        let requested = parsed.target.trim_start_matches('/');
+        let mut files: Vec<(String, Vec<u8>)> = vec![("SKILL.md".to_string(), Vec::new())];
+        for (file, _) in &skill.files {
+            if !files.iter().any(|(path, _)| path == file) {
+                files.push((file.clone(), Vec::new()));
+            }
+        }
+        if let Some(slot) = files.iter_mut().find(|(path, _)| path == requested) {
+            slot.1 = match ctx.host.skill_file(&skill, requested).await {
+                Ok(bytes) => bytes,
+                Err(crate::host::SkillFileError::Load(message)) => return Err(ToolError::new(format!("Unable to read {}: {message}", input.path))),
+                Err(crate::host::SkillFileError::NotFound) => return Err(not_found()),
+            };
+        }
+        let output = match VirtualFiles::from_files(files).read(&parsed.target, &input.path, page) {
             Ok(output) => output,
             Err(ReadError::NotFound) => return Err(not_found()),
             Err(error) => return Err(map_read_error(error, &input.path)),

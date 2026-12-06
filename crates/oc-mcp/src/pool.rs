@@ -47,6 +47,8 @@ pub struct KeyInput<'a> {
     /// The active OAuth credential's ID, which a token refresh keeps and a sign-in replaces.
     pub credential: Option<&'a str>,
     pub client_info: Option<&'a ClientInfo>,
+    /// Lists MCP Skills (`mcp_skills`).
+    pub skills: bool,
 }
 
 /// `SharedCache.fingerprint`: never a raw secret in a key.
@@ -75,8 +77,7 @@ pub fn key(input: &KeyInput<'_>) -> String {
     let field = |value: Option<u64>| value.map(|v| json!(v)).unwrap_or(Value::Null);
     let mut key = json!({
         "clientInfo": input.client_info.map(|c| serde_json::to_value(c).unwrap_or(Value::Null)).unwrap_or(Value::Null),
-        // MCP Skills are opt-in (`mcp_skills`), and off here.
-        "skills": false,
+        "skills": input.skills,
         "timeout": {
             "startup": field(timeout.and_then(|t| t.startup)),
             "catalog": field(timeout.and_then(|t| t.catalog)),
@@ -204,6 +205,7 @@ struct Opening {
     config: ServerConfig,
     directory: PathBuf,
     client_info: ClientInfo,
+    skills: bool,
 }
 
 impl McpPool {
@@ -263,6 +265,7 @@ impl McpPool {
             config: input.config,
             directory: input.directory,
             shared: true,
+            skills: input.skills,
             client_info: input.client_info,
             auth_provider: auth,
             elicitation: Some(Arc::new(Shared { slot: weak.clone() })),
@@ -581,7 +584,7 @@ impl Pooled {
     }
 
     pub fn skills(&self) -> Option<Listed> {
-        self.client().map(|_| crate::link::no_skills())
+        self.live().skills()
     }
 
     /// Holder callbacks run in the Location's own callback runtime, under its lock, and only while the claim they
@@ -643,6 +646,7 @@ impl Pooled {
             config: self.input.config.clone(),
             directory: self.input.directory.clone(),
             client_info: self.input.client_info.clone(),
+            skills: self.input.skills,
         };
         let Some(claim) = self.pool.acquire(&selected.key, opening, &holder) else { return false };
         let slot = claim.slot.clone();
@@ -760,10 +764,10 @@ mod tests {
         let base = remote(json!({"type": "remote", "url": "https://mcp.example.com", "headers": {"authorization": "hunter2"}}));
         let local = remote(json!({"type": "local", "command": ["server"], "environment": {"TOKEN": "hunter2"}}));
         let key_of = |config: &ServerConfig, credential: Option<&str>| {
-            key(&KeyInput { config, cwd: None, credential, client_info: None })
+            key(&KeyInput { config, cwd: None, credential, client_info: None, skills: false })
         };
         let local_key = |config: &ServerConfig, cwd: &str, client: Option<&ClientInfo>| {
-            key(&KeyInput { config, cwd: Some(std::path::Path::new(cwd)), credential: None, client_info: client })
+            key(&KeyInput { config, cwd: Some(std::path::Path::new(cwd)), credential: None, client_info: client, skills: false })
         };
         assert!(!key_of(&base, None).contains("hunter2"));
         assert!(!local_key(&local, "/a", None).contains("hunter2"));
@@ -790,14 +794,14 @@ mod tests {
             for (k, v) in extra.as_object().cloned().unwrap_or_default() {
                 config[k] = v;
             }
-            key(&KeyInput { config: &remote(config), cwd: None, credential: None, client_info: None })
+            key(&KeyInput { config: &remote(config), cwd: None, credential: None, client_info: None, skills: false })
         };
         let local_key = |extra: Value, client: Option<&ClientInfo>| {
             let mut config = json!({"type": "local", "command": ["server"]});
             for (k, v) in extra.as_object().cloned().unwrap_or_default() {
                 config[k] = v;
             }
-            key(&KeyInput { config: &remote(config), cwd: Some(std::path::Path::new("/a")), credential: None, client_info: client })
+            key(&KeyInput { config: &remote(config), cwd: Some(std::path::Path::new("/a")), credential: None, client_info: client, skills: false })
         };
         assert_eq!(
             remote_key(json!({"timeout": {}, "protocol": "auto", "oauth": {}, "headers": {}, "codemode": true})),
@@ -825,7 +829,7 @@ mod tests {
         let legacy = remote(json!({"type": "remote", "url": "https://x", "pool": true, "protocol": "legacy"}));
         assert!(!pooled(&legacy));
         let auto = remote(json!({"type": "remote", "url": "https://x", "pool": true, "protocol": "auto"}));
-        let key_of = |config: &ServerConfig| key(&KeyInput { config, cwd: None, credential: None, client_info: None });
+        let key_of = |config: &ServerConfig| key(&KeyInput { config, cwd: None, credential: None, client_info: None, skills: false });
         // An unset protocol is `auto`, so both share a connection (#66914).
         assert_eq!(key_of(&auto), key_of(&unset));
         let plain = remote(json!({"type": "remote", "url": "https://x"}));

@@ -31,6 +31,26 @@ pub struct CoreHost {
     pub automation: bool,
 }
 
+impl CoreHost {
+    /// The MCP skills of the session's Location, while `mcp_skills` is on.
+    fn mcp_skills(&self) -> Option<Arc<crate::mcp_skills::McpSkills>> {
+        crate::mcp_skills::active(&self.app.plugins, self.location.as_deref()?)
+    }
+}
+
+/// A registered skill as tools see it.
+pub fn skill_info(skill: &oc_config::sources::Skill) -> SkillInfo {
+    SkillInfo {
+        id: skill.id.clone(),
+        name: skill.name.clone(),
+        description: skill.description.clone(),
+        path: skill.path.clone(),
+        content: skill.content.clone(),
+        files: skill.files.clone(),
+        origin: skill.origin.as_ref().map(|o| SkillOrigin { server: o.server.clone(), version: o.version.clone() }),
+    }
+}
+
 #[async_trait]
 impl ToolHost for CoreHost {
     async fn tool_durable(&self, session_id: &str, message_id: &str, call_id: &str, data: Value) {
@@ -176,6 +196,42 @@ impl ToolHost for CoreHost {
 
     async fn list_skills(&self) -> Result<Vec<SkillInfo>, String> {
         Ok(self.skills.as_ref().clone())
+    }
+
+    /// `Skill.resolve`: a listed skill, or an MCP skill named by `<server>:<SKILL.md uri>` that its server confirms.
+    async fn resolve_skill(&self, id: &str) -> Result<Option<SkillInfo>, String> {
+        if let Some(known) = self.skills.iter().find(|s| s.id == id) {
+            return Ok(Some(known.clone()));
+        }
+        let Some(mcp) = self.mcp_skills() else { return Ok(None) };
+        let taken = |id: &str| self.skills.iter().any(|s| s.origin.is_none() && s.id == id);
+        let Some(found) = mcp.resolve(id, &taken).await.map_err(|e| e.to_string())? else { return Ok(None) };
+        // The policy plugin runs after `opencode.mcp.skill`, so a skill it denies isn't registered.
+        let key = self.location.as_deref().unwrap_or_default();
+        if !crate::policy::skill_allowed(&self.app.plugins.policies_at(key), &found) {
+            return Ok(None);
+        }
+        Ok(mcp.skill(&found).map(|s| skill_info(&s)))
+    }
+
+    async fn skill_instructions(&self, skill: &SkillInfo) -> Result<String, String> {
+        match (&skill.origin, self.mcp_skills()) {
+            (Some(_), Some(mcp)) if skill.content.is_empty() => Ok(skill.introduce(mcp.content(&skill.id).await.map_err(|e| e.to_string())?)),
+            _ => Ok(skill.introduce(skill.content.clone())),
+        }
+    }
+
+    async fn skill_file(&self, skill: &SkillInfo, file: &str) -> Result<Vec<u8>, SkillFileError> {
+        let Some(mcp) = skill.origin.as_ref().and(self.mcp_skills()) else {
+            if file == "SKILL.md" {
+                return Ok(skill.content.clone().into_bytes());
+            }
+            return skill.files.iter().find(|(path, _)| path == file).map(|(_, text)| text.clone().into_bytes()).ok_or(SkillFileError::NotFound);
+        };
+        mcp.read_file(&skill.id, file).await.map_err(|error| match error {
+            crate::mcp_skills::ReadError::Load(error) => SkillFileError::Load(error.to_string()),
+            _ => SkillFileError::NotFound,
+        })
     }
 
     async fn mcp_servers(&self) -> Result<Vec<String>, String> {
