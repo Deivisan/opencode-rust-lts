@@ -823,7 +823,7 @@ pub fn host_to_json(value: &HostValue) -> Result<Option<Json>, Thrown> {
                 Vec::new(),
             ));
         }
-        HostValue::Array(items) | HostValue::Set(items) => Json::Array(
+        HostValue::Array(items) | HostValue::WithRaw(items, _) | HostValue::Set(items) => Json::Array(
             items.iter().map(|item| Ok(host_to_json(item)?.unwrap_or(Json::Null))).collect::<Result<_, Thrown>>()?,
         ),
         HostValue::Map(_) | HostValue::RegExp { .. } => Json::Object(Map::new()),

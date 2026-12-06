@@ -133,10 +133,12 @@ impl Walk<'_> {
                 }
                 _ => return Ok(Some(Json::Object(Map::new()))),
             };
-            if self.boundary && o.bytes().is_some() {
-                return Err(invalid_data(
-                    "A Uint8Array cannot cross to the host; pass text instead, e.g. `new TextDecoder().decode(bytes)` or `bytes.toBase64()`.",
-                ));
+            // 2.4.5: an ArrayBuffer or a DataView as well.
+            if self.boundary && matches!(o.kind(), ObjKind::Bytes(_) | ObjKind::ArrayBuffer(_) | ObjKind::DataView(_)) {
+                let what = if o.array_buffer().is_some() { "An ArrayBuffer".to_string() } else { format!("A {}", o.tag()) };
+                return Err(invalid_data(format!(
+                    "{what} cannot cross to the host; pass text instead, e.g. `new TextDecoder().decode(bytes)` or `bytes.toBase64()`."
+                )));
             }
             if self.boundary
                 && let ObjKind::URLSearchParams(p) = o.kind()

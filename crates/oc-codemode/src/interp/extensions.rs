@@ -150,12 +150,25 @@ fn to_host_with(
                 }
                 HostValue::Error { name, message, cause, fields }
             }
-            ObjKind::Array(_) => HostValue::Array(
-                o.array_values()
+            ObjKind::Array(_) => {
+                let items: Vec<HostValue> = o
+                    .array_values()
                     .iter()
                     .map(|v| Ok(next(v)?.unwrap_or(HostValue::Null)))
-                    .collect::<JsResult<_>>()?,
-            ),
+                    .collect::<JsResult<_>>()?;
+                // 2.4.5: an array's `raw` array crosses with it, so a host tag function gets `strings.raw`.
+                match get(&o, &PropKey::str("raw"))? {
+                    Value::Object(raw) if raw.is_array() => {
+                        let raw = raw
+                            .array_values()
+                            .iter()
+                            .map(|v| Ok(next(v)?.unwrap_or(HostValue::Null)))
+                            .collect::<JsResult<_>>()?;
+                        HostValue::WithRaw(items, raw)
+                    }
+                    _ => HostValue::Array(items),
+                }
+            }
             ObjKind::Date(t) => HostValue::Date(t.get()),
             ObjKind::RegExp(r) => HostValue::RegExp { source: r.source(), flags: r.flags.clone() },
             ObjKind::URL(u) => HostValue::Url(u.href()),
@@ -163,6 +176,8 @@ fn to_host_with(
             ObjKind::Headers(h) => HostValue::Headers(h.borrow().list()),
             ObjKind::Bytes(b) if b.node => HostValue::Buffer(b.to_vec()),
             ObjKind::Bytes(b) => HostValue::Bytes(b.to_vec()),
+            // 2.4.5: host functions get bytes as a Uint8Array, whatever holds them.
+            ObjKind::ArrayBuffer(_) | ObjKind::DataView(_) => HostValue::Bytes(o.binary_bytes().unwrap_or_default()),
             ObjKind::Map(m) => {
                 let entries: Vec<(Value, Value)> = m.borrow().iter().cloned().collect();
                 let mut out = Vec::with_capacity(entries.len());
@@ -221,8 +236,13 @@ fn from_host_with(rt: &Rt, value: &HostValue, label: &str, depth: usize, install
         HostValue::String(s) => Value::str(s),
         HostValue::Function(f) => {
             let made = wrap(rt, f.clone(), label, None);
-            if !installed && let Value::Object(o) = &made {
-                rt.hosted.borrow_mut().insert(o.addr(), (o.clone(), f.clone()));
+            if let Value::Object(o) = &made {
+                if !installed {
+                    rt.hosted.borrow_mut().insert(o.addr(), (o.clone(), f.clone()));
+                }
+                for (key, item) in f.properties() {
+                    define_data(o, key.as_str(), next(&item, &format!("{label}.{key}"))?);
+                }
             }
             made
         }
@@ -273,7 +293,7 @@ fn from_host_with(rt: &Rt, value: &HostValue, label: &str, depth: usize, install
             }
             Value::Object(Obj::new(Some(b.set.clone()), ObjKind::Set(std::cell::RefCell::new(data))))
         }
-        HostValue::Array(items) => {
+        HostValue::Array(items) | HostValue::WithRaw(items, _) => {
             let mut out = Vec::with_capacity(items.len());
             for (i, item) in items.iter().enumerate() {
                 out.push(next(item, &format!("{label}[{i}]"))?);
@@ -546,7 +566,7 @@ pub fn extension_globals(rt: &Rt) -> JsResult<Vec<(String, Value)>> {
     let mut out = Vec::new();
     for extension in &rt.extensions {
         for (name, value) in extension.values() {
-            let value = extension_value(rt, extension.name(), &name, &value)?;
+            let value = extension_value(rt, extension.name(), &name, &value, 0)?;
             out.push((name, value));
         }
     }
@@ -556,16 +576,30 @@ pub fn extension_globals(rt: &Rt) -> JsResult<Vec<(String, Value)>> {
 /// One extension global as a program value (upstream `extensionValue`): a function fires the extension hooks around
 /// its calls, at any depth of the global's plain objects, named by its path (`fs.readFile`); anything else is copied
 /// in. Nothing in a global crosses back to the host as itself.
-fn extension_value(rt: &Rt, extension: &str, label: &str, value: &HostValue) -> JsResult<Value> {
+fn extension_value(rt: &Rt, extension: &str, label: &str, value: &HostValue, depth: usize) -> JsResult<Value> {
+    if depth > MAX_VALUE_DEPTH {
+        return Err(type_error(format!("{label} exceeds the maximum value depth of {MAX_VALUE_DEPTH}.")));
+    }
     match value {
-        HostValue::Function(f) => Ok(wrap(rt, f.clone(), label, Some(extension.to_string()))),
+        HostValue::Function(f) => {
+            let made = wrap(rt, f.clone(), label, Some(extension.to_string()));
+            // 2.4.5: its own properties, a function among them firing the hooks under its path.
+            if let Value::Object(o) = &made {
+                for (key, item) in f.properties() {
+                    let item = extension_value(rt, extension, &format!("{label}.{key}"), &item, depth + 1)?;
+                    define_data(o, key.as_str(), item);
+                }
+            }
+            Ok(made)
+        }
         HostValue::Object(fields) => {
             let copied = Obj::ordinary(&rt.builtins.object);
             for (key, item) in fields {
                 if key == "__proto__" {
                     continue;
                 }
-                define_data(&copied, key.as_str(), extension_value(rt, extension, &format!("{label}.{key}"), item)?);
+                let item = extension_value(rt, extension, &format!("{label}.{key}"), item, depth + 1)?;
+                define_data(&copied, key.as_str(), item);
             }
             Ok(Value::Object(copied))
         }

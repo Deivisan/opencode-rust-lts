@@ -204,7 +204,7 @@ fn this_bigint(this: &Value, name: &str) -> JsResult<Rc<num_bigint::BigInt>> {
 }
 
 /// ToBigInt on a primitive: numbers are refused, unlike `BigInt(n)`.
-fn to_bigint(value: &Value) -> JsResult<num_bigint::BigInt> {
+pub fn to_bigint(value: &Value) -> JsResult<num_bigint::BigInt> {
     match value {
         Value::BigInt(n) => Ok((**n).clone()),
         Value::Bool(b) => Ok(num_bigint::BigInt::from(*b as u8)),

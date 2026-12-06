@@ -119,6 +119,7 @@ fn refused_body(args: &[HostValue]) -> bool {
         body,
         Some(
             HostValue::Array(_)
+                | HostValue::WithRaw(..)
                 | HostValue::Object(_)
                 | HostValue::Date(_)
                 | HostValue::RegExp { .. }

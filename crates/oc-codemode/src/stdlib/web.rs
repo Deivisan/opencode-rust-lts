@@ -2,6 +2,7 @@
 
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
+use std::rc::Rc;
 
 use rand::RngCore;
 
@@ -74,6 +75,8 @@ const MAX_CLONE_DEPTH: usize = 10_000;
 struct Cloner<'a> {
     rt: &'a Rt,
     memo: HashMap<usize, Obj>,
+    /// Each memory's copy and the slot for the copy's `ArrayBuffer` (2.4.5): views keep sharing memory in the copy.
+    memories: HashMap<usize, (crate::object::Memory, crate::object::BufferSlot)>,
     depth: Cell<usize>,
 }
 
@@ -98,6 +101,14 @@ impl Cloner<'_> {
         let result = self.clone_object(&o, value);
         self.depth.set(self.depth.get() - 1);
         result.map(Value::Object)
+    }
+
+    fn memory(&mut self, memory: &crate::object::Memory) -> (crate::object::Memory, crate::object::BufferSlot) {
+        let key = Rc::as_ptr(memory) as usize;
+        self.memories
+            .entry(key)
+            .or_insert_with(|| (Rc::new(RefCell::new(memory.borrow().clone())), Rc::new(RefCell::new(None))))
+            .clone()
     }
 
     fn remember(&mut self, source: &Obj, copy: Obj) -> Obj {
@@ -139,9 +150,29 @@ impl Cloner<'_> {
                 let copy = crate::stdlib::regexp::construct_regexp_literal(self.rt, &r.source(), &r.flags)?;
                 return Ok(self.remember(o, copy));
             }
+            ObjKind::ArrayBuffer(memory) => {
+                let (copy, slot) = self.memory(memory);
+                let made = crate::stdlib::typed_array::array_buffer(&b.array_buffer, copy);
+                *slot.borrow_mut() = Some(made.clone());
+                return Ok(self.remember(o, made));
+            }
             ObjKind::Bytes(bytes) => {
-                let copy = Obj::new(Some(b.uint8_array.clone()), ObjKind::Bytes(BytesData::new(bytes.to_vec())));
+                let (memory, slot) = self.memory(&bytes.buffer);
+                let buffer = bytes.array_buffer.borrow().clone();
+                if let Some(buffer) = buffer {
+                    self.clone_value(&Value::Object(buffer))?;
+                }
+                let view = BytesData { buffer: memory, offset: bytes.offset, length: bytes.length, node: false, array_buffer: slot };
+                let copy = Obj::new(Some(b.uint8_array.clone()), ObjKind::Bytes(view));
                 return Ok(self.remember(o, copy));
+            }
+            ObjKind::DataView(view) => {
+                let Value::Object(buffer) = self.clone_value(&Value::Object(view.buffer.clone()))? else {
+                    unreachable!("an ArrayBuffer clones to an object")
+                };
+                let memory = buffer.array_buffer().expect("an ArrayBuffer").clone();
+                let copy = crate::object::DataViewData { buffer, memory, offset: view.offset, length: view.length };
+                return Ok(self.remember(o, Obj::new(Some(b.data_view.clone()), ObjKind::DataView(copy))));
             }
             ObjKind::Error(..) => {
                 let name = get_str(o, "name")?;
@@ -185,7 +216,7 @@ pub fn structured_clone_global(rt: &Rt) -> Value {
         if args.is_empty() {
             return NResult::err(type_error("structuredClone requires 1 argument"));
         }
-        let mut cloner = Cloner { rt, memo: HashMap::new(), depth: Cell::new(0) };
+        let mut cloner = Cloner { rt, memo: HashMap::new(), memories: HashMap::new(), depth: Cell::new(0) };
         NResult::from(cloner.clone_value(&args[0]))
     }))
 }

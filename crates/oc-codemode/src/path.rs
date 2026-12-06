@@ -171,7 +171,7 @@ fn type_name(value: &HostValue) -> &'static str {
         HostValue::Bool(_) => "boolean",
         HostValue::Number(_) => "number",
         HostValue::String(_) => "string",
-        HostValue::Array(_) => "array",
+        HostValue::Array(_) | HostValue::WithRaw(..) => "array",
         HostValue::Function(_) => "function",
         HostValue::Unrepresentable(what) if what == "a symbol" => "symbol",
         HostValue::Unrepresentable(what) if what == "a bigint" => "bigint",
@@ -206,7 +206,7 @@ fn node_string_arg(value: &HostValue, name: &str) -> Result<String, HostValue> {
 // The class of an object the host received: what a program value crossed as.
 fn class_name(value: &HostValue) -> String {
     match value {
-        HostValue::Array(_) => "Array".into(),
+        HostValue::Array(_) | HostValue::WithRaw(..) => "Array".into(),
         HostValue::Date(_) => "Date".into(),
         HostValue::RegExp { .. } => "RegExp".into(),
         HostValue::Url(_) => "URL".into(),
@@ -243,7 +243,7 @@ fn to_js_string(value: &HostValue) -> String {
         HostValue::Bool(b) => b.to_string(),
         HostValue::Number(n) => crate::number::to_string(*n),
         HostValue::String(s) => s.clone(),
-        HostValue::Array(items) => items
+        HostValue::Array(items) | HostValue::WithRaw(items, _) => items
             .iter()
             .map(|item| match item {
                 HostValue::Undefined | HostValue::Null => String::new(),
@@ -374,6 +374,7 @@ impl Module {
             | HostValue::Number(_)
             | HostValue::String(_)
             | HostValue::Array(_)
+            | HostValue::WithRaw(..)
             | HostValue::Function(_) => {
                 return Err(type_error(format!(
                     "The \"pathObject\" property must be of type object, got {}",
@@ -404,7 +405,7 @@ impl Module {
                 let ext = if truthy(&ext) {
                     let dotted = match &ext {
                         HostValue::String(s) => s.starts_with('.'),
-                        HostValue::Array(items) => matches!(items.first(), Some(HostValue::String(s)) if s == "."),
+                        HostValue::Array(items) | HostValue::WithRaw(items, _) => matches!(items.first(), Some(HostValue::String(s)) if s == "."),
                         _ => false,
                     };
                     format!("{}{}", if dotted { "" } else { "." }, to_js_string(&ext))

@@ -27,5 +27,6 @@
 "try { return String(BigInt.asIntN(2 ** 20, (1n << 1048575n) - 1n) > 0n) } catch (e) { return [e.name, e.message, e instanceof TypeError, e instanceof RangeError, e instanceof SyntaxError] }",
 "try { return String(BigInt.asIntN(2 ** 20, -(1n << 1048575n)) === -(1n << 1048575n)) } catch (e) { return [e.name, e.message, e instanceof TypeError, e instanceof RangeError, e instanceof SyntaxError] }",
 "try { return String(BigInt.asUintN(2 ** 20, -1n) > 0n) } catch (e) { return [e.name, e.message, e instanceof TypeError, e instanceof RangeError, e instanceof SyntaxError] }",
-"try { return String(~(-((1n << 1048575n) - 1n + (1n << 1048575n))) > 0n) } catch (e) { return [e.name, e.message, e instanceof TypeError, e instanceof RangeError, e instanceof SyntaxError] }"
+"try { return String(~(-((1n << 1048575n) - 1n + (1n << 1048575n))) > 0n) } catch (e) { return [e.name, e.message, e instanceof TypeError, e instanceof RangeError, e instanceof SyntaxError] }",
+"return [Object.getOwnPropertyNames(Uint8Array.prototype).sort(), Object.getOwnPropertyNames(TextEncoder.prototype).sort()]"
 ]

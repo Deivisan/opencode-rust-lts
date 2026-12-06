@@ -344,6 +344,7 @@ impl CodeMode {
             tags: RefCell::new(Vec::new()),
             console: RefCell::new(Default::default()),
             source: code.encode_utf16().collect(),
+            array_text: RefCell::new(None),
         });
         set_rt(Some(rt.clone()));
         let logs = |rt: &Rc<Interp>| {

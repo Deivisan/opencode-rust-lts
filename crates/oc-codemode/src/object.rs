@@ -101,20 +101,50 @@ pub struct ArrayData {
     pub elements: Attributes,
 }
 
+/// Memory that `ArrayBuffer`s, Uint8Arrays and DataViews share.
+pub type Memory = Rc<RefCell<Vec<u8>>>;
+
+/// The program's `ArrayBuffer` for one memory, made when first asked for (2.4.5, psychoscript 0.11.0): every view of
+/// the memory holds the same slot, so they all give the same `buffer`.
+pub type BufferSlot = Rc<RefCell<Option<Obj>>>;
+
 /// A `Uint8Array` view over a shared buffer (`subarray` shares bytes). `node` marks a Node `Buffer` (2.3.1, #64365):
 /// a Uint8Array whose text conversions default to UTF-8 and which crosses to the host as a Buffer.
 #[derive(Clone)]
 pub struct BytesData {
-    pub buffer: Rc<RefCell<Vec<u8>>>,
+    pub buffer: Memory,
     pub offset: usize,
     pub length: usize,
     pub node: bool,
+    /// The program `ArrayBuffer` of `buffer`, shared by every view of it.
+    pub array_buffer: BufferSlot,
 }
 
 impl BytesData {
     pub fn new(bytes: Vec<u8>) -> BytesData {
         let length = bytes.len();
-        BytesData { buffer: Rc::new(RefCell::new(bytes)), offset: 0, length, node: false }
+        BytesData {
+            buffer: Rc::new(RefCell::new(bytes)),
+            offset: 0,
+            length,
+            node: false,
+            array_buffer: Rc::new(RefCell::new(None)),
+        }
+    }
+    /// A view of `length` bytes from `offset` (in the memory) on the same memory, of this one's kind.
+    pub fn view(&self, offset: usize, length: usize) -> BytesData {
+        BytesData { offset, length, ..self.clone() }
+    }
+    /// A view of the memory an `ArrayBuffer` object holds: its `buffer` is that object.
+    pub fn over(buffer: &Obj, offset: usize, length: usize) -> Option<BytesData> {
+        let memory = buffer.array_buffer()?.clone();
+        Some(BytesData {
+            buffer: memory,
+            offset,
+            length,
+            node: false,
+            array_buffer: Rc::new(RefCell::new(Some(buffer.clone()))),
+        })
     }
     /// A Node `Buffer` of these bytes.
     pub fn node(bytes: Vec<u8>) -> BytesData {
@@ -193,6 +223,15 @@ impl MapData {
     }
 }
 
+/// A `DataView` (2.4.5): numbers of any width and byte order read and written on part of an ArrayBuffer's memory.
+pub struct DataViewData {
+    /// The `ArrayBuffer` object it views.
+    pub buffer: Obj,
+    pub memory: Memory,
+    pub offset: usize,
+    pub length: usize,
+}
+
 /// Weak collections: keys are program objects, held weakly.
 #[derive(Default)]
 pub struct WeakData {
@@ -242,6 +281,9 @@ pub enum ObjKind {
     Headers(RefCell<crate::stdlib::headers::HeadersData>),
     URL(crate::stdlib::url::UrlData),
     Bytes(BytesData),
+    /// An `ArrayBuffer` (2.4.5): fixed-length memory that views share, never detached or resized.
+    ArrayBuffer(Memory),
+    DataView(DataViewData),
 }
 
 pub struct ObjData {
@@ -295,6 +337,7 @@ fn clear_kind(kind: &ObjKind) -> Box<dyn std::any::Any> {
         ObjKind::Iterator(c) => Box::new(c.teardown()),
         ObjKind::URLSearchParams(p) => Box::new(p.teardown()),
         ObjKind::URL(u) => Box::new(u.teardown()),
+        ObjKind::Bytes(b) => Box::new(b.array_buffer.borrow_mut().take()),
         _ => Box::new(()),
     }
 }
@@ -366,6 +409,8 @@ impl Obj {
             ObjKind::Headers(_) => "Headers",
             ObjKind::URL(_) => "URL",
             ObjKind::Bytes(_) => "Uint8Array",
+            ObjKind::ArrayBuffer(_) => "ArrayBuffer",
+            ObjKind::DataView(_) => "DataView",
         }
     }
 
@@ -421,6 +466,8 @@ impl Obj {
                 | ObjKind::Headers(_)
                 | ObjKind::URL(_)
                 | ObjKind::Bytes(_)
+                | ObjKind::ArrayBuffer(_)
+                | ObjKind::DataView(_)
         )
     }
     pub fn array_data(&self) -> Option<&RefCell<ArrayData>> {
@@ -445,6 +492,29 @@ impl Obj {
     pub fn bytes(&self) -> Option<&BytesData> {
         match &self.0.kind {
             ObjKind::Bytes(b) => Some(b),
+            _ => None,
+        }
+    }
+    /// The memory an `ArrayBuffer` holds.
+    pub fn array_buffer(&self) -> Option<&Memory> {
+        match &self.0.kind {
+            ObjKind::ArrayBuffer(m) => Some(m),
+            _ => None,
+        }
+    }
+    pub fn data_view(&self) -> Option<&DataViewData> {
+        match &self.0.kind {
+            ObjKind::DataView(d) => Some(d),
+            _ => None,
+        }
+    }
+    /// The bytes an ArrayBuffer holds or a Uint8Array or DataView views, copied (upstream `binaryBytes`); `None` for
+    /// anything else.
+    pub fn binary_bytes(&self) -> Option<Vec<u8>> {
+        match &self.0.kind {
+            ObjKind::Bytes(b) => Some(b.to_vec()),
+            ObjKind::ArrayBuffer(m) => Some(m.borrow().clone()),
+            ObjKind::DataView(d) => Some(d.memory.borrow()[d.offset..d.offset + d.length].to_vec()),
             _ => None,
         }
     }
@@ -564,7 +634,7 @@ pub fn own(target: &Obj, key: &PropKey) -> Option<Slot> {
     target.0.props.borrow().get(key).cloned()
 }
 
-fn read(slot: Slot, receiver: &Value) -> JsResult<Value> {
+pub(crate) fn read(slot: Slot, receiver: &Value) -> JsResult<Value> {
     match slot {
         Slot::Data { value, .. } => Ok(value),
         Slot::Accessor { get, .. } => match get {

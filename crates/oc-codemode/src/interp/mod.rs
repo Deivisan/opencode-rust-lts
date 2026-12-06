@@ -65,6 +65,9 @@ pub struct Builtins {
     pub url: Obj,
     pub url_search_params: Obj,
     pub headers: Obj,
+    /// `ArrayBuffer.prototype` and `DataView.prototype` (2.4.5).
+    pub array_buffer: Obj,
+    pub data_view: Obj,
     pub uint8_array: Obj,
     /// `Buffer.prototype`, whose prototype is `Uint8Array.prototype` (2.3.1).
     pub buffer: Obj,
@@ -128,6 +131,8 @@ impl Builtins {
             url: plain(),
             url_search_params: plain(),
             headers: plain(),
+            array_buffer: plain(),
+            data_view: plain(),
             buffer: Obj::ordinary(&uint8_array),
             uint8_array,
             text_encoder: plain(),
@@ -308,6 +313,9 @@ pub struct Interp {
     pub console: RefCell<crate::stdlib::console::ConsoleState>,
     /// The program's text in UTF-16, which `Function.prototype.toString` cuts a function's source from (2.4.5).
     pub source: crate::ast::Utf16,
+    /// The built-in `Array.prototype.toString` and `join` (2.4.5): while an array still reaches both, its text is made
+    /// natively, counting toward the string limit as it goes.
+    pub array_text: RefCell<Option<(Obj, Obj)>>,
 }
 
 pub type Rt = Rc<Interp>;

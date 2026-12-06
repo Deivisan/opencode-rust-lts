@@ -112,6 +112,9 @@ pub enum HostValue {
     Number(f64),
     String(String),
     Array(Vec<HostValue>),
+    /// An array that has a `raw` array, as a tag function's strings do (2.4.5: a host tag function gets
+    /// `strings.raw`): the items, then the `raw` items. It crosses into the program, and to a tool, as a plain array.
+    WithRaw(Vec<HostValue>, Vec<HostValue>),
     /// A plain object with ordered keys.
     Object(Vec<(String, HostValue)>),
     Date(f64),
@@ -164,6 +167,11 @@ impl fmt::Debug for HostValue {
             HostValue::Number(n) => write!(f, "{n}"),
             HostValue::String(s) => write!(f, "{s:?}"),
             HostValue::Array(a) => f.debug_list().entries(a).finish(),
+            HostValue::WithRaw(a, raw) => {
+                f.debug_list().entries(a).finish()?;
+                write!(f, " raw ")?;
+                f.debug_list().entries(raw).finish()
+            }
             HostValue::Object(o) => f.debug_map().entries(o.iter().map(|(k, v)| (k, v))).finish(),
             HostValue::Date(t) => write!(f, "Date({t})"),
             HostValue::RegExp { source, flags } => write!(f, "/{source}/{flags}"),
@@ -248,6 +256,14 @@ pub trait HostFunction: Send + Sync {
     fn constructible(&self) -> bool {
         false
     }
+    /// Own properties the function carries in the program (2.4.5, upstream `Host.fn(..., { properties })` and a plain
+    /// extension function's own enumerable members), in order: methods, nested objects and constants, so one global
+    /// is both callable and has members (`agent(prompt)` and `agent.start(options)`). Each is an ordinary enumerable
+    /// data property after `length` and `name`; a function among them is a host function of its own, which for a
+    /// global fires the extension hooks under its path (`agent.start`).
+    fn properties(&self) -> Vec<(String, HostValue)> {
+        Vec::new()
+    }
 }
 
 /// A host function from a closure, with upstream's options (see [`HostFunction`]):
@@ -263,6 +279,7 @@ pub struct HostFn<F> {
     length: usize,
     asynchronous: bool,
     constructible: bool,
+    properties: Vec<(String, HostValue)>,
     f: F,
 }
 
@@ -271,7 +288,7 @@ where
     F: Fn(Vec<HostValue>) -> HostCall + Send + Sync + 'static,
 {
     pub fn new(name: impl Into<String>, length: usize, f: F) -> Self {
-        HostFn { name: name.into(), length, asynchronous: false, constructible: false, f }
+        HostFn { name: name.into(), length, asynchronous: false, constructible: false, properties: Vec::new(), f }
     }
     /// Marks it asynchronous (upstream `Extension.async`).
     pub fn asynchronous(mut self) -> Self {
@@ -281,6 +298,12 @@ where
     /// Lets the program call it with `new` (upstream `Extension.constructible`).
     pub fn constructible(mut self) -> Self {
         self.constructible = true;
+        self
+    }
+    /// Own properties the function carries in the program (upstream `Host.fn`'s `properties`; see
+    /// [`HostFunction::properties`]).
+    pub fn properties(mut self, properties: Vec<(String, HostValue)>) -> Self {
+        self.properties = properties;
         self
     }
     pub fn into_arc(self) -> Arc<dyn HostFunction> {
@@ -309,6 +332,9 @@ where
     }
     fn constructible(&self) -> bool {
         self.constructible
+    }
+    fn properties(&self) -> Vec<(String, HostValue)> {
+        self.properties.clone()
     }
 }
 

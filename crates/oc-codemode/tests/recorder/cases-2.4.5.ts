@@ -3,6 +3,8 @@
 //
 //   TZ=UTC bun run cases-2.4.5.ts <opencode>/packages/codemode crates/oc-codemode/tests/fixtures/psychoscript-0.11.0.json
 //
+// psychoscript-0.11.0-binary.json and psychoscript-0.11.0-limits.json are recorded the same way.
+//
 // Every program runs in one runtime, which tests/common/language.rs rebuilds (`runtime_2_4_5`): the tools `echo`
 // (returns its input), `shop.show` (returns nothing) and `fail` (refuses with a ToolError), and the extension `host`,
 // whose `echo` returns its arguments, `echoAsync` does the same asynchronously, `reject` rejects with a host

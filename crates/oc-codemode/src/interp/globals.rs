@@ -97,7 +97,8 @@ pub fn normalize_error(error: &Thrown) -> Diagnostic {
             } else if let Value::String(s) = value {
                 s.to_rust()
             } else {
-                stdlib::console::format_value(value)
+                // A text past the string limit can't be shown; it is described instead.
+                stdlib::console::format_value(value).unwrap_or_else(|_| "a value too long to show".to_string())
             };
             traced(
                 DiagnosticKind::ExecutionFailure,
@@ -491,6 +492,8 @@ pub const GLOBAL_NAMES: &[&str] = &[
     "URL",
     "URLSearchParams",
     "Headers",
+    "ArrayBuffer",
+    "DataView",
     "Uint8Array",
     "Buffer",
     "TextEncoder",
@@ -582,6 +585,8 @@ pub fn globals(rt: &Rt) -> Vec<(&'static str, Value)> {
             "URL" => stdlib::url::url_global(rt),
             "URLSearchParams" => stdlib::url::url_search_params_global(rt),
             "Headers" => stdlib::headers::headers_global(rt),
+            "ArrayBuffer" => stdlib::typed_array::array_buffer_global(rt),
+            "DataView" => stdlib::typed_array::data_view_global(rt),
             "Uint8Array" => stdlib::bytes::uint8_array_global(rt),
             "Buffer" => stdlib::buffer::buffer_global(rt),
             "TextEncoder" => stdlib::bytes::text_encoder_global(rt),

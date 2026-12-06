@@ -1,4 +1,4 @@
-//! What opencode 2.4.5 changed in the Code Mode language by moving to the `psychoscript` 0.11.0 package (first half):
+//! What opencode 2.4.5 changed in the Code Mode language by moving to the `psychoscript` 0.11.0 package:
 //! failures read like a JavaScript stack (`Type: message` and `    at name (<program>:L:C)` lines, with `at async`
 //! frames for the awaiting callers), tool and host failures as `Error: message` at the call that made them, thrown
 //! non-Errors as `Uncaught <value>`, and parse and scan errors located the same way; the value depth of 256; the
@@ -6,7 +6,8 @@
 //! `JSON.parse` of a parsed value; the BigInt size limit of 2^20 - 64 bits; the iterator tags; `Set.prototype.keys`
 //! as `values`; and `Function.prototype.toString` giving a function's source text.
 //!
-//! psychoscript 0.11.0 ships no tests, so `tests/fixtures/psychoscript-0.11.0.json` holds programs written for it,
+//! psychoscript 0.11.0 ships no tests, so `tests/fixtures/psychoscript-0.11.0.json` (and `-binary.json` and
+//! `-limits.json` for the second half: ArrayBuffer and DataView, and the string limit) holds programs written for it,
 //! with the results 2.4.5's Code Mode gives (`tests/recorder/cases-2.4.5.ts` regenerates them, run against 2.4.5's
 //! `packages/codemode`), in the runtime of `language::runtime_2_4_5`. Every result must be identical, except the
 //! cases with a `gap` note, which must still differ.
@@ -18,6 +19,52 @@ mod language;
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn results_match_psychoscript_0_11_0() {
     language::check_in("psychoscript-0.11.0.json", language::runtime_2_4_5()).await;
+}
+
+/// `ArrayBuffer` and `DataView`, Uint8Array and Buffer views over an ArrayBuffer, a view's `buffer`, and how they
+/// decode, clone, cross to the host and show in the console (psychoscript 0.11.0's `stdlib/typed-array.js`).
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn binary_data_matches_psychoscript_0_11_0() {
+    language::check_in("psychoscript-0.11.0-binary.json", language::runtime_2_4_5()).await;
+}
+
+/// The string limit (`Invalid string length`) checked as text is built: an array's `join` and `toString` over shared
+/// sub-arrays (a nested array counting as one character), each `console` argument and the parts of a shown object, and
+/// `console.table`'s cells.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn string_limits_match_psychoscript_0_11_0() {
+    language::check_in("psychoscript-0.11.0-limits.json", language::runtime_2_4_5()).await;
+}
+
+/// Console output just under the string limit is still shown, whole. The logs are too long to keep in the recording,
+/// so they are built here; the results are 2.4.5's.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn console_output_under_the_string_limit_is_shown() {
+    let runtime = language::runtime_2_4_5();
+    let s = "x".repeat(5_000_000);
+    let header: Vec<String> = std::iter::once("(index)".to_string()).chain((0..4000).map(|i| format!("c{i}"))).collect();
+    let table: Vec<String> =
+        std::iter::once(header.join("\t")).chain((0..4000).map(|i| format!("{i}{}", "\t".repeat(4000)))).collect();
+    let cases = [
+        ("console.log(s, s, s)", [s.as_str(), &s, &s].join(" ")),
+        ("console.log(s, s, s, 'x'.repeat(1_777_216))", [s.as_str(), &s, &s, &"x".repeat(1_777_216)].join(" ")),
+        ("console.log(s, s, s, 'x'.repeat(1_777_213))", [s.as_str(), &s, &s, &"x".repeat(1_777_213)].join(" ")),
+        ("console.table([{ a: s, b: s, c: s }])", format!("(index)\ta\tb\tc\n0\t{}", [s.as_str(), &s, &s].join("\t"))),
+        (
+            "const rows = Array.from({ length: 4000 }, () => ({})); const cols = Array.from({ length: 4000 }, (_, i) => 'c' + i); console.table(rows, cols)",
+            table.join("\n"),
+        ),
+    ];
+    for (code, log) in cases {
+        let program = format!("try {{ const s = 'x'.repeat(5_000_000); {code}; return 1 }} catch (e) {{ return [e.name, e.message] }}");
+        let result = runtime.execute(&program).await.to_json();
+        assert_eq!(result["value"], serde_json::json!(1), "{code}");
+        let logs = result["logs"].as_array().expect("logs");
+        assert_eq!(logs.len(), 1, "{code}");
+        let shown = logs[0].as_str().expect("a log line");
+        assert_eq!(shown.len(), log.len(), "{code}");
+        assert!(shown == log, "{code}");
+    }
 }
 
 /// A BigInt literal past 2^20 - 64 bits fails the program before it runs, as a `ParseError` located at the literal

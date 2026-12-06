@@ -265,6 +265,118 @@ fn compare_keys(a: &SortKey, b: &SortKey) -> std::cmp::Ordering {
     }
 }
 
+/// Whether `item` is an array whose text the built-in `toString` and `join` make: no `Symbol.toPrimitive`, and both
+/// methods are the built-ins.
+fn native_array(rt: &Rt, item: &Obj) -> bool {
+    if !item.is_array() {
+        return false;
+    }
+    let Some((to_string, join)) = rt.array_text.borrow().clone() else { return false };
+    let is = |key: &str, expected: &Obj| {
+        matches!(crate::object::lookup(item, &PropKey::str(key)), Some(crate::object::Slot::Data { value: Value::Object(f), .. }) if Obj::ptr_eq(&f, expected))
+    };
+    crate::object::lookup(item, &PropKey::Sym(crate::value::Sym::ToPrimitive)).is_none()
+        && is("toString", &to_string)
+        && is("join", &join)
+}
+
+/// An array's text as psychoscript 0.11.0 writes it natively (`Arr.toString`): one pass that counts toward the string
+/// limit as it goes, a nested array as one character, so that shared sub-arrays (whose text can be exponentially
+/// longer than the arrays) and chains of one-item arrays are refused early. `None` when an item needs program code.
+fn native_array_text(rt: &Rt, array: &Obj) -> Option<JsResult<JsStr>> {
+    fn write(rt: &Rt, array: &Obj, out: &mut Vec<u16>, length: &mut usize, depth: usize) -> Option<JsResult<()>> {
+        if depth > crate::interp::limits::MAX_CALL_DEPTH {
+            return None;
+        }
+        for (at, item) in items_of(array).into_iter().enumerate() {
+            if at > 0 {
+                out.push(b',' as u16);
+            }
+            let nested = match &item {
+                Some(Value::Object(o)) if native_array(rt, o) => Some(o.clone()),
+                Some(Value::Object(_)) | Some(Value::Tool(_)) => return None,
+                _ => None,
+            };
+            let text = match &item {
+                None | Some(Value::Undefined) | Some(Value::Null) | Some(Value::Object(_)) => JsStr::empty(),
+                Some(v) => coerce_to_string(v),
+            };
+            *length += usize::from(at > 0) + if nested.is_some() { 1 } else { text.units().len() };
+            if let Err(e) = check_string_length(*length) {
+                return Some(Err(e));
+            }
+            match nested {
+                Some(o) => match write(rt, &o, out, length, depth + 1)? {
+                    Ok(()) => {}
+                    Err(e) => return Some(Err(e)),
+                },
+                None => out.extend_from_slice(text.units()),
+            }
+        }
+        Some(Ok(()))
+    }
+    let mut out = Vec::new();
+    let mut length = 0;
+    Some(write(rt, array, &mut out, &mut length, 0)?.map(|()| JsStr::from_units(out)))
+}
+
+/// `join`'s separator and items as primitives, the arrays among them converted natively; `None` when any needs
+/// program code.
+fn native_items(rt: &Rt, values: &[Value]) -> Option<JsResult<Vec<Value>>> {
+    if !values.iter().any(|v| matches!(v, Value::Object(o) if o.is_array())) {
+        return None;
+    }
+    let mut out = Vec::with_capacity(values.len());
+    for (i, value) in values.iter().enumerate() {
+        match value {
+            Value::Object(o) if i > 0 && native_array(rt, o) => match native_array_text(rt, o)? {
+                Ok(text) => out.push(Value::String(text)),
+                Err(e) => return Some(Err(e)),
+            },
+            Value::Object(_) | Value::Tool(_) => return None,
+            other => out.push(other.clone()),
+        }
+    }
+    Some(Ok(out))
+}
+
+/// At most how many characters a BigInt's decimal form has, sign included (psychoscript's `decimalLength`).
+fn decimal_length(n: &num_bigint::BigInt) -> usize {
+    let hex = n.bits().div_ceil(4).max(1) as f64;
+    (hex * 4.0 * std::f64::consts::LOG10_E * std::f64::consts::LN_2).floor() as usize + 2
+}
+
+/// The separator (first) and the items, joined (psychoscript 0.11.0 `joinText`): refused before any conversion when
+/// the result would be too long, as a BigInt's decimal form near the size limit takes long to make.
+fn join_text(primitives: &[Value]) -> JsResult<Value> {
+    let separator = coerce_to_string(&primitives[0]);
+    let items = &primitives[1..];
+    let estimate: usize = items
+        .iter()
+        .map(|item| {
+            separator.units().len()
+                + match item {
+                    Value::BigInt(n) => decimal_length(n),
+                    Value::String(s) => s.units().len(),
+                    _ => 0,
+                }
+        })
+        .sum();
+    check_string_length(estimate.saturating_sub(separator.units().len()))?;
+    let mut out: Vec<u16> = Vec::new();
+    for (i, item) in items.iter().enumerate() {
+        if i > 0 {
+            out.extend_from_slice(separator.units());
+        }
+        out.extend_from_slice(coerce_to_string(item).units());
+        if out.len() > MAX_STRING_LENGTH {
+            check_string_length(out.len())?;
+        }
+    }
+    check_string_length(out.len())?;
+    Ok(Value::String(JsStr::from_units(out)))
+}
+
 /// `Array.prototype.sort` without a comparator (psychoscript 0.10.0): objects convert as `String()` would, in program
 /// code, then the items sort by [`SortKey`], undefined last.
 async fn sort_default(rt: &Rt, target: Vec<Value>, name: &str, site: Site) -> JsResult<Vec<Value>> {
@@ -489,21 +601,13 @@ pub fn array_global(rt: &Rt) -> Value {
                 None | Some(Value::Undefined) | Some(Value::Null) => Value::String(JsStr::empty()),
                 Some(v) => v,
             }));
-            with_primitives(rt, site, vec![Hint::String], values, |primitives| {
-                let separator = coerce_to_string(&primitives[0]);
-                let mut out: Vec<u16> = Vec::new();
-                for (i, item) in primitives[1..].iter().enumerate() {
-                    if i > 0 {
-                        out.extend_from_slice(separator.units());
-                    }
-                    out.extend_from_slice(coerce_to_string(item).units());
-                    if out.len() > MAX_STRING_LENGTH {
-                        check_string_length(out.len())?;
-                    }
-                }
-                check_string_length(out.len())?;
-                Ok(Value::String(JsStr::from_units(out)))
-            })
+            // 2.4.5: nested arrays that still use the built-in `toString` and `join` convert natively, each counting
+            // toward the string limit as it is written, as psychoscript's do; anything needing program code converts
+            // as ToPrimitive does.
+            if let Some(converted) = native_items(rt, &values) {
+                return NResult::from(converted.and_then(|primitives| join_text(&primitives)));
+            }
+            with_primitives(rt, site, vec![Hint::String], values, |primitives| join_text(&primitives))
         }),
         // 2.4.3: the receiver's own `join`, whatever the receiver; `[object Tag]` when it has none.
         method("toString", 0, |rt, site, this, _| {
@@ -871,6 +975,8 @@ pub fn array_global(rt: &Rt) -> Value {
                         invoke_with(&rt, item, "toLocaleString", "Array.prototype.toLocaleString", passed.clone(), site)
                             .await?;
                     out.extend_from_slice(coerce_to_string(&shown).units());
+                    // 2.4.5: refused as it grows past the string limit.
+                    check_string_length(out.len())?;
                 }
                 Ok(Value::String(JsStr::from_units(out)))
             })
@@ -926,6 +1032,9 @@ pub fn array_global(rt: &Rt) -> Value {
         },
     ));
     methods(&b.function, &proto, table);
+    if let (Ok(Value::Object(to_string)), Ok(Value::Object(join))) = (get_str(&proto, "toString"), get_str(&proto, "join")) {
+        *rt.array_text.borrow_mut() = Some((to_string, join));
+    }
     let values = get(&proto, &PropKey::str("values")).unwrap_or_default();
     define(&proto, PropKey::Sym(Sym::Iterator), values, HIDDEN);
     Value::Object(array)

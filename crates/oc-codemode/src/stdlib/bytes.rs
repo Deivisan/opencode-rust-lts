@@ -439,6 +439,12 @@ pub fn uint8_array_global(rt: &Rt) -> Value {
             construct: Some(Rc::new(move |rt, site, args, new_target| {
                 let into = prototype_from(&new_target, &construct_proto);
                 let source = arg(&args, 0);
+                // 2.4.5: over an ArrayBuffer, a view on its memory.
+                if let Value::Object(buffer) = &source
+                    && buffer.array_buffer().is_some()
+                {
+                    return crate::stdlib::typed_array::view_of(rt, site, buffer.clone(), args, into);
+                }
                 // Upstream tests `typeof source === "object"`, which every interpreter object (functions included)
                 // and tool reference passes.
                 if matches!(source, Value::Object(_) | Value::Tool(_)) {
@@ -530,6 +536,12 @@ pub fn uint8_array_global(rt: &Rt) -> Value {
     // 2.4.1 (#64930): one byte per element, on the constructor and its instances.
     define(&ctor, "BYTES_PER_ELEMENT", Value::Number(1.0), FROZEN);
     define(&proto, "BYTES_PER_ELEMENT", Value::Number(1.0), FROZEN);
+    // 2.4.5: the ArrayBuffer of the view's memory, the same one for every view of it.
+    let buffer: Getter = Rc::new(|this| {
+        let target = bytes_receiver(this, "buffer")?;
+        Ok(Value::Object(crate::stdlib::typed_array::buffer_of(&crate::interp::rt(), view_of(&target))))
+    });
+    define_accessor(&proto, "buffer", Some(buffer), None);
     let length: Getter = Rc::new(|this| Ok(Value::Number(view_of(&bytes_receiver(this, "length")?).length as f64)));
     define_accessor(&proto, "length", Some(length), None);
     // 2.4.3: the view's size and place in its buffer.
@@ -566,12 +578,7 @@ pub fn uint8_array_global(rt: &Rt) -> Value {
                 let view = view_of(&o);
                 let start = relative(opt_number(&arg(&args, 0))?, view.length, 0);
                 let end = relative(opt_number(&arg(&args, 1))?, view.length, view.length);
-                let sub = BytesData {
-                    buffer: view.buffer.clone(),
-                    offset: view.offset + start,
-                    length: end.saturating_sub(start),
-                    node: false,
-                };
+                let sub = view.view(view.offset + start, end.saturating_sub(start));
                 Ok(Value::Object(derive(rt, view, sub)))
             }))
         }),
@@ -1050,7 +1057,7 @@ pub fn text_decoder_global(rt: &Rt) -> Value {
                 let input = arg(&args, 0);
                 let bytes = match &input {
                     Value::Undefined => Vec::new(),
-                    Value::Object(o) if o.bytes().is_some() => view_of(o).to_vec(),
+                    Value::Object(o) if o.binary_bytes().is_some() => o.binary_bytes().unwrap_or_default(),
                     other => {
                         return Err(type_error(format!(
                             "TextDecoder.decode expects an ArrayBuffer or a Uint8Array, received {}.",

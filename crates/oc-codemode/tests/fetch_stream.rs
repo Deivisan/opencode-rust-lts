@@ -233,6 +233,18 @@ async fn interrupting_execute_aborts_a_pending_request() {
     until(&closed, "hang").await;
 }
 
+/// The programs whose output changed in 2.4.5 (the recorder run against 2.4.5's core gives these, and the rest as
+/// 2.4.3 did): a Uint8Array's `buffer` is an ArrayBuffer since psychoscript 0.11.0, and it crosses as its bytes.
+fn since_2_4_5(code: &str) -> Option<Value> {
+    code.contains("body: new TextEncoder().encode(\"hi\").buffer }").then(|| {
+        serde_json::json!({
+            "output": "POST  hi",
+            "toolCalls": [{ "tool": "fetch", "status": "completed", "input": { "method": "POST", "url": "http://BASE/echo" } }],
+            "files": [],
+        })
+    })
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn streaming_fetch_matches_upstream() {
     let (base, closed) = server().await;
@@ -253,8 +265,9 @@ async fn streaming_fetch_matches_upstream() {
         let result = runtime.execute(&format!("const BASE = {}; {code}", serde_json::to_string(&base).unwrap())).await;
         let ours = serde_json::to_string(&output(&result, host.rows.rows(), Vec::new())).unwrap();
         let ours: Value = serde_json::from_str(&normalize(&ours, &base)).unwrap();
-        if ours != case["output"] {
-            failures.push(format!("{code}\n  expected {}\n  got      {ours}", case["output"]));
+        let expected = since_2_4_5(code).unwrap_or_else(|| case["output"].clone());
+        if ours != expected {
+            failures.push(format!("{code}\n  expected {expected}\n  got      {ours}"));
         }
     }
     assert!(failures.is_empty(), "{} differ:\n\n{}", failures.len(), failures.join("\n\n"));

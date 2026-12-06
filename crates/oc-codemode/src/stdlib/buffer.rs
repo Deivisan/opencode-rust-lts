@@ -1146,8 +1146,11 @@ fn self_bytes(this: &Value, name: &str) -> JsResult<BytesData> {
 }
 
 fn bytes_from(value: &Value, second: &Value, _third: &Value) -> JsResult<Vec<u8>> {
+    use crate::interp::limits::check_array_length;
     if let Value::String(s) = value {
         let enc = encoding(second)?.unwrap_or(Encoding::Utf8);
+        // 2.4.5: no longer than any built-in may be.
+        check_array_length(byte_length(s.units(), enc) as f64)?;
         return Ok(encode(s.units(), enc));
     }
     if let Value::Object(o) = value {
@@ -1156,6 +1159,7 @@ fn bytes_from(value: &Value, second: &Value, _third: &Value) -> JsResult<Vec<u8>
             return Ok(b.to_vec());
         }
         if let ObjKind::Array(_) = o.kind() {
+            check_array_length(o.array_len() as f64)?;
             return o.array_values().iter().map(|v| num(v).map(to_uint8)).collect();
         }
         let data = get_str(o, "data")?;
@@ -1163,11 +1167,12 @@ fn bytes_from(value: &Value, second: &Value, _third: &Value) -> JsResult<Vec<u8>
             && t.to_rust() == "Buffer"
             && d.is_array()
         {
+            check_array_length(d.array_len() as f64)?;
             return d.array_values().iter().map(|v| num(v).map(to_uint8)).collect();
         }
         if let Value::Number(length) = get_str(o, "length")? {
             let n = if length.is_finite() && length > 0.0 { length.trunc() as usize } else { 0 };
-            crate::interp::limits::check_array_length(n as f64)?;
+            check_array_length(n as f64)?;
             let mut out = Vec::with_capacity(n);
             for i in 0..n {
                 out.push(to_uint8(num(&get_str(o, &i.to_string())?)?));
@@ -1183,6 +1188,38 @@ fn bytes_from(value: &Value, second: &Value, _third: &Value) -> JsResult<Vec<u8>
         ),
         Some("ERR_INVALID_ARG_TYPE"),
     ))
+}
+
+/// A Buffer made by `Buffer(...)`, `new Buffer(...)` or `Buffer.from(...)` with prototype `into` (2.4.5): over an
+/// ArrayBuffer, a view on its memory, as in Node; from anything else, a copy.
+fn make(into: Obj, args: &[Value]) -> JsResult<Value> {
+    let source = arg(args, 0);
+    let Value::Object(buffer) = &source else {
+        return bytes_from(&source, &arg(args, 1), &arg(args, 2)).map(|b| buffer_object(into, b));
+    };
+    let Some(memory) = buffer.array_buffer() else {
+        return bytes_from(&source, &arg(args, 1), &arg(args, 2)).map(|b| buffer_object(into, b));
+    };
+    let available = memory.borrow().len() as f64;
+    // `Math.trunc(Number(x)) || 0`: NaN and -0 are 0.
+    let integer = |value: &Value| -> JsResult<f64> {
+        let n = num(value)?.trunc();
+        Ok(if n.is_nan() || n == 0.0 { 0.0 } else { n })
+    };
+    let offset = if arg(args, 1).is_undefined() { 0.0 } else { integer(&arg(args, 1))? };
+    if offset < 0.0 || offset > available {
+        return Err(fail(ErrorType::RangeError, "\"offset\" is outside of buffer bounds", Some("ERR_BUFFER_OUT_OF_BOUNDS")));
+    }
+    let length = if arg(args, 2).is_undefined() { available - offset } else { integer(&arg(args, 2))? };
+    if length < 0.0 || offset + length > available {
+        return Err(fail(ErrorType::RangeError, "\"length\" is outside of buffer bounds", Some("ERR_BUFFER_OUT_OF_BOUNDS")));
+    }
+    let view = BytesData { node: true, ..BytesData::over(buffer, offset as usize, length as usize).expect("an ArrayBuffer") };
+    Ok(Value::Object(Obj::new(Some(into), ObjKind::Bytes(view))))
+}
+
+fn buffer_object(into: Obj, bytes: Vec<u8>) -> Value {
+    Value::Object(Obj::new(Some(into), ObjKind::Bytes(BytesData::node(bytes))))
 }
 
 /// `Buffer.copyBytesFrom(view, offset, length)`: Node's checks on the offset and length, then a copy of that part.
@@ -1220,14 +1257,14 @@ fn js_min(a: f64, b: f64) -> f64 {
 /// `size`: a non-negative integer length.
 fn size(value: &Value) -> JsResult<usize> {
     let length = num(value)?;
-    if !(length.is_finite() && length.fract() == 0.0) || length < 0.0 {
+    // 2.4.5: like any built-in, a Buffer may not be longer than MAX_ARRAY_LENGTH.
+    if !(length.is_finite() && length.fract() == 0.0) || length < 0.0 || length > crate::interp::limits::MAX_ARRAY_LENGTH as f64 {
         return Err(fail(
             ErrorType::RangeError,
             format!("The argument 'size' is invalid. Received {}", coerce_to_string(value).to_rust()),
             Some("ERR_OUT_OF_RANGE"),
         ));
     }
-    crate::interp::limits::check_array_length(length)?;
     Ok(length as usize)
 }
 
@@ -1248,14 +1285,9 @@ pub fn buffer_global(rt: &Rt) -> Value {
         "Buffer",
         2,
         NativeFn {
-            call: Rc::new(|rt, _, _, args| {
-                result(bytes_from(&arg(&args, 0), &arg(&args, 1), &arg(&args, 2)).map(|b| buffer_value(rt, b)))
-            }),
+            call: Rc::new(|rt, _, _, args| NResult::from(make(rt.builtins.buffer.clone(), &args))),
             construct: Some(Rc::new(move |_, _, args, new_target| {
-                let into = prototype_from(&new_target, &construct_proto);
-                result(bytes_from(&arg(&args, 0), &arg(&args, 1), &arg(&args, 2)).map(|b| {
-                    Value::Object(Obj::new(Some(into), ObjKind::Bytes(BytesData::node(b))))
-                }))
+                NResult::from(make(prototype_from(&new_target, &construct_proto), &args))
             })),
             callback: true,
         },
@@ -1286,9 +1318,7 @@ pub fn buffer_global(rt: &Rt) -> Value {
                 };
                 result(copy_bytes_from(&bytes, &arg(&args, 1), &arg(&args, 2)).map(|b| buffer_value(rt, b)))
             }),
-            method("from", 3, |rt, _, _, args| {
-                result(bytes_from(&arg(&args, 0), &arg(&args, 1), &arg(&args, 2)).map(|b| buffer_value(rt, b)))
-            }),
+            method("from", 3, |rt, _, _, args| NResult::from(make(rt.builtins.buffer.clone(), &args))),
             method("alloc", 3, |rt, _, _, args| {
                 let made = (|| -> JsResult<Value> {
                     let bytes = BytesData::node(vec![0; size(&arg(&args, 0))?]);
@@ -1318,9 +1348,9 @@ pub fn buffer_global(rt: &Rt) -> Value {
             }),
             method("byteLength", 2, |_, _, _, args| {
                 if let Value::Object(o) = arg(&args, 0)
-                    && let Some(b) = o.bytes()
+                    && let Some(b) = o.binary_bytes()
                 {
-                    return NResult::ok(Value::Number(b.length as f64));
+                    return NResult::ok(Value::Number(b.len() as f64));
                 }
                 let text = coerce_to_string(&arg(&args, 0));
                 // 2.4.3: an unknown or empty encoding counts as UTF-8, as Node and Bun count it.
@@ -1339,6 +1369,7 @@ pub fn buffer_global(rt: &Rt) -> Value {
                             )));
                         }
                     };
+                    crate::interp::limits::check_array_length(items.len() as f64)?;
                     let mut parts = Vec::with_capacity(items.len());
                     for item in &items {
                         match item {
@@ -1355,6 +1386,8 @@ pub fn buffer_global(rt: &Rt) -> Value {
                         Value::Undefined => parts.iter().map(Vec::len).sum(),
                         n => size(&n)?,
                     };
+                    // The same Buffer listed many times would otherwise join into one far past the limit.
+                    crate::interp::limits::check_array_length(total as f64)?;
                     let mut joined: Vec<u8> = parts.concat();
                     joined.resize(total, 0);
                     Ok(buffer_value(rt, joined))
@@ -1396,12 +1429,7 @@ pub fn buffer_global(rt: &Rt) -> Value {
                 };
                 let start = clamp(&arg(&args, 0), 0.0)? as usize;
                 let end = clamp(&arg(&args, 1), length)? as usize;
-                let sub = BytesData {
-                    buffer: bytes.buffer.clone(),
-                    offset: bytes.offset + start,
-                    length: end.saturating_sub(start),
-                    node: true,
-                };
+                let sub = BytesData { node: true, ..bytes.view(bytes.offset + start, end.saturating_sub(start)) };
                 Ok(Value::Object(Obj::new(Some(rt.builtins.buffer.clone()), ObjKind::Bytes(sub))))
             });
             NResult::from(made)
