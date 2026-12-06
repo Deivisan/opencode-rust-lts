@@ -328,9 +328,9 @@ impl Engine {
         let mime = oc_tools::mime::lookup(std::path::Path::new(&name));
         let (driver, absolute, shown) = (file.driver.clone(), file.absolute.clone(), text.to_string());
         let read = move |offset: u64, length: u64| {
-            let (driver, absolute, shown, info) = (driver.clone(), absolute.clone(), shown.clone(), info.clone());
+            let (driver, absolute, shown, info) = (driver.clone(), absolute.clone(), shown.clone(), info);
             let stream = oc_machine::files::read_ahead(offset, length, None, move |offset, length| {
-                let (driver, absolute, shown, info) = (driver.clone(), absolute.clone(), shown.clone(), info.clone());
+                let (driver, absolute, shown, info) = (driver.clone(), absolute.clone(), shown.clone(), info);
                 async move {
                     let deadline = tokio::time::Instant::now() + RESUME_FOR;
                     let (now, bytes) = loop {

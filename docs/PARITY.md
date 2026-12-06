@@ -967,3 +967,11 @@ isolated global config therefore has an `opencode.jsonc` (a file no scenario wri
 `lmstudio`, `ollama` and `vllm` to the dead port `127.0.0.1:9`, and the `local` scenarios configure their own mock
 servers on top. (The configured providers are `enabled`, so every scenario's provider, model and integration lists now
 include LM Studio's models.dev models and `ollama`/`vllm` entries, the same on both sides.)
+
+Machines (S15) are not compared side by side. Upstream's home side opens an iroh endpoint, which reaches public
+relays over UDP, as soon as `machines` is on, so neither upstream's binary, its code nor its tests are run with the
+flag on, and ocd is run with it on only by its own Rust tests. Machines were checked against upstream's source, its
+tests (ported as Rust tests) and its pinned fixtures: `noise-xx-vectors.json` and `link-v1-transcript.json`
+reproduce byte for byte, and the driver's messages match `machine-v3.json`. Every worker in those tests is a
+stand-in written in Rust that speaks the link protocol on 127.0.0.1; no public host, model provider or local model
+server is reached.

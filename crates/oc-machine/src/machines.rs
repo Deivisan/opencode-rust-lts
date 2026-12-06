@@ -87,11 +87,8 @@ pub struct Machines {
 impl Machines {
     /// Known names are read once per process.
     pub fn new(db: Database, identity: Arc<Identity>) -> anyhow::Result<Arc<Machines>> {
-        let rows: Vec<(String, Option<String>)> = db.with(|c| {
-            let mut statement = c.prepare("SELECT id, key FROM machine")?;
-            let rows = statement.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?.collect();
-            rows
-        })?;
+        let rows: Vec<(String, Option<String>)> =
+            db.with(|c| c.prepare("SELECT id, key FROM machine")?.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?.collect())?;
         let instances = rows.iter().map(|(id, _)| (id.clone(), Machine::new(id.clone()))).collect();
         let keys = rows.into_iter().filter_map(|(id, key)| key.map(|k| (id, k))).collect();
         Ok(Arc::new(Machines { db, identity, inner: Mutex::new(Inner { instances, keys }), lock: tokio::sync::Mutex::new(()) }))

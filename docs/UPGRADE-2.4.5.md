@@ -423,3 +423,25 @@ Filled in as batches land.
   see docs/PARITY.md (S13). Nothing is changed outside `oc-tui`. Left: Shift+Enter was not compared in the pty (it
   needs the kitty keyboard protocol there); "Jump to latest" after centring a match in a transcript longer than the
   window (upstream keeps it while the navigated message is set; ocd shows it only when scrolled up or with slack).
+- **S15 (part)**: machines over HTTP and WebSocket, behind the `machines` flag in the server's base configuration
+  (off in a release build, and everything below answers as before while it is off). Done: the home's Ed25519 key
+  (`<state>/machine/home-key`, a raw 32-byte seed written 0600 and refused when others can read it), `ocjoin_` join
+  strings with URL reach, one-time invites (`machine.invite:<id>` in `kv`, the SHA-256 of the secret, five minutes),
+  the link (Noise_XX_25519_AESGCM_SHA256 with the `opencode-link-v1` prologue and labels, 10 s deadline, frames of at
+  most 65,535 bytes with rekeying every 2^20 messages, protocol 3 with `hello-refused` for 2 and 4), the WebSocket
+  endpoint (auth skipped only for a raw-path upgrade with the flag on, 32 handshakes at once, then 503; pings every
+  30 s; every close 1008), the machines service (add, remove closing the link, list, invite, join, update), the
+  driver (file calls, processes with output that resumes after a reconnect without a gap, stdin in 64 KiB chunks,
+  kill and release, update with its 30 s deadline, the `output-file` capability), the routes `machine.list`,
+  `machine.add`, `machine.remove`, `machine.update` with upstream's error mapping, and `machine.file.ticket`,
+  `machine.file.read` (a one-byte probe, then reads ahead in ranges, resumed for 15 s after a lost link, cut short if
+  the file changed) and `machine.file.list` (symlinks followed by a zero-byte read, directories first). A `wrk_…` path
+  names a workspace: one this server does not know is a 404, one it knows is a 503, since ocd registers no workspace
+  provider. The pinned link transcript and the published Noise vectors reproduce byte for byte, and the v3 messages
+  match upstream's `machine-v3.json`. Tested against a stand-in worker written in Rust that speaks the link protocol
+  on 127.0.0.1 (crates/oc-machine `worker` feature): `oc-machine` tests identity, noise, link, driver and path;
+  `oc-backend` tests/machines.rs. Left: the environment layer, so the file and shell tools can act on a machine;
+  `/api/shell` with a machine cwd; the `cd` and `machine` tools and machine instructions; copy/move between this
+  server and a machine. Still excluded: iroh (QUIC/UDP), peer links between two machines and port forwards, worker
+  pull mode, the worker's self-update. New crates: `x25519-dalek` 2.0.1 (BSD-3-Clause) with `curve25519-dalek` 4.1.3,
+  `curve25519-dalek-derive`, `fiat-crypto` and `zeroize_derive`.

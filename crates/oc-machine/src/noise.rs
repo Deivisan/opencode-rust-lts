@@ -318,7 +318,7 @@ impl Handshake {
     }
 
     fn turn(&self, writing: bool) -> bool {
-        !self.failed && self.step < PATTERN.len() && (self.step % 2 == 0) == (self.initiator == writing)
+        !self.failed && self.step < PATTERN.len() && self.step.is_multiple_of(2) == (self.initiator == writing)
     }
 
     fn guard<A>(&mut self, result: Result<A, Failure>) -> Result<A, Failure> {

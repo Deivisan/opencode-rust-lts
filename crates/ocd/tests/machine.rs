@@ -186,10 +186,11 @@ fn the_commands_refuse_a_server_that_does_not_keep_running() {
     assert!(stderr.starts_with("Could not reach server at http://127.0.0.1:9: "), "{stderr}");
 }
 
-/// `ocd serve` answers the machine routes as a 2.4.1 release build with the `machines` flag off, and so does it when
-/// the flag is on (ocd has no machines), so `ocd machine` always says they are disabled there.
+/// `ocd serve` answers the machine routes as a release build with the `machines` flag off, so `ocd machine` says they
+/// are disabled there; with the flag on (2.4.5's home side over HTTP) it lists, adds and removes machines. Nothing
+/// links: the server listens on loopback only.
 #[test]
-fn ocd_servers_have_machines_disabled_even_with_the_flag_on() {
+fn ocd_servers_have_machines_only_with_the_flag_on() {
     for flags in [None, Some("machines"), Some("all")] {
         let env = common::Env::new();
         let mut serve = env.command(&["serve", "--port", "0"]);
@@ -217,8 +218,15 @@ fn ocd_servers_have_machines_disabled_even_with_the_flag_on() {
             .collect();
         let _ = child.kill();
         let _ = child.wait();
-        for output in outputs {
-            assert_eq!(output, failed(DISABLED), "{flags:?}");
+        if flags.is_none() {
+            for output in outputs {
+                assert_eq!(output, failed(DISABLED), "{flags:?}");
+            }
+            continue;
         }
+        assert_eq!(outputs[0], (Some(0), "No machines added.\n".to_string(), String::new()), "{flags:?}");
+        assert_eq!(outputs[1].0, Some(0), "{flags:?} {outputs:?}");
+        assert!(outputs[1].1.contains("ocjoin_"), "{flags:?} {outputs:?}");
+        assert_eq!(outputs[2].0, Some(0), "{flags:?} {outputs:?}");
     }
 }

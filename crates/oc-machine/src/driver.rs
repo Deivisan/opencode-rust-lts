@@ -137,6 +137,7 @@ pub fn rules(os: Option<&str>, shell: Option<&str>) -> Rules {
 
 /// A machine's connection now.
 #[derive(Debug, Clone, PartialEq)]
+#[allow(clippy::large_enum_variant)]
 pub enum Status {
     Offline(Offline),
     Connected { hello: Hello, connection: Option<Value> },
