@@ -139,7 +139,7 @@ impl Settlement {
     /// Runs inside the terminal event's `BEGIN IMMEDIATE` commit: SQL on that connection only.
     pub fn commit(&self, c: &Connection) -> anyhow::Result<()> {
         *self.post.lock() = PostCommit::None;
-        crate::session::Sessions::release(c, &self.session_id)?;
+        crate::session::Sessions::release_through(c, &self.session_id, self.period.map(|p| p.started_seq))?;
         if !self.reports {
             return Ok(());
         }

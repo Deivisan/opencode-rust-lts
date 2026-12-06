@@ -57,8 +57,8 @@ responses always match `openapi.json` key order and shapes (a mismatch is a defe
   plugins either; `model.*`, `provider.list`, `websearch.query` and `experimental.generate.*` still wait up to 5 s.
 * **session**: `list` (directory/project+subpath/search/parentID/anchor paging), `create`, `get`,
   `remove`, `update` (title/metadata/permissions; empty title → `runner.generate_title`), `fork`,
-  `switchAgent`, `switchModel`, `move` (destination checks, move inbox item / direct move when the
-  source is gone), `prompt`, `command`, `experimental.session.skill`, `synthetic`, `compact` (both without
+  `switchAgent`, `switchModel`, `move` (destination checks; an idle session, or one whose source is
+  gone, moves at once and closes its model transport, while an active execution takes a move inbox item; 2.4.5), `prompt`, `command`, `experimental.session.skill`, `synthetic`, `compact` (both without
   booting the session's location since 2.2.7: their admission events carry no location, and the execution of a
   session whose directory is gone fails with `Directory not found: <dir>`),
   `experimental.session.wait`, `revert.stage/clear/commit`, `context`, `diff`, `inbox.list/cancel/
@@ -135,8 +135,10 @@ responses always match `openapi.json` key order and shapes (a mismatch is a defe
   `{kind:"integration_policy", message:"<statement message>: connecting <id> is not allowed"}` before any 404;
   `credential.create` checks it against the global config directory's location. Statements are every config
   statement of the location, whether or not `opencode.config.policy` runs.
-* **session delete** cancels the session's running jobs (`Jobs::cancel_session`) and deletes their `job` rows after
-  the session goes idle, before its transport closes and its children are removed.
+* **session delete** stops the session's execution as the user's stop, cancels its running jobs
+  (`Jobs::cancel_session`) and deletes their `job` rows after the session goes idle, before its transport closes and
+  its children are removed. A delete, or a move to another location, cancels the session's pending forms and rejects
+  its pending permission requests (2.4.5).
 * **media**: `experimental.media.get` serves `blob` rows some message still references
   (`oc_storage::stored::read_blob`); `media:` prompt attachments re-admit stored bytes. With
   `X-OpenCode-Capabilities: experimental-media-uri`, `session.message.list`, `session.message.get` and

@@ -49,15 +49,11 @@ async fn moves_children_with_their_parent() {
         let r = h.post(&format!("/api/session/{parent}/move"), json!({ "directory": destination })).await;
         assert_eq!(r.status, 204, "{:?}", String::from_utf8_lossy(&r.body));
 
+        // Idle sessions move directly, whether or not the source can still run (2.4.5, #68090).
         for id in [&parent, &child, &grandchild] {
-            if removed {
-                let session = h.get(&format!("/api/session/{id}")).await.json();
-                assert_eq!(session["data"]["location"]["directory"], json!(destination), "{id}");
-            } else {
-                let inbox = h.get(&format!("/api/session/{id}/inbox")).await.json();
-                assert_eq!(inbox["data"][0]["type"], "move", "{id}: {inbox}");
-                assert_eq!(inbox["data"][0]["payload"]["location"]["directory"], json!(destination));
-            }
+            let session = h.get(&format!("/api/session/{id}")).await.json();
+            assert_eq!(session["data"]["location"]["directory"], json!(destination), "{id}");
+            assert_eq!(h.get(&format!("/api/session/{id}/inbox")).await.json()["data"], json!([]), "{id}");
         }
         let session = h.get(&format!("/api/session/{elsewhere}")).await.json();
         assert_eq!(session["data"]["location"]["directory"], json!(other.display().to_string()));

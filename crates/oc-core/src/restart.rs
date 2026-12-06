@@ -75,7 +75,7 @@ impl Engine {
             self.app.bus.commit_with(
                 vec![SessionEvent::ExecutionFailed { session_id: session.clone(), error: SessionError::new("aborted", RESUME_EXHAUSTED) }
                     .into()],
-                |c, _, _| Ok(crate::session::Sessions::release(c, &session)?),
+                |c, _, seq| Ok(crate::session::Sessions::release_through(c, &session, Some(seq))?),
             )?;
             return Ok(false);
         }
@@ -353,7 +353,7 @@ impl Engine {
         let JobRecovery::Subagent { parent_session_id, child_session_id, .. } = recovery else { return };
         let Some(notice) = subagent_notice(status, output, error, Some(bg_nid.to_string()), recovery) else { return };
         match notices.synthetic(&self.app, notice).await {
-            Ok(()) => self.app.jobs.complete_background(bg_nid),
+            Ok(()) => self.app.jobs.complete_background_waking(bg_nid, Some(parent_session_id)),
             Err(Admission::NotFound(_)) => self.app.jobs.complete_background(bg_nid),
             Err(Admission::PromptConflict(_)) => tracing::warn!(
                 notificationID = bg_nid,
@@ -433,7 +433,15 @@ impl Engine {
         // Early notices wait for recovery's accounting, including sessions that exhaust their budget.
         let suspended: HashSet<String> =
             self.list_suspended()?.into_iter().chain(children.iter().cloned()).filter(|s| !active.contains(s)).collect();
-        let notices = Notices { suspended: Mutex::new(suspended), wakes: Mutex::new(Vec::new()) };
+        // Parents whose delivered reports were acknowledged before a restart let them run (#63416).
+        let marked: Vec<String> = self
+            .app
+            .db
+            .with(crate::inbox::marked_wakes)?
+            .into_iter()
+            .filter(|id| !suspended.contains(id))
+            .collect();
+        let notices = Notices { suspended: Mutex::new(suspended), wakes: Mutex::new(marked) };
         let result = self.sweep(&pending, &children, &notices).await;
         // Deferred wakes go out even when the sweep failed part way.
         let wakes = std::mem::take(&mut *notices.wakes.lock());
@@ -489,13 +497,14 @@ impl Engine {
         for id in direct {
             notices.suspended.lock().remove(&id);
             let c = coordinator.clone();
+            // It continues the turn the restart interrupted: queued prompts wait for that turn to end (#67880).
             tokio::spawn(async move {
-                c.run(&id).await;
+                c.run_continued(&id).await;
             });
         }
         // Start children only now: their reports wake parents, whose restart budget must already be charged.
         for bg in resumable {
-            crate::job::start_subagent(&self.app, bg.recovery.clone(), Some(bg.notification_id.clone()));
+            crate::job::start_subagent(&self.app, bg.recovery.clone(), Some(bg.notification_id.clone()), true);
             if let JobRecovery::Subagent { child_session_id, .. } = &bg.recovery {
                 notices.suspended.lock().remove(child_session_id);
             }

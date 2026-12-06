@@ -820,7 +820,8 @@ impl Engine {
         // `modelTools` (`tool/model-policy.ts`, 2.4.1): the tools the session's model doesn't get leave the request's
         // snapshot, so they are neither offered, counted nor run. The policy reads the model the session selected,
         // before a hook routes it (Copilot Auto keeps `edit` and `write` whatever model it picks).
-        let selected = crate::models::selected_model(&catalog, session_model.as_ref(), config_model.as_ref())
+        let fallbacks = crate::models::Fallbacks::of(&self.app.db, &sel.session.id);
+        let selected = crate::models::selected_model(&catalog, session_model.as_ref(), config_model.as_ref(), &fallbacks)
             .and_then(|r| catalog.model(&r.provider_id, &r.id).cloned());
         let policy = selected.as_ref().unwrap_or(&resolved.model);
         let hidden = model_hidden_tools(policy, websearch_disabled);
@@ -1042,15 +1043,32 @@ impl Engine {
 
     /// `drain`: `Effect.fn("SessionRunner.drain", { root: true })`, so each drain is one turn under a trace of its
     /// own, whatever woke it (`oc_util::trace::root`); the work it forks keeps that trace.
-    pub async fn drain(self: &Arc<Self>, session_id: &str, force: bool, promotable: Scope, cancel: CancellationToken) -> Result<(), DrainError> {
+    ///
+    /// `continued` (`{_tag: "Continue", step: 1}`, #67880): the drain enters inside a turn a restart interrupted, so
+    /// it promotes steers only and a prompt queued meanwhile waits for the turn's idle boundary.
+    pub async fn drain(
+        self: &Arc<Self>,
+        session_id: &str,
+        force: bool,
+        promotable: Scope,
+        continued: bool,
+        cancel: CancellationToken,
+    ) -> Result<(), DrainError> {
         // Boxed: the turn's future is large and is not built on the execution task's stack.
-        oc_util::trace::root(Box::pin(self.drain_turn(session_id, force, promotable, cancel))).await
+        oc_util::trace::root(Box::pin(self.drain_turn(session_id, force, promotable, continued, cancel))).await
     }
 
-    async fn drain_turn(self: &Arc<Self>, session_id: &str, mut force: bool, promotable: Scope, cancel: CancellationToken) -> Result<(), DrainError> {
+    async fn drain_turn(
+        self: &Arc<Self>,
+        session_id: &str,
+        mut force: bool,
+        promotable: Scope,
+        continued: bool,
+        cancel: CancellationToken,
+    ) -> Result<(), DrainError> {
         let bus = &self.app.bus;
         let locks = &self.app.sessions.locks;
-        let mut continuing = false;
+        let mut continuing = continued;
         let mut step: u32 = 1;
         let mut entering = true;
         // Whether a step ran in this drain: only drains that ran the model reach the idle hook.
@@ -1090,15 +1108,21 @@ impl Engine {
                         } else if n.kind == "move" {
                             self.app.model_transport.close(session_id);
                             let p = &n.payload;
+                            let from = self.app.sessions.get(session_id).ok().map(|s| s.location);
+                            let to: oc_schema::types::LocationRef = serde_json::from_value(p["location"].clone())?;
                             bus.commit(vec![
                                 Durable1::from(SessionEvent::InboxDelivered { session_id: session_id.into(), inbox_id: n.id.clone() }),
                                 Durable1::from(SessionEvent::Moved {
                                     session_id: session_id.into(),
-                                    location: serde_json::from_value(p["location"].clone())?,
+                                    location: to.clone(),
                                     project_id: p["projectID"].as_str().unwrap_or_default().into(),
                                     subpath: p["subpath"].as_str().map(str::to_string),
                                 }),
                             ])?;
+                            // What the session left behind in its source location is settled there (#68080).
+                            if let Some(from) = from {
+                                self.app.settle_moved(session_id, &from, &to);
+                            }
                         }
                     }
                     next
@@ -1327,6 +1351,17 @@ impl Engine {
                     let key = session_id.clone();
                     Some(Arc::new(move || app.coordinator.get().and_then(|c| c.interruption(&key))))
                 },
+                stop_reason: {
+                    let app = self.app.clone();
+                    let key = session_id.clone();
+                    let stop: step::StopReason = Arc::new(move || {
+                        let (app, key) = (app.clone(), key.clone());
+                        Box::pin(async move {
+                            app.stop_execution(&key, crate::coordinator::Reason::User).await;
+                        })
+                    });
+                    Some(stop)
+                },
                 recover_overflow: {
                     let this = self.clone();
                     let loaded_ref = &loaded;
@@ -1354,6 +1389,14 @@ impl Engine {
                 }
                 Ok(Outcome::Retry { error, decision, fresh_assistant }) => {
                     crate::retry::wait(&self.app.bus, &session_id, &assistant, decision, error, &cancel).await?;
+                    // Stopped while waiting, an assistant the retry would have reused has no terminal yet; a shutdown
+                    // leaves it for the resumed turn (#68113).
+                    if cancel.is_cancelled()
+                        && !fresh_assistant
+                        && self.app.coordinator.get().and_then(|c| c.interruption(&session_id)) != Some(crate::coordinator::Reason::Shutdown)
+                    {
+                        self.app.bus.commit_one(settle_assistant(&session_id, &assistant))?;
+                    }
                     // A failure after output started keeps that message; the retry streams into a new one and history
                     // replays the failed one cut at its last local call that ran (no continuation prompt since 2.3.0).
                     if fresh_assistant {
@@ -1441,8 +1484,16 @@ fn settle_stale(bus: &Bus, session: &str) -> anyhow::Result<()> {
             }
         }
     }
-    for (_, m) in &msgs {
+    // `SessionHistory.incompleteAssistants`: the assistants since the latest completed compaction that never
+    // published a terminal.
+    let since = msgs
+        .iter()
+        .filter(|(_, m)| matches!(m, Message::Compaction(c) if matches!(c.status, CompactionStatus::Completed { .. })))
+        .map(|(seq, _)| *seq)
+        .max();
+    for (seq, m) in &msgs {
         let Message::Assistant(a) = m else { continue };
+        let orphan = a.time.completed.is_none() && since.is_none_or(|since| *seq >= since);
         for item in &a.content {
             let oc_schema::message::AssistantContent::Tool { id, name, executed, state, .. } = item else { continue };
             let metadata = match state {
@@ -1468,8 +1519,28 @@ fn settle_stale(bus: &Bus, session: &str) -> anyhow::Result<()> {
                 native: None,
             })?;
         }
+        // `settleAssistant` (2.4.5, #68113): its row must not stay open.
+        if orphan {
+            bus.commit_one(settle_assistant(session, &a.id))?;
+        }
     }
     Ok(())
+}
+
+/// `settleAssistant`: the terminal of an assistant whose step never published one (`Step interrupted`).
+fn settle_assistant(session: &str, assistant: &str) -> SessionEvent {
+    SessionEvent::StepFailed {
+        session_id: session.into(),
+        assistant_message_id: assistant.into(),
+        error: SessionError::new("aborted", "Step interrupted"),
+        finish: None,
+        raw_finish: None,
+        native: None,
+        cost: None,
+        tokens: None,
+        snapshot: None,
+        files: None,
+    }
 }
 
 /// What an automation's work needs from a location (`automation.ts` runs it under `instances.provide` or
@@ -2180,8 +2251,8 @@ impl Driver for ExecutionDriver {
         }
     }
 
-    async fn drain(&self, key: &str, force: bool, scope: Scope, cancel: CancellationToken) -> Result<(), DrainError> {
-        let r = self.engine.drain(key, force, scope, cancel).await;
+    async fn drain(&self, key: &str, force: bool, scope: Scope, continued: bool, cancel: CancellationToken) -> Result<(), DrainError> {
+        let r = self.engine.drain(key, force, scope, continued, cancel).await;
         if let Err(DrainError::Failed(e)) = &r {
             tracing::error!(sessionID = key, error = %e, "Failed to drain Session");
         }

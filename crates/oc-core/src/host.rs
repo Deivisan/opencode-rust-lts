@@ -254,9 +254,7 @@ impl ToolHost for CoreHost {
     }
 
     async fn session_interrupt(&self, session_id: &str) -> Result<(), String> {
-        if let Some(c) = self.app.coordinator.get() {
-            c.interrupt(session_id, Some(crate::coordinator::Reason::User), false).await;
-        }
+        self.app.stop_execution(session_id, crate::coordinator::Reason::User).await;
         Ok(())
     }
 
@@ -310,7 +308,7 @@ impl ToolHost for CoreHost {
         if !matches!(recovery, JobRecovery::Subagent { .. }) {
             return Err("not a subagent".into());
         }
-        crate::job::start_subagent(&self.app, recovery, None);
+        crate::job::start_subagent(&self.app, recovery, None, false);
         Ok(())
     }
 

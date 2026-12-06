@@ -543,9 +543,33 @@ async fn session_move() {
     assert_eq!(r.json()["message"], json!(format!("Directory does not exist: {}", missing.display())));
     let r = h.post(&format!("/api/session/{id}/move"), json!({"directory": other.display().to_string()})).await;
     assert_eq!(r.status, 204, "{:?}", String::from_utf8_lossy(&r.body));
-    let inbox = h.get(&format!("/api/session/{id}/inbox")).await.json();
-    assert_eq!(inbox["data"][0]["type"], "move");
-    assert_eq!(inbox["data"][0]["payload"]["location"]["directory"], json!(other.display().to_string()));
+    // An idle session applies the move directly; only an active execution takes it from the inbox (2.4.5, #68090).
+    let session = h.get(&format!("/api/session/{id}")).await.json();
+    assert_eq!(session["data"]["location"]["directory"], json!(other.display().to_string()));
+    assert_eq!(h.get(&format!("/api/session/{id}/inbox")).await.json()["data"], json!([]));
+}
+
+/// A coordinator whose executions run until they are stopped, standing in for the runner.
+fn hold_executions(h: &Harness) {
+    use oc_core::coordinator::{Coordinator, DrainError, Driver, Exit, Reason};
+    struct Hold;
+    #[async_trait::async_trait]
+    impl Driver for Hold {
+        async fn started(&self, _: &str) {}
+        async fn drain(
+            &self,
+            _: &str,
+            _: bool,
+            _: oc_core::inbox::Scope,
+            _: bool,
+            cancel: tokio_util::sync::CancellationToken,
+        ) -> Result<(), DrainError> {
+            cancel.cancelled().await;
+            Err(DrainError::Interrupted)
+        }
+        async fn settled(&self, _: &str, _: &Exit, _: Option<Reason>) {}
+    }
+    assert!(h.app.coordinator.set(Coordinator::new(std::sync::Arc::new(Hold))).is_ok());
 }
 
 /// The `opencode.session_move` tool moves sessions through the same `Session.move` (steer delivery, #62204).
@@ -556,6 +580,19 @@ async fn session_mover_for_tools() {
     let other = h.cwd.parent().unwrap().join("moved-by-tool");
     std::fs::create_dir_all(&other).unwrap();
     let mover = h.engine.app.session_mover.get().expect("the server installs the session mover").clone();
+    // The tool moves its own session, which is running: only an active execution takes the move from the inbox
+    // (an idle one moves directly, 2.4.5, #68090).
+    hold_executions(&h);
+    let app = h.app.clone();
+    let running = id.clone();
+    tokio::spawn(async move { app.coordinator().run(&running).await });
+    tokio::time::timeout(std::time::Duration::from_secs(10), async {
+        while !h.app.coordinator().is_active(&id) {
+            tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+        }
+    })
+    .await
+    .expect("the execution starts");
     let missing = oc_git::paths::resolve(&h.cwd, "/definitely/missing");
     let error = mover(id.clone(), missing.display().to_string()).await.unwrap_err();
     assert_eq!(error, format!("Directory does not exist: {}", missing.display()));

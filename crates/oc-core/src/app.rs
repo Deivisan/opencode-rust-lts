@@ -138,6 +138,10 @@ impl PermissionContext for PermCtx {
             }
         }
     }
+
+    fn publish_at(&self, kind: &str, data: Value, location: Option<oc_schema::types::LocationRef>) {
+        self.bus.publish(kind, data, location);
+    }
 }
 
 impl App {
@@ -200,5 +204,36 @@ impl App {
 
     pub fn coordinator(&self) -> &Coordinator {
         self.coordinator.get().expect("coordinator installed")
+    }
+
+    /// `SessionExecution.stop` (2.4.5, #63416, #68079): stops a running execution as `reason`, retiring the session's
+    /// restart wakes with it; notices admitted afterwards get fresh ones. False when nothing runs or the execution is
+    /// already being stopped.
+    pub async fn stop_execution(&self, session_id: &str, reason: crate::coordinator::Reason) -> bool {
+        let Some(c) = self.coordinator.get() else { return false };
+        if !c.is_active(session_id) || c.interruption(session_id).is_some() {
+            return false;
+        }
+        if let Err(error) = self.db.with(|conn| crate::inbox::retire_wakes(conn, session_id, None)) {
+            tracing::error!(sessionID = session_id, %error, "failed to retire session wakes");
+        }
+        c.interrupt(session_id, Some(reason), false).await
+    }
+
+    /// `InteractionSettlement.settle` (2.4.5, #68080): cancels the session's pending forms and rejects its pending
+    /// permission requests, as a location's close does, when the session is deleted or moves away from `location`.
+    pub fn settle_interactions(&self, session_id: &str, location: Option<oc_schema::types::LocationRef>) {
+        self.forms.cancel_where(|s| s == session_id);
+        self.permissions.reject_session(session_id, location);
+    }
+
+    /// After `session.moved`: the source location settles what the session left behind there, unless the move
+    /// stayed in that location (`LocationLifecycle`'s `session.moved` subscriber).
+    pub fn settle_moved(&self, session_id: &str, from: &oc_schema::types::LocationRef, to: &oc_schema::types::LocationRef) {
+        let same = crate::location::canonical_directory(&from.directory) == crate::location::canonical_directory(&to.directory)
+            && from.workspace_id == to.workspace_id;
+        if !same {
+            self.settle_interactions(session_id, Some(from.clone()));
+        }
     }
 }

@@ -102,6 +102,18 @@ async fn runs_do_not_stop_early() {
                 match (case, n) {
                     (None, _) => text("Title"),
                     (Some("case-panic"), _) => tool_call("read", json!({"path": "x"})),
+                    (Some("case-filter"), _) => sse(&[
+                        json!({"id":"c","choices":[{"index":0,"delta":{"role":"assistant"},"finish_reason":"content_filter"}],"usage":{"prompt_tokens":10,"completion_tokens":0,"total_tokens":10}}),
+                    ]),
+                    (Some("case-filter-text"), _) => sse(&[
+                        json!({"id":"c","choices":[{"index":0,"delta":{"role":"assistant","content":"partial"}}]}),
+                        json!({"id":"c","choices":[{"index":0,"delta":{},"finish_reason":"content_filter"}],"usage":{"prompt_tokens":10,"completion_tokens":1,"total_tokens":11}}),
+                    ]),
+                    (Some("case-defect"), _) => sse(&[
+                        json!({"id":"c","choices":[{"index":0,"delta":{"role":"assistant","tool_calls":[{"index":0,"id":"call_d","type":"function","function":{"name":"read","arguments":"{\"path\""}}]}}]}),
+                        json!({"id":"c","choices":[{"index":0,"delta":{"tool_calls":[{"index":1,"id":"call_d","type":"function","function":{"name":"read","arguments":"{}"}}]}}]}),
+                        json!({"id":"c","choices":[{"index":0,"delta":{},"finish_reason":"tool_calls"}],"usage":{"prompt_tokens":10,"completion_tokens":5,"total_tokens":15}}),
+                    ]),
                     (Some("case-order"), _) => sse(&[
                         json!({"id":"c","choices":[{"index":0,"delta":{"role":"assistant","tool_calls":[{"index":0,"id":"call_x","type":"function","function":{"name":"nonexistent_tool","arguments":"{}"}}]}}]}),
                         json!({"id":"c","choices":[{"index":0,"delta":{"role":"assistant","tool_calls":[{"index":1,"id":"call_y","type":"function","function":{"name":"read","arguments":"{}"}}]}}]}),
@@ -186,6 +198,7 @@ async fn runs_do_not_stop_early() {
         cancel: CancellationToken::new(),
         location_closed: Arc::new(|| false),
         interruption: None,
+        stop_reason: None,
         retry_hook: None,
         http_hook: None,
         web_socket: None,
@@ -286,6 +299,7 @@ async fn runs_do_not_stop_early() {
         cancel: CancellationToken::new(),
         location_closed: Arc::new(|| false),
         interruption: None,
+        stop_reason: None,
         retry_hook: None,
         http_hook: None,
         web_socket: None,
@@ -323,6 +337,133 @@ async fn runs_do_not_stop_early() {
     settled.sort();
     assert_eq!(settled, ["session.tool.failed call_x", "session.tool.success call_y"], "{order:#?}");
     assert_eq!(order.last().map(String::as_str), Some("session.step.ended"));
+
+    // 5. A content-filter finish goes through the retry policy and hooks as a `ContentPolicyError` (2.4.5, #67757):
+    //    a hook can retry it, on the same message before output started and into a fresh one after; unretried, the
+    //    step fails with the filter's own error.
+    for (case, hook_retries) in [("case-filter", true), ("case-filter", false), ("case-filter-text", true)] {
+        let s = session(case).await;
+        cases.lock().insert(s.id.clone(), case);
+        let selected = engine.select(&s.id).await.unwrap();
+        oc_core::instruction_state::prepare(&app.bus, &selected.sources, &s.id).unwrap();
+        let loaded = engine.load(selected).await.unwrap();
+        let (request, _) = engine.request(&loaded, false);
+        let mut policy = oc_core::retry::Policy::default();
+        let asked: Arc<Mutex<Vec<(String, serde_json::Value)>>> = Arc::default();
+        let record = asked.clone();
+        let hook: step::RetryHook = Arc::new(move |error, _attempt, proposed| {
+            record.lock().push((error.kind.clone(), proposed));
+            Box::pin(async move { if hook_retries { json!({"retry": true, "delay": 0}) } else { json!({"retry": false}) } })
+        });
+        let outcome = step::attempt(step::Input {
+            bus: app.bus.clone(),
+            client: engine.client.clone(),
+            session_id: s.id.clone(),
+            assistant_message_id: oc_schema::id::message(),
+            agent: loaded.sel.agent.id.clone(),
+            model: loaded.resolved.model_ref(),
+            provider_metadata_key: "mock".into(),
+            cost: vec![],
+            request,
+            tool_choice_none: false,
+            tools: Arc::new(PanickingTools),
+            snapshots: None,
+            recover_continuation: true,
+            retry: &mut policy,
+            cancel: CancellationToken::new(),
+            location_closed: Arc::new(|| false),
+            interruption: None,
+            stop_reason: None,
+            retry_hook: Some(hook),
+            http_hook: None,
+            web_socket: None,
+            recover_overflow: Box::new(|| Box::pin(async { false })),
+        })
+        .await;
+        let label = format!("{case} retries={hook_retries}");
+        // Not retryable on its own: the hook is offered `retry: false` and decides.
+        assert_eq!(asked.lock().clone(), [("provider.content-filter".to_string(), json!({"retry": false}))], "{label}");
+        let error = messages(&app, &s.id).iter().rev().find_map(|m| match m {
+            Message::Assistant(a) => a.error.clone(),
+            _ => None,
+        });
+        match (case, hook_retries) {
+            ("case-filter", true) => {
+                assert!(
+                    matches!(&outcome, Ok(Outcome::Retry { error, fresh_assistant: false, .. }) if error.kind == "provider.content-filter"),
+                    "{label}"
+                );
+            }
+            // Once output started, the filtered message keeps its error and the retry starts a fresh one.
+            ("case-filter-text", true) => {
+                assert!(
+                    matches!(&outcome, Ok(Outcome::Retry { error, fresh_assistant: true, .. }) if error.kind == "provider.content-filter"),
+                    "{label}"
+                );
+                assert_eq!(error.map(|e| e.kind).as_deref(), Some("provider.content-filter"), "{label}");
+            }
+            _ => {
+                // `StepFailedError` with the filter's error.
+                assert!(
+                    matches!(&outcome, Err(step::StepError::Failed(f)) if f.0.kind == "provider.content-filter"),
+                    "{label}: {:?}",
+                    outcome.as_ref().err().map(|e| e.to_string())
+                );
+                assert_eq!(error.map(|e| e.kind).as_deref(), Some("provider.content-filter"), "{label}");
+            }
+        }
+    }
+
+    // 6. Provider data the publisher rejects after output started (here a repeated tool call start once its input
+    //    began) settles the assistant with the defect before the step fails with it, and is not retried (#68075).
+    let s = session("defect").await;
+    cases.lock().insert(s.id.clone(), "case-defect");
+    let selected = engine.select(&s.id).await.unwrap();
+    oc_core::instruction_state::prepare(&app.bus, &selected.sources, &s.id).unwrap();
+    let loaded = engine.load(selected).await.unwrap();
+    let (request, _) = engine.request(&loaded, false);
+    let mut policy = oc_core::retry::Policy::default();
+    let outcome = step::attempt(step::Input {
+        bus: app.bus.clone(),
+        client: engine.client.clone(),
+        session_id: s.id.clone(),
+        assistant_message_id: oc_schema::id::message(),
+        agent: loaded.sel.agent.id.clone(),
+        model: loaded.resolved.model_ref(),
+        provider_metadata_key: "mock".into(),
+        cost: vec![],
+        request,
+        tool_choice_none: false,
+        tools: Arc::new(PanickingTools),
+        snapshots: None,
+        recover_continuation: true,
+        retry: &mut policy,
+        cancel: CancellationToken::new(),
+        location_closed: Arc::new(|| false),
+        interruption: None,
+        stop_reason: None,
+        retry_hook: None,
+        http_hook: None,
+        web_socket: None,
+        recover_overflow: Box::new(|| Box::pin(async { false })),
+    })
+    .await;
+    assert!(
+        matches!(&outcome, Err(step::StepError::Defect(e)) if e.to_string() == "Duplicate tool input start: call_d"),
+        "{:?}",
+        outcome.as_ref().err().map(|e| e.to_string())
+    );
+    let msgs = messages(&app, &s.id);
+    let assistant = msgs.iter().rev().find_map(|m| match m {
+        Message::Assistant(a) => Some(a.clone()),
+        _ => None,
+    });
+    let assistant = assistant.expect("the step's assistant");
+    assert!(assistant.time.completed.is_some());
+    let error = assistant.error.expect("settled with the defect");
+    assert_eq!((error.kind.as_str(), error.message.as_str()), ("unknown", "Duplicate tool input start: call_d"));
+    assert!(!matches!(tool_state(&msgs, "call_d"), Some(ToolState::Streaming { .. }) | Some(ToolState::Running { .. })));
+    assert_eq!(counts.lock().get("case-defect"), Some(&1));
 
     std::fs::remove_dir_all(&root).ok();
 }

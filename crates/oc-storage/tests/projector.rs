@@ -234,3 +234,172 @@ fn session_metadata_hides_the_experimental_cwd() {
     let raw: String = db.with(|c| c.query_row("SELECT metadata FROM session_v2 WHERE id = ?", [&other], |r| r.get(0))).unwrap();
     assert_eq!(serde_json::from_str::<serde_json::Value>(&raw).unwrap(), json!({ "c": 3 }));
 }
+
+fn step_started(db: &Database, sid: &str, aid: &str, created: u64) -> i64 {
+    commit(
+        db,
+        SessionEvent::StepStarted {
+            session_id: sid.into(),
+            assistant_message_id: aid.into(),
+            agent: "build".into(),
+            model: ModelRef { id: "m".into(), provider_id: "p".into(), variant: None },
+            snapshot: None,
+            started: created,
+        },
+        created,
+    )
+    .1
+}
+
+fn step_failed(sid: &str, aid: &str, error: SessionError) -> SessionEvent {
+    SessionEvent::StepFailed {
+        session_id: sid.into(),
+        assistant_message_id: aid.into(),
+        error,
+        finish: None,
+        raw_finish: None,
+        native: None,
+        cost: None,
+        tokens: None,
+        snapshot: None,
+        files: None,
+    }
+}
+
+fn assistant(db: &Database, sid: &str, aid: &str) -> oc_schema::message::Assistant {
+    let msgs = db.session_messages(sid).unwrap();
+    msgs.into_iter()
+        .find_map(|(_, m)| match m {
+            Message::Assistant(a) if a.id == aid => Some(*a),
+            _ => None,
+        })
+        .expect("the assistant message")
+}
+
+fn summary(db: &Database, sid: &str) -> (Option<String>, Option<i64>, Option<i64>) {
+    db.with(|c| {
+        c.query_row("SELECT idle_outcome, time_idle, time_busy FROM session_v2 WHERE id = ?", [sid], |r| {
+            Ok((r.get(0)?, r.get(1)?, r.get(2)?))
+        })
+    })
+    .unwrap()
+}
+
+// 2.4.5 (#68113): an assistant whose step never published a terminal settles with the execution, so a reload does
+// not show it running forever.
+#[test]
+fn an_orphan_assistant_settles_when_the_execution_ends() {
+    for (terminal, error) in [
+        (SessionEvent::ExecutionInterrupted { session_id: String::new(), reason: oc_schema::event::InterruptReason::User }, None),
+        (
+            SessionEvent::ExecutionFailed { session_id: String::new(), error: SessionError::new("unknown", "boom") },
+            Some(SessionError::new("unknown", "boom")),
+        ),
+    ] {
+        let (db, sid) = setup();
+        let aid = id::message();
+        commit(&db, SessionEvent::ExecutionStarted { session_id: sid.clone() }, 1100);
+        step_started(&db, &sid, &aid, 1200);
+        let terminal = match terminal {
+            SessionEvent::ExecutionInterrupted { reason, .. } => SessionEvent::ExecutionInterrupted { session_id: sid.clone(), reason },
+            SessionEvent::ExecutionFailed { error, .. } => SessionEvent::ExecutionFailed { session_id: sid.clone(), error },
+            _ => unreachable!(),
+        };
+        commit(&db, terminal, 2000);
+        let a = assistant(&db, &sid, &aid);
+        assert_eq!(a.time.completed, Some(2000));
+        assert_eq!(a.finish, Some(FinishReason::Error));
+        assert_eq!(a.error, Some(error.unwrap_or_else(|| SessionError::new("aborted", "Step interrupted"))));
+        assert!(a.retry.is_none());
+    }
+}
+
+// 2.4.5 (#68113): a late failure doesn't overwrite a step that already published its terminal.
+#[test]
+fn a_late_step_failure_keeps_the_completed_step() {
+    let (db, sid) = setup();
+    let aid = id::message();
+    step_started(&db, &sid, &aid, 1200);
+    commit(
+        &db,
+        SessionEvent::StepEnded {
+            session_id: sid.clone(),
+            assistant_message_id: aid.clone(),
+            finish: FinishReason::Stop,
+            raw_finish: None,
+            native: None,
+            cost: 0.0,
+            tokens: TokenUsage::default(),
+            snapshot: None,
+            files: None,
+        },
+        1300,
+    );
+    commit(&db, step_failed(&sid, &aid, SessionError::new("aborted", "Step interrupted")), 1400);
+    let a = assistant(&db, &sid, &aid);
+    assert_eq!(a.time.completed, Some(1300));
+    assert_eq!(a.finish, Some(FinishReason::Stop));
+    assert!(a.error.is_none());
+
+    // One for a message that is gone is dropped as well.
+    commit(&db, step_failed(&sid, "msg_missing", SessionError::new("aborted", "Step interrupted")), 1500);
+}
+
+// session-projector.test.ts "drops the summary a committed revert removed every terminal message for" (#68100).
+#[test]
+fn a_committed_revert_drops_the_summary_it_removed_every_terminal_message_for() {
+    let (db, sid) = setup();
+    let boundary = id::message();
+    commit(&db, SessionEvent::ExecutionStarted { session_id: sid.clone() }, 1500);
+    step_started(&db, &sid, &boundary, 1600);
+    commit(
+        &db,
+        SessionEvent::ExecutionInterrupted { session_id: sid.clone(), reason: oc_schema::event::InterruptReason::User },
+        2000,
+    );
+    assert_eq!(summary(&db, &sid), (Some("interrupted".into()), Some(2000), Some(1500)));
+
+    commit(&db, SessionEvent::RevertCommitted { session_id: sid.clone(), to: boundary }, 3000);
+    assert!(db.session_messages(&sid).unwrap().is_empty());
+    // A busy time with no terminal message left would keep reporting the session as running.
+    assert_eq!(summary(&db, &sid), (None, None, None));
+    assert_eq!(db.session_get(&sid).unwrap().unwrap().outcome, None);
+}
+
+// session-projector.test.ts "restores the summary of the newest terminal message a committed revert keeps" (#68100).
+#[test]
+fn a_committed_revert_restores_the_summary_of_the_newest_terminal_it_keeps() {
+    let (db, sid) = setup();
+    let first = id::message();
+    commit(&db, SessionEvent::ExecutionStarted { session_id: sid.clone() }, 1000);
+    step_started(&db, &sid, &first, 1001);
+    commit(
+        &db,
+        SessionEvent::StepEnded {
+            session_id: sid.clone(),
+            assistant_message_id: first,
+            finish: FinishReason::Stop,
+            raw_finish: None,
+            native: None,
+            cost: 0.0,
+            tokens: TokenUsage::default(),
+            snapshot: None,
+            files: None,
+        },
+        1005,
+    );
+    commit(&db, SessionEvent::ExecutionSucceeded { session_id: sid.clone() }, 1010);
+    let boundary = id::message();
+    commit(&db, SessionEvent::ExecutionStarted { session_id: sid.clone() }, 1500);
+    step_started(&db, &sid, &boundary, 1600);
+    commit(
+        &db,
+        SessionEvent::ExecutionInterrupted { session_id: sid.clone(), reason: oc_schema::event::InterruptReason::User },
+        2000,
+    );
+    assert_eq!(summary(&db, &sid), (Some("interrupted".into()), Some(2000), Some(1500)));
+
+    commit(&db, SessionEvent::RevertCommitted { session_id: sid.clone(), to: boundary }, 3000);
+    // The busy time belonged to the reverted turn and cannot outlive the terminal it followed.
+    assert_eq!(summary(&db, &sid), (Some("succeeded".into()), Some(1010), Some(1010)));
+}

@@ -799,4 +799,128 @@ async fn restart_cases(h: &Harness) {
         .count();
     assert_eq!(restarts, 1);
     assert!(!h.suspended(&p));
+
+    wake_cases(h).await;
+}
+
+fn wake_marks(h: &Harness, session: &str) -> Vec<bool> {
+    h.app
+        .db
+        .with(|c| {
+            let mut s = c.prepare("SELECT wake_on_restart FROM session_inbox WHERE session_id = ? ORDER BY enqueued_seq")?;
+            let r = s.query_map([session], |r| r.get(0))?.collect();
+            r
+        })
+        .unwrap()
+}
+
+/// Parent wakes that survive a restart (2.4.5, #63416, #68079) and a resumed turn that keeps queued prompts parked
+/// (#67880).
+async fn wake_cases(h: &Harness) {
+    // subagent-idle-e2e.test.ts "recovers the parent wake after report acknowledgement": the report was admitted and
+    // its outbox row acknowledged, but the server stopped before the parent ran. The next start wakes the parent for
+    // it, and leaves a notice admitted without a wake parked.
+    let p = h.session("Woken parent", None).await;
+    let child = h.session("Acked child", Some(&p)).await;
+    let acked = recovery(&p, &child, "Acked child");
+    insert_row(&h.app, "msg_acked_row", &acked, "completed", Some("acked answer"), None);
+    oc_core::job::deliver_subagent(&h.app, JobStatus::Completed, Some("acked answer".into()), None, Some("msg_acked_row".into()), &acked)
+        .await
+        .unwrap();
+    assert!(h.job_rows(&p).is_empty());
+    assert_eq!(wake_marks(h, &p), [true]);
+    let parked = h.session("Parked", None).await;
+    h.app.sessions.synthetic(&parked, None, "admit only".into(), None, Some(json!({"source": "subagent"}).as_object().unwrap().clone()), None).await.unwrap();
+    assert_eq!(wake_marks(h, &parked), [false]);
+    h.respond(|_| Reply::Text("parent ack".into()));
+    h.engine.resume_suspended().await.unwrap();
+    let reports = h.wait_reports(&p, 1).await;
+    assert_eq!(reports[0].0, "msg_acked_row");
+    assert!(oc_core::inbox::list(&h.app.bus, &p).unwrap().is_empty());
+    assert_eq!(oc_core::inbox::list(&h.app.bus, &parked).unwrap().len(), 1);
+    assert!(h.reports(&parked).is_empty());
+
+    // session-execution.test.ts "a user stop retires a report wake received during the parent execution".
+    let p = h.session("Stopped parent", None).await;
+    let child = h.session("Late child", Some(&p)).await;
+    let gate = Arc::new(tokio::sync::Notify::new());
+    let g = gate.clone();
+    h.respond(move |_| Reply::Gated(g.clone(), "never".into()));
+    h.prompt(&p, "long work").await;
+    // Running, with its prompt taken from the inbox.
+    let running = || h.app.coordinator().is_active(&p) && oc_core::inbox::list(&h.app.bus, &p).unwrap().is_empty();
+    for _ in 0..1500 {
+        if running() {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    assert!(running());
+    let late = recovery(&p, &child, "Late child");
+    insert_row(&h.app, "msg_late_row", &late, "completed", Some("late answer"), None);
+    oc_core::job::deliver_subagent(&h.app, JobStatus::Completed, Some("late answer".into()), None, Some("msg_late_row".into()), &late)
+        .await
+        .unwrap();
+    assert_eq!(wake_marks(h, &p), [true]);
+    assert!(h.app.stop_execution(&p, Reason::User).await);
+    h.idle(&p).await;
+    assert_eq!(wake_marks(h, &p), [false]);
+    h.respond(|_| Reply::Text("parent ack".into()));
+    h.engine.resume_suspended().await.unwrap();
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    assert!(!h.app.coordinator().is_active(&p));
+    assert_eq!(oc_core::inbox::list(&h.app.bus, &p).unwrap().len(), 1);
+    // A second stop has nothing to stop.
+    assert!(!h.app.stop_execution(&p, Reason::User).await);
+
+    // session-execution.test.ts "keeps a queued prompt parked while restart continues the interrupted turn": entering
+    // mid-turn reaches only steers, so the queued prompt waits for the turn's idle boundary instead of joining the
+    // continuation.
+    let p = h.session("Continued", None).await;
+    h.app.sessions.prompt(&p, PromptInput { text: "first turn".into(), ..Default::default() }).await.unwrap();
+    oc_core::inbox::promote(&h.app.bus, &h.app.sessions.locks, &p, Scope::Input).await.unwrap();
+    // The step the restart cut off never published a terminal (2.4.5, #68113): the resume settles it.
+    let orphan = oc_schema::id::message();
+    h.app
+        .bus
+        .commit_one(SessionEvent::StepStarted {
+            session_id: p.clone(),
+            assistant_message_id: orphan.clone(),
+            agent: "build".into(),
+            model: oc_schema::types::ModelRef { id: "m1".into(), provider_id: "mock".into(), variant: None },
+            snapshot: None,
+            started: 1,
+        })
+        .unwrap();
+    h.app
+        .sessions
+        .prompt(&p, PromptInput { text: "queued prompt".into(), delivery: Some(oc_schema::event::Delivery::Queue), ..Default::default() })
+        .await
+        .unwrap();
+    claim(&h.app, &p, 0);
+    // Per request: whether it carries the queued prompt.
+    let seen: Arc<Mutex<Vec<bool>>> = Arc::default();
+    let record = seen.clone();
+    h.respond(move |req| {
+        record.lock().push(req.raw.contains("queued prompt"));
+        Reply::Text("answered".into())
+    });
+    assert_eq!(h.engine.resume_suspended().await.unwrap(), 1);
+    for _ in 0..1500 {
+        if seen.lock().len() >= 2 {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    h.idle(&p).await;
+    let seen = seen.lock().clone();
+    // The continuation without it, then the next turn with it.
+    assert_eq!(seen, [false, true]);
+    let settled = h.messages(&p).into_iter().find_map(|m| match m {
+        Message::Assistant(a) if a.id == orphan => Some(a),
+        _ => None,
+    });
+    let settled = settled.expect("the orphan assistant");
+    assert!(settled.time.completed.is_some());
+    assert_eq!(settled.error.map(|e| (e.kind, e.message)), Some(("aborted".to_string(), "Step interrupted".to_string())));
 }

@@ -43,10 +43,12 @@ pub fn decode_message(row: &store::MessageRow) -> Result<api::SessionMessageInfo
 }
 
 /// [`decode_message`] for message reads, which show a running local tool call's latest progress metadata
-/// (`LiveToolMetadata.overlay`, 2.4.1).
+/// (`LiveToolMetadata.overlay`, 2.4.1) and the text streamed so far into the open text part (`LiveText.overlay`,
+/// 2.4.5).
 fn decode_live_message(row: &store::MessageRow) -> Result<api::SessionMessageInfo, ApiError> {
     let mut json = row.json().ok_or_else(|| ApiError::unknown(format!("failed to decode session message {}", row.id)))?;
     oc_core::live_tool_metadata::overlay(&mut json);
+    oc_core::live_text::overlay(&mut json);
     serde_json::from_value(json).map_err(|e| ApiError::unknown(format!("failed to decode session message {}: {e}", row.id)))
 }
 
@@ -93,6 +95,7 @@ fn encode_with_refs<T: serde::de::DeserializeOwned + serde::Serialize>(
 pub fn decode_media_message(row: &store::MessageRow, meta: &store::MediaMeta) -> Result<Value, ApiError> {
     let mut json = row.json().ok_or_else(|| ApiError::unknown(format!("failed to decode session message {}", row.id)))?;
     oc_core::live_tool_metadata::overlay(&mut json);
+    oc_core::live_text::overlay(&mut json);
     if row.kind != "user" {
         let typed: api::SessionMessageInfo = serde_json::from_value(json)
             .map_err(|e| ApiError::unknown(format!("failed to decode session message {}: {e}", row.id)))?;
@@ -201,14 +204,17 @@ impl Engine {
         Box::pin(async move {
             self.session(id)?;
             if let Some(c) = self.app.coordinator.get() {
-                c.interrupt(id, Some(oc_core::coordinator::Reason::User), false).await;
+                self.app.stop_execution(id, oc_core::coordinator::Reason::User).await;
                 c.await_idle(id).await;
             }
             self.app.jobs.cancel_session(id);
             self.app.model_transport.close(id);
             let children = store::children(&self.app.db, id).map_err(defect)?;
             self.app.environments.lock().remove(id);
+            let location = self.session(id)?.location;
             self.app.bus.commit_one(SessionEvent::Deleted { session_id: id.into() }).map_err(|e| defect_chain(e))?;
+            // Forms and permission requests left behind are settled at the session's location (#68080).
+            self.app.settle_interactions(id, Some(location));
             store::remove_aggregate(&self.app.db, id).map_err(defect)?;
             for child in children {
                 self.remove_session(&child).await?;
@@ -533,7 +539,7 @@ impl Engine {
         // Since 2.2 these session routes look up the session only: they work after its directory is deleted.
         self.session(id)?;
         let Some(c) = self.app.coordinator.get() else { return Ok(false) };
-        let interrupted = c.interrupt(id, Some(oc_core::coordinator::Reason::User), false).await;
+        let interrupted = self.app.stop_execution(id, oc_core::coordinator::Reason::User).await;
         if !resume {
             return Ok(interrupted);
         }
@@ -610,11 +616,20 @@ impl Engine {
         let subpath = oc_git::paths::relative(&project.directory, &directory).replace('\\', "/");
         let location = LocationRef { directory: dir_s.clone(), workspace_id: None };
         let unavailable = !self.is_active(id) && !std::fs::metadata(&session.location.directory).is_ok_and(|m| m.is_dir());
+        // An idle session applies the move directly; only an active execution needs the inbox handoff (#68090).
+        let active = self.is_active(id);
         let lock = self.app.sessions.locks.get(id);
-        {
+        let admitted = {
             let _g = lock.lock().await;
             let latest = self.session(id)?;
-            if unavailable && latest.location.directory == session.location.directory && !self.is_active(id) {
+            // Recheck activity: an execution can start while the source is probed.
+            if (unavailable || !active)
+                && latest.location.directory == session.location.directory
+                && latest.location.workspace_id == session.location.workspace_id
+                && !self.is_active(id)
+            {
+                // The first turn in the destination reconnects with its provider configuration.
+                self.app.model_transport.close(id);
                 let mut events: Vec<oc_core::bus::Durable1> = inbox::list(&self.app.bus, id)
                     .map_err(defect)?
                     .into_iter()
@@ -622,10 +637,18 @@ impl Engine {
                     .map(|r| SessionEvent::InboxCancelled { session_id: id.into(), inbox_id: r.id }.into())
                     .collect();
                 events.push(
-                    SessionEvent::Moved { session_id: id.into(), location, project_id: project.id.clone(), subpath: Some(subpath) }.into(),
+                    SessionEvent::Moved {
+                        session_id: id.into(),
+                        location: location.clone(),
+                        project_id: project.id.clone(),
+                        subpath: Some(subpath),
+                    }
+                    .into(),
                 );
                 // `SessionMove` is a global service and the route has no location middleware: no envelope location.
                 unlocated(|| self.app.bus.commit(events)).map_err(|e| defect_chain(e))?;
+                self.app.settle_moved(id, &latest.location, &location);
+                false
             } else {
                 let payload = json!({"location": {"directory": dir_s}, "projectID": project.id, "subpath": subpath});
                 self.app
@@ -636,9 +659,12 @@ impl Engine {
                         item: InboxItem { kind: "move".into(), payload, delivery: delivery(body.delivery).unwrap_or(Delivery::Steer) },
                     })
                     .map_err(|e| defect_chain(e))?;
+                true
             }
+        };
+        if admitted {
+            self.wake(id, Scope::Input);
         }
-        self.wake(id, Scope::Input);
         // Its subagents in the same workspace move with it (2.4.3, #66215); one that can't is left where it is.
         let children: Vec<(String, Option<String>)> = self
             .app
@@ -1191,7 +1217,7 @@ impl Engine {
             description,
             outstanding: None,
         };
-        oc_core::job::start_subagent(&self.app, recovery, None);
+        oc_core::job::start_subagent(&self.app, recovery, None, false);
         Ok(())
     }
 

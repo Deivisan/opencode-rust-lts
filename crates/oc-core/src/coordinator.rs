@@ -42,7 +42,8 @@ impl<E: Into<anyhow::Error>> From<E> for DrainError {
 #[async_trait]
 pub trait Driver: Send + Sync + 'static {
     async fn started(&self, key: &str);
-    async fn drain(&self, key: &str, force: bool, scope: Scope, cancel: CancellationToken) -> Result<(), DrainError>;
+    /// `continued`: the first drain of an execution that picks up a turn a restart interrupted (#67880).
+    async fn drain(&self, key: &str, force: bool, scope: Scope, continued: bool, cancel: CancellationToken) -> Result<(), DrainError>;
     async fn settled(&self, key: &str, exit: &Exit, reason: Option<Reason>);
 }
 
@@ -103,7 +104,7 @@ impl Coordinator {
         reason
     }
 
-    fn start(&self, key: &str, force: bool, scope: Scope) -> Exec {
+    fn start(&self, key: &str, force: bool, scope: Scope, continued: bool) -> Exec {
         let (tx, _) = watch::channel(None);
         let exec = Arc::new(Mutex::new(Execution {
             done: tx,
@@ -124,6 +125,7 @@ impl Coordinator {
             driver.started(&key).await;
             let cancel = e.lock().cancel.clone();
             let mut force = force;
+            let mut continued = continued;
             let exit = loop {
                 let scope = e.lock().scope;
                 let result = if cancel.is_cancelled() {
@@ -132,7 +134,7 @@ impl Coordinator {
                     // A panic is a defect of this execution (upstream: a drain fiber that dies settles as a failed
                     // execution); without this the task would unwind past `settled`, leaving the session active
                     // forever with no terminal event.
-                    match AssertUnwindSafe(driver.drain(&key, force, scope, cancel.clone())).catch_unwind().await {
+                    match AssertUnwindSafe(driver.drain(&key, force, scope, continued, cancel.clone())).catch_unwind().await {
                         Ok(result) => result,
                         Err(payload) => {
                             let message = crate::step::panic_message(payload);
@@ -151,6 +153,7 @@ impl Coordinator {
                             Some(next) => {
                                 g.scope = next;
                                 force = false;
+                                continued = false;
                             }
                             None => break Exit::Success,
                         }
@@ -182,7 +185,7 @@ impl Coordinator {
             }
         }
         if let Some(scope) = pending {
-            self.start(key, false, scope);
+            self.start(key, false, scope, false);
         }
         let _ = exec.lock().done.send_replace(Some(exit));
     }
@@ -201,6 +204,16 @@ impl Coordinator {
 
     /// `run`: start while idle, or join the active execution.
     pub async fn run(&self, key: &str) -> Exit {
+        self.run_with(key, false).await
+    }
+
+    /// `run(key, {continued: true})`: like [`Coordinator::run`], but an execution it starts enters inside the turn a
+    /// restart interrupted instead of at fresh work, so prompts queued meanwhile wait for that turn to end.
+    pub async fn run_continued(&self, key: &str) -> Exit {
+        self.run_with(key, true).await
+    }
+
+    async fn run_with(&self, key: &str, continued: bool) -> Exit {
         loop {
             let existing = self.inner.executions.lock().get(key).cloned();
             match existing {
@@ -212,7 +225,7 @@ impl Coordinator {
                     }
                 }
                 None => {
-                    let exec = self.start(key, true, Scope::Input);
+                    let exec = self.start(key, true, Scope::Input, continued);
                     return Self::wait(&exec).await;
                 }
             }
@@ -228,7 +241,7 @@ impl Coordinator {
                 g.pending_wake = Some(if g.pending_wake == Some(Scope::Input) { Scope::Input } else { scope });
             }
             None => {
-                self.start(key, false, scope);
+                self.start(key, false, scope, false);
             }
         }
     }

@@ -568,7 +568,14 @@ impl Backend for Engine {
     async fn model_default(&self, ctx: &RequestContext, _req: ModelDefaultRequest) -> Result<Option<ModelInfo>, ApiError> {
         let loc = self.locations.get(&ctx.location.directory).await?;
         let catalog = self.catalog(&loc).await?;
-        catalog.default_model().map(conv).transpose()
+        // Without a configured default, the model of the newest unarchived top-level session, across projects (#68099).
+        let configured = oc_config::fold::model(&loc.location.entries).map(|m| oc_schema::types::ModelRef {
+            id: m.model.clone(),
+            provider_id: m.provider_id.clone(),
+            variant: m.variant.clone(),
+        });
+        let recent = oc_core::models::recent_model(&self.app.db);
+        oc_core::models::default_model(&catalog, configured.as_ref(), recent.as_ref()).map(conv).transpose()
     }
 
     async fn experimental_generate_text(&self, _ctx: &RequestContext, req: ExperimentalGenerateTextRequest) -> Result<GenerateTextResponse, ApiError> {

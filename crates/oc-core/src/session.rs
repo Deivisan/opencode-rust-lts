@@ -50,6 +50,18 @@ pub struct Sessions {
     pub bus: Bus,
     pub locks: Locks,
     pub version: String,
+    /// Title generations in flight per session, each marked once a rename commits meanwhile (#68122).
+    renames: std::sync::Arc<parking_lot::Mutex<std::collections::HashMap<String, Vec<std::sync::Weak<std::sync::atomic::AtomicBool>>>>>,
+}
+
+/// A title generation's watch on its session's renames ([`Sessions::watch_renames`]).
+pub struct RenameWatch(std::sync::Arc<std::sync::atomic::AtomicBool>);
+
+impl RenameWatch {
+    /// Whether the session was renamed since the watch started.
+    pub fn renamed(&self) -> bool {
+        self.0.load(std::sync::atomic::Ordering::SeqCst)
+    }
 }
 
 /// `path.resolve(base, rel)` (lexical).
@@ -74,7 +86,7 @@ pub fn relative(base: &Path, target: &Path) -> String {
 
 impl Sessions {
     pub fn new(bus: Bus, version: impl Into<String>) -> Self {
-        Sessions { bus, locks: Locks::default(), version: version.into() }
+        Sessions { bus, locks: Locks::default(), version: version.into(), renames: Default::default() }
     }
 
     pub fn get(&self, id: &str) -> Result<SessionInfo, SessionError> {
@@ -249,8 +261,46 @@ impl Sessions {
 
     pub fn rename(&self, session_id: &str, title: &str) -> Result<(), SessionError> {
         self.get(session_id)?;
+        let mut renames = self.renames.lock();
         self.bus.commit_one(SessionEvent::Renamed { session_id: session_id.into(), title: title.into() })?;
+        // A rename marks the title generations in flight stale, even one that keeps the same text.
+        if let Some(watches) = renames.get_mut(session_id) {
+            watches.retain(|w| match w.upgrade() {
+                Some(w) => {
+                    w.store(true, std::sync::atomic::Ordering::SeqCst);
+                    true
+                }
+                None => false,
+            });
+            if watches.is_empty() {
+                renames.remove(session_id);
+            }
+        }
         Ok(())
+    }
+
+    /// Starts watching the session for renames, for a title generation in flight (`SessionTitle.generate`).
+    pub fn watch_renames(&self, session_id: &str) -> RenameWatch {
+        let watch = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let mut renames = self.renames.lock();
+        let watches = renames.entry(session_id.to_string()).or_default();
+        watches.retain(|w| w.strong_count() > 0);
+        watches.push(std::sync::Arc::downgrade(&watch));
+        RenameWatch(watch)
+    }
+
+    /// A generated title: renames the session unless a rename committed since `watch` started, its title is no
+    /// longer `expected`, or it already reads `title`. Checked and committed together, so a rename can't land between
+    /// them. Returns whether it renamed.
+    pub fn rename_generated(&self, session_id: &str, title: &str, expected: Option<&str>, watch: &RenameWatch) -> Result<bool, SessionError> {
+        let renames = self.renames.lock();
+        let current = self.get(session_id)?;
+        if watch.renamed() || current.title.as_deref() != expected || current.title.as_deref() == Some(title) {
+            return Ok(false);
+        }
+        self.bus.commit_one(SessionEvent::Renamed { session_id: session_id.into(), title: title.into() })?;
+        drop(renames);
+        Ok(true)
     }
 
     /// `Session.archive`: publishes `session.archived` unless the session is already archived.
@@ -347,6 +397,15 @@ impl Sessions {
     }
 
     pub fn release(c: &rusqlite::Connection, session: &str) -> rusqlite::Result<()> {
+        Self::release_through(c, session, None)
+    }
+
+    /// `store.release(sessionID, wakeThroughSeq)` (2.4.5, #63416): a terminal also retires the restart wakes of the
+    /// rows its execution started with; a row admitted while it settled keeps its wake for a successor.
+    pub fn release_through(c: &rusqlite::Connection, session: &str, wake_through_seq: Option<i64>) -> rusqlite::Result<()> {
+        if let Some(seq) = wake_through_seq {
+            crate::inbox::retire_wakes(c, session, Some(seq))?;
+        }
         c.execute("UPDATE session_v2 SET time_suspended = NULL, resume_attempts = 0 WHERE id = ?", [session])?;
         Ok(())
     }

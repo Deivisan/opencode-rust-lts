@@ -136,6 +136,23 @@ pub fn next_promotable(bus: &Bus, session: &str, scope: Scope) -> anyhow::Result
     oldest_queued(bus, session)
 }
 
+/// `SessionInbox.retireWakes` (2.4.5, #63416): clears the restart wake of the session's rows, all of them or those
+/// admitted up to `through_seq`. Runs on the caller's connection, inside its transaction when it has one.
+pub fn retire_wakes(c: &rusqlite::Connection, session: &str, through_seq: Option<i64>) -> rusqlite::Result<()> {
+    c.execute(
+        "UPDATE session_inbox SET wake_on_restart = 0 WHERE session_id = ?1 AND wake_on_restart = 1 AND (?2 IS NULL OR enqueued_seq <= ?2)",
+        params![session, through_seq],
+    )?;
+    Ok(())
+}
+
+/// The sessions with a row marked to wake them after a restart (`resumeSuspendedSessions`).
+pub fn marked_wakes(c: &rusqlite::Connection) -> rusqlite::Result<Vec<String>> {
+    let mut s = c.prepare("SELECT DISTINCT session_id FROM session_inbox WHERE wake_on_restart = 1")?;
+    let rows = s.query_map([], |r| r.get(0))?.collect();
+    rows
+}
+
 pub fn has(bus: &Bus, session: &str, scope: Option<Delivery>) -> anyhow::Result<bool> {
     let filter = match scope {
         None => "AND (delivery = 'steer' OR delivery = 'queue')",

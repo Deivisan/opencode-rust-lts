@@ -360,16 +360,10 @@ fn project(c: &Connection, e: &Committing<'_>, seq: i64) -> anyhow::Result<()> {
         }
         E::ExecutionSucceeded { session_id } | E::ExecutionFailed { session_id, .. } | E::ExecutionInterrupted { session_id, .. } => {
             run(c, e, seq)?;
-            let outcome = match e.event {
-                E::ExecutionSucceeded { .. } => "succeeded",
-                E::ExecutionFailed { .. } => "failed",
-                E::ExecutionInterrupted { reason: InterruptReason::Shutdown, .. } => return Ok(()),
-                _ => "interrupted",
-            };
-            c.execute(
-                "UPDATE session_v2 SET time_idle = max(?1, coalesce(time_idle + 1, ?1)), idle_outcome = ?2 WHERE id = ?3",
-                params![created as i64, outcome, session_id],
-            )?;
+            if matches!(e.event, E::ExecutionInterrupted { reason: InterruptReason::Shutdown, .. }) {
+                return Ok(());
+            }
+            terminal_summary(c, session_id, true)?;
         }
         E::InstructionsUpdated { session_id, delta, .. } => {
             run(c, e, seq)?;
@@ -420,6 +414,8 @@ fn project(c: &Connection, e: &Committing<'_>, seq: i64) -> anyhow::Result<()> {
             c.execute("DELETE FROM session_message WHERE session_id = ? AND seq >= ?", params![session_id, boundary])?;
             c.execute("DELETE FROM session_inbox WHERE session_id = ? AND enqueued_seq >= ?", params![session_id, boundary])?;
             c.execute("UPDATE session_v2 SET revert = NULL, time_updated = ? WHERE id = ?", params![created as i64, session_id])?;
+            // The boundary took the terminal messages with it, so the summary follows the newest one left (#68100).
+            terminal_summary(c, session_id, false)?;
             // `InstructionState.rewind`: the fold is cleared only when the revert removed an update or the
             // epoch start; otherwise its baseline still matches the surviving history and keeps the prompt cache.
             c.execute(
@@ -434,6 +430,40 @@ fn project(c: &Connection, e: &Committing<'_>, seq: i64) -> anyhow::Result<()> {
         }
         _ => run(c, e, seq)?,
     }
+    Ok(())
+}
+
+/// `terminalSummary(latestTerminal(...))` (2.4.5, #68100): the summary columns follow the newest surviving terminal
+/// (`idle`) message. Without one the summary clears, keeping `time_busy` only for an execution still running (a
+/// start after the last terminal). `advance`: a new terminal moves `time_idle` forward even within one millisecond,
+/// since unread compares timestamps strictly. Otherwise a start after the newest terminal belonged to an execution
+/// whose messages no longer survive.
+fn terminal_summary(c: &Connection, session: &str, advance: bool) -> rusqlite::Result<()> {
+    let terminal: Option<(Option<String>, i64)> = c
+        .query_row(
+            "SELECT json_extract(data, '$.outcome'), time_created FROM session_message WHERE session_id = ? AND type = 'idle' ORDER BY seq DESC LIMIT 1",
+            [session],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )
+        .optional()?;
+    let running = "time_busy > coalesce(time_idle, -1)";
+    match terminal {
+        None => c.execute(
+            &format!("UPDATE session_v2 SET idle_outcome = NULL, time_idle = NULL, time_busy = CASE WHEN {running} THEN time_busy ELSE NULL END WHERE id = ?"),
+            [session],
+        )?,
+        Some((outcome, time)) => {
+            let idle = if advance { "max(?1, coalesce(time_idle + 1, ?1))" } else { "?1" };
+            c.execute(
+                &format!(
+                    "UPDATE session_v2 SET idle_outcome = ?2, \
+                     time_busy = CASE WHEN {running} THEN time_busy ELSE min(coalesce(time_busy, ?1), ?1) END, \
+                     time_idle = {idle} WHERE id = ?3"
+                ),
+                params![time, outcome, session],
+            )?
+        }
+    };
     Ok(())
 }
 
@@ -845,13 +875,18 @@ fn get_assistant(c: &Connection, e: &Committing<'_>, session: &str, id: &str) ->
 
 /// `assistantReads.getCurrentAssistant`: the newest assistant row, when it is still incomplete.
 fn current_assistant(c: &Connection, e: &Committing<'_>, session: &str) -> rusqlite::Result<Option<Box<Assistant>>> {
+    Ok(latest_assistant(c, e, session)?.filter(|a| a.time.completed.is_none()))
+}
+
+/// `assistantReads.getLatestAssistant` (2.4.5, #68113): the newest assistant row, complete or not.
+fn latest_assistant(c: &Connection, e: &Committing<'_>, session: &str) -> rusqlite::Result<Option<Box<Assistant>>> {
     Ok(match query_message(
         c,
         !e.part_rows,
         "SELECT id, type, data FROM session_message WHERE session_id = ? AND type = 'assistant' ORDER BY seq DESC LIMIT 1",
         [session],
     )? {
-        Some(Message::Assistant(a)) if a.time.completed.is_none() => Some(a),
+        Some(Message::Assistant(a)) => Some(a),
         _ => None,
     })
 }
@@ -1140,12 +1175,12 @@ fn terminal_snapshot(a: &mut Assistant, snapshot: &Option<String>, files: &Optio
     }
 }
 
+/// `clearCurrentRetry`: the newest assistant's retry state goes, even once it completed (a failed stream can project
+/// retry state onto an assistant that already completed).
 fn clear_current_retry(c: &Connection, e: &Committing<'_>, session: &str) -> rusqlite::Result<()> {
-    if let Some(mut a) = current_assistant(c, e, session)? {
-        if a.retry.is_some() {
-            a.retry = None;
-            update(c, e, session, &Message::Assistant(a))?;
-        }
+    if let Some(mut a) = latest_assistant(c, e, session)?.filter(|a| a.retry.is_some()) {
+        a.retry = None;
+        update(c, e, session, &Message::Assistant(a))?;
     }
     Ok(())
 }
@@ -1160,6 +1195,16 @@ fn run(c: &Connection, e: &Committing<'_>, seq: i64) -> anyhow::Result<()> {
     let s = session.as_str();
     let append = |m: Message| insert_message(c, e, s, seq, &m);
     let idle = |outcome: Outcome, error: Option<SessionError>| -> rusqlite::Result<()> {
+        // An assistant whose step never published a terminal is settled with the execution (#68113).
+        if let Some(mut a) = current_assistant(c, e, s)? {
+            a.retry = None;
+            a.time.completed = Some(created);
+            a.finish.get_or_insert(FinishReason::Error);
+            if a.error.is_none() {
+                a.error = Some(error.clone().unwrap_or_else(|| SessionError::new("aborted", "Step interrupted")));
+            }
+            update(c, e, s, &Message::Assistant(a))?;
+        }
         clear_current_retry(c, e, s)?;
         append(Message::Idle { id: from_event.clone(), metadata: meta.clone(), time: Created { created }, outcome, error })
     };
@@ -1327,6 +1372,9 @@ fn run(c: &Connection, e: &Committing<'_>, seq: i64) -> anyhow::Result<()> {
                 cur.retry = None;
                 cur.time.completed = Some(created);
                 update(c, e, s, &Message::Assistant(cur))?;
+            } else {
+                // The retried attempt can start a fresh assistant after the previous one already failed.
+                clear_current_retry(c, e, s)?;
             }
             append(Message::Assistant(Box::new(Assistant {
                 id: assistant_message_id.clone(),
@@ -1364,7 +1412,12 @@ fn run(c: &Connection, e: &Committing<'_>, seq: i64) -> anyhow::Result<()> {
         }
         E::StepFailed {
             assistant_message_id, error, finish, raw_finish, native, cost, tokens, snapshot, files, ..
-        } => with_assistant(c, e, s, assistant_message_id, |a| {
+        } => {
+            // A late failure must not overwrite a step that already published its terminal (#68113).
+            if get_assistant(c, e, s, assistant_message_id)?.is_none_or(|a| a.time.completed.is_some()) {
+                return Ok(());
+            }
+            with_assistant(c, e, s, assistant_message_id, |a| {
             a.time.completed = Some(created);
             a.finish = Some(finish.unwrap_or(FinishReason::Error));
             a.raw_finish = raw_finish.clone();
@@ -1376,7 +1429,8 @@ fn run(c: &Connection, e: &Committing<'_>, seq: i64) -> anyhow::Result<()> {
                 a.tokens = Some(*tokens);
             }
             terminal_snapshot(a, snapshot, files);
-        })?,
+            })?
+        }
         E::TextStarted { assistant_message_id, .. } => {
             append_part(c, e, s, assistant_message_id, AssistantContent::Text { text: String::new(), native: None })?
         }

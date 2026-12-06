@@ -178,6 +178,11 @@ pub trait PermissionContext: Send + Sync {
     /// Save "always" rules for the project of `session_id`.
     fn save(&self, session_id: &str, action: &str, resources: &[String]);
     fn publish(&self, kind: &str, data: Value);
+    /// [`PermissionContext::publish`] from a given location's permission service, for a session that may already be
+    /// gone or have moved away.
+    fn publish_at(&self, kind: &str, data: Value, _location: Option<oc_schema::types::LocationRef>) {
+        self.publish(kind, data)
+    }
     /// `permission.evaluate` plugin hook: returns the (possibly mutated) event.
     fn evaluate_hook(&self, _session_id: &str, event: Value) -> futures::future::BoxFuture<'static, Value> {
         Box::pin(async move { event })
@@ -520,6 +525,24 @@ impl Permissions {
             self.ctx.publish(
                 "permission.replied",
                 serde_json::json!({"sessionID": item.request.session_id, "requestID": item.request.id, "reply": "reject"}),
+            );
+            let _ = item.tx.send(Err(PermissionError::Declined));
+        }
+    }
+
+    /// Rejects every pending request of a session that was deleted or moved away from `location`
+    /// (`InteractionSettlement.settle`), announcing each reply from that location.
+    pub fn reject_session(&self, session_id: &str, location: Option<oc_schema::types::LocationRef>) {
+        let drained: Vec<Pending> = {
+            let mut pending = self.pending.lock();
+            let ids: Vec<String> = pending.iter().filter(|(_, p)| p.request.session_id == session_id).map(|(k, _)| k.clone()).collect();
+            ids.iter().filter_map(|id| pending.shift_remove(id)).collect()
+        };
+        for item in drained {
+            self.ctx.publish_at(
+                "permission.replied",
+                serde_json::json!({"sessionID": item.request.session_id, "requestID": item.request.id, "reply": "reject"}),
+                location.clone(),
             );
             let _ = item.tx.send(Err(PermissionError::Declined));
         }

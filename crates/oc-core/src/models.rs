@@ -990,7 +990,10 @@ impl Models {
         kind: crate::plugin_request::Kind,
         agent: &str,
     ) -> anyhow::Result<ResolvedModel> {
-        let Some(r) = selected_model(catalog, session_model, config_model) else { return Err(ModelError::NotSelected(session_id.into()).into()) };
+        let fallbacks = Fallbacks::of(&self.db, session_id);
+        let Some(r) = selected_model(catalog, session_model, config_model, &fallbacks) else {
+            return Err(ModelError::NotSelected(session_id.into()).into());
+        };
         if catalog.model(&r.provider_id, &r.id).is_none() {
             return Err(ModelError::Unavailable(r.provider_id.clone(), r.id.clone()).into());
         }
@@ -1030,12 +1033,89 @@ impl Models {
 }
 
 /// The model a session selects before any `experimental.model.resolve` hook routes it (`SessionRunnerModel.select`):
-/// its own model, else `Model.default`, the configured model only when the catalog has it enabled (with a package),
-/// else the first available text model. A configured model that is missing (a stale config, a provider's model that
-/// went away) falls back instead of failing the step.
-pub fn selected_model(catalog: &Catalog, session_model: Option<&ModelRef>, config_model: Option<&ModelRef>) -> Option<ModelRef> {
-    let configured = config_model.filter(|c| catalog.model(&c.provider_id, &c.id).is_some_and(|m| m.enabled && m.has_package()));
-    session_model.or(configured).cloned().or_else(|| {
-        catalog.select(None).map(|m| ModelRef { id: m.id.clone(), provider_id: m.provider_id.clone(), variant: None })
-    })
+/// its own model (or its agent's), else the model its latest step ran on while the catalog still offers it (2.4.5,
+/// #68099: a session without a model stays on it rather than moving to a newer default mid-conversation), else
+/// `ModelResolver.fallback`: [`default_model`] when it has a package, else the first available text model with one. A
+/// configured model that is missing (a stale config, a provider's model that went away) falls back instead of failing
+/// the step.
+pub fn selected_model(catalog: &Catalog, session_model: Option<&ModelRef>, config_model: Option<&ModelRef>, fallbacks: &Fallbacks) -> Option<ModelRef> {
+    if let Some(model) = session_model {
+        return Some(model.clone());
+    }
+    let available = catalog.available_models();
+    if let Some(last) = fallbacks.last.as_ref().filter(|l| available.iter().any(|m| m.provider_id == l.provider_id && m.id == l.id)) {
+        return Some(last.clone());
+    }
+    let reference = |m: &catalog::types::ModelInfo| ModelRef { id: m.id.clone(), provider_id: m.provider_id.clone(), variant: None };
+    match default_model(catalog, config_model, fallbacks.recent.as_ref()) {
+        // The configured model keeps the variant it was configured with.
+        Some(model) if model.has_package() => Some(
+            config_model
+                .filter(|c| c.provider_id == model.provider_id && c.id == model.id)
+                .cloned()
+                .unwrap_or_else(|| reference(model)),
+        ),
+        _ => available.into_iter().find(|m| m.has_package() && m.supports_text()).map(reference),
+    }
+}
+
+/// What [`selected_model`] falls back on for a session without a model of its own.
+#[derive(Debug, Clone, Default)]
+pub struct Fallbacks {
+    /// `SessionStore.lastModel`: the model the session's latest assistant message ran on.
+    pub last: Option<ModelRef>,
+    /// The model of the newest unarchived top-level session that has one, across projects ([`recent_model`]).
+    pub recent: Option<ModelRef>,
+}
+
+impl Fallbacks {
+    pub fn of(db: &Database, session_id: &str) -> Self {
+        Fallbacks { last: last_model(db, session_id), recent: recent_model(db) }
+    }
+}
+
+/// `Model.default` (2.4.5, #68099): the configured model when enabled; without one, the model of the newest
+/// unarchived top-level session across all projects when enabled; else the newest available text model.
+pub fn default_model<'a>(catalog: &'a Catalog, config_model: Option<&ModelRef>, recent: Option<&ModelRef>) -> Option<&'a catalog::types::ModelInfo> {
+    let enabled = |r: Option<&ModelRef>| r.and_then(|r| catalog.model(&r.provider_id, &r.id)).filter(|m| m.enabled);
+    let configured = match config_model {
+        Some(c) => enabled(Some(c)),
+        None => catalog.configured_default().and_then(|(provider, id)| catalog.model(provider, id)).filter(|m| m.enabled),
+    };
+    configured.or_else(|| enabled(recent)).or_else(|| catalog.available_models().into_iter().find(|m| m.supports_text()))
+}
+
+/// The model of the newest unarchived top-level session that has one (`Model.default`'s query).
+pub fn recent_model(db: &Database) -> Option<ModelRef> {
+    use rusqlite::OptionalExtension;
+    let model: Option<String> = db
+        .with(|c| {
+            c.query_row(
+                "SELECT model FROM session_v2 WHERE parent_id IS NULL AND time_archived IS NULL AND model IS NOT NULL \
+                 ORDER BY time_updated DESC LIMIT 1",
+                [],
+                |r| r.get(0),
+            )
+            .optional()
+        })
+        .ok()
+        .flatten();
+    model.and_then(|m| serde_json::from_str(&m).ok())
+}
+
+/// `SessionStore.lastModel`: the model the session's latest assistant message ran on, read without loading it.
+pub fn last_model(db: &Database, session_id: &str) -> Option<ModelRef> {
+    use rusqlite::OptionalExtension;
+    let model: Option<Option<String>> = db
+        .with(|c| {
+            c.query_row(
+                "SELECT json_extract(data, '$.model') FROM session_message WHERE session_id = ? AND type = 'assistant' ORDER BY seq DESC LIMIT 1",
+                [session_id],
+                |r| r.get(0),
+            )
+            .optional()
+        })
+        .ok()
+        .flatten();
+    model.flatten().and_then(|m| serde_json::from_str(&m).ok())
 }

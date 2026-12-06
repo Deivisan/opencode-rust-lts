@@ -319,3 +319,105 @@ async fn the_config_patch_sets_and_clears_the_title_model() {
     assert!(std::fs::read_to_string(&config).unwrap().contains("\"small_model\": \"legacy/small\""));
     assert_eq!(title_model(&h, &config).await, Value::Null);
 }
+
+/// session-live-text.test.ts (2.4.5, #68097): a message read mid-stream carries the text streamed so far in its open
+/// text part, from both the list and the single-message route; once the part ends it reads what was committed.
+#[tokio::test]
+async fn message_reads_include_the_text_streamed_so_far() {
+    use oc_schema::event::SessionEvent;
+    let h = harness();
+    let session = h.session().await;
+    let assistant = oc_schema::id::message();
+    let commit = |event: SessionEvent| h.app.bus.commit_one(event).unwrap();
+    commit(SessionEvent::StepStarted {
+        session_id: session.clone(),
+        assistant_message_id: assistant.clone(),
+        agent: "build".into(),
+        model: oc_schema::types::ModelRef { id: "m".into(), provider_id: "p".into(), variant: None },
+        snapshot: None,
+        started: 1,
+    });
+    commit(SessionEvent::TextStarted { session_id: session.clone(), assistant_message_id: assistant.clone(), ordinal: 0 });
+    oc_core::live_text::set(&assistant, "");
+    oc_core::live_text::append(&assistant, "Hel");
+    oc_core::live_text::append(&assistant, "lo");
+
+    let listed = h.get(&format!("/api/session/{session}/message")).await.json();
+    let read = listed["data"].as_array().unwrap().iter().find(|m| m["id"] == json!(assistant)).unwrap().clone();
+    assert_eq!(read["content"], json!([{ "type": "text", "text": "Hello" }]));
+    let one = h.get(&format!("/api/session/{session}/message/{assistant}")).await;
+    assert_eq!(one.status, 200, "{:?}", String::from_utf8_lossy(&one.body));
+    assert_eq!(one.json()["data"]["content"], json!([{ "type": "text", "text": "Hello" }]));
+
+    commit(SessionEvent::TextEnded {
+        session_id: session.clone(),
+        assistant_message_id: assistant.clone(),
+        ordinal: 0,
+        text: "Hello there".into(),
+        native: None,
+    });
+    oc_core::live_text::clear(&assistant);
+    let one = h.get(&format!("/api/session/{session}/message/{assistant}")).await.json();
+    assert_eq!(one["data"]["content"], json!([{ "type": "text", "text": "Hello there" }]));
+}
+
+/// session-remove.test.ts "clears the pending forms a removed session owned" and `LocationLifecycle`'s
+/// `session.moved` settlement (2.4.5, #68080): deleting a session, or moving it to another location, cancels its
+/// pending forms and rejects its pending permission requests instead of leaving them unanswerable.
+#[tokio::test]
+async fn deleting_or_moving_a_session_settles_its_forms_and_permission_requests() {
+    let h = harness();
+    let away = h.cwd.parent().unwrap().join("moved-away");
+    std::fs::create_dir_all(&away).unwrap();
+    for remove in [true, false] {
+        let r = h.post("/api/session", json!({ "permissions": [{ "action": "deploy", "resource": "*", "effect": "ask" }] })).await;
+        let session = r.json()["data"]["id"].as_str().unwrap().to_string();
+        let field = json!({ "key": "answer", "type": "string", "label": "Answer" });
+        let r = h.post(&format!("/api/session/{session}/form"), json!({ "title": "Answer first", "fields": [field] })).await;
+        assert_eq!(r.status, 200, "{:?}", String::from_utf8_lossy(&r.body));
+        let form = r.json()["data"]["id"].as_str().unwrap().to_string();
+        let r = h.post(&format!("/api/session/{session}/permission"), json!({ "action": "deploy", "resources": ["prod"] })).await;
+        assert_eq!(r.status, 200, "{:?}", String::from_utf8_lossy(&r.body));
+        let request = r.json()["data"]["id"].as_str().unwrap().to_string();
+        assert_eq!(h.app.forms.list(Some(&session)).len(), 1);
+        assert!(h.app.permissions.list().iter().any(|p| p.id == request));
+        let mut events = h.app.bus.subscribe();
+
+        let r = if remove {
+            h.req("DELETE", &format!("/api/session/{session}"), None).await
+        } else {
+            h.post(&format!("/api/session/{session}/move"), json!({ "directory": away.display().to_string() })).await
+        };
+        assert_eq!(r.status, 204, "{:?}", String::from_utf8_lossy(&r.body));
+
+        assert_eq!(h.app.forms.list(Some(&session)), Vec::<Value>::new(), "remove: {remove}");
+        assert!(matches!(h.app.forms.state(&form), Ok(oc_core::form::State::Cancelled(None))));
+        assert!(h.app.permissions.list().iter().all(|p| p.session_id != session), "remove: {remove}");
+        let mut seen = Vec::new();
+        while let Ok(event) = events.try_recv() {
+            match event.kind.as_str() {
+                "form.cancelled" => seen.push((event.kind.clone(), event.data["id"].clone())),
+                "permission.replied" => {
+                    assert_eq!(event.data["reply"], "reject");
+                    seen.push((event.kind.clone(), event.data["requestID"].clone()))
+                }
+                _ => {}
+            }
+        }
+        seen.sort_by(|a, b| a.0.cmp(&b.0));
+        assert_eq!(
+            seen,
+            [("form.cancelled".to_string(), json!(form)), ("permission.replied".to_string(), json!(request))],
+            "remove: {remove}"
+        );
+    }
+
+    // A move that stays in the session's location keeps them.
+    let session = h.session().await;
+    let field = json!({ "key": "answer", "type": "string", "label": "Answer" });
+    let r = h.post(&format!("/api/session/{session}/form"), json!({ "title": "Stay", "fields": [field] })).await;
+    assert_eq!(r.status, 200);
+    let r = h.post(&format!("/api/session/{session}/move"), json!({ "directory": h.dir() })).await;
+    assert_eq!(r.status, 204, "{:?}", String::from_utf8_lossy(&r.body));
+    assert_eq!(h.app.forms.list(Some(&session)).len(), 1);
+}

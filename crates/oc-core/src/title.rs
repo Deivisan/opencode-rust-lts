@@ -138,6 +138,8 @@ impl Engine {
     }
 
     pub async fn generate_title(self: &Arc<Self>, session_id: &str) -> anyhow::Result<()> {
+        // A rename committed while this runs wins, even one that keeps the same text (2.4.5, #68122).
+        let watch = self.app.sessions.watch_renames(session_id);
         let Ok(session) = self.app.sessions.get(session_id) else { return Ok(()) };
         let msgs = self.app.db.session_messages(session_id)?;
         let Some((first_id, first)) = msgs.iter().find_map(|(_, m)| match m {
@@ -219,11 +221,7 @@ impl Engine {
         }
         let Some(title) = title.filter(|t| !t.is_empty()) else { return Ok(()) };
         let title = truncate(&title);
-        let current = self.app.sessions.get(session_id)?;
-        if current.title != session.title || current.title.as_deref() == Some(title.as_str()) {
-            return Ok(());
-        }
-        self.app.sessions.rename(session_id, &title)?;
+        self.app.sessions.rename_generated(session_id, &title, session.title.as_deref(), &watch)?;
         Ok(())
     }
 }

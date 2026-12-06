@@ -19,7 +19,7 @@ impl Driver for D {
     async fn started(&self, key: &str) {
         self.log.lock().push(format!("started {key}"));
     }
-    async fn drain(&self, _key: &str, _force: bool, _scope: Scope, cancel: CancellationToken) -> Result<(), DrainError> {
+    async fn drain(&self, _key: &str, _force: bool, _scope: Scope, _continued: bool, cancel: CancellationToken) -> Result<(), DrainError> {
         self.drains.fetch_add(1, Ordering::SeqCst);
         tokio::select! {
             _ = cancel.cancelled() => Err(DrainError::Interrupted),
@@ -64,7 +64,7 @@ async fn panicking_drain_settles_as_failure() {
     #[async_trait]
     impl Driver for Panics {
         async fn started(&self, _key: &str) {}
-        async fn drain(&self, _key: &str, _force: bool, _scope: Scope, _cancel: CancellationToken) -> Result<(), DrainError> {
+        async fn drain(&self, _key: &str, _force: bool, _scope: Scope, _continued: bool, _cancel: CancellationToken) -> Result<(), DrainError> {
             tokio::task::yield_now().await;
             panic!("index out of bounds");
         }

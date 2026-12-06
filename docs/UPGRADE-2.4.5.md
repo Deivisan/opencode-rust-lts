@@ -121,3 +121,26 @@ Filled in as batches land.
   adds still ask before a versioned skill until the plugin helper is rebuilt (S17); `-p` and the other CLI changes
   (S7); the rest of `automation.run` (S4); `session.tool.durable` is in the event list but nothing emits it yet (S4,
   S9); machines themselves (S15).
+- **S2** (done): session correctness, 11 fixes. A report delivered to a parent marks its notice to wake the parent
+  after a restart (`session_inbox.wake_on_restart`); the parent's terminal retires the marks of what it already took,
+  a user's stop retires them all, and the next start wakes the sessions still marked. A turn a restart interrupted
+  continues with only steers reachable, so prompts queued meanwhile wait for its end. An assistant whose step never
+  published a terminal settles with the execution (and at resume), a late `step.failed` leaves a finished step alone,
+  and provider data the publisher rejects (a repeated tool start once input began, a renamed call) settles the
+  assistant with that defect and is no longer retried; a repeated start before any input is ignored. The first tool
+  call to fail (a decline, an interruption, a defect) stops its siblings, and a decline stops the execution as the
+  user's stop, so it settles as interrupted and releases its claim instead of resuming after a restart. A
+  content-filter finish goes through the retry policy and hooks as a `ContentPolicyError` (the error texts stay as
+  they are until S5). A committed revert re-derives the idle summary from the newest terminal message left. An idle
+  session moves at once (closing its model transport) instead of through the inbox. Deleting a session, or moving it
+  to another location, cancels its pending forms and rejects its permission requests. Message reads overlay the text
+  streamed so far onto the open text part. A manual rename during title generation wins, even one that keeps the
+  same text. Without a configured model, the default is the model of the newest unarchived top-level session across
+  projects, and a session without a model stays on the model its last step ran on. Upstream's tests ported:
+  session-live-text, the catalog's default-model test, the projector's two revert-summary tests, the restart cases
+  for a user stop retiring a report wake, recovering a parent wake after acknowledgement and a queued prompt parked
+  through a continued turn, and the session-move changes; focused tests cover the rest. Side by side with the 2.4.5
+  binary (new `session245` group): a message read mid-stream (list and single message) and the delete/move
+  settlement are identical; the default model is identical after every session change, and differs only before any
+  session has a model, where the first available free OpenCode model comes from the bundled catalog (S5, S17). Left:
+  the client and TUI store halves of the live-text and title changes (S7).

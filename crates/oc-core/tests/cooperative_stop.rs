@@ -118,6 +118,37 @@ impl ToolRunner for TwoTools {
     }
 }
 
+/// 2.4.5 (#68077): the first call to fail on its own (a decline, a defect) stops its siblings instead of leaving the
+/// step waiting for them; outside a user's stop that interrupts them at once.
+struct FirstFails {
+    declines: bool,
+    stuck_started: Notify,
+    stuck_stopped: AtomicBool,
+    stuck_interrupted: AtomicBool,
+}
+
+#[async_trait]
+impl ToolRunner for FirstFails {
+    async fn run(&self, call: ToolCall, _progress: Progress, cancel: CancellationToken, stop: oc_tools::Stop) -> ToolRun {
+        if call.id == "call-cooperative" {
+            self.stuck_started.notified().await;
+            return if self.declines { ToolRun::Declined { question: None } } else { panic!("tool broke") };
+        }
+        let listener = stop.listen().expect("a step call can be stopped");
+        self.stuck_started.notify_one();
+        tokio::select! {
+            _ = listener.stopped() => {
+                self.stuck_stopped.store(true, Ordering::SeqCst);
+                ToolRun::Failed { error: SessionError::new("tool.execution", "stopped"), metadata: None }
+            }
+            _ = cancel.cancelled() => {
+                self.stuck_interrupted.store(true, Ordering::SeqCst);
+                ToolRun::Interrupted
+            }
+        }
+    }
+}
+
 struct NoStore;
 #[async_trait]
 impl oc_tools::websearch::WebSearchStore for NoStore {
@@ -262,6 +293,7 @@ async fn user_stop_lets_tools_settle_their_own_calls() {
             cancel: cancel.clone(),
             location_closed: Arc::new(move || location_closed),
             interruption: Some(Arc::new(move || Some(why))),
+            stop_reason: None,
             retry_hook: None,
             http_hook: None,
             web_socket: None,
@@ -317,6 +349,75 @@ async fn user_stop_lets_tools_settle_their_own_calls() {
                 ("aborted".into(), "Tool execution interrupted".into()),
                 "{label}"
             ),
+        }
+    }
+
+    // ---- the first failing tool stops its siblings (2.4.5, #68077) ----
+    for declines in [true, false] {
+        let s = session(&project, "two tools").await;
+        let selected = engine.select(&s.id).await.unwrap();
+        oc_core::instruction_state::prepare(&app.bus, &selected.sources, &s.id).unwrap();
+        let loaded = engine.load(selected).await.unwrap();
+        let (request, _) = engine.request(&loaded, false);
+        let mut policy = oc_core::retry::Policy::default();
+        let tools = Arc::new(FirstFails {
+            declines,
+            stuck_started: Notify::new(),
+            stuck_stopped: AtomicBool::new(false),
+            stuck_interrupted: AtomicBool::new(false),
+        });
+        let stops = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let counted = stops.clone();
+        let stop_reason: step::StopReason = Arc::new(move || {
+            counted.fetch_add(1, Ordering::SeqCst);
+            Box::pin(async {})
+        });
+        let started = tokio::time::Instant::now();
+        let outcome = step::attempt(step::Input {
+            bus: app.bus.clone(),
+            client: engine.client.clone(),
+            session_id: s.id.clone(),
+            assistant_message_id: oc_schema::id::message(),
+            agent: loaded.sel.agent.id.clone(),
+            model: loaded.resolved.model_ref(),
+            provider_metadata_key: "mock".into(),
+            cost: vec![],
+            request,
+            tool_choice_none: false,
+            tools: tools.clone(),
+            snapshots: None,
+            recover_continuation: true,
+            retry: &mut policy,
+            cancel: CancellationToken::new(),
+            location_closed: Arc::new(|| false),
+            interruption: Some(Arc::new(|| None)),
+            stop_reason: Some(stop_reason),
+            retry_hook: None,
+            http_hook: None,
+            web_socket: None,
+            recover_overflow: Box::new(|| Box::pin(async { false })),
+        })
+        .await;
+        let label = if declines { "declines" } else { "dies" };
+        assert!(started.elapsed() < Duration::from_secs(2), "{label}: {:?}", started.elapsed());
+        assert!(tools.stuck_interrupted.load(Ordering::SeqCst), "{label}: the sibling is interrupted");
+        assert!(!tools.stuck_stopped.load(Ordering::SeqCst), "{label}: not a user's stop");
+        let msgs = messages(&app, &s.id);
+        match tool_state(&msgs, "call-stuck") {
+            Some(ToolState::Error { error, .. }) => assert_eq!(error.message, "Tool execution interrupted", "{label}"),
+            other => panic!("{label}: {other:?}"),
+        }
+        if declines {
+            assert!(matches!(outcome, Err(StepError::Interrupted)), "{label}");
+            // A decline stops the execution as the user's stop, so it settles as one rather than as a shutdown.
+            assert_eq!(stops.load(Ordering::SeqCst), 1, "{label}");
+            match tool_state(&msgs, "call-cooperative") {
+                Some(ToolState::Error { error, .. }) => assert_eq!(error.message, "The user declined this tool call"),
+                other => panic!("{label}: {other:?}"),
+            }
+        } else {
+            assert!(matches!(outcome, Err(StepError::Defect(ref e)) if e.to_string() == "tool broke"), "{label}");
+            assert_eq!(stops.load(Ordering::SeqCst), 0, "{label}");
         }
     }
 
@@ -416,6 +517,25 @@ async fn user_stop_lets_tools_settle_their_own_calls() {
     assert!(!asking.join("started").exists());
     assert!(shells.list().is_empty());
 
+    // A declined permission stops the execution for the user (2.4.5, #68079): it settles as interrupted, releases its
+    // restart claim and leaves nothing for the next start to resume.
+    let sid = run(asking.clone(), "printf started > started").await;
+    until("the permission ask", || !app.permissions.list().is_empty()).await;
+    let request = app.permissions.list()[0].id.clone();
+    app.permissions.reply(&request, oc_core::permission::Reply::Reject, None).await.unwrap();
+    tokio::time::timeout(Duration::from_secs(20), app.coordinator().await_idle(&sid)).await.expect("the execution settles");
+    let outcome = messages(&app, &sid).iter().rev().find_map(|m| match m {
+        Message::Idle { outcome, .. } => Some(*outcome),
+        _ => None,
+    });
+    assert_eq!(outcome, Some(oc_schema::types::Outcome::Interrupted));
+    let suspended: bool =
+        app.db.with(|c| c.query_row("SELECT time_suspended IS NOT NULL FROM session_v2 WHERE id = ?", [&sid], |r| r.get(0))).unwrap();
+    // Released, so the next start has nothing of it to resume (a shutdown above keeps its claim, so the sweep itself
+    // is not run here).
+    assert!(!suspended, "the claim is released");
+    assert!(!asking.join("started").exists());
+
     std::fs::remove_dir_all(&root).ok();
 }
 
@@ -430,7 +550,7 @@ async fn the_coordinator_tells_why_an_execution_is_being_stopped() {
     #[async_trait]
     impl oc_core::coordinator::Driver for Driver {
         async fn started(&self, _key: &str) {}
-        async fn drain(&self, key: &str, _force: bool, _scope: Scope, cancel: CancellationToken) -> Result<(), oc_core::coordinator::DrainError> {
+        async fn drain(&self, key: &str, _force: bool, _scope: Scope, _continued: bool, cancel: CancellationToken) -> Result<(), oc_core::coordinator::DrainError> {
             let c = self.coordinator.get().unwrap();
             self.seen.lock().push(c.interruption(key));
             self.started.notify_one();
