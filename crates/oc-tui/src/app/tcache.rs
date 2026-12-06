@@ -320,6 +320,11 @@ impl App {
         }
     }
 
+    /// The plugin renderers answers and compaction summaries get: `opencode.latex` and `opencode.merman` while active.
+    pub(crate) fn markdown_blocks(&self) -> crate::ui::markdown::Blocks {
+        crate::ui::markdown::Blocks::answer(self.builtin_active("opencode.latex"), self.builtin_active("opencode.merman"))
+    }
+
     pub(super) fn transcript_ctx<'a>(&'a self, env: &'a Env<'a>, messages: &'a [Message], width: usize, index: Option<&'a HashMap<String, usize>>, legacy: Option<bool>) -> RCtx<'a> {
         RCtx {
             theme: self.theme(),
@@ -349,6 +354,7 @@ impl App {
             usage: self.usage_info(),
             models_key: self.models_key(),
             links: None,
+            md_blocks: self.markdown_blocks(),
             image_height: self.session_image_height(),
             tool_images: std::cell::Cell::new(true),
             images_outside: std::cell::Cell::new(false),
@@ -365,6 +371,7 @@ impl App {
         self.session_image_height().hash(&mut h);
         self.themes.epoch.hash(&mut h);
         self.style_epoch.hash(&mut h);
+        self.markdown_blocks().hash(&mut h);
         (self.themes.effective_mode() == crate::theme::Mode::Light).hash(&mut h);
         hash_ser(&self.config.raw, &mut h);
         for m in self.models_ref() {

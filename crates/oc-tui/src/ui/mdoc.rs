@@ -64,6 +64,9 @@ pub struct Span {
     pub link: Option<String>,
     /// A code span (an inline hook leaves it alone unless it is exactly a session ID).
     pub code: bool,
+    /// Inline math (`span.math`, with the math extension): its TeX. The text is the math as typed, delimiters and
+    /// all; the inline math renderer replaces it when markers are concealed.
+    pub math: Option<String>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -91,7 +94,8 @@ pub enum Block {
     Paragraph(Vec<Span>),
     /// A setext heading's spans end with "\n" and its underline line.
     Heading { level: u8, spans: Vec<Span> },
-    Code { lang: String, text: String },
+    /// `closed`: the closing fence has come (an indented block is always closed).
+    Code { lang: String, text: String, closed: bool },
     Html(String),
     Rule,
     /// The first row is the header; every row has as many cells as the header.
@@ -103,7 +107,18 @@ pub enum Block {
 /// Parse `src`. `conceal` hides the syntax markers (`session.markdown` "rendered"); `streaming` shows the last line
 /// only as far as it is decided, as Core's `streaming` does.
 pub fn parse(src: &str, conceal: bool, streaming: bool) -> Vec<Block> {
+    parse_with(src, conceal, streaming, false)
+}
+
+/// [`parse`] with the Markdown math extension on or off (`extensions: ["math"]`, see `markdown_math.rs`).
+pub fn parse_with(src: &str, conceal: bool, streaming: bool, math: bool) -> Vec<Block> {
     let src: Cow<str> = if streaming { hold(src) } else { Cow::Borrowed(src) };
+    if math {
+        let (prepared, spans) = super::markdown_math::prepare(&src);
+        let mut b = Builder::new(&prepared, conceal);
+        b.math = spans;
+        return b.run();
+    }
     Builder::new(&src, conceal).run()
 }
 
@@ -393,7 +408,7 @@ enum Frame {
     /// `para`: pulldown-cmark wrapped the item's text in a paragraph, which it does in loose lists only.
     Item { task: Option<bool>, blocks: Vec<Block>, para: bool },
     Table { aligns: Vec<Align>, rows: Vec<Row>, row: Option<Row> },
-    Code { lang: String, text: String },
+    Code { lang: String, text: String, closed: bool },
     Html(String),
 }
 
@@ -406,6 +421,8 @@ struct Builder<'a> {
     link_depth: usize,
     /// For each open quote, list and item: whether it has a frame (containers nested deeper than `DEPTH_MAX` add none).
     opened: Vec<bool>,
+    /// The inline math the source's placeholders stand for.
+    math: Vec<super::markdown_math::InlineMath>,
 }
 
 /// `depth_max`: how deep containers nest; deeper ones lay their blocks out in the one around them.
@@ -413,7 +430,7 @@ const DEPTH_MAX: usize = 32;
 
 impl<'a> Builder<'a> {
     fn new(src: &'a str, conceal: bool) -> Self {
-        Builder { src, conceal, stack: vec![Frame::Root(vec![])], leaf: None, link_depth: 0, opened: vec![] }
+        Builder { src, conceal, stack: vec![Frame::Root(vec![])], leaf: None, link_depth: 0, opened: vec![], math: vec![] }
     }
 
     fn run(mut self) -> Vec<Block> {
@@ -463,7 +480,7 @@ impl<'a> Builder<'a> {
                 }
                 Block::Table { aligns, rows }
             }
-            Frame::Code { lang, text } => Block::Code { lang, text: text.strip_suffix('\n').unwrap_or(&text).to_string() },
+            Frame::Code { lang, text, closed } => Block::Code { lang, text: text.strip_suffix('\n').unwrap_or(&text).to_string(), closed },
             Frame::Html(t) => Block::Html(t.trim_end_matches('\n').to_string()),
         };
         self.push_block(block);
@@ -481,7 +498,7 @@ impl<'a> Builder<'a> {
             LeafKind::Heading { level, setext_underline } => {
                 let mut spans = spans;
                 if let Some(u) = setext_underline {
-                    push_span(&mut spans, Span { text: format!("\n{u}"), scope: Scope { heading: level, ..Scope::default() }, link: None, code: false });
+                    push_span(&mut spans, Span { text: format!("\n{u}"), scope: Scope { heading: level, ..Scope::default() }, link: None, code: false, math: None });
                 }
                 self.push_block(Block::Heading { level, spans });
             }
@@ -529,7 +546,7 @@ impl<'a> Builder<'a> {
                 let leaf = self.leaf(r.start);
                 let scope = Scope { raw: true, ..scope_of(&leaf.inline) };
                 let link = leaf.inline.link.as_ref().map(|l| l.url.clone());
-                push_span(&mut leaf.inline.spans, Span { text: raw, scope, link, code: true });
+                push_span(&mut leaf.inline.spans, Span { text: raw, scope, link, code: true, math: None });
                 self.shown(r.end);
             }
             Event::InlineHtml(t) | Event::Html(t) => {
@@ -594,7 +611,7 @@ impl<'a> Builder<'a> {
                     let spaces = after.len() - after.trim_start_matches([' ', '\t']).len();
                     inline.shown = r.start + (source.len() - t.len()) + hashes + spaces;
                     if !self.conceal {
-                        push_span(&mut inline.spans, Span { text: format!("{} ", "#".repeat(level as usize)), scope: Scope { heading: level, ..Scope::default() }, link: None, code: false });
+                        push_span(&mut inline.spans, Span { text: format!("{} ", "#".repeat(level as usize)), scope: Scope { heading: level, ..Scope::default() }, link: None, code: false, math: None });
                     }
                 }
                 self.leaf = Some(Leaf { kind: LeafKind::Heading { level, setext_underline }, inline });
@@ -605,11 +622,11 @@ impl<'a> Builder<'a> {
             }
             Tag::CodeBlock(kind) => {
                 self.flush_leaf();
-                let lang = match kind {
-                    CodeBlockKind::Fenced(info) => info.split_whitespace().next().unwrap_or("").to_string(),
-                    CodeBlockKind::Indented => String::new(),
+                let (lang, closed) = match kind {
+                    CodeBlockKind::Fenced(info) => (info.split_whitespace().next().unwrap_or("").to_string(), fence_closed(&self.src[r.clone()])),
+                    CodeBlockKind::Indented => (String::new(), true),
                 };
-                self.stack.push(Frame::Code { lang, text: String::new() });
+                self.stack.push(Frame::Code { lang, text: String::new(), closed });
             }
             Tag::HtmlBlock => {
                 self.flush_leaf();
@@ -705,7 +722,7 @@ impl<'a> Builder<'a> {
             if !open.is_empty() {
                 let scope = Scope { gap: true, ..scope_of(&leaf.inline) };
                 let link = leaf.inline.link.as_ref().map(|l| l.url.clone());
-                push_span(&mut leaf.inline.spans, Span { text: open.to_string(), scope, link, code: false });
+                push_span(&mut leaf.inline.spans, Span { text: open.to_string(), scope, link, code: false, math: None });
                 leaf.inline.shown = at + open.len();
             }
         }
@@ -763,7 +780,7 @@ impl<'a> Builder<'a> {
             let rest = &src[shown..r.end];
             let base = scope_of(&leaf.inline);
             let link = leaf.inline.link.as_ref().map(|l| l.url.clone());
-            let mut put = |text: &str, scope: Scope, link: Option<String>| push_span(&mut leaf.inline.spans, Span { text: text.to_string(), scope, link, code: false });
+            let mut put = |text: &str, scope: Scope, link: Option<String>| push_span(&mut leaf.inline.spans, Span { text: text.to_string(), scope, link, code: false, math: None });
             if rest.starts_with("](") && rest.ends_with(')') && rest.len() >= 3 {
                 put("]", Scope { link: false, ..base }, None);
                 put("(", Scope { gap: true, ..base }, link.clone());
@@ -789,10 +806,10 @@ impl<'a> Builder<'a> {
             if label != state.url {
                 let base = scope_of(&leaf.inline);
                 let spans = &mut leaf.inline.spans;
-                push_span(spans, Span { text: " ".into(), scope: base, link: None, code: false });
-                push_span(spans, Span { text: "(".into(), scope: Scope { gap: true, ..base }, link: Some(state.url.clone()), code: false });
-                push_span(spans, Span { text: state.url.clone(), scope: Scope { url: true, ..base }, link: Some(state.url.clone()), code: false });
-                push_span(spans, Span { text: ")".into(), scope: Scope { gap: true, ..base }, link: Some(state.url), code: false });
+                push_span(spans, Span { text: " ".into(), scope: base, link: None, code: false, math: None });
+                push_span(spans, Span { text: "(".into(), scope: Scope { gap: true, ..base }, link: Some(state.url.clone()), code: false, math: None });
+                push_span(spans, Span { text: state.url.clone(), scope: Scope { url: true, ..base }, link: Some(state.url.clone()), code: false, math: None });
+                push_span(spans, Span { text: ")".into(), scope: Scope { gap: true, ..base }, link: Some(state.url), code: false, math: None });
             }
         }
         leaf.inline.shown = r.end;
@@ -820,7 +837,7 @@ impl<'a> Builder<'a> {
             let scope = scope_of(&leaf.inline);
             let link = leaf.inline.link.as_ref().map(|l| l.url.clone());
             let gap = leaf.inline.link.is_some();
-            push_span(&mut leaf.inline.spans, Span { text: text.to_string(), scope: Scope { gap: gap || scope.gap, ..scope }, link, code: false });
+            push_span(&mut leaf.inline.spans, Span { text: text.to_string(), scope: Scope { gap: gap || scope.gap, ..scope }, link, code: false, math: None });
         }
         leaf.inline.shown = to;
     }
@@ -836,7 +853,7 @@ impl<'a> Builder<'a> {
         let leaf = self.leaf(to);
         let scope = scope_of(&leaf.inline);
         let link = leaf.inline.link.as_ref().map(|l| l.url.clone());
-        push_span(&mut leaf.inline.spans, Span { text: text.to_string(), scope, link, code: false });
+        push_span(&mut leaf.inline.spans, Span { text: text.to_string(), scope, link, code: false, math: None });
         leaf.inline.shown = to;
         leaf.inline.after_break = false;
     }
@@ -851,6 +868,7 @@ impl<'a> Builder<'a> {
         let escaped = escaped && !cell_pipe;
         let gap_to = if (escaped || cell_pipe) && !conceal { r.start - 1 } else { r.start };
         self.gap(gap_to);
+        let math = std::mem::take(&mut self.math);
         let leaf = self.leaf(r.start);
         if cell_pipe {
             leaf.inline.shown = r.start;
@@ -861,28 +879,54 @@ impl<'a> Builder<'a> {
         if escaped {
             let c = rest.chars().next().unwrap();
             let shown = if conceal { c.to_string() } else { format!("\\{c}") };
-            push_span(&mut leaf.inline.spans, Span { text: shown, scope: Scope { escape: true, ..base }, link: link.clone(), code: false });
+            push_span(&mut leaf.inline.spans, Span { text: shown, scope: Scope { escape: true, ..base }, link: link.clone(), code: false, math: None });
             rest = rest[c.len_utf8()..].to_string();
         }
-        if leaf.inline.link.is_some() {
-            push_span(&mut leaf.inline.spans, Span { text: rest, scope: base, link, code: false });
-        } else {
-            // GFM extended autolinks: bare URLs, `www.` hosts and emails.
-            let mut at = 0;
-            for (a, b, target) in autolinks(&rest) {
-                if a > at {
-                    push_span(&mut leaf.inline.spans, Span { text: rest[at..a].to_string(), scope: base, link: None, code: false });
+        for piece in super::markdown_math::pieces(&rest) {
+            let rest = match piece {
+                Ok(text) => text,
+                Err(n) => {
+                    // Inline math: shown as typed, in the text's scope.
+                    if let Some(m) = math.get(n) {
+                        push_span(&mut leaf.inline.spans, Span { text: m.typed.clone(), scope: base, link: link.clone(), code: false, math: Some(m.tex.clone()) });
+                    }
+                    continue;
                 }
-                push_span(&mut leaf.inline.spans, Span { text: rest[a..b].to_string(), scope: Scope { link: true, ..base }, link: Some(target), code: false });
-                at = b;
-            }
-            if at < rest.len() {
-                push_span(&mut leaf.inline.spans, Span { text: rest[at..].to_string(), scope: base, link: None, code: false });
+            };
+            if leaf.inline.link.is_some() {
+                push_span(&mut leaf.inline.spans, Span { text: rest.to_string(), scope: base, link: link.clone(), code: false, math: None });
+            } else {
+                // GFM extended autolinks: bare URLs, `www.` hosts and emails.
+                let mut at = 0;
+                for (a, b, target) in autolinks(rest) {
+                    if a > at {
+                        push_span(&mut leaf.inline.spans, Span { text: rest[at..a].to_string(), scope: base, link: None, code: false, math: None });
+                    }
+                    push_span(&mut leaf.inline.spans, Span { text: rest[a..b].to_string(), scope: Scope { link: true, ..base }, link: Some(target), code: false, math: None });
+                    at = b;
+                }
+                if at < rest.len() {
+                    push_span(&mut leaf.inline.spans, Span { text: rest[at..].to_string(), scope: base, link: None, code: false, math: None });
+                }
             }
         }
         leaf.inline.shown = r.end;
         leaf.inline.after_break = false;
+        self.math = math;
     }
+}
+
+/// Whether a fenced code block's source (`range` of its events) ends with a closing fence.
+fn fence_closed(source: &str) -> bool {
+    let body = source.trim_end_matches(['\n', '\r']);
+    let mut lines = body.split('\n');
+    let Some(first) = lines.next() else { return false };
+    let Some(last) = lines.next_back() else { return false };
+    let open = strip_line_start(first.trim_end_matches('\r'));
+    let Some(ch) = open.chars().next().filter(|c| *c == '`' || *c == '~') else { return false };
+    let n = open.chars().take_while(|c| *c == ch).count();
+    let close = strip_line_start(last.trim_end_matches('\r')).trim_end();
+    close.chars().count() >= n && close.chars().all(|c| c == ch)
 }
 
 /// A continuation line's start without its container markers (block quote `>` and indentation).
@@ -908,6 +952,8 @@ fn push_span(spans: &mut Vec<Span>, s: Span) {
         && last.link == s.link
         && !last.code
         && !s.code
+        && last.math.is_none()
+        && s.math.is_none()
     {
         last.text.push_str(&s.text);
         return;

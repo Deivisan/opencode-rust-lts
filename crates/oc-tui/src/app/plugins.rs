@@ -12,12 +12,13 @@ use crate::ui::text::*;
 use crate::util::locale;
 use serde_json::{Value, json};
 
-/// ocd's built-in features, as upstream's built-in TUI plugins (without the plugin manager itself,
-/// and without `opencode.latex` and `opencode.merman`, which ocd does not have).
+/// ocd's built-in features, as upstream's built-in TUI plugins (without the plugin manager itself).
+/// `opencode.latex` draws Markdown math.
 pub const BUILTINS: &[&str] = &[
     "opencode.btw",
     "opencode.diffs",
     "opencode.home.footer",
+    "opencode.latex",
     "opencode.notifications",
     "opencode.prompt.footer",
     "opencode.sidebar.context",

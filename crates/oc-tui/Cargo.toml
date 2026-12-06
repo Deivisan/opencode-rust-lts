@@ -7,6 +7,7 @@ license.workspace = true
 [dependencies]
 oc-util = { path = "../oc-util" }
 oc-codemode = { path = "../oc-codemode" }
+oc-latex = { path = "../oc-latex" }
 tokio.workspace = true
 futures.workspace = true
 ratatui.workspace = true

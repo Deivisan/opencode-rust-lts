@@ -13,6 +13,8 @@
 //! `conceal` hides the syntax markers (`session.markdown = "rendered"`); without it each leaf shows its source.
 
 use super::highlight::{highlight, token_style};
+use super::markdown_blocks::{self, fence_filetype};
+pub use super::markdown_blocks::Blocks;
 use super::mdoc::{self, Align, Block, Item, Row, Scope, Span};
 use super::text::{Click, SLine, Seg, Wrap, wrap};
 use crate::mini::cell::{Color as CellColor, StyledChunk};
@@ -34,6 +36,8 @@ pub struct MdOpts<'a> {
     pub streaming: bool,
     /// Show session IDs as links (`useSessionLinks`).
     pub links: Option<&'a SessionLinks<'a>>,
+    /// The plugin renderers: math and diagrams (`renderBlock`, the math extension).
+    pub blocks: Blocks,
 }
 
 /// `useSessionLinks` (`ui/session-link.ts`): session IDs in prose show as links titled after their
@@ -147,6 +151,16 @@ impl<'a> Lay<'a> {
         let mut out = Vec::new();
         for s in spans {
             let style = self.scope(base, &s.scope);
+            // Inline math draws through the inline renderer while markers are concealed; TeX that does not render,
+            // and all math with markers shown, keeps its source and delimiters.
+            let rendered;
+            let s = match &s.math {
+                Some(tex) if self.o.conceal => {
+                    rendered = Span { text: oc_latex::inline_latex_text(tex).unwrap_or_else(|| s.text.clone()), math: None, ..s.clone() };
+                    &rendered
+                }
+                _ => s,
+            };
             match self.o.links.filter(|_| prose) {
                 Some(links) => self.link_ids(&mut out, s, style, links),
                 None => out.push(Seg::new(s.text.clone(), style)),
@@ -207,7 +221,7 @@ impl<'a> Lay<'a> {
         match b {
             Block::Paragraph(spans) | Block::Heading { spans, .. } => word(&self.segs(spans, base, true), width),
             Block::Html(text) => word(&[Seg::new(text.clone(), base.style)], width),
-            Block::Code { lang, text } => self.code(lang, text, width),
+            Block::Code { lang, text, closed } => self.code_block(lang, text, *closed, width),
             Block::Rule => vec![vec![Seg::new("─".repeat(width), Style::default().fg(self.o.fg.tui()))]],
             Block::Table { aligns, rows } => self.table(aligns, rows, width),
             Block::Quote(children) => {
@@ -228,6 +242,15 @@ impl<'a> Lay<'a> {
             }
             Block::List { ordered, start, tight, items } => self.list(*ordered, *start, *tight, items, width, base),
         }
+    }
+
+    /// A code block, or what a plugin draws for it (`renderBlock`).
+    fn code_block(&self, lang: &str, text: &str, closed: bool, width: usize) -> Rows {
+        let drawn = match fence_filetype(lang) {
+            Some("latex" | "math") if self.o.blocks.latex => markdown_blocks::latex(text, closed, self.o.streaming, width, self.o.theme),
+            _ => None,
+        };
+        drawn.unwrap_or_else(|| self.code(lang, text, width))
     }
 
     /// A code block (`CodeRenderable`, word wrap): highlighted, its plain text in the Markdown color.
@@ -520,7 +543,7 @@ pub fn source(text: &str, width: usize, o: &MdOpts) -> Vec<SLine> {
 
 /// [`render`] with other table options.
 pub fn render_with(text: &str, width: usize, o: &MdOpts, table: TableOpts) -> Vec<SLine> {
-    let doc = mdoc::parse(text, o.conceal, o.streaming);
+    let doc = mdoc::parse_with(text, o.conceal, o.streaming, o.blocks.math);
     let lay = Lay { o, table };
     lay.blocks(&doc, width.max(1), lay.root(), 1).into_iter().map(SLine::new).collect()
 }

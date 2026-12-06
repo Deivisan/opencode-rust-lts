@@ -392,6 +392,8 @@ pub struct RCtx<'a> {
     pub models_key: String,
     /// Session links in assistant text and compaction summaries.
     pub links: Option<&'a crate::ui::markdown::SessionLinks<'a>>,
+    /// Math and diagrams in assistant text and compaction summaries (`opencode.latex`, `opencode.merman`).
+    pub md_blocks: crate::ui::markdown::Blocks,
     /// Rows of a transcript image strip (`session.image_preview`), 0 when previews are off.
     pub image_height: u16,
     /// `ToolPart`'s `images` prop: false for the tools listed inside an expanded exploration group.
@@ -1293,8 +1295,10 @@ fn md_lines(ctx: &RCtx, text: &str, width: usize, thinking: bool, streaming: boo
         conceal: ctx.conceal(),
         fg: if thinking { ctx.t().text.muted } else { ctx.t().markdown.text },
         streaming,
-        // Assistant text and compaction summaries (`useSessionLinks`); thinking stays plain.
+        // Assistant text and compaction summaries (`useSessionLinks`, `useInlineMath`, `renderBlock`); thinking
+        // stays plain.
         links: if thinking { None } else { ctx.links },
+        blocks: if thinking { crate::ui::markdown::Blocks::NONE } else { ctx.md_blocks },
     };
     // `ReasoningBody`: source mode keeps a code view of the reasoning's Markdown source.
     if thinking && !o.conceal {

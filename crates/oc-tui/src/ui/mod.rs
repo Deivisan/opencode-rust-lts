@@ -13,6 +13,8 @@ pub mod go_upsell;
 pub mod highlight;
 pub mod images;
 pub mod markdown;
+pub mod markdown_blocks;
+pub mod markdown_math;
 pub mod mdoc;
 pub mod prompt;
 pub mod tab_pulse;

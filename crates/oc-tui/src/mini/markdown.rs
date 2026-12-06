@@ -221,7 +221,7 @@ impl Lay<'_, '_> {
         match b {
             Doc::Paragraph(spans) | Doc::Heading { spans, .. } => text_buffer(&self.chunks(spans, base), width, WrapMode::Word),
             Doc::Html(text) => text_buffer(&[StyledChunk::new(self.text(text), base.fg, base.bg, base.attrs)], width, WrapMode::Word),
-            Doc::Code { lang, text } => {
+            Doc::Code { lang, text, .. } => {
                 let text = if self.st.mono { mono_text(text) } else { text.clone() };
                 code_block(&text, info_string_filetype(lang).as_deref(), width, self.st, false)
             }

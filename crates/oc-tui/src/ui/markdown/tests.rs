@@ -14,7 +14,7 @@ fn rows_of(lines: &[SLine]) -> Vec<String> {
 fn lines(text: &str, conceal: bool) -> Vec<String> {
     let t = theme();
     let st = SyntaxStyle::from_theme(&t);
-    let o = MdOpts { theme: &t, syntax: &st, conceal, fg: t.markdown.text, streaming: false, links: None };
+    let o = MdOpts { theme: &t, syntax: &st, conceal, fg: t.markdown.text, streaming: false, links: None, blocks: Blocks::NONE };
     rows_of(&render(text, 40, &o))
 }
 
@@ -29,7 +29,7 @@ fn linked(text: &str, conceal: bool, width: usize) -> Linked {
     let st = SyntaxStyle::from_theme(&t);
     let label = |id: &str| (id == KNOWN).then(|| "Fix the flaky reconnect test on Windows".to_string());
     let links = SessionLinks::new(&label);
-    let o = MdOpts { theme: &t, syntax: &st, conceal, fg: t.markdown.text, streaming: false, links: Some(&links) };
+    let o = MdOpts { theme: &t, syntax: &st, conceal, fg: t.markdown.text, streaming: false, links: Some(&links), blocks: Blocks::NONE };
     let out = render(text, width, &o);
     let found = out.iter().flat_map(|l| l.segs.iter()).filter_map(|s| s.link.as_ref().map(|c| (s.text.clone(), (**c).clone()))).collect();
     for s in out.iter().flat_map(|l| l.segs.iter()).filter(|s| s.link.is_some()) {
@@ -113,6 +113,7 @@ fn matches_opencode_241_frames() {
             fg: if reasoning { t.text.muted } else { t.markdown.text },
             streaming: false,
             links: None,
+            blocks: Blocks::NONE,
         };
         let got = rows_of(&render(case["markdown"].as_str().unwrap(), case["width"].as_u64().unwrap() as usize, &o));
         let want: Vec<String> = case["rows"].as_array().unwrap().iter().map(|r| r.as_str().unwrap().to_string()).collect();
@@ -142,7 +143,7 @@ fn matches_opentui_conformance_frames() {
             if skip.contains(&format!("core-text:{}", i + 1).as_str()) {
                 continue;
             }
-            let o = MdOpts { theme: &t, syntax: &st, conceal: true, fg: t.markdown.text, streaming: i + 1 < chunks.len(), links: None };
+            let o = MdOpts { theme: &t, syntax: &st, conceal: true, fg: t.markdown.text, streaming: i + 1 < chunks.len(), links: None, blocks: Blocks::NONE };
             let got = rows_of(&render_with(&content, 60, &o, TableOpts { full: false, pad: 0 })).join("\n").trim_end().to_string();
             let want = row["frames"][i].as_str().unwrap();
             if got != want {
@@ -173,7 +174,7 @@ fn style_at(lines: &[SLine], row: usize, text: &str) -> Style {
 fn styles_follow_the_syntax_groups() {
     let t = theme();
     let st = SyntaxStyle::from_theme(&t);
-    let o = MdOpts { theme: &t, syntax: &st, conceal: true, fg: t.markdown.text, streaming: false, links: None };
+    let o = MdOpts { theme: &t, syntax: &st, conceal: true, fg: t.markdown.text, streaming: false, links: None, blocks: Blocks::NONE };
     let text = "Title\n===\n\n- - -\n\n> quote **b**\n\n- [ ] task\n\n| h |\n|---|\n| `c` |\n\nSee [x](https://u.v) and https://bare.w and \\* and `code`.";
     let out = render(text, 80, &o);
     let fg = |c: Rgba| Some(c.tui());
@@ -209,7 +210,7 @@ fn styles_follow_the_syntax_groups() {
 fn reasoning_draws_markdown_in_muted_colors() {
     let t = theme();
     let st = SyntaxStyle::muted(&t);
-    let o = MdOpts { theme: &t, syntax: &st, conceal: true, fg: t.text.muted, streaming: false, links: None };
+    let o = MdOpts { theme: &t, syntax: &st, conceal: true, fg: t.text.muted, streaming: false, links: None, blocks: Blocks::NONE };
     let out = render("## Plan\n\n**bold** `code`\n\n> q", 40, &o);
     let muted = Some(t.text.muted.tui());
     let h = style_at(&out, 0, "Plan");
@@ -226,7 +227,7 @@ fn reasoning_draws_markdown_in_muted_colors() {
 fn streaming_shows_what_is_decided() {
     let t = theme();
     let st = SyntaxStyle::from_theme(&t);
-    let o = MdOpts { theme: &t, syntax: &st, conceal: true, fg: t.markdown.text, streaming: true, links: None };
+    let o = MdOpts { theme: &t, syntax: &st, conceal: true, fg: t.markdown.text, streaming: true, links: None, blocks: Blocks::NONE };
     let show = |s: &str| rows_of(&render(s, 60, &o));
     assert_eq!(show("Text **bold part"), ["Text bold part"]);
     assert!(style_at(&render("Text **bold part", 60, &o), 0, "bold").add_modifier.contains(Modifier::BOLD));
@@ -244,7 +245,7 @@ fn streaming_shows_what_is_decided() {
 fn deep_nesting_and_long_streams_stay_bounded() {
     let t = theme();
     let st = SyntaxStyle::from_theme(&t);
-    let o = MdOpts { theme: &t, syntax: &st, conceal: true, fg: t.markdown.text, streaming: true, links: None };
+    let o = MdOpts { theme: &t, syntax: &st, conceal: true, fg: t.markdown.text, streaming: true, links: None, blocks: Blocks::NONE };
     let deep = format!("{}deep", "> ".repeat(5000));
     let out = render(&deep, 80, &o);
     assert_eq!(out.len(), 1);
@@ -261,9 +262,56 @@ fn deep_nesting_and_long_streams_stay_bounded() {
 fn reasoning_table_grid_lines_use_the_theme_border_color() {
     let t = theme();
     let st = SyntaxStyle::muted(&t);
-    let o = MdOpts { theme: &t, syntax: &st, conceal: true, fg: t.text.muted, streaming: false, links: None };
+    let o = MdOpts { theme: &t, syntax: &st, conceal: true, fg: t.text.muted, streaming: false, links: None, blocks: Blocks::NONE };
     let out = render("| name | value |\n| --- | --- |\n| alpha | 1 |", 60, &o);
     assert!(out.iter().any(|l| l.text().contains("alpha")));
     assert_eq!(style_at(&out, 0, "┌").fg, Some(t.border.tui()));
     assert_ne!(t.border, Rgba::rgb(0x88, 0x88, 0x88));
+}
+
+/// Markdown math as 2.4.5 draws an answer (`testdata/markdown_math.json`, OpenTUI's Markdown with `opencode.latex`):
+/// `$…$` and `\(…\)` through `inlineLatexText` or as typed, `$$…$$` and `\[…\]` blocks and ```` ```latex ````,
+/// ```` ```math ```` fences as formulas a row below the block above, cut at the width, the code block when they
+/// do not parse, and a fence still streaming in keeping the last formula that parsed.
+#[test]
+fn matches_opentui_math_frames() {
+    let doc: Value = serde_json::from_str(include_str!("../testdata/markdown_math.json")).unwrap();
+    let t = theme();
+    let st = SyntaxStyle::from_theme(&t);
+    let mut failed = Vec::new();
+    let table = || TableOpts { full: true, pad: 0 };
+    for (n, case) in doc["cases"].as_array().unwrap().iter().enumerate() {
+        let name = format!("{n} {}", case["name"].as_str().unwrap());
+        let width = case["width"].as_u64().unwrap() as usize;
+        let conceal = case["conceal"].as_bool().unwrap();
+        let blocks = if case["math"].as_bool() == Some(false) { Blocks::fences(true, false) } else { Blocks::answer(true, false) };
+        let opts = |streaming| MdOpts { theme: &t, syntax: &st, conceal, fg: t.markdown.text, streaming, links: None, blocks };
+        let rows = |v: &Value| v.as_array().unwrap().iter().map(|r| r.as_str().unwrap().to_string()).collect::<Vec<_>>();
+        let mut check = |label: String, got: Vec<String>, want: Vec<String>| {
+            let mut got = got;
+            while got.last().is_some_and(|r| r.is_empty()) {
+                got.pop();
+            }
+            if got != want {
+                eprintln!("== {label}\n-- want\n{}\n-- got\n{}", want.join("\n"), got.join("\n"));
+                failed.push(label);
+            }
+        };
+        if let Some(chunks) = case["chunks"].as_array() {
+            let skip: Vec<u64> = case["skip"].as_array().map(|s| s.iter().filter_map(|v| v.as_u64()).collect()).unwrap_or_default();
+            let mut content = String::new();
+            for (i, chunk) in chunks.iter().enumerate() {
+                content.push_str(chunk.as_str().unwrap());
+                if skip.contains(&(i as u64 + 1)) {
+                    continue;
+                }
+                let got = rows_of(&render_with(&content, width, &opts(i + 1 < chunks.len()), table()));
+                check(format!("{name} #{}", i + 1), got, rows(&case["frames"][i]));
+            }
+        } else {
+            let got = rows_of(&render_with(case["markdown"].as_str().unwrap(), width, &opts(false), table()));
+            check(name, got, rows(&case["rows"]));
+        }
+    }
+    assert!(failed.is_empty(), "{} differ: {failed:?}", failed.len());
 }

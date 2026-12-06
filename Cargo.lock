@@ -2575,6 +2575,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "oc-latex"
+version = "2.4.3"
+dependencies = [
+ "serde_json",
+ "unicode-segmentation",
+]
+
+[[package]]
 name = "oc-mcp"
 version = "2.4.3"
 dependencies = [
@@ -2790,6 +2798,7 @@ dependencies = [
  "indexmap",
  "libc",
  "oc-codemode",
+ "oc-latex",
  "oc-util",
  "once_cell",
  "parking_lot",

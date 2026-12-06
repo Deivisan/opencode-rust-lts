@@ -1,0 +1,1802 @@
+{
+ "source": "OpenTUI 0.9.13 MarkdownRenderable with opencode 2.4.5's TextPart math: renderBlock with the opencode.latex renderer for latex and math fences, extensions [\"math\"] and useInlineMath's hook over inlineLatexText; default tables (full width, no padding); frames trimmed of trailing blanks",
+ "cases": [
+  {
+   "name": "Before\n\n```latex\n\\frac{1}{2}\n```\n\nAfter",
+   "width": 50,
+   "conceal": true,
+   "markdown": "Before\n\n```latex\n\\frac{1}{2}\n```\n\nAfter",
+   "rows": [
+    "Before",
+    "",
+    "",
+    " 1",
+    "───",
+    " 2",
+    "",
+    "After"
+   ]
+  },
+  {
+   "name": "Energy is $E=mc^2$ and \\(\\frac{a}{b}\\), ",
+   "width": 50,
+   "conceal": true,
+   "markdown": "Energy is $E=mc^2$ and \\(\\frac{a}{b}\\), not $5 or $10. Bad $\\foo$ ok",
+   "rows": [
+    "Energy is E = mc² and a/b, not $5 or $10. Bad $\\",
+    "foo$ ok"
+   ]
+  },
+  {
+   "name": "Display:\n\n$$\n\\sum_{i=1}^n i\n$$\n\nand \\[x^",
+   "width": 50,
+   "conceal": true,
+   "markdown": "Display:\n\n$$\n\\sum_{i=1}^n i\n$$\n\nand \\[x^2\\] after",
+   "rows": [
+    "Display:",
+    "",
+    "",
+    "  n",
+    "  ∑   i",
+    "i = 1",
+    "",
+    "and [x^2] after"
+   ]
+  },
+  {
+   "name": "Inline $$x$$ in text\n\nline $a$b$ c $ d$ ",
+   "width": 50,
+   "conceal": true,
+   "markdown": "Inline $$x$$ in text\n\nline $a$b$ c $ d$ e",
+   "rows": [
+    "Inline $$x$$ in text",
+    "",
+    "line ab$ c $ d$ e"
+   ]
+  },
+  {
+   "name": "a $x$ b",
+   "width": 50,
+   "conceal": true,
+   "markdown": "a $x$ b",
+   "rows": [
+    "a x b"
+   ]
+  },
+  {
+   "name": "a $ x$ b",
+   "width": 50,
+   "conceal": true,
+   "markdown": "a $ x$ b",
+   "rows": [
+    "a $ x$ b"
+   ]
+  },
+  {
+   "name": "a $x $ b",
+   "width": 50,
+   "conceal": true,
+   "markdown": "a $x $ b",
+   "rows": [
+    "a $x $ b"
+   ]
+  },
+  {
+   "name": "a $x$b",
+   "width": 50,
+   "conceal": true,
+   "markdown": "a $x$b",
+   "rows": [
+    "a xb"
+   ]
+  },
+  {
+   "name": "a$x$ b",
+   "width": 50,
+   "conceal": true,
+   "markdown": "a$x$ b",
+   "rows": [
+    "ax b"
+   ]
+  },
+  {
+   "name": "1$x$2",
+   "width": 50,
+   "conceal": true,
+   "markdown": "1$x$2",
+   "rows": [
+    "1$x$2"
+   ]
+  },
+  {
+   "name": "$x$",
+   "width": 50,
+   "conceal": true,
+   "markdown": "$x$",
+   "rows": [
+    "x"
+   ]
+  },
+  {
+   "name": "$$x$$",
+   "width": 50,
+   "conceal": true,
+   "markdown": "$$x$$",
+   "rows": [
+    "",
+    "x"
+   ]
+  },
+  {
+   "name": "a $$x$$ b",
+   "width": 50,
+   "conceal": true,
+   "markdown": "a $$x$$ b",
+   "rows": [
+    "a $$x$$ b"
+   ]
+  },
+  {
+   "name": "a $$ x $$ b",
+   "width": 50,
+   "conceal": true,
+   "markdown": "a $$ x $$ b",
+   "rows": [
+    "a $$ x $$ b"
+   ]
+  },
+  {
+   "name": "a \\(x\\) b",
+   "width": 50,
+   "conceal": true,
+   "markdown": "a \\(x\\) b",
+   "rows": [
+    "a x b"
+   ]
+  },
+  {
+   "name": "a \\( x \\) b",
+   "width": 50,
+   "conceal": true,
+   "markdown": "a \\( x \\) b",
+   "rows": [
+    "a x b"
+   ]
+  },
+  {
+   "name": "a \\[x\\] b",
+   "width": 50,
+   "conceal": true,
+   "markdown": "a \\[x\\] b",
+   "rows": [
+    "a [x] b"
+   ]
+  },
+  {
+   "name": "\\[x\\]",
+   "width": 50,
+   "conceal": true,
+   "markdown": "\\[x\\]",
+   "rows": [
+    "",
+    "x"
+   ]
+  },
+  {
+   "name": "\\[\nx\n\\]",
+   "width": 50,
+   "conceal": true,
+   "markdown": "\\[\nx\n\\]",
+   "rows": [
+    "",
+    "x"
+   ]
+  },
+  {
+   "name": "$$\nx\n$$",
+   "width": 50,
+   "conceal": true,
+   "markdown": "$$\nx\n$$",
+   "rows": [
+    "",
+    "x"
+   ]
+  },
+  {
+   "name": "$$x\ny$$",
+   "width": 50,
+   "conceal": true,
+   "markdown": "$$x\ny$$",
+   "rows": [
+    "$$x",
+    "y$$"
+   ]
+  },
+  {
+   "name": "$$ x $$",
+   "width": 50,
+   "conceal": true,
+   "markdown": "$$ x $$",
+   "rows": [
+    "",
+    "x"
+   ]
+  },
+  {
+   "name": "a $x\ny$ b",
+   "width": 50,
+   "conceal": true,
+   "markdown": "a $x\ny$ b",
+   "rows": [
+    "a xy b"
+   ]
+  },
+  {
+   "name": "a $x\n\ny$ b",
+   "width": 50,
+   "conceal": true,
+   "markdown": "a $x\n\ny$ b",
+   "rows": [
+    "a $x",
+    "",
+    "y$ b"
+   ]
+  },
+  {
+   "name": "$5 and $10",
+   "width": 50,
+   "conceal": true,
+   "markdown": "$5 and $10",
+   "rows": [
+    "$5 and $10"
+   ]
+  },
+  {
+   "name": "cost $5, or $6.",
+   "width": 50,
+   "conceal": true,
+   "markdown": "cost $5, or $6.",
+   "rows": [
+    "cost $5, or $6."
+   ]
+  },
+  {
+   "name": "a `$x$` b",
+   "width": 50,
+   "conceal": true,
+   "markdown": "a `$x$` b",
+   "rows": [
+    "a $x$ b"
+   ]
+  },
+  {
+   "name": "a \\$x$ b",
+   "width": 50,
+   "conceal": true,
+   "markdown": "a \\$x$ b",
+   "rows": [
+    "a $x$ b"
+   ]
+  },
+  {
+   "name": "a $x\\$ y$ b",
+   "width": 50,
+   "conceal": true,
+   "markdown": "a $x\\$ y$ b",
+   "rows": [
+    "a x$y b"
+   ]
+  },
+  {
+   "name": "**$x$**",
+   "width": 50,
+   "conceal": true,
+   "markdown": "**$x$**",
+   "rows": [
+    "x"
+   ]
+  },
+  {
+   "name": "*a $x* y$*",
+   "width": 50,
+   "conceal": true,
+   "markdown": "*a $x* y$*",
+   "rows": [
+    "a x * y"
+   ]
+  },
+  {
+   "name": "[link $x$](u)",
+   "width": 50,
+   "conceal": true,
+   "markdown": "[link $x$](u)",
+   "rows": [
+    "link x (u)"
+   ]
+  },
+  {
+   "name": "a $x$$y$ b",
+   "width": 50,
+   "conceal": true,
+   "markdown": "a $x$$y$ b",
+   "rows": [
+    "a $x$$y$ b"
+   ]
+  },
+  {
+   "name": "a $$x$ b",
+   "width": 50,
+   "conceal": true,
+   "markdown": "a $$x$ b",
+   "rows": [
+    "a $$x$ b"
+   ]
+  },
+  {
+   "name": "a $x$$ b",
+   "width": 50,
+   "conceal": true,
+   "markdown": "a $x$$ b",
+   "rows": [
+    "a $x$$ b"
+   ]
+  },
+  {
+   "name": "a $\\$$ b",
+   "width": 50,
+   "conceal": true,
+   "markdown": "a $\\$$ b",
+   "rows": [
+    "a $ b"
+   ]
+  },
+  {
+   "name": "$x$.",
+   "width": 50,
+   "conceal": true,
+   "markdown": "$x$.",
+   "rows": [
+    "x."
+   ]
+  },
+  {
+   "name": "($x$)",
+   "width": 50,
+   "conceal": true,
+   "markdown": "($x$)",
+   "rows": [
+    "(x)"
+   ]
+  },
+  {
+   "name": "a $x^2_{1}$ b",
+   "width": 50,
+   "conceal": true,
+   "markdown": "a $x^2_{1}$ b",
+   "rows": [
+    "a x²₁ b"
+   ]
+  },
+  {
+   "name": "# head $x$",
+   "width": 50,
+   "conceal": true,
+   "markdown": "# head $x$",
+   "rows": [
+    "head x"
+   ]
+  },
+  {
+   "name": "- item $x$",
+   "width": 50,
+   "conceal": true,
+   "markdown": "- item $x$",
+   "rows": [
+    "- item x"
+   ]
+  },
+  {
+   "name": "> quote $x$",
+   "width": 50,
+   "conceal": true,
+   "markdown": "> quote $x$",
+   "rows": [
+    "│ quote x"
+   ]
+  },
+  {
+   "name": "| a | b |\n|---|---|\n| $x$ | y |",
+   "width": 50,
+   "conceal": true,
+   "markdown": "| a | b |\n|---|---|\n| $x$ | y |",
+   "rows": [
+    "┌────────────────────────┬───────────────────────┐",
+    "│a                       │b                      │",
+    "├────────────────────────┼───────────────────────┤",
+    "│x                       │y                      │",
+    "└────────────────────────┴───────────────────────┘"
+   ]
+  },
+  {
+   "name": "a $\\{x\\}$ b",
+   "width": 50,
+   "conceal": true,
+   "markdown": "a $\\{x\\}$ b",
+   "rows": [
+    "a {x} b"
+   ]
+  },
+  {
+   "name": "a \\(\\frac{1}{2}\\) b",
+   "width": 50,
+   "conceal": true,
+   "markdown": "a \\(\\frac{1}{2}\\) b",
+   "rows": [
+    "a 1/2 b"
+   ]
+  },
+  {
+   "name": "a \\\\(x\\\\) b",
+   "width": 50,
+   "conceal": true,
+   "markdown": "a \\\\(x\\\\) b",
+   "rows": [
+    "a \\(x\\) b"
+   ]
+  },
+  {
+   "name": "x $ $ y",
+   "width": 50,
+   "conceal": true,
+   "markdown": "x $ $ y",
+   "rows": [
+    "x $ $ y"
+   ]
+  },
+  {
+   "name": "x $$ $$ y",
+   "width": 50,
+   "conceal": true,
+   "markdown": "x $$ $$ y",
+   "rows": [
+    "x $$ $$ y"
+   ]
+  },
+  {
+   "name": "$$\n$$",
+   "width": 50,
+   "conceal": true,
+   "markdown": "$$\n$$",
+   "rows": []
+  },
+  {
+   "name": "  $$\n  x\n  $$",
+   "width": 50,
+   "conceal": true,
+   "markdown": "  $$\n  x\n  $$",
+   "rows": [
+    "",
+    "x"
+   ]
+  },
+  {
+   "name": "$$x\n$$",
+   "width": 50,
+   "conceal": true,
+   "markdown": "$$x\n$$",
+   "rows": [
+    "$$x"
+   ]
+  },
+  {
+   "name": "$$\nx$$",
+   "width": 50,
+   "conceal": true,
+   "markdown": "$$\nx$$",
+   "rows": [
+    "",
+    "x$$"
+   ]
+  },
+  {
+   "name": "text\n$$\nx\n$$\nmore",
+   "width": 50,
+   "conceal": true,
+   "markdown": "text\n$$\nx\n$$\nmore",
+   "rows": [
+    "text",
+    "",
+    "",
+    "x",
+    "",
+    "more"
+   ]
+  },
+  {
+   "name": "\\[\n\\frac12\n\\]\n\nafter",
+   "width": 50,
+   "conceal": true,
+   "markdown": "\\[\n\\frac12\n\\]\n\nafter",
+   "rows": [
+    "",
+    " 1",
+    "───",
+    " 2",
+    "",
+    "after"
+   ]
+  },
+  {
+   "name": "\\[x\n\\]",
+   "width": 50,
+   "conceal": true,
+   "markdown": "\\[x\n\\]",
+   "rows": [
+    "[x",
+    "]"
+   ]
+  },
+  {
+   "name": "\\[ x \\]",
+   "width": 50,
+   "conceal": true,
+   "markdown": "\\[ x \\]",
+   "rows": [
+    "",
+    "x"
+   ]
+  },
+  {
+   "name": "$$\nx\n$$ tail",
+   "width": 50,
+   "conceal": true,
+   "markdown": "$$\nx\n$$ tail",
+   "rows": [
+    "",
+    "x$$tail"
+   ]
+  },
+  {
+   "name": "$$a$$ tail",
+   "width": 50,
+   "conceal": true,
+   "markdown": "$$a$$ tail",
+   "rows": [
+    "$$a$$ tail"
+   ]
+  },
+  {
+   "name": "```math\nx^2\n```",
+   "width": 50,
+   "conceal": true,
+   "markdown": "```math\nx^2\n```",
+   "rows": [
+    "",
+    "x²"
+   ]
+  },
+  {
+   "name": "$$\n\\frac{1}{\n$$",
+   "width": 50,
+   "conceal": true,
+   "markdown": "$$\n\\frac{1}{\n$$",
+   "rows": [
+    "\\frac{1}{"
+   ]
+  },
+  {
+   "name": "$$\n\\foo\n$$",
+   "width": 50,
+   "conceal": true,
+   "markdown": "$$\n\\foo\n$$",
+   "rows": [
+    "\\foo"
+   ]
+  },
+  {
+   "name": "a $a b$ c",
+   "width": 50,
+   "conceal": true,
+   "markdown": "a $a b$ c",
+   "rows": [
+    "a ab c"
+   ]
+  },
+  {
+   "name": "a $1$ c",
+   "width": 50,
+   "conceal": true,
+   "markdown": "a $1$ c",
+   "rows": [
+    "a 1 c"
+   ]
+  },
+  {
+   "name": "a $-x$ c",
+   "width": 50,
+   "conceal": true,
+   "markdown": "a $-x$ c",
+   "rows": [
+    "a -x c"
+   ]
+  },
+  {
+   "name": "it's $x$, then $y$!",
+   "width": 50,
+   "conceal": true,
+   "markdown": "it's $x$, then $y$!",
+   "rows": [
+    "it's x, then y!"
+   ]
+  },
+  {
+   "name": "a $x$_b",
+   "width": 50,
+   "conceal": true,
+   "markdown": "a $x$_b",
+   "rows": [
+    "a x_b"
+   ]
+  },
+  {
+   "name": "a_$x$_b",
+   "width": 50,
+   "conceal": true,
+   "markdown": "a_$x$_b",
+   "rows": [
+    "a_x_b"
+   ]
+  },
+  {
+   "name": "~~$x$~~",
+   "width": 50,
+   "conceal": true,
+   "markdown": "~~$x$~~",
+   "rows": [
+    "x"
+   ]
+  },
+  {
+   "name": "$x$ $y$",
+   "width": 50,
+   "conceal": true,
+   "markdown": "$x$ $y$",
+   "rows": [
+    "x y"
+   ]
+  },
+  {
+   "name": "a $x $ b $y$",
+   "width": 50,
+   "conceal": true,
+   "markdown": "a $x $ b $y$",
+   "rows": [
+    "a $x $ b y"
+   ]
+  },
+  {
+   "name": "a $ x$y$ b",
+   "width": 50,
+   "conceal": true,
+   "markdown": "a $ x$y$ b",
+   "rows": [
+    "a $ xy b"
+   ]
+  },
+  {
+   "name": "a $x$$y$ $z$",
+   "width": 50,
+   "conceal": true,
+   "markdown": "a $x$$y$ $z$",
+   "rows": [
+    "a $x$$y$ z"
+   ]
+  },
+  {
+   "name": "a $x$1 $y$ b",
+   "width": 50,
+   "conceal": true,
+   "markdown": "a $x$1 $y$ b",
+   "rows": [
+    "a $x$1 y b"
+   ]
+  },
+  {
+   "name": "a $x$2$ b",
+   "width": 50,
+   "conceal": true,
+   "markdown": "a $x$2$ b",
+   "rows": [
+    "a $x2 b"
+   ]
+  },
+  {
+   "name": "a $$x$ $y$",
+   "width": 50,
+   "conceal": true,
+   "markdown": "a $$x$ $y$",
+   "rows": [
+    "a $$x$ y"
+   ]
+  },
+  {
+   "name": "a $x$$",
+   "width": 50,
+   "conceal": true,
+   "markdown": "a $x$$",
+   "rows": [
+    "a $x$$"
+   ]
+  },
+  {
+   "name": "$x$$",
+   "width": 50,
+   "conceal": true,
+   "markdown": "$x$$",
+   "rows": [
+    "$x$$"
+   ]
+  },
+  {
+   "name": "a $x",
+   "width": 50,
+   "conceal": true,
+   "markdown": "a $x",
+   "rows": [
+    "a $x"
+   ]
+  },
+  {
+   "name": "a $x$ and $",
+   "width": 50,
+   "conceal": true,
+   "markdown": "a $x$ and $",
+   "rows": [
+    "a x and $"
+   ]
+  },
+  {
+   "name": "a $\\$ b",
+   "width": 50,
+   "conceal": true,
+   "markdown": "a $\\$ b",
+   "rows": [
+    "a $$ b"
+   ]
+  },
+  {
+   "name": "a $x\\\\$ b",
+   "width": 50,
+   "conceal": true,
+   "markdown": "a $x\\\\$ b",
+   "rows": [
+    "a x b"
+   ]
+  },
+  {
+   "name": "a $x`$`y$ b",
+   "width": 50,
+   "conceal": true,
+   "markdown": "a $x`$`y$ b",
+   "rows": [
+    "a $x$y$ b"
+   ]
+  },
+  {
+   "name": "a `$x` y$",
+   "width": 50,
+   "conceal": true,
+   "markdown": "a `$x` y$",
+   "rows": [
+    "a $x y$"
+   ]
+  },
+  {
+   "name": "a $[x](y)$ b",
+   "width": 50,
+   "conceal": true,
+   "markdown": "a $[x](y)$ b",
+   "rows": [
+    "a [x](y) b"
+   ]
+  },
+  {
+   "name": "a $<b>$ c",
+   "width": 50,
+   "conceal": true,
+   "markdown": "a $<b>$ c",
+   "rows": [
+    "a < b > c"
+   ]
+  },
+  {
+   "name": "a $http://x.com$ c",
+   "width": 50,
+   "conceal": true,
+   "markdown": "a $http://x.com$ c",
+   "rows": [
+    "a http:/ / x.com c"
+   ]
+  },
+  {
+   "name": "a \\(x b",
+   "width": 50,
+   "conceal": true,
+   "markdown": "a \\(x b",
+   "rows": [
+    "a (x b"
+   ]
+  },
+  {
+   "name": "a \\(x\\) \\(y",
+   "width": 50,
+   "conceal": true,
+   "markdown": "a \\(x\\) \\(y",
+   "rows": [
+    "a x (y"
+   ]
+  },
+  {
+   "name": "a \\(x\ny\\) b",
+   "width": 50,
+   "conceal": true,
+   "markdown": "a \\(x\ny\\) b",
+   "rows": [
+    "a xy b"
+   ]
+  },
+  {
+   "name": "a \\(x\n\ny\\) b",
+   "width": 50,
+   "conceal": true,
+   "markdown": "a \\(x\n\ny\\) b",
+   "rows": [
+    "a (x",
+    "",
+    "y) b"
+   ]
+  },
+  {
+   "name": "a \\(\\) b",
+   "width": 50,
+   "conceal": true,
+   "markdown": "a \\(\\) b",
+   "rows": [
+    "a () b"
+   ]
+  },
+  {
+   "name": "a \\( \\) b",
+   "width": 50,
+   "conceal": true,
+   "markdown": "a \\( \\) b",
+   "rows": [
+    "a \\( \\) b"
+   ]
+  },
+  {
+   "name": "a $$$x$$$ b",
+   "width": 50,
+   "conceal": true,
+   "markdown": "a $$$x$$$ b",
+   "rows": [
+    "a $$$x$$$ b"
+   ]
+  },
+  {
+   "name": "a $x$$$ b",
+   "width": 50,
+   "conceal": true,
+   "markdown": "a $x$$$ b",
+   "rows": [
+    "a $x$$$ b"
+   ]
+  },
+  {
+   "name": "$$\n\nx\n\n$$",
+   "width": 50,
+   "conceal": true,
+   "markdown": "$$\n\nx\n\n$$",
+   "rows": [
+    "",
+    "x"
+   ]
+  },
+  {
+   "name": "$$\nx\n\n$$",
+   "width": 50,
+   "conceal": true,
+   "markdown": "$$\nx\n\n$$",
+   "rows": [
+    "",
+    "x"
+   ]
+  },
+  {
+   "name": "- $$\n  x\n  $$",
+   "width": 50,
+   "conceal": true,
+   "markdown": "- $$\n  x\n  $$",
+   "rows": [
+    "-",
+    "  x"
+   ]
+  },
+  {
+   "name": "> $$\n> x\n> $$",
+   "width": 50,
+   "conceal": true,
+   "markdown": "> $$\n> x\n> $$",
+   "rows": [
+    "│",
+    "│ x"
+   ]
+  },
+  {
+   "name": "1. a\n\n   $$\n   x\n   $$",
+   "width": 50,
+   "conceal": true,
+   "markdown": "1. a\n\n   $$\n   x\n   $$",
+   "rows": [
+    "1. a",
+    "",
+    "",
+    "   x"
+   ]
+  },
+  {
+   "name": "    $$\n    x\n    $$",
+   "width": 50,
+   "conceal": true,
+   "markdown": "    $$\n    x\n    $$",
+   "rows": [
+    "$$",
+    "x",
+    "$$"
+   ]
+  },
+  {
+   "name": "$$  \nx\n$$  ",
+   "width": 50,
+   "conceal": true,
+   "markdown": "$$  \nx\n$$  ",
+   "rows": [
+    "",
+    "x"
+   ]
+  },
+  {
+   "name": "$$\nx\n  $$",
+   "width": 50,
+   "conceal": true,
+   "markdown": "$$\nx\n  $$",
+   "rows": [
+    "",
+    "x"
+   ]
+  },
+  {
+   "name": "$$\nx\n$$$",
+   "width": 50,
+   "conceal": true,
+   "markdown": "$$\nx\n$$$",
+   "rows": [
+    "",
+    "x$$$"
+   ]
+  },
+  {
+   "name": "$$$\nx\n$$$",
+   "width": 50,
+   "conceal": true,
+   "markdown": "$$$\nx\n$$$",
+   "rows": [
+    "$$$",
+    "x",
+    "$$$"
+   ]
+  },
+  {
+   "name": "\\[\nx\n\\] tail",
+   "width": 50,
+   "conceal": true,
+   "markdown": "\\[\nx\n\\] tail",
+   "rows": [
+    "",
+    "x]tail"
+   ]
+  },
+  {
+   "name": "\\[x\\] tail",
+   "width": 50,
+   "conceal": true,
+   "markdown": "\\[x\\] tail",
+   "rows": [
+    "[x] tail"
+   ]
+  },
+  {
+   "name": " \\[x\\]",
+   "width": 50,
+   "conceal": true,
+   "markdown": " \\[x\\]",
+   "rows": [
+    "",
+    "x"
+   ]
+  },
+  {
+   "name": "\\[\\]",
+   "width": 50,
+   "conceal": true,
+   "markdown": "\\[\\]",
+   "rows": [
+    "[]"
+   ]
+  },
+  {
+   "name": "$$$$",
+   "width": 50,
+   "conceal": true,
+   "markdown": "$$$$",
+   "rows": [
+    "$$$$"
+   ]
+  },
+  {
+   "name": "a\n\\[x\\]\nb",
+   "width": 50,
+   "conceal": true,
+   "markdown": "a\n\\[x\\]\nb",
+   "rows": [
+    "a",
+    "",
+    "",
+    "x",
+    "",
+    "b"
+   ]
+  },
+  {
+   "name": "a\n$$x$$\nb",
+   "width": 50,
+   "conceal": true,
+   "markdown": "a\n$$x$$\nb",
+   "rows": [
+    "a",
+    "",
+    "",
+    "x",
+    "",
+    "b"
+   ]
+  },
+  {
+   "name": "$$\nx\n\\]",
+   "width": 50,
+   "conceal": true,
+   "markdown": "$$\nx\n\\]",
+   "rows": [
+    "",
+    "x]"
+   ]
+  },
+  {
+   "name": "\\[\nx\n$$",
+   "width": 50,
+   "conceal": true,
+   "markdown": "\\[\nx\n$$",
+   "rows": [
+    "",
+    "x$$"
+   ]
+  },
+  {
+   "name": "$$x$$\n$$y$$",
+   "width": 50,
+   "conceal": true,
+   "markdown": "$$x$$\n$$y$$",
+   "rows": [
+    "",
+    "x",
+    "",
+    "",
+    "y"
+   ]
+  },
+  {
+   "name": "```\n$x$\n```",
+   "width": 50,
+   "conceal": true,
+   "markdown": "```\n$x$\n```",
+   "rows": [
+    "$x$"
+   ]
+  },
+  {
+   "name": "    $x$",
+   "width": 50,
+   "conceal": true,
+   "markdown": "    $x$",
+   "rows": [
+    "$x$"
+   ]
+  },
+  {
+   "name": "<b>$x$</b>",
+   "width": 50,
+   "conceal": true,
+   "markdown": "<b>$x$</b>",
+   "rows": [
+    "<b>x</b>"
+   ]
+  },
+  {
+   "name": "a<!-- $x$ -->b",
+   "width": 50,
+   "conceal": true,
+   "markdown": "a<!-- $x$ -->b",
+   "rows": [
+    "a<!-- $x$ -->b"
+   ]
+  },
+  {
+   "name": "\\(x\\)",
+   "width": 50,
+   "conceal": true,
+   "markdown": "\\(x\\)",
+   "rows": [
+    "x"
+   ]
+  },
+  {
+   "name": "\\$x\\$",
+   "width": 50,
+   "conceal": true,
+   "markdown": "\\$x\\$",
+   "rows": [
+    "$x$"
+   ]
+  },
+  {
+   "name": "a $x$ b $$",
+   "width": 50,
+   "conceal": true,
+   "markdown": "a $x$ b $$",
+   "rows": [
+    "a x b $$"
+   ]
+  },
+  {
+   "name": "$$\\frac{a}{b}$$",
+   "width": 50,
+   "conceal": true,
+   "markdown": "$$\\frac{a}{b}$$",
+   "rows": [
+    "",
+    " a",
+    "───",
+    " b"
+   ]
+  },
+  {
+   "name": "a $$\nx\n$$",
+   "width": 50,
+   "conceal": true,
+   "markdown": "a $$\nx\n$$",
+   "rows": [
+    "a $$",
+    "x"
+   ]
+  },
+  {
+   "name": "$x$\n===",
+   "width": 50,
+   "conceal": true,
+   "markdown": "$x$\n===",
+   "rows": [
+    "x",
+    "==="
+   ]
+  },
+  {
+   "name": "a  $x$  b",
+   "width": 50,
+   "conceal": true,
+   "markdown": "a  $x$  b",
+   "rows": [
+    "a  x  b"
+   ]
+  },
+  {
+   "name": "a\t$x$\tb",
+   "width": 50,
+   "conceal": true,
+   "markdown": "a\t$x$\tb",
+   "rows": [
+    "a  x  b"
+   ]
+  },
+  {
+   "name": "a $x$\\",
+   "width": 50,
+   "conceal": true,
+   "markdown": "a $x$\\",
+   "rows": [
+    "a x\\"
+   ]
+  },
+  {
+   "name": "a $\\$",
+   "width": 50,
+   "conceal": true,
+   "markdown": "a $\\$",
+   "rows": [
+    "a $$"
+   ]
+  },
+  {
+   "name": "$x$y$z$",
+   "width": 50,
+   "conceal": true,
+   "markdown": "$x$y$z$",
+   "rows": [
+    "xyz"
+   ]
+  },
+  {
+   "name": "$$\n```\n$$",
+   "width": 50,
+   "conceal": true,
+   "markdown": "$$\n```\n$$",
+   "rows": [
+    "",
+    "```"
+   ]
+  },
+  {
+   "name": "```\n$$\n```",
+   "width": 50,
+   "conceal": true,
+   "markdown": "```\n$$\n```",
+   "rows": [
+    "$$"
+   ]
+  },
+  {
+   "name": "a $x$ b \\(y\\) c",
+   "width": 50,
+   "conceal": false,
+   "markdown": "a $x$ b \\(y\\) c",
+   "rows": [
+    "a $x$ b \\(y\\) c"
+   ]
+  },
+  {
+   "name": "$$\nx^2\n$$",
+   "width": 50,
+   "conceal": false,
+   "markdown": "$$\nx^2\n$$",
+   "rows": [
+    "",
+    "x²"
+   ]
+  },
+  {
+   "name": "\\[x^2\\]",
+   "width": 50,
+   "conceal": false,
+   "markdown": "\\[x^2\\]",
+   "rows": [
+    "",
+    "x²"
+   ]
+  },
+  {
+   "name": "```math\nx^2\n```",
+   "width": 50,
+   "conceal": false,
+   "markdown": "```math\nx^2\n```",
+   "rows": [
+    "",
+    "x²"
+   ]
+  },
+  {
+   "name": "a $\\foo$ b",
+   "width": 50,
+   "conceal": false,
+   "markdown": "a $\\foo$ b",
+   "rows": [
+    "a $\\foo$ b"
+   ]
+  },
+  {
+   "name": "a $x <b> y$ c",
+   "width": 50,
+   "conceal": true,
+   "markdown": "a $x <b> y$ c",
+   "rows": [
+    "a x < b > y c"
+   ]
+  },
+  {
+   "name": "a <b>$x$</b> c",
+   "width": 50,
+   "conceal": true,
+   "markdown": "a <b>$x$</b> c",
+   "rows": [
+    "a <b>x</b> c"
+   ]
+  },
+  {
+   "name": "a <span title='$x$'>t</span> d",
+   "width": 50,
+   "conceal": true,
+   "markdown": "a <span title='$x$'>t</span> d",
+   "rows": [
+    "a <span title='$x$'>t</span> d"
+   ]
+  },
+  {
+   "name": "a <!-- c --> $x$",
+   "width": 50,
+   "conceal": true,
+   "markdown": "a <!-- c --> $x$",
+   "rows": [
+    "a <!-- c --> x"
+   ]
+  },
+  {
+   "name": "a $x <!-- y$ --> z",
+   "width": 50,
+   "conceal": true,
+   "markdown": "a $x <!-- y$ --> z",
+   "rows": [
+    "a x < !- - y --> z"
+   ]
+  },
+  {
+   "name": "a <!-- $x$ --> $y$",
+   "width": 50,
+   "conceal": true,
+   "markdown": "a <!-- $x$ --> $y$",
+   "rows": [
+    "a <!-- $x$ --> y"
+   ]
+  },
+  {
+   "name": "\\(x\\) tail",
+   "width": 50,
+   "conceal": true,
+   "markdown": "\\(x\\) tail",
+   "rows": [
+    "x tail"
+   ]
+  },
+  {
+   "name": "x \\(a\\) \\(b\\)",
+   "width": 50,
+   "conceal": true,
+   "markdown": "x \\(a\\) \\(b\\)",
+   "rows": [
+    "x a b"
+   ]
+  },
+  {
+   "name": "<a href=\"$x$\">l</a> $y$",
+   "width": 50,
+   "conceal": true,
+   "markdown": "<a href=\"$x$\">l</a> $y$",
+   "rows": [
+    "<a href=\"$x$\">l</a> y"
+   ]
+  },
+  {
+   "name": "a $x$ <!-- z",
+   "width": 50,
+   "conceal": true,
+   "markdown": "a $x$ <!-- z",
+   "rows": [
+    "a x <!-- z"
+   ]
+  },
+  {
+   "name": "Display:\n\n$$\n\\frac{a+b}{c} = \\sqrt{x^2+1",
+   "width": 50,
+   "conceal": true,
+   "markdown": "Display:\n\n$$\n\\frac{a+b}{c} = \\sqrt{x^2+1}\n$$\n\nAfter.",
+   "rows": [
+    "Display:",
+    "",
+    "",
+    " a + b     ╭──────",
+    "─────── = ╰╯x² + 1",
+    "   c",
+    "",
+    "After."
+   ]
+  },
+  {
+   "name": "$$\n\\begin{pmatrix} 1 & 2 \\\\ 3 & 4 \\end{p",
+   "width": 50,
+   "conceal": true,
+   "markdown": "$$\n\\begin{pmatrix} 1 & 2 \\\\ 3 & 4 \\end{pmatrix}\n$$",
+   "rows": [
+    "",
+    "⎛1 2⎞",
+    "⎜   ⎟",
+    "⎝3 4⎠"
+   ]
+  },
+  {
+   "name": "$$\n\\sum_{i=1}^{n} \\frac{1}{i^2} + \\int_0",
+   "width": 50,
+   "conceal": true,
+   "markdown": "$$\n\\sum_{i=1}^{n} \\frac{1}{i^2} + \\int_0^\\infty e^{-x^2} dx + \\prod_{k=1}^{m} \\left( 1 + \\frac{1}{k} \\right)\n$$",
+   "rows": [
+    "",
+    "  n    1      ∞  -x²       m   ⎛     1 ⎞",
+    "  ∑   ──── + ∫  e   dx +   ∏   ⎜1 + ───⎟",
+    "i = 1  i²     0          k = 1 ⎝     k ⎠"
+   ]
+  },
+  {
+   "name": "```tex\n\\alpha + \\beta\n```",
+   "width": 50,
+   "conceal": true,
+   "markdown": "```tex\n\\alpha + \\beta\n```",
+   "rows": [
+    "",
+    "α + β"
+   ]
+  },
+  {
+   "name": "```.tex\n\\alpha\n```",
+   "width": 50,
+   "conceal": true,
+   "markdown": "```.tex\n\\alpha\n```",
+   "rows": [
+    "",
+    "α"
+   ]
+  },
+  {
+   "name": "```notes.latex\n\\gamma\n```",
+   "width": 50,
+   "conceal": true,
+   "markdown": "```notes.latex\n\\gamma\n```",
+   "rows": [
+    "",
+    "γ"
+   ]
+  },
+  {
+   "name": "```LaTeX\n\\delta\n```",
+   "width": 50,
+   "conceal": true,
+   "markdown": "```LaTeX\n\\delta\n```",
+   "rows": [
+    "",
+    "δ"
+   ]
+  },
+  {
+   "name": "```math\n\\frac{1}{\n```",
+   "width": 50,
+   "conceal": true,
+   "markdown": "```math\n\\frac{1}{\n```",
+   "rows": [
+    "\\frac{1}{"
+   ]
+  },
+  {
+   "name": "```latex\n\\unknowncommand{x}\n```",
+   "width": 50,
+   "conceal": true,
+   "markdown": "```latex\n\\unknowncommand{x}\n```",
+   "rows": [
+    "\\unknowncommand{x}"
+   ]
+  },
+  {
+   "name": "```latex\n\\frac{1}{2}",
+   "width": 50,
+   "conceal": true,
+   "markdown": "```latex\n\\frac{1}{2}",
+   "rows": [
+    "",
+    " 1",
+    "───",
+    " 2"
+   ]
+  },
+  {
+   "name": "The roots are $x = \\frac{-b \\pm \\sqrt{b^",
+   "width": 50,
+   "conceal": true,
+   "markdown": "The roots are $x = \\frac{-b \\pm \\sqrt{b^2 - 4ac}}{2a}$ in general, and $\\alpha_1^2 + \\beta_{ij}$ too.",
+   "rows": [
+    "The roots are x = (-b ± √(b² - 4ac))/(2a) in",
+    "general, and α²₁ + βᵢⱼ too."
+   ]
+  },
+  {
+   "name": "Bad $\\foo{x}$ and \\(\\bar{y}\\) stay.",
+   "width": 50,
+   "conceal": true,
+   "markdown": "Bad $\\foo{x}$ and \\(\\bar{y}\\) stay.",
+   "rows": [
+    "Bad $\\foo{x}$ and ȳ stay."
+   ]
+  },
+  {
+   "name": "A long line with inline math $a^2 + b^2 ",
+   "width": 50,
+   "conceal": true,
+   "markdown": "A long line with inline math $a^2 + b^2 = c^2$ that needs to wrap at the edge of the column $\\sum_i x_i$ yes.",
+   "rows": [
+    "A long line with inline math a² + b² = c² that",
+    "needs to wrap at the edge of the column ∑ᵢ xᵢ yes."
+   ]
+  },
+  {
+   "name": "- item $x^2$\n  - nested \\(\\vec{v}\\)\n\n> q",
+   "width": 50,
+   "conceal": true,
+   "markdown": "- item $x^2$\n  - nested \\(\\vec{v}\\)\n\n> quote\n> $$\n> \\frac12\n> $$",
+   "rows": [
+    "- item x²",
+    "  - nested v⃗",
+    "",
+    "│ quote",
+    "│",
+    "│",
+    "│  1",
+    "│ ───",
+    "│  2"
+   ]
+  },
+  {
+   "name": "1. first\n2. second\n\n   \\[\n   e^{i\\pi} + ",
+   "width": 50,
+   "conceal": true,
+   "markdown": "1. first\n2. second\n\n   \\[\n   e^{i\\pi} + 1 = 0\n   \\]",
+   "rows": [
+    "1. first",
+    "",
+    "2. second",
+    "",
+    "",
+    "    iπ",
+    "   e   + 1 = 0"
+   ]
+  },
+  {
+   "name": "$$\n\\begin{cases} x & x > 0 \\\\ -x & \\text",
+   "width": 50,
+   "conceal": true,
+   "markdown": "$$\n\\begin{cases} x & x > 0 \\\\ -x & \\text{otherwise} \\end{cases}\n$$",
+   "rows": [
+    "",
+    "⎧x   x > 0",
+    "⎨",
+    "⎩-x  otherwise"
+   ]
+  },
+  {
+   "name": "$$\n\\mathbb{R} \\to \\mathcal{F}, \\quad \\ha",
+   "width": 50,
+   "conceal": true,
+   "markdown": "$$\n\\mathbb{R} \\to \\mathcal{F}, \\quad \\hat{x} \\cdot \\overline{AB}\n$$",
+   "rows": [
+    "",
+    "        ^   ──",
+    "ℝ → ℱ,  x · AB"
+   ]
+  },
+  {
+   "name": "Text\n```latex\nx^2\n```\nmore text",
+   "width": 50,
+   "conceal": true,
+   "markdown": "Text\n```latex\nx^2\n```\nmore text",
+   "rows": [
+    "Text",
+    "",
+    "",
+    "x²",
+    "",
+    "more text"
+   ]
+  },
+  {
+   "name": "# Heading $\\pi$\n\nBody.",
+   "width": 50,
+   "conceal": true,
+   "markdown": "# Heading $\\pi$\n\nBody.",
+   "rows": [
+    "Heading π",
+    "",
+    "Body."
+   ]
+  },
+  {
+   "name": "| a | b |\n|---|---|\n| $\\frac{1}{2}$ | \\(",
+   "width": 50,
+   "conceal": true,
+   "markdown": "| a | b |\n|---|---|\n| $\\frac{1}{2}$ | \\(x_i\\) |",
+   "rows": [
+    "┌────────────────────────┬───────────────────────┐",
+    "│a                       │b                      │",
+    "├────────────────────────┼───────────────────────┤",
+    "│1/2                     │xᵢ                     │",
+    "└────────────────────────┴───────────────────────┘"
+   ]
+  },
+  {
+   "name": "wide display cut at 30",
+   "width": 30,
+   "conceal": true,
+   "markdown": "$$\n\\sum_{i=1}^{n} \\frac{1}{i^2} + \\int_0^\\infty e^{-x^2} dx + \\prod_{k=1}^{m} \\left( 1 + \\frac{1}{k} \\right)\n$$",
+   "rows": [
+    "",
+    "  n    1      ∞  -x²       m",
+    "  ∑   ──── + ∫  e   dx +   ∏",
+    "i = 1  i²     0          k = 1"
+   ]
+  },
+  {
+   "name": "display source mode",
+   "width": 50,
+   "conceal": false,
+   "markdown": "Display:\n\n$$\n\\frac{a+b}{c} = \\sqrt{x^2+1}\n$$\n\nAfter.",
+   "rows": [
+    "Display:",
+    "",
+    "",
+    " a + b     ╭──────",
+    "─────── = ╰╯x² + 1",
+    "   c",
+    "",
+    "After."
+   ]
+  },
+  {
+   "name": "math off",
+   "width": 50,
+   "conceal": true,
+   "math": false,
+   "markdown": "a $x$ b",
+   "rows": [
+    "a $x$ b"
+   ]
+  },
+  {
+   "name": "display math off",
+   "width": 50,
+   "conceal": true,
+   "math": false,
+   "markdown": "$$\nx^2\n$$",
+   "rows": [
+    "$$",
+    "x^2",
+    "$$"
+   ]
+  },
+  {
+   "name": "stream display",
+   "width": 50,
+   "conceal": true,
+   "chunks": [
+    "Sum:\n\n$$\n\\frac{1}{2}",
+    " + \\frac{",
+    "3}{4}\n$$",
+    "\n\nDone."
+   ],
+   "frames": [
+    [
+     "Sum:",
+     "",
+     "",
+     " 1",
+     "───",
+     " 2"
+    ],
+    [
+     "Sum:",
+     "",
+     "",
+     " 1",
+     "───",
+     " 2"
+    ],
+    [
+     "Sum:",
+     "",
+     "",
+     " 1     3",
+     "─── + ───",
+     " 2     4"
+    ],
+    [
+     "Sum:",
+     "",
+     "",
+     " 1     3",
+     "─── + ───",
+     " 2     4",
+     "",
+     "Done."
+    ]
+   ]
+  },
+  {
+   "name": "stream fence",
+   "width": 50,
+   "conceal": true,
+   "chunks": [
+    "```latex\nx^2",
+    " + \\frac{1}{",
+    "2}\n```\n"
+   ],
+   "frames": [
+    [
+     "",
+     "x²"
+    ],
+    [
+     "",
+     "x²"
+    ],
+    [
+     "",
+     "      1",
+     "x² + ───",
+     "      2"
+    ]
+   ]
+  },
+  {
+   "name": "stream inline",
+   "width": 50,
+   "conceal": true,
+   "chunks": [
+    "Energy $E=",
+    "mc^2$ and ",
+    "\\(x"
+   ],
+   "frames": [
+    [
+     "Energy $E="
+    ],
+    [
+     "Energy E = mc² and"
+    ],
+    [
+     "Energy E = mc² and (x"
+    ]
+   ]
+  },
+  {
+   "name": "stream bad fence",
+   "width": 50,
+   "conceal": true,
+   "chunks": [
+    "```latex\n\\frac{",
+    "1}{2} \\bad",
+    "\n```"
+   ],
+   "frames": [
+    [],
+    [],
+    [
+     "\\frac{1}{2} \\bad"
+    ]
+   ],
+   "skip": [
+    1,
+    2
+   ]
+  }
+ ]
+}

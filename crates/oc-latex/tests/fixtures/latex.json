@@ -1,0 +1,23345 @@
+[
+{
+"src": "",
+"display": {
+"width": 0,
+"height": 1,
+"baseline": 0,
+"text": "",
+"cells": [
+[]
+]
+},
+"loose": {
+"text": ""
+},
+"inline": null
+},
+{
+"src": " ",
+"display": {
+"width": 0,
+"height": 1,
+"baseline": 0,
+"text": "",
+"cells": [
+[]
+]
+},
+"loose": {
+"text": ""
+},
+"inline": null
+},
+{
+"src": "% comment only",
+"display": {
+"width": 0,
+"height": 1,
+"baseline": 0,
+"text": "",
+"cells": [
+[]
+]
+},
+"loose": {
+"text": ""
+},
+"inline": null
+},
+{
+"src": "(-1)^n",
+"display": {
+"width": 5,
+"height": 1,
+"baseline": 0,
+"text": "(-1)ⁿ",
+"cells": [
+[
+[
+"(",
+0,
+0,
+0,
+""
+],
+[
+"-",
+0,
+0,
+0,
+""
+],
+[
+"1",
+0,
+0,
+0,
+""
+],
+[
+")",
+0,
+0,
+0,
+""
+],
+[
+"ⁿ",
+0,
+0,
+0,
+""
+]
+]
+]
+},
+"loose": {
+"text": "(-1)ⁿ"
+},
+"inline": "(-1)ⁿ"
+},
+{
+"src": "(a)",
+"display": {
+"width": 3,
+"height": 1,
+"baseline": 0,
+"text": "(a)",
+"cells": [
+[
+[
+"(",
+0,
+0,
+0,
+""
+],
+[
+"a",
+0,
+0,
+0,
+""
+],
+[
+")",
+0,
+0,
+0,
+""
+]
+]
+]
+},
+"loose": {
+"text": "(a)"
+},
+"inline": "(a)"
+},
+{
+"src": "(a+b)^2",
+"display": {
+"width": 8,
+"height": 1,
+"baseline": 0,
+"text": "(a + b)²",
+"cells": [
+[
+[
+"(",
+0,
+0,
+0,
+""
+],
+[
+"a",
+0,
+0,
+0,
+""
+],
+null,
+[
+"+",
+0,
+0,
+0,
+""
+],
+null,
+[
+"b",
+0,
+0,
+0,
+""
+],
+[
+")",
+0,
+0,
+0,
+""
+],
+[
+"²",
+0,
+0,
+0,
+""
+]
+]
+]
+},
+"loose": {
+"text": "(a + b)²"
+},
+"inline": "(a + b)²"
+},
+{
+"src": "+-x",
+"display": {
+"width": 5,
+"height": 1,
+"baseline": 0,
+"text": "+ - x",
+"cells": [
+[
+[
+"+",
+0,
+0,
+0,
+""
+],
+null,
+[
+"-",
+0,
+0,
+0,
+""
+],
+null,
+[
+"x",
+0,
+0,
+0,
+""
+]
+]
+]
+},
+"loose": {
+"text": "+ - x"
+},
+"inline": "+ - x"
+},
+{
+"src": "-x",
+"display": {
+"width": 2,
+"height": 1,
+"baseline": 0,
+"text": "-x",
+"cells": [
+[
+[
+"-",
+0,
+0,
+0,
+""
+],
+[
+"x",
+0,
+0,
+0,
+""
+]
+]
+]
+},
+"loose": {
+"text": "-x"
+},
+"inline": "-x"
+},
+{
+"src": "1 + 2",
+"display": {
+"width": 5,
+"height": 1,
+"baseline": 0,
+"text": "1 + 2",
+"cells": [
+[
+[
+"1",
+0,
+0,
+0,
+""
+],
+null,
+[
+"+",
+0,
+0,
+0,
+""
+],
+null,
+[
+"2",
+0,
+0,
+0,
+""
+]
+]
+]
+},
+"loose": {
+"text": "1 + 2"
+},
+"inline": "1 + 2"
+},
+{
+"src": "1+2",
+"display": {
+"width": 5,
+"height": 1,
+"baseline": 0,
+"text": "1 + 2",
+"cells": [
+[
+[
+"1",
+0,
+0,
+0,
+""
+],
+null,
+[
+"+",
+0,
+0,
+0,
+""
+],
+null,
+[
+"2",
+0,
+0,
+0,
+""
+]
+]
+]
+},
+"loose": {
+"text": "1 + 2"
+},
+"inline": "1 + 2"
+},
+{
+"src": "A \\subset B \\subseteq C \\cup D \\cap E",
+"display": {
+"width": 17,
+"height": 1,
+"baseline": 0,
+"text": "A ⊂ B ⊆ C ∪ D ∩ E",
+"cells": [
+[
+[
+"A",
+0,
+0,
+0,
+""
+],
+null,
+[
+"⊂",
+0,
+0,
+0,
+""
+],
+null,
+[
+"B",
+0,
+0,
+0,
+""
+],
+null,
+[
+"⊆",
+0,
+0,
+0,
+""
+],
+null,
+[
+"C",
+0,
+0,
+0,
+""
+],
+null,
+[
+"∪",
+0,
+0,
+0,
+""
+],
+null,
+[
+"D",
+0,
+0,
+0,
+""
+],
+null,
+[
+"∩",
+0,
+0,
+0,
+""
+],
+null,
+[
+"E",
+0,
+0,
+0,
+""
+]
+]
+]
+},
+"loose": {
+"text": "A ⊂ B ⊆ C ∪ D ∩ E"
+},
+"inline": "A ⊂ B ⊆ C ∪ D ∩ E"
+},
+{
+"src": "E = mc^2",
+"display": {
+"width": 7,
+"height": 1,
+"baseline": 0,
+"text": "E = mc²",
+"cells": [
+[
+[
+"E",
+0,
+0,
+0,
+""
+],
+null,
+[
+"=",
+0,
+0,
+0,
+""
+],
+null,
+[
+"m",
+0,
+0,
+0,
+""
+],
+[
+"c",
+0,
+0,
+0,
+""
+],
+[
+"²",
+0,
+0,
+0,
+""
+]
+]
+]
+},
+"loose": {
+"text": "E = mc²"
+},
+"inline": "E = mc²"
+},
+{
+"src": "P = \\binom{n}{k}",
+"display": {
+"width": 9,
+"height": 3,
+"baseline": 1,
+"text": "    ⎛ n ⎞\nP = ⎜   ⎟\n    ⎝ k ⎠",
+"cells": [
+[
+null,
+null,
+null,
+null,
+[
+"⎛",
+0,
+0,
+0,
+""
+],
+null,
+[
+"n",
+0,
+0,
+0,
+""
+],
+null,
+[
+"⎞",
+0,
+0,
+0,
+""
+]
+],
+[
+[
+"P",
+0,
+0,
+0,
+""
+],
+null,
+[
+"=",
+0,
+0,
+0,
+""
+],
+null,
+[
+"⎜",
+0,
+0,
+0,
+""
+],
+null,
+null,
+null,
+[
+"⎟",
+0,
+0,
+0,
+""
+]
+],
+[
+null,
+null,
+null,
+null,
+[
+"⎝",
+0,
+0,
+0,
+""
+],
+null,
+[
+"k",
+0,
+0,
+0,
+""
+],
+null,
+[
+"⎠",
+0,
+0,
+0,
+""
+]
+]
+]
+},
+"loose": {
+"text": "    ⎛ n ⎞\nP = ⎜   ⎟\n    ⎝ k ⎠"
+},
+"inline": "P = (n k)"
+},
+{
+"src": "P(A|B) = \\frac{P(B|A)P(A)}{P(B)}",
+"display": {
+"width": 21,
+"height": 3,
+"baseline": 1,
+"text": "          P(B|A)P(A)\nP(A|B) = ────────────\n             P(B)",
+"cells": [
+[
+null,
+null,
+null,
+null,
+null,
+null,
+null,
+null,
+null,
+null,
+[
+"P",
+0,
+0,
+0,
+""
+],
+[
+"(",
+0,
+0,
+0,
+""
+],
+[
+"B",
+0,
+0,
+0,
+""
+],
+[
+"|",
+0,
+0,
+0,
+""
+],
+[
+"A",
+0,
+0,
+0,
+""
+],
+[
+")",
+0,
+0,
+0,
+""
+],
+[
+"P",
+0,
+0,
+0,
+""
+],
+[
+"(",
+0,
+0,
+0,
+""
+],
+[
+"A",
+0,
+0,
+0,
+""
+],
+[
+")",
+0,
+0,
+0,
+""
+],
+null
+],
+[
+[
+"P",
+0,
+0,
+0,
+""
+],
+[
+"(",
+0,
+0,
+0,
+""
+],
+[
+"A",
+0,
+0,
+0,
+""
+],
+[
+"|",
+0,
+0,
+0,
+""
+],
+[
+"B",
+0,
+0,
+0,
+""
+],
+[
+")",
+0,
+0,
+0,
+""
+],
+null,
+[
+"=",
+0,
+0,
+0,
+""
+],
+null,
+[
+"─",
+0,
+0,
+0,
+""
+],
+[
+"─",
+0,
+0,
+0,
+""
+],
+[
+"─",
+0,
+0,
+0,
+""
+],
+[
+"─",
+0,
+0,
+0,
+""
+],
+[
+"─",
+0,
+0,
+0,
+""
+],
+[
+"─",
+0,
+0,
+0,
+""
+],
+[
+"─",
+0,
+0,
+0,
+""
+],
+[
+"─",
+0,
+0,
+0,
+""
+],
+[
+"─",
+0,
+0,
+0,
+""
+],
+[
+"─",
+0,
+0,
+0,
+""
+],
+[
+"─",
+0,
+0,
+0,
+""
+],
+[
+"─",
+0,
+0,
+0,
+""
+]
+],
+[
+null,
+null,
+null,
+null,
+null,
+null,
+null,
+null,
+null,
+null,
+null,
+null,
+null,
+[
+"P",
+0,
+0,
+0,
+""
+],
+[
+"(",
+0,
+0,
+0,
+""
+],
+[
+"B",
+0,
+0,
+0,
+""
+],
+[
+")",
+0,
+0,
+0,
+""
+],
+null,
+null,
+null,
+null
+]
+]
+},
+"loose": {
+"text": "          P(B|A)P(A)\nP(A|B) = ────────────\n             P(B)"
+},
+"inline": "P(A|B) = (P(B|A)P(A))/(P(B))"
+},
+{
+"src": "[-1,1]",
+"display": {
+"width": 6,
+"height": 1,
+"baseline": 0,
+"text": "[-1,1]",
+"cells": [
+[
+[
+"[",
+0,
+0,
+0,
+""
+],
+[
+"-",
+0,
+0,
+0,
+""
+],
+[
+"1",
+0,
+0,
+0,
+""
+],
+[
+",",
+0,
+0,
+0,
+""
+],
+[
+"1",
+0,
+0,
+0,
+""
+],
+[
+"]",
+0,
+0,
+0,
+""
+]
+]
+]
+},
+"loose": {
+"text": "[-1,1]"
+},
+"inline": "[-1,1]"
+},
+{
+"src": "[a)",
+"display": {
+"width": 3,
+"height": 1,
+"baseline": 0,
+"text": "[a)",
+"cells": [
+[
+[
+"[",
+0,
+0,
+0,
+""
+],
+[
+"a",
+0,
+0,
+0,
+""
+],
+[
+")",
+0,
+0,
+0,
+""
+]
+]
+]
+},
+"loose": {
+"text": "[a)"
+},
+"inline": "[a)"
+},
+{
+"src": "[x]_+",
+"display": {
+"width": 4,
+"height": 1,
+"baseline": 0,
+"text": "[x]₊",
+"cells": [
+[
+[
+"[",
+0,
+0,
+0,
+""
+],
+[
+"x",
+0,
+0,
+0,
+""
+],
+[
+"]",
+0,
+0,
+0,
+""
+],
+[
+"₊",
+0,
+0,
+0,
+""
+]
+]
+]
+},
+"loose": {
+"text": "[x]₊"
+},
+"inline": "[x]₊"
+},
+{
+"src": "\\Big[ y \\Big]",
+"display": {
+"width": 3,
+"height": 1,
+"baseline": 0,
+"text": "[y]",
+"cells": [
+[
+[
+"[",
+0,
+0,
+0,
+""
+],
+[
+"y",
+0,
+0,
+0,
+""
+],
+[
+"]",
+0,
+0,
+0,
+""
+]
+]
+]
+},
+"loose": {
+"text": "[y]"
+},
+"inline": "[y]"
+},
+{
+"src": "\\Bigg( \\Biggl[ \\biggr]",
+"display": {
+"width": 3,
+"height": 1,
+"baseline": 0,
+"text": "([]",
+"cells": [
+[
+[
+"(",
+0,
+0,
+0,
+""
+],
+[
+"[",
+0,
+0,
+0,
+""
+],
+[
+"]",
+0,
+0,
+0,
+""
+]
+]
+]
+},
+"loose": {
+"text": "([]"
+},
+"inline": "([]"
+},
+{
+"src": "\\Gamma\\Delta\\Theta\\Lambda\\Xi\\Pi\\Sigma\\Phi\\Psi\\Omega",
+"display": {
+"width": 10,
+"height": 1,
+"baseline": 0,
+"text": "ΓΔΘΛΞΠΣΦΨΩ",
+"cells": [
+[
+[
+"Γ",
+0,
+0,
+0,
+""
+],
+[
+"Δ",
+0,
+0,
+0,
+""
+],
+[
+"Θ",
+0,
+0,
+0,
+""
+],
+[
+"Λ",
+0,
+0,
+0,
+""
+],
+[
+"Ξ",
+0,
+0,
+0,
+""
+],
+[
+"Π",
+0,
+0,
+0,
+""
+],
+[
+"Σ",
+0,
+0,
+0,
+""
+],
+[
+"Φ",
+0,
+0,
+0,
+""
+],
+[
+"Ψ",
+0,
+0,
+0,
+""
+],
+[
+"Ω",
+0,
+0,
+0,
+""
+]
+]
+]
+},
+"loose": {
+"text": "ΓΔΘΛΞΠΣΦΨΩ"
+},
+"inline": "ΓΔΘΛΞΠΣΦΨΩ"
+},
+{
+"src": "\\Pr(X=x)",
+"display": {
+"width": 10,
+"height": 1,
+"baseline": 0,
+"text": "Pr (X = x)",
+"cells": [
+[
+[
+"P",
+0,
+0,
+0,
+""
+],
+[
+"r",
+0,
+0,
+0,
+""
+],
+null,
+[
+"(",
+0,
+0,
+0,
+""
+],
+[
+"X",
+0,
+0,
+0,
+""
+],
+null,
+[
+"=",
+0,
+0,
+0,
+""
+],
+null,
+[
+"x",
+0,
+0,
+0,
+""
+],
+[
+")",
+0,
+0,
+0,
+""
+]
+]
+]
+},
+"loose": {
+"text": "Pr (X = x)"
+},
+"inline": "Pr (X = x)"
+},
+{
+"src": "\\R \\to \\R",
+"display": {
+"error": "parse"
+},
+"loose": {
+"text": "\\R → \\R"
+},
+"inline": null
+},
+{
+"src": "\\Re z + \\Im z",
+"display": {
+"width": 7,
+"height": 1,
+"baseline": 0,
+"text": "ℜz + ℑz",
+"cells": [
+[
+[
+"ℜ",
+0,
+0,
+0,
+""
+],
+[
+"z",
+0,
+0,
+0,
+""
+],
+null,
+[
+"+",
+0,
+0,
+0,
+""
+],
+null,
+[
+"ℑ",
+0,
+0,
+0,
+""
+],
+[
+"z",
+0,
+0,
+0,
+""
+]
+]
+]
+},
+"loose": {
+"text": "ℜz + ℑz"
+},
+"inline": "ℜz + ℑz"
+},
+{
+"src": "\\Updownarrow \\updownarrow",
+"display": {
+"width": 3,
+"height": 1,
+"baseline": 0,
+"text": "⇕ ↕",
+"cells": [
+[
+[
+"⇕",
+0,
+0,
+0,
+""
+],
+null,
+[
+"↕",
+0,
+0,
+0,
+""
+]
+]
+]
+},
+"loose": {
+"text": "⇕ ↕"
+},
+"inline": "⇕ ↕"
+},
+{
+"src": "\\a",
+"display": {
+"error": "parse"
+},
+"loose": {
+"text": "\\a"
+},
+"inline": null
+},
+{
+"src": "\\a\\a",
+"display": {
+"error": "parse"
+},
+"loose": {
+"text": "\\a\\a"
+},
+"inline": null
+},
+{
+"src": "\\aleph_0 \\hbar \\ell \\infty",
+"display": {
+"width": 5,
+"height": 1,
+"baseline": 0,
+"text": "ℵ₀ℏℓ∞",
+"cells": [
+[
+[
+"ℵ",
+0,
+0,
+0,
+""
+],
+[
+"₀",
+0,
+0,
+0,
+""
+],
+[
+"ℏ",
+0,
+0,
+0,
+""
+],
+[
+"ℓ",
+0,
+0,
+0,
+""
+],
+[
+"∞",
+0,
+0,
+0,
+""
+]
+]
+]
+},
+"loose": {
+"text": "ℵ₀ℏℓ∞"
+},
+"inline": "ℵ₀ℏℓ∞"
+},
+{
+"src": "\\alpha\\beta\\gamma\\delta\\epsilon\\zeta\\eta\\theta",
+"display": {
+"width": 8,
+"height": 1,
+"baseline": 0,
+"text": "αβγδεζηθ",
+"cells": [
+[
+[
+"α",
+0,
+0,
+0,
+""
+],
+[
+"β",
+0,
+0,
+0,
+""
+],
+[
+"γ",
+0,
+0,
+0,
+""
+],
+[
+"δ",
+0,
+0,
+0,
+""
+],
+[
+"ε",
+0,
+0,
+0,
+""
+],
+[
+"ζ",
+0,
+0,
+0,
+""
+],
+[
+"η",
+0,
+0,
+0,
+""
+],
+[
+"θ",
+0,
+0,
+0,
+""
+]
+]
+]
+},
+"loose": {
+"text": "αβγδεζηθ"
+},
+"inline": "αβγδεζηθ"
+},
+{
+"src": "\\angle ABC",
+"display": {
+"width": 4,
+"height": 1,
+"baseline": 0,
+"text": "∠ABC",
+"cells": [
+[
+[
+"∠",
+0,
+0,
+0,
+""
+],
+[
+"A",
+0,
+0,
+0,
+""
+],
+[
+"B",
+0,
+0,
+0,
+""
+],
+[
+"C",
+0,
+0,
+0,
+""
+]
+]
+]
+},
+"loose": {
+"text": "∠ABC"
+},
+"inline": "∠ABC"
+},
+{
+"src": "\\arcsin x",
+"display": {
+"width": 8,
+"height": 1,
+"baseline": 0,
+"text": "arcsin x",
+"cells": [
+[
+[
+"a",
+0,
+0,
+0,
+""
+],
+[
+"r",
+0,
+0,
+0,
+""
+],
+[
+"c",
+0,
+0,
+0,
+""
+],
+[
+"s",
+0,
+0,
+0,
+""
+],
+[
+"i",
+0,
+0,
+0,
+""
+],
+[
+"n",
+0,
+0,
+0,
+""
+],
+null,
+[
+"x",
+0,
+0,
+0,
+""
+]
+]
+]
+},
+"loose": {
+"text": "arcsin x"
+},
+"inline": "arcsin x"
+},
+{
+"src": "\\asymp",
+"display": {
+"width": 1,
+"height": 1,
+"baseline": 0,
+"text": "≍",
+"cells": [
+[
+[
+"≍",
+0,
+0,
+0,
+""
+]
+]
+]
+},
+"loose": {
+"text": "≍"
+},
+"inline": "≍"
+},
+{
+"src": "\\backprime",
+"display": {
+"width": 1,
+"height": 1,
+"baseline": 0,
+"text": "‵",
+"cells": [
+[
+[
+"‵",
+0,
+0,
+0,
+""
+]
+]
+]
+},
+"loose": {
+"text": "‵"
+},
+"inline": "‵"
+},
+{
+"src": "\\backslash",
+"display": {
+"width": 1,
+"height": 1,
+"baseline": 0,
+"text": "\\",
+"cells": [
+[
+[
+"\\",
+0,
+0,
+0,
+""
+]
+]
+]
+},
+"loose": {
+"text": "\\"
+},
+"inline": "\\"
+},
+{
+"src": "\\bar{x}_n",
+"display": {
+"width": 2,
+"height": 3,
+"baseline": 1,
+"text": "─\nx\n n",
+"cells": [
+[
+[
+"─",
+0,
+0,
+0,
+""
+],
+null
+],
+[
+[
+"x",
+0,
+0,
+0,
+""
+],
+null
+],
+[
+null,
+[
+"n",
+0,
+0,
+0,
+""
+]
+]
+]
+},
+"loose": {
+"text": "─\nx\n n"
+},
+"inline": "x̄ₙ"
+},
+{
+"src": "\\begin{Bmatrix}a\\\\b\\end{Bmatrix}",
+"display": {
+"width": 3,
+"height": 3,
+"baseline": 1,
+"text": "⎧a⎫\n⎨ ⎬\n⎩b⎭",
+"cells": [
+[
+[
+"⎧",
+0,
+0,
+0,
+""
+],
+[
+"a",
+0,
+0,
+0,
+""
+],
+[
+"⎫",
+0,
+0,
+0,
+""
+]
+],
+[
+[
+"⎨",
+0,
+0,
+0,
+""
+],
+null,
+[
+"⎬",
+0,
+0,
+0,
+""
+]
+],
+[
+[
+"⎩",
+0,
+0,
+0,
+""
+],
+[
+"b",
+0,
+0,
+0,
+""
+],
+[
+"⎭",
+0,
+0,
+0,
+""
+]
+]
+]
+},
+"loose": {
+"text": "⎧a⎫\n⎨ ⎬\n⎩b⎭"
+},
+"inline": "{a; b}"
+},
+{
+"src": "\\begin{Vmatrix}x\\end{Vmatrix}",
+"display": {
+"width": 3,
+"height": 1,
+"baseline": 0,
+"text": "║x║",
+"cells": [
+[
+[
+"║",
+0,
+0,
+0,
+""
+],
+[
+"x",
+0,
+0,
+0,
+""
+],
+[
+"║",
+0,
+0,
+0,
+""
+]
+]
+]
+},
+"loose": {
+"text": "║x║"
+},
+"inline": "║x║"
+},
+{
+"src": "\\begin{align*}a &= b \\\\ c &= d\\end{align*}",
+"display": {
+"width": 6,
+"height": 3,
+"baseline": 1,
+"text": "a  = b\n\nc  = d",
+"cells": [
+[
+[
+"a",
+0,
+0,
+0,
+""
+],
+null,
+null,
+[
+"=",
+0,
+0,
+0,
+""
+],
+null,
+[
+"b",
+0,
+0,
+0,
+""
+]
+],
+[
+null,
+null,
+null,
+null,
+null,
+null
+],
+[
+[
+"c",
+0,
+0,
+0,
+""
+],
+null,
+null,
+[
+"=",
+0,
+0,
+0,
+""
+],
+null,
+[
+"d",
+0,
+0,
+0,
+""
+]
+]
+]
+},
+"loose": {
+"text": "a  = b\n\nc  = d"
+},
+"inline": "a = b; c = d"
+},
+{
+"src": "\\begin{aligned}&=x\\\\&=y\\end{aligned}",
+"display": {
+"width": 5,
+"height": 3,
+"baseline": 1,
+"text": "  = x\n\n  = y",
+"cells": [
+[
+null,
+null,
+[
+"=",
+0,
+0,
+0,
+""
+],
+null,
+[
+"x",
+0,
+0,
+0,
+""
+]
+],
+[
+null,
+null,
+null,
+null,
+null
+],
+[
+null,
+null,
+[
+"=",
+0,
+0,
+0,
+""
+],
+null,
+[
+"y",
+0,
+0,
+0,
+""
+]
+]
+]
+},
+"loose": {
+"text": "  = x\n\n  = y"
+},
+"inline": "= x; = y"
+},
+{
+"src": "\\begin{aligned}a&=b+c\\\\&=d\\end{aligned}",
+"display": {
+"width": 10,
+"height": 3,
+"baseline": 1,
+"text": "a  = b + c\n\n   = d",
+"cells": [
+[
+[
+"a",
+0,
+0,
+0,
+""
+],
+null,
+null,
+[
+"=",
+0,
+0,
+0,
+""
+],
+null,
+[
+"b",
+0,
+0,
+0,
+""
+],
+null,
+[
+"+",
+0,
+0,
+0,
+""
+],
+null,
+[
+"c",
+0,
+0,
+0,
+""
+]
+],
+[
+null,
+null,
+null,
+null,
+null,
+null,
+null,
+null,
+null,
+null
+],
+[
+null,
+null,
+null,
+[
+"=",
+0,
+0,
+0,
+""
+],
+null,
+[
+"d",
+0,
+0,
+0,
+""
+],
+null,
+null,
+null,
+null
+]
+]
+},
+"loose": {
+"text": "a  = b + c\n\n   = d"
+},
+"inline": "a = b + c; = d"
+},
+{
+"src": "\\begin{aligned}f(x)&=x^2\\\\&=x\\cdot x\\end{aligned}",
+"display": {
+"width": 13,
+"height": 3,
+"baseline": 1,
+"text": "f(x)  = x²\n\n      = x · x",
+"cells": [
+[
+[
+"f",
+0,
+0,
+0,
+""
+],
+[
+"(",
+0,
+0,
+0,
+""
+],
+[
+"x",
+0,
+0,
+0,
+""
+],
+[
+")",
+0,
+0,
+0,
+""
+],
+null,
+null,
+[
+"=",
+0,
+0,
+0,
+""
+],
+null,
+[
+"x",
+0,
+0,
+0,
+""
+],
+[
+"²",
+0,
+0,
+0,
+""
+],
+null,
+null,
+null
+],
+[
+null,
+null,
+null,
+null,
+null,
+null,
+null,
+null,
+null,
+null,
+null,
+null,
+null
+],
+[
+null,
+null,
+null,
+null,
+null,
+null,
+[
+"=",
+0,
+0,
+0,
+""
+],
+null,
+[
+"x",
+0,
+0,
+0,
+""
+],
+null,
+[
+"·",
+0,
+0,
+0,
+""
+],
+null,
+[
+"x",
+0,
+0,
+0,
+""
+]
+]
+]
+},
+"loose": {
+"text": "f(x)  = x²\n\n      = x · x"
+},
+"inline": "f(x) = x²; = x · x"
+},
+{
+"src": "\\begin{aligned}x&=1&y&=2\\\\z&=3&w&=4\\end{aligned}",
+"display": {
+"width": 14,
+"height": 3,
+"baseline": 1,
+"text": "x  = 1  y  = 2\n\nz  = 3  w  = 4",
+"cells": [
+[
+[
+"x",
+0,
+0,
+0,
+""
+],
+null,
+null,
+[
+"=",
+0,
+0,
+0,
+""
+],
+null,
+[
+"1",
+0,
+0,
+0,
+""
+],
+null,
+null,
+[
+"y",
+0,
+0,
+0,
+""
+],
+null,
+null,
+[
+"=",
+0,
+0,
+0,
+""
+],
+null,
+[
+"2",
+0,
+0,
+0,
+""
+]
+],
+[
+null,
+null,
+null,
+null,
+null,
+null,
+null,
+null,
+null,
+null,
+null,
+null,
+null,
+null
+],
+[
+[
+"z",
+0,
+0,
+0,
+""
+],
+null,
+null,
+[
+"=",
+0,
+0,
+0,
+""
+],
+null,
+[
+"3",
+0,
+0,
+0,
+""
+],
+null,
+null,
+[
+"w",
+0,
+0,
+0,
+""
+],
+null,
+null,
+[
+"=",
+0,
+0,
+0,
+""
+],
+null,
+[
+"4",
+0,
+0,
+0,
+""
+]
+]
+]
+},
+"loose": {
+"text": "x  = 1  y  = 2\n\nz  = 3  w  = 4"
+},
+"inline": "x = 1y = 2; z = 3w = 4"
+},
+{
+"src": "\\begin{aligned}{}&=x\\\\{}&=y\\end{aligned}",
+"display": {
+"width": 5,
+"height": 3,
+"baseline": 1,
+"text": "  = x\n\n  = y",
+"cells": [
+[
+null,
+null,
+[
+"=",
+0,
+0,
+0,
+""
+],
+null,
+[
+"x",
+0,
+0,
+0,
+""
+]
+],
+[
+null,
+null,
+null,
+null,
+null
+],
+[
+null,
+null,
+[
+"=",
+0,
+0,
+0,
+""
+],
+null,
+[
+"y",
+0,
+0,
+0,
+""
+]
+]
+]
+},
+"loose": {
+"text": "  = x\n\n  = y"
+},
+"inline": "= x; = y"
+},
+{
+"src": "\\begin{align}a&=1\\\\b&=2\\end{align}",
+"display": {
+"width": 6,
+"height": 3,
+"baseline": 1,
+"text": "a  = 1\n\nb  = 2",
+"cells": [
+[
+[
+"a",
+0,
+0,
+0,
+""
+],
+null,
+null,
+[
+"=",
+0,
+0,
+0,
+""
+],
+null,
+[
+"1",
+0,
+0,
+0,
+""
+]
+],
+[
+null,
+null,
+null,
+null,
+null,
+null
+],
+[
+[
+"b",
+0,
+0,
+0,
+""
+],
+null,
+null,
+[
+"=",
+0,
+0,
+0,
+""
+],
+null,
+[
+"2",
+0,
+0,
+0,
+""
+]
+]
+]
+},
+"loose": {
+"text": "a  = 1\n\nb  = 2"
+},
+"inline": "a = 1; b = 2"
+},
+{
+"src": "\\begin{array}a&b\\end{array}",
+"display": {
+"error": "parse"
+},
+"loose": {
+"error": "parse"
+},
+"inline": null
+},
+{
+"src": "\\begin{array}{ | l || c r | }a&b&c\\end{array}",
+"display": {
+"width": 12,
+"height": 1,
+"baseline": 0,
+"text": "│ a ││ b c │",
+"cells": [
+[
+[
+"│",
+0,
+0,
+0,
+""
+],
+null,
+[
+"a",
+0,
+0,
+0,
+""
+],
+null,
+[
+"│",
+0,
+0,
+0,
+""
+],
+[
+"│",
+0,
+0,
+0,
+""
+],
+null,
+[
+"b",
+0,
+0,
+0,
+""
+],
+null,
+[
+"c",
+0,
+0,
+0,
+""
+],
+null,
+[
+"│",
+0,
+0,
+0,
+""
+]
+]
+]
+},
+"loose": {
+"text": "│ a ││ b c │"
+},
+"inline": "a, b, c"
+},
+{
+"src": "\\begin{array}{cc}a & b \\\\ c & d\\end{array}",
+"display": {
+"width": 3,
+"height": 3,
+"baseline": 1,
+"text": "a b\n\nc d",
+"cells": [
+[
+[
+"a",
+0,
+0,
+0,
+""
+],
+null,
+[
+"b",
+0,
+0,
+0,
+""
+]
+],
+[
+null,
+null,
+null
+],
+[
+[
+"c",
+0,
+0,
+0,
+""
+],
+null,
+[
+"d",
+0,
+0,
+0,
+""
+]
+]
+]
+},
+"loose": {
+"text": "a b\n\nc d"
+},
+"inline": "a, b; c, d"
+},
+{
+"src": "\\begin{array}{c|c}1&2\\\\3&4\\end{array}",
+"display": {
+"width": 5,
+"height": 3,
+"baseline": 1,
+"text": "1 │ 2\n  │\n3 │ 4",
+"cells": [
+[
+[
+"1",
+0,
+0,
+0,
+""
+],
+null,
+[
+"│",
+0,
+0,
+0,
+""
+],
+null,
+[
+"2",
+0,
+0,
+0,
+""
+]
+],
+[
+null,
+null,
+[
+"│",
+0,
+0,
+0,
+""
+],
+null,
+null
+],
+[
+[
+"3",
+0,
+0,
+0,
+""
+],
+null,
+[
+"│",
+0,
+0,
+0,
+""
+],
+null,
+[
+"4",
+0,
+0,
+0,
+""
+]
+]
+]
+},
+"loose": {
+"text": "1 │ 2\n  │\n3 │ 4"
+},
+"inline": "1, 2; 3, 4"
+},
+{
+"src": "\\begin{array}{c}a\\\\bb\\\\ccc\\end{array}",
+"display": {
+"width": 3,
+"height": 5,
+"baseline": 2,
+"text": " a\n\nbb\n\nccc",
+"cells": [
+[
+null,
+[
+"a",
+0,
+0,
+0,
+""
+],
+null
+],
+[
+null,
+null,
+null
+],
+[
+[
+"b",
+0,
+0,
+0,
+""
+],
+[
+"b",
+0,
+0,
+0,
+""
+],
+null
+],
+[
+null,
+null,
+null
+],
+[
+[
+"c",
+0,
+0,
+0,
+""
+],
+[
+"c",
+0,
+0,
+0,
+""
+],
+[
+"c",
+0,
+0,
+0,
+""
+]
+]
+]
+},
+"loose": {
+"text": " a\n\nbb\n\nccc"
+},
+"inline": "a; bb; ccc"
+},
+{
+"src": "\\begin{array}{l|r}a&wide\\\\long&b\\end{array}",
+"display": {
+"width": 11,
+"height": 3,
+"baseline": 1,
+"text": "a    │ wide\n     │\nlong │    b",
+"cells": [
+[
+[
+"a",
+0,
+0,
+0,
+""
+],
+null,
+null,
+null,
+null,
+[
+"│",
+0,
+0,
+0,
+""
+],
+null,
+[
+"w",
+0,
+0,
+0,
+""
+],
+[
+"i",
+0,
+0,
+0,
+""
+],
+[
+"d",
+0,
+0,
+0,
+""
+],
+[
+"e",
+0,
+0,
+0,
+""
+]
+],
+[
+null,
+null,
+null,
+null,
+null,
+[
+"│",
+0,
+0,
+0,
+""
+],
+null,
+null,
+null,
+null,
+null
+],
+[
+[
+"l",
+0,
+0,
+0,
+""
+],
+[
+"o",
+0,
+0,
+0,
+""
+],
+[
+"n",
+0,
+0,
+0,
+""
+],
+[
+"g",
+0,
+0,
+0,
+""
+],
+null,
+[
+"│",
+0,
+0,
+0,
+""
+],
+null,
+null,
+null,
+null,
+[
+"b",
+0,
+0,
+0,
+""
+]
+]
+]
+},
+"loose": {
+"text": "a    │ wide\n     │\nlong │    b"
+},
+"inline": "a, wide; long, b"
+},
+{
+"src": "\\begin{array}{p{1cm}}a\\end{array}",
+"display": {
+"error": "parse"
+},
+"loose": {
+"error": "parse"
+},
+"inline": null
+},
+{
+"src": "\\begin{array}{p{2cm}}x\\end{array}",
+"display": {
+"error": "parse"
+},
+"loose": {
+"error": "parse"
+},
+"inline": null
+},
+{
+"src": "\\begin{array}{rl}x&y\\end{array}",
+"display": {
+"width": 3,
+"height": 1,
+"baseline": 0,
+"text": "x y",
+"cells": [
+[
+[
+"x",
+0,
+0,
+0,
+""
+],
+null,
+[
+"y",
+0,
+0,
+0,
+""
+]
+]
+]
+},
+"loose": {
+"text": "x y"
+},
+"inline": "x, y"
+},
+{
+"src": "\\begin{array}{|lcr|}a&b&c\\\\dd&ee&ff\\end{array}",
+"display": {
+"width": 12,
+"height": 3,
+"baseline": 1,
+"text": "│ a  b   c │\n│          │\n│ dd ee ff │",
+"cells": [
+[
+[
+"│",
+0,
+0,
+0,
+""
+],
+null,
+[
+"a",
+0,
+0,
+0,
+""
+],
+null,
+null,
+[
+"b",
+0,
+0,
+0,
+""
+],
+null,
+null,
+null,
+[
+"c",
+0,
+0,
+0,
+""
+],
+null,
+[
+"│",
+0,
+0,
+0,
+""
+]
+],
+[
+[
+"│",
+0,
+0,
+0,
+""
+],
+null,
+null,
+null,
+null,
+null,
+null,
+null,
+null,
+null,
+null,
+[
+"│",
+0,
+0,
+0,
+""
+]
+],
+[
+[
+"│",
+0,
+0,
+0,
+""
+],
+null,
+[
+"d",
+0,
+0,
+0,
+""
+],
+[
+"d",
+0,
+0,
+0,
+""
+],
+null,
+[
+"e",
+0,
+0,
+0,
+""
+],
+[
+"e",
+0,
+0,
+0,
+""
+],
+null,
+[
+"f",
+0,
+0,
+0,
+""
+],
+[
+"f",
+0,
+0,
+0,
+""
+],
+null,
+[
+"│",
+0,
+0,
+0,
+""
+]
+]
+]
+},
+"loose": {
+"text": "│ a  b   c │\n│          │\n│ dd ee ff │"
+},
+"inline": "a, b, c; dd, ee, ff"
+},
+{
+"src": "\\begin{bmatrix}1&0\\\\0&1\\end{bmatrix}",
+"display": {
+"width": 5,
+"height": 3,
+"baseline": 1,
+"text": "⎡1 0⎤\n⎢   ⎥\n⎣0 1⎦",
+"cells": [
+[
+[
+"⎡",
+0,
+0,
+0,
+""
+],
+[
+"1",
+0,
+0,
+0,
+""
+],
+null,
+[
+"0",
+0,
+0,
+0,
+""
+],
+[
+"⎤",
+0,
+0,
+0,
+""
+]
+],
+[
+[
+"⎢",
+0,
+0,
+0,
+""
+],
+null,
+null,
+null,
+[
+"⎥",
+0,
+0,
+0,
+""
+]
+],
+[
+[
+"⎣",
+0,
+0,
+0,
+""
+],
+[
+"0",
+0,
+0,
+0,
+""
+],
+null,
+[
+"1",
+0,
+0,
+0,
+""
+],
+[
+"⎦",
+0,
+0,
+0,
+""
+]
+]
+]
+},
+"loose": {
+"text": "⎡1 0⎤\n⎢   ⎥\n⎣0 1⎦"
+},
+"inline": "[1, 0; 0, 1]"
+},
+{
+"src": "\\begin{bmatrix}a_{11}&a_{12}\\\\a_{21}&a_{22}\\end{bmatrix}",
+"display": {
+"width": 9,
+"height": 3,
+"baseline": 1,
+"text": "⎡a₁₁ a₁₂⎤\n⎢       ⎥\n⎣a₂₁ a₂₂⎦",
+"cells": [
+[
+[
+"⎡",
+0,
+0,
+0,
+""
+],
+[
+"a",
+0,
+0,
+0,
+""
+],
+[
+"₁",
+0,
+0,
+0,
+""
+],
+[
+"₁",
+0,
+0,
+0,
+""
+],
+null,
+[
+"a",
+0,
+0,
+0,
+""
+],
+[
+"₁",
+0,
+0,
+0,
+""
+],
+[
+"₂",
+0,
+0,
+0,
+""
+],
+[
+"⎤",
+0,
+0,
+0,
+""
+]
+],
+[
+[
+"⎢",
+0,
+0,
+0,
+""
+],
+null,
+null,
+null,
+null,
+null,
+null,
+null,
+[
+"⎥",
+0,
+0,
+0,
+""
+]
+],
+[
+[
+"⎣",
+0,
+0,
+0,
+""
+],
+[
+"a",
+0,
+0,
+0,
+""
+],
+[
+"₂",
+0,
+0,
+0,
+""
+],
+[
+"₁",
+0,
+0,
+0,
+""
+],
+null,
+[
+"a",
+0,
+0,
+0,
+""
+],
+[
+"₂",
+0,
+0,
+0,
+""
+],
+[
+"₂",
+0,
+0,
+0,
+""
+],
+[
+"⎦",
+0,
+0,
+0,
+""
+]
+]
+]
+},
+"loose": {
+"text": "⎡a₁₁ a₁₂⎤\n⎢       ⎥\n⎣a₂₁ a₂₂⎦"
+},
+"inline": "[a₁₁, a₁₂; a₂₁, a₂₂]"
+},
+{
+"src": "\\begin{cases*}a&b\\end{cases*}",
+"display": {
+"width": 5,
+"height": 1,
+"baseline": 0,
+"text": "{a  b",
+"cells": [
+[
+[
+"{",
+0,
+0,
+0,
+""
+],
+[
+"a",
+0,
+0,
+0,
+""
+],
+null,
+null,
+[
+"b",
+0,
+0,
+0,
+""
+]
+]
+]
+},
+"loose": {
+"text": "{a  b"
+},
+"inline": "{a, b"
+},
+{
+"src": "\\begin{cases}1 & x \\geq 0\\\\0 & \\text{otherwise}\\end{cases}",
+"display": {
+"width": 13,
+"height": 3,
+"baseline": 1,
+"text": "⎧1  x ≥ 0\n⎨\n⎩0  otherwise",
+"cells": [
+[
+[
+"⎧",
+0,
+0,
+0,
+""
+],
+[
+"1",
+0,
+0,
+0,
+""
+],
+null,
+null,
+[
+"x",
+0,
+0,
+0,
+""
+],
+null,
+[
+"≥",
+0,
+0,
+0,
+""
+],
+null,
+[
+"0",
+0,
+0,
+0,
+""
+],
+null,
+null,
+null,
+null
+],
+[
+[
+"⎨",
+0,
+0,
+0,
+""
+],
+null,
+null,
+null,
+null,
+null,
+null,
+null,
+null,
+null,
+null,
+null,
+null
+],
+[
+[
+"⎩",
+0,
+0,
+0,
+""
+],
+[
+"0",
+0,
+0,
+0,
+""
+],
+null,
+null,
+[
+"o",
+0,
+0,
+0,
+""
+],
+[
+"t",
+0,
+0,
+0,
+""
+],
+[
+"h",
+0,
+0,
+0,
+""
+],
+[
+"e",
+0,
+0,
+0,
+""
+],
+[
+"r",
+0,
+0,
+0,
+""
+],
+[
+"w",
+0,
+0,
+0,
+""
+],
+[
+"i",
+0,
+0,
+0,
+""
+],
+[
+"s",
+0,
+0,
+0,
+""
+],
+[
+"e",
+0,
+0,
+0,
+""
+]
+]
+]
+},
+"loose": {
+"text": "⎧1  x ≥ 0\n⎨\n⎩0  otherwise"
+},
+"inline": "{1, x ≥ 0; 0, otherwise"
+},
+{
+"src": "\\begin{cases}a\\\\b\\\\c\\end{cases}",
+"display": {
+"width": 2,
+"height": 5,
+"baseline": 2,
+"text": "⎧a\n⎪\n⎨b\n⎪\n⎩c",
+"cells": [
+[
+[
+"⎧",
+0,
+0,
+0,
+""
+],
+[
+"a",
+0,
+0,
+0,
+""
+]
+],
+[
+[
+"⎪",
+0,
+0,
+0,
+""
+],
+null
+],
+[
+[
+"⎨",
+0,
+0,
+0,
+""
+],
+[
+"b",
+0,
+0,
+0,
+""
+]
+],
+[
+[
+"⎪",
+0,
+0,
+0,
+""
+],
+null
+],
+[
+[
+"⎩",
+0,
+0,
+0,
+""
+],
+[
+"c",
+0,
+0,
+0,
+""
+]
+]
+]
+},
+"loose": {
+"text": "⎧a\n⎪\n⎨b\n⎪\n⎩c"
+},
+"inline": "{a; b; c"
+},
+{
+"src": "\\begin{cases}x & x>0\\\\x^2+1 & x\\le0\\end{cases}",
+"display": {
+"width": 14,
+"height": 3,
+"baseline": 1,
+"text": "⎧x       x > 0\n⎨\n⎩x² + 1  x ≤ 0",
+"cells": [
+[
+[
+"⎧",
+0,
+0,
+0,
+""
+],
+[
+"x",
+0,
+0,
+0,
+""
+],
+null,
+null,
+null,
+null,
+null,
+null,
+null,
+[
+"x",
+0,
+0,
+0,
+""
+],
+null,
+[
+">",
+0,
+0,
+0,
+""
+],
+null,
+[
+"0",
+0,
+0,
+0,
+""
+]
+],
+[
+[
+"⎨",
+0,
+0,
+0,
+""
+],
+null,
+null,
+null,
+null,
+null,
+null,
+null,
+null,
+null,
+null,
+null,
+null,
+null
+],
+[
+[
+"⎩",
+0,
+0,
+0,
+""
+],
+[
+"x",
+0,
+0,
+0,
+""
+],
+[
+"²",
+0,
+0,
+0,
+""
+],
+null,
+[
+"+",
+0,
+0,
+0,
+""
+],
+null,
+[
+"1",
+0,
+0,
+0,
+""
+],
+null,
+null,
+[
+"x",
+0,
+0,
+0,
+""
+],
+null,
+[
+"≤",
+0,
+0,
+0,
+""
+],
+null,
+[
+"0",
+0,
+0,
+0,
+""
+]
+]
+]
+},
+"loose": {
+"text": "⎧x       x > 0\n⎨\n⎩x² + 1  x ≤ 0"
+},
+"inline": "{x, x > 0; x² + 1, x ≤ 0"
+},
+{
+"src": "\\begin{foo}x\\end{foo}",
+"display": {
+"error": "parse"
+},
+"loose": {
+"text": "x"
+},
+"inline": null
+},
+{
+"src": "\\begin{gathered}a=b\\\\c\\end{gathered}",
+"display": {
+"width": 5,
+"height": 3,
+"baseline": 1,
+"text": "a = b\n\n  c",
+"cells": [
+[
+[
+"a",
+0,
+0,
+0,
+""
+],
+null,
+[
+"=",
+0,
+0,
+0,
+""
+],
+null,
+[
+"b",
+0,
+0,
+0,
+""
+]
+],
+[
+null,
+null,
+null,
+null,
+null
+],
+[
+null,
+null,
+[
+"c",
+0,
+0,
+0,
+""
+],
+null,
+null
+]
+]
+},
+"loose": {
+"text": "a = b\n\n  c"
+},
+"inline": "a = b; c"
+},
+{
+"src": "\\begin{gather}x\\\\y+z\\end{gather}",
+"display": {
+"width": 5,
+"height": 3,
+"baseline": 1,
+"text": "  x\n\ny + z",
+"cells": [
+[
+null,
+null,
+[
+"x",
+0,
+0,
+0,
+""
+],
+null,
+null
+],
+[
+null,
+null,
+null,
+null,
+null
+],
+[
+[
+"y",
+0,
+0,
+0,
+""
+],
+null,
+[
+"+",
+0,
+0,
+0,
+""
+],
+null,
+[
+"z",
+0,
+0,
+0,
+""
+]
+]
+]
+},
+"loose": {
+"text": "  x\n\ny + z"
+},
+"inline": "x; y + z"
+},
+{
+"src": "\\begin{matrix}&}",
+"display": {
+"error": "parse"
+},
+"loose": {
+"error": "parse"
+},
+"inline": null
+},
+{
+"src": "\\begin{matrix}1&2\\\\3&4\\end{matrix}",
+"display": {
+"width": 3,
+"height": 3,
+"baseline": 1,
+"text": "1 2\n\n3 4",
+"cells": [
+[
+[
+"1",
+0,
+0,
+0,
+""
+],
+null,
+[
+"2",
+0,
+0,
+0,
+""
+]
+],
+[
+null,
+null,
+null
+],
+[
+[
+"3",
+0,
+0,
+0,
+""
+],
+null,
+[
+"4",
+0,
+0,
+0,
+""
+]
+]
+]
+},
+"loose": {
+"text": "1 2\n\n3 4"
+},
+"inline": "1, 2; 3, 4"
+},
+{
+"src": "\\begin{matrix}\\\\\\end{matrix}",
+"display": {
+"width": 0,
+"height": 1,
+"baseline": 0,
+"text": "",
+"cells": [
+[]
+]
+},
+"loose": {
+"text": ""
+},
+"inline": null
+},
+{
+"src": "\\begin{matrix}\\end{matrix}",
+"display": {
+"width": 0,
+"height": 1,
+"baseline": 0,
+"text": "",
+"cells": [
+[]
+]
+},
+"loose": {
+"text": ""
+},
+"inline": null
+},
+{
+"src": "\\begin{matrix}]",
+"display": {
+"error": "parse"
+},
+"loose": {
+"error": "parse"
+},
+"inline": null
+},
+{
+"src": "\\begin{matrix}a",
+"display": {
+"error": "parse"
+},
+"loose": {
+"error": "parse"
+},
+"inline": null
+},
+{
+"src": "\\begin{matrix}a&&\\\\&b&\\end{matrix}",
+"display": {
+"width": 4,
+"height": 3,
+"baseline": 1,
+"text": "a\n\n  b",
+"cells": [
+[
+[
+"a",
+0,
+0,
+0,
+""
+],
+null,
+null,
+null
+],
+[
+null,
+null,
+null,
+null
+],
+[
+null,
+null,
+[
+"b",
+0,
+0,
+0,
+""
+],
+null
+]
+]
+},
+"loose": {
+"text": "a\n\n  b"
+},
+"inline": "a, , ; , b,"
+},
+{
+"src": "\\begin{matrix}a&b\\\\c\\end{matrix}",
+"display": {
+"width": 3,
+"height": 3,
+"baseline": 1,
+"text": "a b\n\nc",
+"cells": [
+[
+[
+"a",
+0,
+0,
+0,
+""
+],
+null,
+[
+"b",
+0,
+0,
+0,
+""
+]
+],
+[
+null,
+null,
+null
+],
+[
+[
+"c",
+0,
+0,
+0,
+""
+],
+null,
+null
+]
+]
+},
+"loose": {
+"text": "a b\n\nc"
+},
+"inline": "a, b; c"
+},
+{
+"src": "\\begin{matrix}a\\\\[2pt]b\\end{matrix}",
+"display": {
+"width": 1,
+"height": 3,
+"baseline": 1,
+"text": "a\n\nb",
+"cells": [
+[
+[
+"a",
+0,
+0,
+0,
+""
+]
+],
+[
+null
+],
+[
+[
+"b",
+0,
+0,
+0,
+""
+]
+]
+]
+},
+"loose": {
+"text": "a\n\nb"
+},
+"inline": "a; b"
+},
+{
+"src": "\\begin{matrix}a\\\\\\end{matrix}",
+"display": {
+"width": 1,
+"height": 1,
+"baseline": 0,
+"text": "a",
+"cells": [
+[
+[
+"a",
+0,
+0,
+0,
+""
+]
+]
+]
+},
+"loose": {
+"text": "a"
+},
+"inline": "a"
+},
+{
+"src": "\\begin{matrix}x}",
+"display": {
+"error": "parse"
+},
+"loose": {
+"error": "parse"
+},
+"inline": null
+},
+{
+"src": "\\begin{pmatrix*}a\\end{pmatrix*}",
+"display": {
+"width": 3,
+"height": 1,
+"baseline": 0,
+"text": "(a)",
+"cells": [
+[
+[
+"(",
+0,
+0,
+0,
+""
+],
+[
+"a",
+0,
+0,
+0,
+""
+],
+[
+")",
+0,
+0,
+0,
+""
+]
+]
+]
+},
+"loose": {
+"text": "(a)"
+},
+"inline": "(a)"
+},
+{
+"src": "\\begin{pmatrix}1&2&3\\\\4&5&6\\\\7&8&9\\end{pmatrix}",
+"display": {
+"width": 7,
+"height": 5,
+"baseline": 2,
+"text": "⎛1 2 3⎞\n⎜     ⎟\n⎜4 5 6⎟\n⎜     ⎟\n⎝7 8 9⎠",
+"cells": [
+[
+[
+"⎛",
+0,
+0,
+0,
+""
+],
+[
+"1",
+0,
+0,
+0,
+""
+],
+null,
+[
+"2",
+0,
+0,
+0,
+""
+],
+null,
+[
+"3",
+0,
+0,
+0,
+""
+],
+[
+"⎞",
+0,
+0,
+0,
+""
+]
+],
+[
+[
+"⎜",
+0,
+0,
+0,
+""
+],
+null,
+null,
+null,
+null,
+null,
+[
+"⎟",
+0,
+0,
+0,
+""
+]
+],
+[
+[
+"⎜",
+0,
+0,
+0,
+""
+],
+[
+"4",
+0,
+0,
+0,
+""
+],
+null,
+[
+"5",
+0,
+0,
+0,
+""
+],
+null,
+[
+"6",
+0,
+0,
+0,
+""
+],
+[
+"⎟",
+0,
+0,
+0,
+""
+]
+],
+[
+[
+"⎜",
+0,
+0,
+0,
+""
+],
+null,
+null,
+null,
+null,
+null,
+[
+"⎟",
+0,
+0,
+0,
+""
+]
+],
+[
+[
+"⎝",
+0,
+0,
+0,
+""
+],
+[
+"7",
+0,
+0,
+0,
+""
+],
+null,
+[
+"8",
+0,
+0,
+0,
+""
+],
+null,
+[
+"9",
+0,
+0,
+0,
+""
+],
+[
+"⎠",
+0,
+0,
+0,
+""
+]
+]
+]
+},
+"loose": {
+"text": "⎛1 2 3⎞\n⎜     ⎟\n⎜4 5 6⎟\n⎜     ⎟\n⎝7 8 9⎠"
+},
+"inline": "(1, 2, 3; 4, 5, 6; 7, 8, 9)"
+},
+{
+"src": "\\begin{pmatrix}\\frac{1}{2}&0\\\\0&\\frac{1}{3}\\end{pmatrix}",
+"display": {
+"width": 9,
+"height": 7,
+"baseline": 3,
+"text": "⎛ 1     ⎞\n⎜───  0 ⎟\n⎜ 2     ⎟\n⎜       ⎟\n⎜     1 ⎟\n⎜ 0  ───⎟\n⎝     3 ⎠",
+"cells": [
+[
+[
+"⎛",
+0,
+0,
+0,
+""
+],
+null,
+[
+"1",
+0,
+0,
+0,
+""
+],
+null,
+null,
+null,
+null,
+null,
+[
+"⎞",
+0,
+0,
+0,
+""
+]
+],
+[
+[
+"⎜",
+0,
+0,
+0,
+""
+],
+[
+"─",
+0,
+0,
+0,
+""
+],
+[
+"─",
+0,
+0,
+0,
+""
+],
+[
+"─",
+0,
+0,
+0,
+""
+],
+null,
+null,
+[
+"0",
+0,
+0,
+0,
+""
+],
+null,
+[
+"⎟",
+0,
+0,
+0,
+""
+]
+],
+[
+[
+"⎜",
+0,
+0,
+0,
+""
+],
+null,
+[
+"2",
+0,
+0,
+0,
+""
+],
+null,
+null,
+null,
+null,
+null,
+[
+"⎟",
+0,
+0,
+0,
+""
+]
+],
+[
+[
+"⎜",
+0,
+0,
+0,
+""
+],
+null,
+null,
+null,
+null,
+null,
+null,
+null,
+[
+"⎟",
+0,
+0,
+0,
+""
+]
+],
+[
+[
+"⎜",
+0,
+0,
+0,
+""
+],
+null,
+null,
+null,
+null,
+null,
+[
+"1",
+0,
+0,
+0,
+""
+],
+null,
+[
+"⎟",
+0,
+0,
+0,
+""
+]
+],
+[
+[
+"⎜",
+0,
+0,
+0,
+""
+],
+null,
+[
+"0",
+0,
+0,
+0,
+""
+],
+null,
+null,
+[
+"─",
+0,
+0,
+0,
+""
+],
+[
+"─",
+0,
+0,
+0,
+""
+],
+[
+"─",
+0,
+0,
+0,
+""
+],
+[
+"⎟",
+0,
+0,
+0,
+""
+]
+],
+[
+[
+"⎝",
+0,
+0,
+0,
+""
+],
+null,
+null,
+null,
+null,
+null,
+[
+"3",
+0,
+0,
+0,
+""
+],
+null,
+[
+"⎠",
+0,
+0,
+0,
+""
+]
+]
+]
+},
+"loose": {
+"text": "⎛ 1     ⎞\n⎜───  0 ⎟\n⎜ 2     ⎟\n⎜       ⎟\n⎜     1 ⎟\n⎜ 0  ───⎟\n⎝     3 ⎠"
+},
+"inline": "(1/2, 0; 0, 1/3)"
+},
+{
+"src": "\\begin{pmatrix}a & b \\\\ c & d\\end{pmatrix}",
+"display": {
+"width": 5,
+"height": 3,
+"baseline": 1,
+"text": "⎛a b⎞\n⎜   ⎟\n⎝c d⎠",
+"cells": [
+[
+[
+"⎛",
+0,
+0,
+0,
+""
+],
+[
+"a",
+0,
+0,
+0,
+""
+],
+null,
+[
+"b",
+0,
+0,
+0,
+""
+],
+[
+"⎞",
+0,
+0,
+0,
+""
+]
+],
+[
+[
+"⎜",
+0,
+0,
+0,
+""
+],
+null,
+null,
+null,
+[
+"⎟",
+0,
+0,
+0,
+""
+]
+],
+[
+[
+"⎝",
+0,
+0,
+0,
+""
+],
+[
+"c",
+0,
+0,
+0,
+""
+],
+null,
+[
+"d",
+0,
+0,
+0,
+""
+],
+[
+"⎠",
+0,
+0,
+0,
+""
+]
+]
+]
+},
+"loose": {
+"text": "⎛a b⎞\n⎜   ⎟\n⎝c d⎠"
+},
+"inline": "(a, b; c, d)"
+},
+{
+"src": "\\begin{pmatrix}a&b\\\\c&d\\end{pmatrix}",
+"display": {
+"width": 5,
+"height": 3,
+"baseline": 1,
+"text": "⎛a b⎞\n⎜   ⎟\n⎝c d⎠",
+"cells": [
+[
+[
+"⎛",
+0,
+0,
+0,
+""
+],
+[
+"a",
+0,
+0,
+0,
+""
+],
+null,
+[
+"b",
+0,
+0,
+0,
+""
+],
+[
+"⎞",
+0,
+0,
+0,
+""
+]
+],
+[
+[
+"⎜",
+0,
+0,
+0,
+""
+],
+null,
+null,
+null,
+[
+"⎟",
+0,
+0,
+0,
+""
+]
+],
+[
+[
+"⎝",
+0,
+0,
+0,
+""
+],
+[
+"c",
+0,
+0,
+0,
+""
+],
+null,
+[
+"d",
+0,
+0,
+0,
+""
+],
+[
+"⎠",
+0,
+0,
+0,
+""
+]
+]
+]
+},
+"loose": {
+"text": "⎛a b⎞\n⎜   ⎟\n⎝c d⎠"
+},
+"inline": "(a, b; c, d)"
+},
+{
+"src": "\\begin{pmatrix}a&b\\\\c&d\\end{pmatrix}^2",
+"display": {
+"width": 6,
+"height": 4,
+"baseline": 2,
+"text": "     2\n⎛a b⎞\n⎜   ⎟\n⎝c d⎠",
+"cells": [
+[
+null,
+null,
+null,
+null,
+null,
+[
+"2",
+0,
+0,
+0,
+""
+]
+],
+[
+[
+"⎛",
+0,
+0,
+0,
+""
+],
+[
+"a",
+0,
+0,
+0,
+""
+],
+null,
+[
+"b",
+0,
+0,
+0,
+""
+],
+[
+"⎞",
+0,
+0,
+0,
+""
+],
+null
+],
+[
+[
+"⎜",
+0,
+0,
+0,
+""
+],
+null,
+null,
+null,
+[
+"⎟",
+0,
+0,
+0,
+""
+],
+null
+],
+[
+[
+"⎝",
+0,
+0,
+0,
+""
+],
+[
+"c",
+0,
+0,
+0,
+""
+],
+null,
+[
+"d",
+0,
+0,
+0,
+""
+],
+[
+"⎠",
+0,
+0,
+0,
+""
+],
+null
+]
+]
+},
+"loose": {
+"text": "     2\n⎛a b⎞\n⎜   ⎟\n⎝c d⎠"
+},
+"inline": "(a, b; c, d)²"
+},
+{
+"src": "\\begin{pmatrix}a\\\\b\\\\c\\end{pmatrix}",
+"display": {
+"width": 3,
+"height": 5,
+"baseline": 2,
+"text": "⎛a⎞\n⎜ ⎟\n⎜b⎟\n⎜ ⎟\n⎝c⎠",
+"cells": [
+[
+[
+"⎛",
+0,
+0,
+0,
+""
+],
+[
+"a",
+0,
+0,
+0,
+""
+],
+[
+"⎞",
+0,
+0,
+0,
+""
+]
+],
+[
+[
+"⎜",
+0,
+0,
+0,
+""
+],
+null,
+[
+"⎟",
+0,
+0,
+0,
+""
+]
+],
+[
+[
+"⎜",
+0,
+0,
+0,
+""
+],
+[
+"b",
+0,
+0,
+0,
+""
+],
+[
+"⎟",
+0,
+0,
+0,
+""
+]
+],
+[
+[
+"⎜",
+0,
+0,
+0,
+""
+],
+null,
+[
+"⎟",
+0,
+0,
+0,
+""
+]
+],
+[
+[
+"⎝",
+0,
+0,
+0,
+""
+],
+[
+"c",
+0,
+0,
+0,
+""
+],
+[
+"⎠",
+0,
+0,
+0,
+""
+]
+]
+]
+},
+"loose": {
+"text": "⎛a⎞\n⎜ ⎟\n⎜b⎟\n⎜ ⎟\n⎝c⎠"
+},
+"inline": "(a; b; c)"
+},
+{
+"src": "\\begin{smallmatrix}a&b\\\\c&d\\end{smallmatrix}",
+"display": {
+"width": 3,
+"height": 3,
+"baseline": 1,
+"text": "a b\n\nc d",
+"cells": [
+[
+[
+"a",
+0,
+0,
+0,
+""
+],
+null,
+[
+"b",
+0,
+0,
+0,
+""
+]
+],
+[
+null,
+null,
+null
+],
+[
+[
+"c",
+0,
+0,
+0,
+""
+],
+null,
+[
+"d",
+0,
+0,
+0,
+""
+]
+]
+]
+},
+"loose": {
+"text": "a b\n\nc d"
+},
+"inline": "a, b; c, d"
+},
+{
+"src": "\\begin{vmatrix}a&b\\\\c&d\\end{vmatrix}",
+"display": {
+"width": 5,
+"height": 3,
+"baseline": 1,
+"text": "│a b│\n│   │\n│c d│",
+"cells": [
+[
+[
+"│",
+0,
+0,
+0,
+""
+],
+[
+"a",
+0,
+0,
+0,
+""
+],
+null,
+[
+"b",
+0,
+0,
+0,
+""
+],
+[
+"│",
+0,
+0,
+0,
+""
+]
+],
+[
+[
+"│",
+0,
+0,
+0,
+""
+],
+null,
+null,
+null,
+[
+"│",
+0,
+0,
+0,
+""
+]
+],
+[
+[
+"│",
+0,
+0,
+0,
+""
+],
+[
+"c",
+0,
+0,
+0,
+""
+],
+null,
+[
+"d",
+0,
+0,
+0,
+""
+],
+[
+"│",
+0,
+0,
+0,
+""
+]
+]
+]
+},
+"loose": {
+"text": "│a b│\n│   │\n│c d│"
+},
+"inline": "│a, b; c, d│"
+},
+{
+"src": "\\beth \\gimel \\daleth",
+"display": {
+"width": 3,
+"height": 1,
+"baseline": 0,
+"text": "ℶℷℸ",
+"cells": [
+[
+[
+"ℶ",
+0,
+0,
+0,
+""
+],
+[
+"ℷ",
+0,
+0,
+0,
+""
+],
+[
+"ℸ",
+0,
+0,
+0,
+""
+]
+]
+]
+},
+"loose": {
+"text": "ℶℷℸ"
+},
+"inline": "ℶℷℸ"
+},
+{
+"src": "\\big",
+"display": {
+"error": "parse"
+},
+"loose": {
+"error": "parse"
+},
+"inline": null
+},
+{
+"src": "\\big\\unknown",
+"display": {
+"error": "parse"
+},
+"loose": {
+"text": "\\unknown"
+},
+"inline": null
+},
+{
+"src": "\\bigcup_{i} A_i \\bigcap_j B_j",
+"display": {
+"width": 9,
+"height": 2,
+"baseline": 0,
+"text": "⋃ Aᵢ ⋂ Bⱼ\ni    j",
+"cells": [
+[
+[
+"⋃",
+0,
+0,
+0,
+""
+],
+null,
+[
+"A",
+0,
+0,
+0,
+""
+],
+[
+"ᵢ",
+0,
+0,
+0,
+""
+],
+null,
+[
+"⋂",
+0,
+0,
+0,
+""
+],
+null,
+[
+"B",
+0,
+0,
+0,
+""
+],
+[
+"ⱼ",
+0,
+0,
+0,
+""
+]
+],
+[
+[
+"i",
+0,
+0,
+0,
+""
+],
+null,
+null,
+null,
+null,
+[
+"j",
+0,
+0,
+0,
+""
+],
+null,
+null,
+null
+]
+]
+},
+"loose": {
+"text": "⋃ Aᵢ ⋂ Bⱼ\ni    j"
+},
+"inline": "⋃ᵢ Aᵢ ⋂ⱼ Bⱼ"
+},
+{
+"src": "\\bigl( x \\bigr)",
+"display": {
+"width": 3,
+"height": 1,
+"baseline": 0,
+"text": "(x)",
+"cells": [
+[
+[
+"(",
+0,
+0,
+0,
+""
+],
+[
+"x",
+0,
+0,
+0,
+""
+],
+[
+")",
+0,
+0,
+0,
+""
+]
+]
+]
+},
+"loose": {
+"text": "(x)"
+},
+"inline": "(x)"
+},
+{
+"src": "\\bigm|",
+"display": {
+"width": 1,
+"height": 1,
+"baseline": 0,
+"text": "│",
+"cells": [
+[
+[
+"│",
+0,
+0,
+0,
+""
+]
+]
+]
+},
+"loose": {
+"text": "│"
+},
+"inline": "│"
+},
+{
+"src": "\\bigoplus_{k} V_k",
+"display": {
+"width": 4,
+"height": 2,
+"baseline": 0,
+"text": "⨁ Vₖ\nk",
+"cells": [
+[
+[
+"⨁",
+0,
+0,
+0,
+""
+],
+null,
+[
+"V",
+0,
+0,
+0,
+""
+],
+[
+"ₖ",
+0,
+0,
+0,
+""
+]
+],
+[
+[
+"k",
+0,
+0,
+0,
+""
+],
+null,
+null,
+null
+]
+]
+},
+"loose": {
+"text": "⨁ Vₖ\nk"
+},
+"inline": "⨁ₖ Vₖ"
+},
+{
+"src": "\\binom{n}{k}",
+"display": {
+"width": 5,
+"height": 3,
+"baseline": 1,
+"text": "⎛ n ⎞\n⎜   ⎟\n⎝ k ⎠",
+"cells": [
+[
+[
+"⎛",
+0,
+0,
+0,
+""
+],
+null,
+[
+"n",
+0,
+0,
+0,
+""
+],
+null,
+[
+"⎞",
+0,
+0,
+0,
+""
+]
+],
+[
+[
+"⎜",
+0,
+0,
+0,
+""
+],
+null,
+null,
+null,
+[
+"⎟",
+0,
+0,
+0,
+""
+]
+],
+[
+[
+"⎝",
+0,
+0,
+0,
+""
+],
+null,
+[
+"k",
+0,
+0,
+0,
+""
+],
+null,
+[
+"⎠",
+0,
+0,
+0,
+""
+]
+]
+]
+},
+"loose": {
+"text": "⎛ n ⎞\n⎜   ⎟\n⎝ k ⎠"
+},
+"inline": "(n k)"
+},
+{
+"src": "\\bm{v}",
+"display": {
+"width": 1,
+"height": 1,
+"baseline": 0,
+"text": "v",
+"cells": [
+[
+[
+"v",
+1,
+0,
+0,
+""
+]
+]
+]
+},
+"loose": {
+"text": "v"
+},
+"inline": "v"
+},
+{
+"src": "\\boldsymbol{\\beta}",
+"display": {
+"width": 1,
+"height": 1,
+"baseline": 0,
+"text": "β",
+"cells": [
+[
+[
+"β",
+1,
+0,
+0,
+""
+]
+]
+]
+},
+"loose": {
+"text": "β"
+},
+"inline": "β"
+},
+{
+"src": "\\cdots \\ldots \\vdots \\ddots",
+"display": {
+"width": 4,
+"height": 1,
+"baseline": 0,
+"text": "⋯…⋮⋱",
+"cells": [
+[
+[
+"⋯",
+0,
+0,
+0,
+""
+],
+[
+"…",
+0,
+0,
+0,
+""
+],
+[
+"⋮",
+0,
+0,
+0,
+""
+],
+[
+"⋱",
+0,
+0,
+0,
+""
+]
+]
+]
+},
+"loose": {
+"text": "⋯…⋮⋱"
+},
+"inline": "⋯…⋮⋱"
+},
+{
+"src": "\\cfrac[c]{1}{2}",
+"display": {
+"error": "parse"
+},
+"loose": {
+"error": "parse"
+},
+"inline": null
+},
+{
+"src": "\\cfrac[l]{1}{12345}",
+"display": {
+"width": 7,
+"height": 3,
+"baseline": 1,
+"text": " 1\n───────\n 12345",
+"cells": [
+[
+null,
+[
+"1",
+0,
+0,
+0,
+""
+],
+null,
+null,
+null,
+null,
+null
+],
+[
+[
+"─",
+0,
+0,
+0,
+""
+],
+[
+"─",
+0,
+0,
+0,
+""
+],
+[
+"─",
+0,
+0,
+0,
+""
+],
+[
+"─",
+0,
+0,
+0,
+""
+],
+[
+"─",
+0,
+0,
+0,
+""
+],
+[
+"─",
+0,
+0,
+0,
+""
+],
+[
+"─",
+0,
+0,
+0,
+""
+]
+],
+[
+null,
+[
+"1",
+0,
+0,
+0,
+""
+],
+[
+"2",
+0,
+0,
+0,
+""
+],
+[
+"3",
+0,
+0,
+0,
+""
+],
+[
+"4",
+0,
+0,
+0,
+""
+],
+[
+"5",
+0,
+0,
+0,
+""
+],
+null
+]
+]
+},
+"loose": {
+"text": " 1\n───────\n 12345"
+},
+"inline": "1/(12345)"
+},
+{
+"src": "\\cfrac[x]{1}{2}",
+"display": {
+"error": "parse"
+},
+"loose": {
+"error": "parse"
+},
+"inline": null
+},
+{
+"src": "\\cfrac{1}{1+\\cfrac{1}{x}}",
+"display": {
+"width": 9,
+"height": 5,
+"baseline": 1,
+"text": "    1\n─────────\n      1\n 1 + ───\n      x",
+"cells": [
+[
+null,
+null,
+null,
+null,
+[
+"1",
+0,
+0,
+0,
+""
+],
+null,
+null,
+null,
+null
+],
+[
+[
+"─",
+0,
+0,
+0,
+""
+],
+[
+"─",
+0,
+0,
+0,
+""
+],
+[
+"─",
+0,
+0,
+0,
+""
+],
+[
+"─",
+0,
+0,
+0,
+""
+],
+[
+"─",
+0,
+0,
+0,
+""
+],
+[
+"─",
+0,
+0,
+0,
+""
+],
+[
+"─",
+0,
+0,
+0,
+""
+],
+[
+"─",
+0,
+0,
+0,
+""
+],
+[
+"─",
+0,
+0,
+0,
+""
+]
+],
+[
+null,
+null,
+null,
+null,
+null,
+null,
+[
+"1",
+0,
+0,
+0,
+""
+],
+null,
+null
+],
+[
+null,
+[
+"1",
+0,
+0,
+0,
+""
+],
+null,
+[
+"+",
+0,
+0,
+0,
+""
+],
+null,
+[
+"─",
+0,
+0,
+0,
+""
+],
+[
+"─",
+0,
+0,
+0,
+""
+],
+[
+"─",
+0,
+0,
+0,
+""
+],
+null
+],
+[
+null,
+null,
+null,
+null,
+null,
+null,
+[
+"x",
+0,
+0,
+0,
+""
+],
+null,
+null
+]
+]
+},
+"loose": {
+"text": "    1\n─────────\n      1\n 1 + ───\n      x"
+},
+"inline": "1/(1 + 1/x)"
+},
+{
+"src": "\\checkmark",
+"display": {
+"width": 1,
+"height": 1,
+"baseline": 0,
+"text": "✓",
+"cells": [
+[
+[
+"✓",
+0,
+0,
+0,
+""
+]
+]
+]
+},
+"loose": {
+"text": "✓"
+},
+"inline": "✓"
+},
+{
+"src": "\\clubsuit\\diamondsuit\\heartsuit\\spadesuit",
+"display": {
+"width": 4,
+"height": 1,
+"baseline": 0,
+"text": "♣♢♡♠",
+"cells": [
+[
+[
+"♣",
+0,
+0,
+0,
+""
+],
+[
+"♢",
+0,
+0,
+0,
+""
+],
+[
+"♡",
+0,
+0,
+0,
+""
+],
+[
+"♠",
+0,
+0,
+0,
+""
+]
+]
+]
+},
+"loose": {
+"text": "♣♢♡♠"
+},
+"inline": "♣♢♡♠"
+},
+{
+"src": "\\colon",
+"display": {
+"width": 1,
+"height": 1,
+"baseline": 0,
+"text": ":",
+"cells": [
+[
+[
+":",
+0,
+0,
+0,
+""
+]
+]
+]
+},
+"loose": {
+"text": ":"
+},
+"inline": ":"
+},
+{
+"src": "\\coprod",
+"display": {
+"width": 1,
+"height": 1,
+"baseline": 0,
+"text": "∐",
+"cells": [
+[
+[
+"∐",
+0,
+0,
+0,
+""
+]
+]
+]
+},
+"loose": {
+"text": "∐"
+},
+"inline": "∐"
+},
+{
+"src": "\\coth y",
+"display": {
+"width": 6,
+"height": 1,
+"baseline": 0,
+"text": "coth y",
+"cells": [
+[
+[
+"c",
+0,
+0,
+0,
+""
+],
+[
+"o",
+0,
+0,
+0,
+""
+],
+[
+"t",
+0,
+0,
+0,
+""
+],
+[
+"h",
+0,
+0,
+0,
+""
+],
+null,
+[
+"y",
+0,
+0,
+0,
+""
+]
+]
+]
+},
+"loose": {
+"text": "coth y"
+},
+"inline": "coth y"
+},
+{
+"src": "\\dashv",
+"display": {
+"width": 1,
+"height": 1,
+"baseline": 0,
+"text": "⊣",
+"cells": [
+[
+[
+"⊣",
+0,
+0,
+0,
+""
+]
+]
+]
+},
+"loose": {
+"text": "⊣"
+},
+"inline": "⊣"
+},
+{
+"src": "\\dbinom{a+b}{c}",
+"display": {
+"width": 9,
+"height": 3,
+"baseline": 1,
+"text": "⎛ a + b ⎞\n⎜       ⎟\n⎝   c   ⎠",
+"cells": [
+[
+[
+"⎛",
+0,
+0,
+0,
+""
+],
+null,
+[
+"a",
+0,
+0,
+0,
+""
+],
+null,
+[
+"+",
+0,
+0,
+0,
+""
+],
+null,
+[
+"b",
+0,
+0,
+0,
+""
+],
+null,
+[
+"⎞",
+0,
+0,
+0,
+""
+]
+],
+[
+[
+"⎜",
+0,
+0,
+0,
+""
+],
+null,
+null,
+null,
+null,
+null,
+null,
+null,
+[
+"⎟",
+0,
+0,
+0,
+""
+]
+],
+[
+[
+"⎝",
+0,
+0,
+0,
+""
+],
+null,
+null,
+null,
+[
+"c",
+0,
+0,
+0,
+""
+],
+null,
+null,
+null,
+[
+"⎠",
+0,
+0,
+0,
+""
+]
+]
+]
+},
+"loose": {
+"text": "⎛ a + b ⎞\n⎜       ⎟\n⎝   c   ⎠"
+},
+"inline": "(a + b c)"
+},
+{
+"src": "\\definitelyUnknown{x}",
+"display": {
+"error": "parse"
+},
+"loose": {
+"text": "\\definitelyUnknownx"
+},
+"inline": null
+},
+{
+"src": "\\deg p",
+"display": {
+"width": 5,
+"height": 1,
+"baseline": 0,
+"text": "deg p",
+"cells": [
+[
+[
+"d",
+0,
+0,
+0,
+""
+],
+[
+"e",
+0,
+0,
+0,
+""
+],
+[
+"g",
+0,
+0,
+0,
+""
+],
+null,
+[
+"p",
+0,
+0,
+0,
+""
+]
+]
+]
+},
+"loose": {
+"text": "deg p"
+},
+"inline": "deg p"
+},
+{
+"src": "\\det(A - \\lambda I) = 0",
+"display": {
+"width": 16,
+"height": 1,
+"baseline": 0,
+"text": "det (A - λI) = 0",
+"cells": [
+[
+[
+"d",
+0,
+0,
+0,
+""
+],
+[
+"e",
+0,
+0,
+0,
+""
+],
+[
+"t",
+0,
+0,
+0,
+""
+],
+null,
+[
+"(",
+0,
+0,
+0,
+""
+],
+[
+"A",
+0,
+0,
+0,
+""
+],
+null,
+[
+"-",
+0,
+0,
+0,
+""
+],
+null,
+[
+"λ",
+0,
+0,
+0,
+""
+],
+[
+"I",
+0,
+0,
+0,
+""
+],
+[
+")",
+0,
+0,
+0,
+""
+],
+null,
+[
+"=",
+0,
+0,
+0,
+""
+],
+null,
+[
+"0",
+0,
+0,
+0,
+""
+]
+]
+]
+},
+"loose": {
+"text": "det (A - λI) = 0"
+},
+"inline": "det (A - λI) = 0"
+},
+{
+"src": "\\dfrac{x}{y}\\tfrac{1}{2}",
+"display": {
+"width": 7,
+"height": 3,
+"baseline": 1,
+"text": " x   1\n─── ───\n y   2",
+"cells": [
+[
+null,
+[
+"x",
+0,
+0,
+0,
+""
+],
+null,
+null,
+null,
+[
+"1",
+0,
+0,
+0,
+""
+],
+null
+],
+[
+[
+"─",
+0,
+0,
+0,
+""
+],
+[
+"─",
+0,
+0,
+0,
+""
+],
+[
+"─",
+0,
+0,
+0,
+""
+],
+null,
+[
+"─",
+0,
+0,
+0,
+""
+],
+[
+"─",
+0,
+0,
+0,
+""
+],
+[
+"─",
+0,
+0,
+0,
+""
+]
+],
+[
+null,
+[
+"y",
+0,
+0,
+0,
+""
+],
+null,
+null,
+null,
+[
+"2",
+0,
+0,
+0,
+""
+],
+null
+]
+]
+},
+"loose": {
+"text": " x   1\n─── ───\n y   2"
+},
+"inline": "x/y1/2"
+},
+{
+"src": "\\dim V",
+"display": {
+"width": 5,
+"height": 1,
+"baseline": 0,
+"text": "dim V",
+"cells": [
+[
+[
+"d",
+0,
+0,
+0,
+""
+],
+[
+"i",
+0,
+0,
+0,
+""
+],
+[
+"m",
+0,
+0,
+0,
+""
+],
+null,
+[
+"V",
+0,
+0,
+0,
+""
+]
+]
+]
+},
+"loose": {
+"text": "dim V"
+},
+"inline": "dim V"
+},
+{
+"src": "\\displaylines[l]{x\\\\y}",
+"display": {
+"error": "parse"
+},
+"loose": {
+"error": "parse"
+},
+"inline": null
+},
+{
+"src": "\\displaylines{\\frac{1}{2}\\\\{y}}+z",
+"display": {
+"width": 6,
+"height": 5,
+"baseline": 2,
+"text": " 1\n───\n 2  +z\n\n y",
+"cells": [
+[
+null,
+[
+"1",
+0,
+0,
+0,
+""
+],
+null,
+null,
+null,
+null
+],
+[
+[
+"─",
+0,
+0,
+0,
+""
+],
+[
+"─",
+0,
+0,
+0,
+""
+],
+[
+"─",
+0,
+0,
+0,
+""
+],
+null,
+null,
+null
+],
+[
+null,
+[
+"2",
+0,
+0,
+0,
+""
+],
+null,
+null,
+[
+"+",
+0,
+0,
+0,
+""
+],
+[
+"z",
+0,
+0,
+0,
+""
+]
+],
+[
+null,
+null,
+null,
+null,
+null,
+null
+],
+[
+null,
+[
+"y",
+0,
+0,
+0,
+""
+],
+null,
+null,
+null,
+null
+]
+]
+},
+"loose": {
+"text": " 1\n───\n 2  +z\n\n y"
+},
+"inline": "1/2; y + z"
+},
+{
+"src": "\\displaylines{a\\\\b\\\\c}",
+"display": {
+"width": 1,
+"height": 5,
+"baseline": 2,
+"text": "a\n\nb\n\nc",
+"cells": [
+[
+[
+"a",
+0,
+0,
+0,
+""
+]
+],
+[
+null
+],
+[
+[
+"b",
+0,
+0,
+0,
+""
+]
+],
+[
+null
+],
+[
+[
+"c",
+0,
+0,
+0,
+""
+]
+]
+]
+},
+"loose": {
+"text": "a\n\nb\n\nc"
+},
+"inline": "a; b; c"
+},
+{
+"src": "\\displaylines{x=1\\\\y=2}",
+"display": {
+"width": 5,
+"height": 3,
+"baseline": 1,
+"text": "x = 1\n\ny = 2",
+"cells": [
+[
+[
+"x",
+0,
+0,
+0,
+""
+],
+null,
+[
+"=",
+0,
+0,
+0,
+""
+],
+null,
+[
+"1",
+0,
+0,
+0,
+""
+]
+],
+[
+null,
+null,
+null,
+null,
+null
+],
+[
+[
+"y",
+0,
+0,
+0,
+""
+],
+null,
+[
+"=",
+0,
+0,
+0,
+""
+],
+null,
+[
+"2",
+0,
+0,
+0,
+""
+]
+]
+]
+},
+"loose": {
+"text": "x = 1\n\ny = 2"
+},
+"inline": "x = 1; y = 2"
+},
+{
+"src": "\\displaylines{x\\\\y",
+"display": {
+"error": "parse"
+},
+"loose": {
+"error": "parse"
+},
+"inline": null
+},
+{
+"src": "\\displaystyle\\sum_i x_i",
+"display": {
+"width": 5,
+"height": 2,
+"baseline": 0,
+"text": " ∑ xᵢ\n i",
+"cells": [
+[
+null,
+[
+"∑",
+0,
+0,
+0,
+""
+],
+null,
+[
+"x",
+0,
+0,
+0,
+""
+],
+[
+"ᵢ",
+0,
+0,
+0,
+""
+]
+],
+[
+null,
+[
+"i",
+0,
+0,
+0,
+""
+],
+null,
+null,
+null
+]
+]
+},
+"loose": {
+"text": " ∑ xᵢ\n i"
+},
+"inline": " ∑ᵢ xᵢ"
+},
+{
+"src": "\\documentclass{article}\n\\begin{document}\nHello\n\\end{document}",
+"display": {
+"error": "parse"
+},
+"loose": {
+"text": "\\documentclassarticleHello"
+},
+"inline": null
+},
+{
+"src": "\\emptyset \\varnothing",
+"display": {
+"width": 2,
+"height": 1,
+"baseline": 0,
+"text": "∅∅",
+"cells": [
+[
+[
+"∅",
+0,
+0,
+0,
+""
+],
+[
+"∅",
+0,
+0,
+0,
+""
+]
+]
+]
+},
+"loose": {
+"text": "∅∅"
+},
+"inline": "∅∅"
+},
+{
+"src": "\\equals",
+"display": {
+"width": 1,
+"height": 1,
+"baseline": 0,
+"text": "=",
+"cells": [
+[
+[
+"=",
+0,
+0,
+0,
+""
+]
+]
+]
+},
+"loose": {
+"text": "="
+},
+"inline": "="
+},
+{
+"src": "\\forall \\varepsilon>0\\ \\exists K\\in\\mathbb{N}",
+"display": {
+"width": 13,
+"height": 1,
+"baseline": 0,
+"text": "∀ϵ > 0 ∃K ∈ ℕ",
+"cells": [
+[
+[
+"∀",
+0,
+0,
+0,
+""
+],
+[
+"ϵ",
+0,
+0,
+0,
+""
+],
+null,
+[
+">",
+0,
+0,
+0,
+""
+],
+null,
+[
+"0",
+0,
+0,
+0,
+""
+],
+null,
+[
+"∃",
+0,
+0,
+0,
+""
+],
+[
+"K",
+0,
+0,
+0,
+""
+],
+null,
+[
+"∈",
+0,
+0,
+0,
+""
+],
+null,
+[
+"ℕ",
+0,
+0,
+0,
+""
+]
+]
+]
+},
+"loose": {
+"text": "∀ϵ > 0 ∃K ∈ ℕ"
+},
+"inline": "∀ϵ > 0 ∃K ∈ ℕ"
+},
+{
+"src": "\\forall x \\exists y : P(x,y)",
+"display": {
+"width": 11,
+"height": 1,
+"baseline": 0,
+"text": "∀x∃y:P(x,y)",
+"cells": [
+[
+[
+"∀",
+0,
+0,
+0,
+""
+],
+[
+"x",
+0,
+0,
+0,
+""
+],
+[
+"∃",
+0,
+0,
+0,
+""
+],
+[
+"y",
+0,
+0,
+0,
+""
+],
+[
+":",
+0,
+0,
+0,
+""
+],
+[
+"P",
+0,
+0,
+0,
+""
+],
+[
+"(",
+0,
+0,
+0,
+""
+],
+[
+"x",
+0,
+0,
+0,
+""
+],
+[
+",",
+0,
+0,
+0,
+""
+],
+[
+"y",
+0,
+0,
+0,
+""
+],
+[
+")",
+0,
+0,
+0,
+""
+]
+]
+]
+},
+"loose": {
+"text": "∀x∃y:P(x,y)"
+},
+"inline": "∀x∃y:P(x,y)"
+},
+{
+"src": "\\frac",
+"display": {
+"error": "parse"
+},
+"loose": {
+"error": "parse"
+},
+"inline": null
+},
+{
+"src": "\\frac ab",
+"display": {
+"width": 3,
+"height": 3,
+"baseline": 1,
+"text": " a\n───\n b",
+"cells": [
+[
+null,
+[
+"a",
+0,
+0,
+0,
+""
+],
+null
+],
+[
+[
+"─",
+0,
+0,
+0,
+""
+],
+[
+"─",
+0,
+0,
+0,
+""
+],
+[
+"─",
+0,
+0,
+0,
+""
+]
+],
+[
+null,
+[
+"b",
+0,
+0,
+0,
+""
+],
+null
+]
+]
+},
+"loose": {
+"text": " a\n───\n b"
+},
+"inline": "a/b"
+},
+{
+"src": "\\frac12",
+"display": {
+"width": 3,
+"height": 3,
+"baseline": 1,
+"text": " 1\n───\n 2",
+"cells": [
+[
+null,
+[
+"1",
+0,
+0,
+0,
+""
+],
+null
+],
+[
+[
+"─",
+0,
+0,
+0,
+""
+],
+[
+"─",
+0,
+0,
+0,
+""
+],
+[
+"─",
+0,
+0,
+0,
+""
+]
+],
+[
+null,
+[
+"2",
+0,
+0,
+0,
+""
+],
+null
+]
+]
+},
+"loose": {
+"text": " 1\n───\n 2"
+},
+"inline": "1/2"
+},
+{
+"src": "\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\frac\\fracx",
+"display": {
+"error": "parse"
+},
+"loose": {
+"error": "parse"
+},
+"inline": null
+},
+{
+"src": "\\frac{123456789}{\\frac{n}{m}}",
+"display": {
+"width": 11,
+"height": 5,
+"baseline": 1,
+"text": " 123456789\n───────────\n     n\n    ───\n     m",
+"cells": [
+[
+null,
+[
+"1",
+0,
+0,
+0,
+""
+],
+[
+"2",
+0,
+0,
+0,
+""
+],
+[
+"3",
+0,
+0,
+0,
+""
+],
+[
+"4",
+0,
+0,
+0,
+""
+],
+[
+"5",
+0,
+0,
+0,
+""
+],
+[
+"6",
+0,
+0,
+0,
+""
+],
+[
+"7",
+0,
+0,
+0,
+""
+],
+[
+"8",
+0,
+0,
+0,
+""
+],
+[
+"9",
+0,
+0,
+0,
+""
+],
+null
+],
+[
+[
+"─",
+0,
+0,
+0,
+""
+],
+[
+"─",
+0,
+0,
+0,
+""
+],
+[
+"─",
+0,
+0,
+0,
+""
+],
+[
+"─",
+0,
+0,
+0,
+""
+],
+[
+"─",
+0,
+0,
+0,
+""
+],
+[
+"─",
+0,
+0,
+0,
+""
+],
+[
+"─",
+0,
+0,
+0,
+""
+],
+[
+"─",
+0,
+0,
+0,
+""
+],
+[
+"─",
+0,
+0,
+0,
+""
+],
+[
+"─",
+0,
+0,
+0,
+""
+],
+[
+"─",
+0,
+0,
+0,
+""
+]
+],
+[
+null,
+null,
+null,
+null,
+null,
+[
+"n",
+0,
+0,
+0,
+""
+],
+null,
+null,
+null,
+null,
+null
+],
+[
+null,
+null,
+null,
+null,
+[
+"─",
+0,
+0,
+0,
+""
+],
+[
+"─",
+0,
+0,
+0,
+""
+],
+[
+"─",
+0,
+0,
+0,
+""
+],
+null,
+null,
+null,
+null
+],
+[
+null,
+null,
+null,
+null,
+null,
+[
+"m",
+0,
+0,
+0,
+""
+],
+null,
+null,
+null,
+null,
+null
+]
+]
+},
+"loose": {
+"text": " 123456789\n───────────\n     n\n    ───\n     m"
+},
+"inline": "(123456789)/(n/m)"
+},
+{
+"src": "\\frac{1}",
+"display": {
+"error": "parse"
+},
+"loose": {
+"error": "parse"
+},
+"inline": null
+},
+{
+"src": "\\frac{1}{",
+"display": {
+"error": "parse"
+},
+"loose": {
+"error": "parse"
+},
+"inline": null
+},
+{
+"src": "\\frac{1}{1+\\frac{1}{x}}",
+"display": {
+"width": 9,
+"height": 5,
+"baseline": 1,
+"text": "    1\n─────────\n      1\n 1 + ───\n      x",
+"cells": [
+[
+null,
+null,
+null,
+null,
+[
+"1",
+0,
+0,
+0,
+""
+],
+null,
+null,
+null,
+null
+],
+[
+[
+"─",
+0,
+0,
+0,
+""
+],
+[
+"─",
+0,
+0,
+0,
+""
+],
+[
+"─",
+0,
+0,
+0,
+""
+],
+[
+"─",
+0,
+0,
+0,
+""
+],
+[
+"─",
+0,
+0,
+0,
+""
+],
+[
+"─",
+0,
+0,
+0,
+""
+],
+[
+"─",
+0,
+0,
+0,
+""
+],
+[
+"─",
+0,
+0,
+0,
+""
+],
+[
+"─",
+0,
+0,
+0,
+""
+]
+],
+[
+null,
+null,
+null,
+null,
+null,
+null,
+[
+"1",
+0,
+0,
+0,
+""
+],
+null,
+null
+],
+[
+null,
+[
+"1",
+0,
+0,
+0,
+""
+],
+null,
+[
+"+",
+0,
+0,
+0,
+""
+],
+null,
+[
+"─",
+0,
+0,
+0,
+""
+],
+[
+"─",
+0,
+0,
+0,
+""
+],
+[
+"─",
+0,
+0,
+0,
+""
+],
+null
+],
+[
+null,
+null,
+null,
+null,
+null,
+null,
+[
+"x",
+0,
+0,
+0,
+""
+],
+null,
+null
+]
+]
+},
+"loose": {
+"text": "    1\n─────────\n      1\n 1 + ───\n      x"
+},
+"inline": "1/(1 + 1/x)"
+},
+{
+"src": "\\frac{1}{2}",
+"display": {
+"width": 3,
+"height": 3,
+"baseline": 1,
+"text": " 1\n───\n 2",
+"cells": [
+[
+null,
+[
+"1",
+0,
+0,
+0,
+""
+],
+null
+],
+[
+[
+"─",
+0,
+0,
+0,
+""
+],
+[
+"─",
+0,
+0,
+0,
+""
+],
+[
+"─",
+0,
+0,
+0,
+""
+]
+],
+[
+null,
+[
+"2",
+0,
+0,
+0,
+""
+],
+null
+]
+]
+},
+"loose": {
+"text": " 1\n───\n 2"
+},
+"inline": "1/2"
+},
+{
+"src": "\\frac{1}{2}+\\frac{3}{4}",
+"display": {
+"width": 9,
+"height": 3,
+"baseline": 1,
+"text": " 1     3\n─── + ───\n 2     4",
+"cells": [
+[
+null,
+[
+"1",
+0,
+0,
+0,
+""
+],
+null,
+null,
+null,
+null,
+null,
+[
+"3",
+0,
+0,
+0,
+""
+],
+null
+],
+[
+[
+"─",
+0,
+0,
+0,
+""
+],
+[
+"─",
+0,
+0,
+0,
+""
+],
+[
+"─",
+0,
+0,
+0,
+""
+],
+null,
+[
+"+",
+0,
+0,
+0,
+""
+],
+null,
+[
+"─",
+0,
+0,
+0,
+""
+],
+[
+"─",
+0,
+0,
+0,
+""
+],
+[
+"─",
+0,
+0,
+0,
+""
+]
+],
+[
+null,
+[
+"2",
+0,
+0,
+0,
+""
+],
+null,
+null,
+null,
+null,
+null,
+[
+"4",
+0,
+0,
+0,
+""
+],
+null
+]
+]
+},
+"loose": {
+"text": " 1     3\n─── + ───\n 2     4"
+},
+"inline": "1/2 + 3/4"
+},
+{
+"src": "\\frac{1}{\\sqrt{2\\pi\\sigma^2}} e^{-\\frac{(x-\\mu)^2}{2\\sigma^2}}",
+"display": {
+"width": 22,
+"height": 6,
+"baseline": 3,
+"text": "             (x - μ)²\n          - ──────────\n   1           2σ²\n──────── e\n  ╭────\n ╰╯2πσ²",
+"cells": [
+[
+null,
+null,
+null,
+null,
+null,
+null,
+null,
+null,
+null,
+null,
+null,
+null,
+null,
+[
+"(",
+0,
+0,
+0,
+""
+],
+[
+"x",
+0,
+0,
+0,
+""
+],
+null,
+[
+"-",
+0,
+0,
+0,
+""
+],
+null,
+[
+"μ",
+0,
+0,
+0,
+""
+],
+[
+")",
+0,
+0,
+0,
+""
+],
+[
+"²",
+0,
+0,
+0,
+""
+],
+null
+],
+[
+null,
+null,
+null,
+null,
+null,
+null,
+null,
+null,
+null,
+null,
+[
+"-",
+0,
+0,
+0,
+""
+],
+null,
+[
+"─",
+0,
+0,
+0,
+""
+],
+[
+"─",
+0,
+0,
+0,
+""
+],
+[
+"─",
+0,
+0,
+0,
+""
+],
+[
+"─",
+0,
+0,
+0,
+""
+],
+[
+"─",
+0,
+0,
+0,
+""
+],
+[
+"─",
+0,
+0,
+0,
+""
+],
+[
+"─",
+0,
+0,
+0,
+""
+],
+[
+"─",
+0,
+0,
+0,
+""
+],
+[
+"─",
+0,
+0,
+0,
+""
+],
+[
+"─",
+0,
+0,
+0,
+""
+]
+],
+[
+null,
+null,
+null,
+[
+"1",
+0,
+0,
+0,
+""
+],
+null,
+null,
+null,
+null,
+null,
+null,
+null,
+null,
+null,
+null,
+null,
+[
+"2",
+0,
+0,
+0,
+""
+],
+[
+"σ",
+0,
+0,
+0,
+""
+],
+[
+"²",
+0,
+0,
+0,
+""
+],
+null,
+null,
+null,
+null
+],
+[
+[
+"─",
+0,
+0,
+0,
+""
+],
+[
+"─",
+0,
+0,
+0,
+""
+],
+[
+"─",
+0,
+0,
+0,
+""
+],
+[
+"─",
+0,
+0,
+0,
+""
+],
+[
+"─",
+0,
+0,
+0,
+""
+],
+[
+"─",
+0,
+0,
+0,
+""
+],
+[
+"─",
+0,
+0,
+0,
+""
+],
+[
+"─",
+0,
+0,
+0,
+""
+],
+null,
+[
+"e",
+0,
+0,
+0,
+""
+],
+null,
+null,
+null,
+null,
+null,
+null,
+null,
+null,
+null,
+null,
+null,
+null
+],
+[
+null,
+null,
+[
+"╭",
+0,
+0,
+0,
+""
+],
+[
+"─",
+0,
+0,
+0,
+""
+],
+[
+"─",
+0,
+0,
+0,
+""
+],
+[
+"─",
+0,
+0,
+0,
+""
+],
+[
+"─",
+0,
+0,
+0,
+""
+],
+null,
+null,
+null,
+null,
+null,
+null,
+null,
+null,
+null,
+null,
+null,
+null,
+null,
+null,
+null
+],
+[
+null,
+[
+"╰",
+0,
+0,
+0,
+""
+],
+[
+"╯",
+0,
+0,
+0,
+""
+],
+[
+"2",
+0,
+0,
+0,
+""
+],
+[
+"π",
+0,
+0,
+0,
+""
+],
+[
+"σ",
+0,
+0,
+0,
+""
+],
+[
+"²",
+0,
+0,
+0,
+""
+],
+null,
+null,
+null,
+null,
+null,
+null,
+null,
+null,
+null,
+null,
+null,
+null,
+null,
+null,
+null
+]
+]
+},
+"loose": {
+"text": "             (x - μ)²\n          - ──────────\n   1           2σ²\n──────── e\n  ╭────\n ╰╯2πσ²"
+},
+"inline": "1/(√(2πσ²))e^(-((x - μ)²)/(2σ²))"
+},
+{
+"src": "\\frac{\\partial^2 u}{\\partial x^2}",
+"display": {
+"width": 5,
+"height": 3,
+"baseline": 1,
+"text": " ∂²u\n─────\n ∂x²",
+"cells": [
+[
+null,
+[
+"∂",
+0,
+0,
+0,
+""
+],
+[
+"²",
+0,
+0,
+0,
+""
+],
+[
+"u",
+0,
+0,
+0,
+""
+],
+null
+],
+[
+[
+"─",
+0,
+0,
+0,
+""
+],
+[
+"─",
+0,
+0,
+0,
+""
+],
+[
+"─",
+0,
+0,
+0,
+""
+],
+[
+"─",
+0,
+0,
+0,
+""
+],
+[
+"─",
+0,
+0,
+0,
+""
+]
+],
+[
+null,
+[
+"∂",
+0,
+0,
+0,
+""
+],
+[
+"x",
+0,
+0,
+0,
+""
+],
+[
+"²",
+0,
+0,
+0,
+""
+],
+null
+]
+]
+},
+"loose": {
+"text": " ∂²u\n─────\n ∂x²"
+},
+"inline": "(∂²u)/(∂x²)"
+},
+{
+"src": "\\frac{\\text{中}}{2}",
+"display": {
+"width": 4,
+"height": 3,
+"baseline": 1,
+"text": " 中\n────\n 2",
+"cells": [
+[
+null,
+[
+"中",
+0,
+0,
+0,
+""
+],
+null,
+null
+],
+[
+[
+"─",
+0,
+0,
+0,
+""
+],
+[
+"─",
+0,
+0,
+0,
+""
+],
+[
+"─",
+0,
+0,
+0,
+""
+],
+[
+"─",
+0,
+0,
+0,
+""
+]
+],
+[
+null,
+[
+"2",
+0,
+0,
+0,
+""
+],
+null,
+null
+]
+]
+},
+"loose": {
+"text": " 中\n────\n 2"
+},
+"inline": "中/2"
+},
+{
+"src": "\\frac{a}{b}",
+"display": {
+"width": 3,
+"height": 3,
+"baseline": 1,
+"text": " a\n───\n b",
+"cells": [
+[
+null,
+[
+"a",
+0,
+0,
+0,
+""
+],
+null
+],
+[
+[
+"─",
+0,
+0,
+0,
+""
+],
+[
+"─",
+0,
+0,
+0,
+""
+],
+[
+"─",
+0,
+0,
+0,
+""
+]
+],
+[
+null,
+[
+"b",
+0,
+0,
+0,
+""
+],
+null
+]
+]
+},
+"loose": {
+"text": " a\n───\n b"
+},
+"inline": "a/b"
+},
+{
+"src": "\\frac{a}{b}^2",
+"display": {
+"width": 4,
+"height": 4,
+"baseline": 2,
+"text": "   2\n a\n───\n b",
+"cells": [
+[
+null,
+null,
+null,
+[
+"2",
+0,
+0,
+0,
+""
+]
+],
+[
+null,
+[
+"a",
+0,
+0,
+0,
+""
+],
+null,
+null
+],
+[
+[
+"─",
+0,
+0,
+0,
+""
+],
+[
+"─",
+0,
+0,
+0,
+""
+],
+[
+"─",
+0,
+0,
+0,
+""
+],
+null
+],
+[
+null,
+[
+"b",
+0,
+0,
+0,
+""
+],
+null,
+null
+]
+]
+},
+"loose": {
+"text": "   2\n a\n───\n b"
+},
+"inline": "a/b²"
+},
+{
+"src": "\\frac{d}{dx}\\left(\\frac{1}{x}\\right) = -\\frac{1}{x^2}",
+"display": {
+"width": 19,
+"height": 3,
+"baseline": 1,
+"text": " d   ⎛ 1 ⎞      1\n──── ⎜───⎟ = - ────\n dx  ⎝ x ⎠      x²",
+"cells": [
+[
+null,
+[
+"d",
+0,
+0,
+0,
+""
+],
+null,
+null,
+null,
+[
+"⎛",
+0,
+0,
+0,
+""
+],
+null,
+[
+"1",
+0,
+0,
+0,
+""
+],
+null,
+[
+"⎞",
+0,
+0,
+0,
+""
+],
+null,
+null,
+null,
+null,
+null,
+null,
+[
+"1",
+0,
+0,
+0,
+""
+],
+null,
+null
+],
+[
+[
+"─",
+0,
+0,
+0,
+""
+],
+[
+"─",
+0,
+0,
+0,
+""
+],
+[
+"─",
+0,
+0,
+0,
+""
+],
+[
+"─",
+0,
+0,
+0,
+""
+],
+null,
+[
+"⎜",
+0,
+0,
+0,
+""
+],
+[
+"─",
+0,
+0,
+0,
+""
+],
+[
+"─",
+0,
+0,
+0,
+""
+],
+[
+"─",
+0,
+0,
+0,
+""
+],
+[
+"⎟",
+0,
+0,
+0,
+""
+],
+null,
+[
+"=",
+0,
+0,
+0,
+""
+],
+null,
+[
+"-",
+0,
+0,
+0,
+""
+],
+null,
+[
+"─",
+0,
+0,
+0,
+""
+],
+[
+"─",
+0,
+0,
+0,
+""
+],
+[
+"─",
+0,
+0,
+0,
+""
+],
+[
+"─",
+0,
+0,
+0,
+""
+]
+],
+[
+null,
+[
+"d",
+0,
+0,
+0,
+""
+],
+[
+"x",
+0,
+0,
+0,
+""
+],
+null,
+null,
+[
+"⎝",
+0,
+0,
+0,
+""
+],
+null,
+[
+"x",
+0,
+0,
+0,
+""
+],
+null,
+[
+"⎠",
+0,
+0,
+0,
+""
+],
+null,
+null,
+null,
+null,
+null,
+null,
+[
+"x",
+0,
+0,
+0,
+""
+],
+[
+"²",
+0,
+0,
+0,
+""
+],
+null
+]
+]
+},
+"loose": {
+"text": " d   ⎛ 1 ⎞      1\n──── ⎜───⎟ = - ────\n dx  ⎝ x ⎠      x²"
+},
+"inline": "d/(dx)(1/x) = -1/x²"
+},
+{
+"src": "\\frac{x+1}{y-1}",
+"display": {
+"width": 7,
+"height": 3,
+"baseline": 1,
+"text": " x + 1\n───────\n y - 1",
+"cells": [
+[
+null,
+[
+"x",
+0,
+0,
+0,
+""
+],
+null,
+[
+"+",
+0,
+0,
+0,
+""
+],
+null,
+[
+"1",
+0,
+0,
+0,
+""
+],
+null
+],
+[
+[
+"─",
+0,
+0,
+0,
+""
+],
+[
+"─",
+0,
+0,
+0,
+""
+],
+[
+"─",
+0,
+0,
+0,
+""
+],
+[
+"─",
+0,
+0,
+0,
+""
+],
+[
+"─",
+0,
+0,
+0,
+""
+],
+[
+"─",
+0,
+0,
+0,
+""
+],
+[
+"─",
+0,
+0,
+0,
+""
+]
+],
+[
+null,
+[
+"y",
+0,
+0,
+0,
+""
+],
+null,
+[
+"-",
+0,
+0,
+0,
+""
+],
+null,
+[
+"1",
+0,
+0,
+0,
+""
+],
+null
+]
+]
+},
+"loose": {
+"text": " x + 1\n───────\n y - 1"
+},
+"inline": "(x + 1)/(y - 1)"
+},
+{
+"src": "\\frac{x^2+1}{y_0}",
+"display": {
+"width": 8,
+"height": 3,
+"baseline": 1,
+"text": " x² + 1\n────────\n   y₀",
+"cells": [
+[
+null,
+[
+"x",
+0,
+0,
+0,
+""
+],
+[
+"²",
+0,
+0,
+0,
+""
+],
+null,
+[
+"+",
+0,
+0,
+0,
+""
+],
+null,
+[
+"1",
+0,
+0,
+0,
+""
+],
+null
+],
+[
+[
+"─",
+0,
+0,
+0,
+""
+],
+[
+"─",
+0,
+0,
+0,
+""
+],
+[
+"─",
+0,
+0,
+0,
+""
+],
+[
+"─",
+0,
+0,
+0,
+""
+],
+[
+"─",
+0,
+0,
+0,
+""
+],
+[
+"─",
+0,
+0,
+0,
+""
+],
+[
+"─",
+0,
+0,
+0,
+""
+],
+[
+"─",
+0,
+0,
+0,
+""
+]
+],
+[
+null,
+null,
+null,
+[
+"y",
+0,
+0,
+0,
+""
+],
+[
+"₀",
+0,
+0,
+0,
+""
+],
+null,
+null,
+null
+]
+]
+},
+"loose": {
+"text": " x² + 1\n────────\n   y₀"
+},
+"inline": "(x² + 1)/y₀"
+},
+{
+"src": "\\gcd(a,b)",
+"display": {
+"width": 9,
+"height": 1,
+"baseline": 0,
+"text": "gcd (a,b)",
+"cells": [
+[
+[
+"g",
+0,
+0,
+0,
+""
+],
+[
+"c",
+0,
+0,
+0,
+""
+],
+[
+"d",
+0,
+0,
+0,
+""
+],
+null,
+[
+"(",
+0,
+0,
+0,
+""
+],
+[
+"a",
+0,
+0,
+0,
+""
+],
+[
+",",
+0,
+0,
+0,
+""
+],
+[
+"b",
+0,
+0,
+0,
+""
+],
+[
+")",
+0,
+0,
+0,
+""
+]
+]
+]
+},
+"loose": {
+"text": "gcd (a,b)"
+},
+"inline": "gcd (a,b)"
+},
+{
+"src": "\\gets \\to",
+"display": {
+"width": 3,
+"height": 1,
+"baseline": 0,
+"text": "← →",
+"cells": [
+[
+[
+"←",
+0,
+0,
+0,
+""
+],
+null,
+[
+"→",
+0,
+0,
+0,
+""
+]
+]
+]
+},
+"loose": {
+"text": "← →"
+},
+"inline": "← →"
+},
+{
+"src": "\\hat",
+"display": {
+"error": "parse"
+},
+"loose": {
+"error": "parse"
+},
+"inline": null
+},
+{
+"src": "\\hat{\\theta}",
+"display": {
+"width": 1,
+"height": 2,
+"baseline": 1,
+"text": "^\nθ",
+"cells": [
+[
+[
+"^",
+0,
+0,
+0,
+""
+]
+],
+[
+[
+"θ",
+0,
+0,
+0,
+""
+]
+]
+]
+},
+"loose": {
+"text": "^\nθ"
+},
+"inline": "θ̂"
+},
+{
+"src": "\\hat{x}\\bar{y}\\vec{v}\\tilde{n}\\dot{a}\\ddot{b}",
+"display": {
+"width": 6,
+"height": 2,
+"baseline": 1,
+"text": "^─→~·¨\nxyvnab",
+"cells": [
+[
+[
+"^",
+0,
+0,
+0,
+""
+],
+[
+"─",
+0,
+0,
+0,
+""
+],
+[
+"→",
+0,
+0,
+0,
+""
+],
+[
+"~",
+0,
+0,
+0,
+""
+],
+[
+"·",
+0,
+0,
+0,
+""
+],
+[
+"¨",
+0,
+0,
+0,
+""
+]
+],
+[
+[
+"x",
+0,
+0,
+0,
+""
+],
+[
+"y",
+0,
+0,
+0,
+""
+],
+[
+"v",
+0,
+0,
+0,
+""
+],
+[
+"n",
+0,
+0,
+0,
+""
+],
+[
+"a",
+0,
+0,
+0,
+""
+],
+[
+"b",
+0,
+0,
+0,
+""
+]
+]
+]
+},
+"loose": {
+"text": "^─→~·¨\nxyvnab"
+},
+"inline": "x̂ȳv⃗ñȧb̈"
+},
+{
+"src": "\\hom(A,B)",
+"display": {
+"width": 9,
+"height": 1,
+"baseline": 0,
+"text": "hom (A,B)",
+"cells": [
+[
+[
+"h",
+0,
+0,
+0,
+""
+],
+[
+"o",
+0,
+0,
+0,
+""
+],
+[
+"m",
+0,
+0,
+0,
+""
+],
+null,
+[
+"(",
+0,
+0,
+0,
+""
+],
+[
+"A",
+0,
+0,
+0,
+""
+],
+[
+",",
+0,
+0,
+0,
+""
+],
+[
+"B",
+0,
+0,
+0,
+""
+],
+[
+")",
+0,
+0,
+0,
+""
+]
+]
+]
+},
+"loose": {
+"text": "hom (A,B)"
+},
+"inline": "hom (A,B)"
+},
+{
+"src": "\\hookrightarrow \\hookleftarrow",
+"display": {
+"width": 3,
+"height": 1,
+"baseline": 0,
+"text": "↪ ↩",
+"cells": [
+[
+[
+"↪",
+0,
+0,
+0,
+""
+],
+null,
+[
+"↩",
+0,
+0,
+0,
+""
+]
+]
+]
+},
+"loose": {
+"text": "↪ ↩"
+},
+"inline": "↪ ↩"
+},
+{
+"src": "\\iint_D f\\,dA",
+"display": {
+"width": 6,
+"height": 2,
+"baseline": 0,
+"text": "∬  fdA\n D",
+"cells": [
+[
+[
+"∬",
+0,
+0,
+0,
+""
+],
+null,
+null,
+[
+"f",
+0,
+0,
+0,
+""
+],
+[
+"d",
+0,
+0,
+0,
+""
+],
+[
+"A",
+0,
+0,
+0,
+""
+]
+],
+[
+null,
+[
+"D",
+0,
+0,
+0,
+""
+],
+null,
+null,
+null,
+null
+]
+]
+},
+"loose": {
+"text": "∬  fdA\n D"
+},
+"inline": "∬_DfdA"
+},
+{
+"src": "\\imath \\jmath",
+"display": {
+"width": 2,
+"height": 1,
+"baseline": 0,
+"text": "ıȷ",
+"cells": [
+[
+[
+"ı",
+0,
+0,
+0,
+""
+],
+[
+"ȷ",
+0,
+0,
+0,
+""
+]
+]
+]
+},
+"loose": {
+"text": "ıȷ"
+},
+"inline": "ıȷ"
+},
+{
+"src": "\\int",
+"display": {
+"width": 1,
+"height": 1,
+"baseline": 0,
+"text": "∫",
+"cells": [
+[
+[
+"∫",
+0,
+0,
+0,
+""
+]
+]
+]
+},
+"loose": {
+"text": "∫"
+},
+"inline": "∫"
+},
+{
+"src": "\\int\\limits_0^1",
+"display": {
+"width": 1,
+"height": 3,
+"baseline": 1,
+"text": "1\n∫\n0",
+"cells": [
+[
+[
+"1",
+0,
+0,
+0,
+""
+]
+],
+[
+[
+"∫",
+0,
+0,
+0,
+""
+]
+],
+[
+[
+"0",
+0,
+0,
+0,
+""
+]
+]
+]
+},
+"loose": {
+"text": "1\n∫\n0"
+},
+"inline": "∫¹₀"
+},
+{
+"src": "\\int\\limits_0^1 x\\,dx",
+"display": {
+"width": 5,
+"height": 3,
+"baseline": 1,
+"text": "1\n∫ xdx\n0",
+"cells": [
+[
+[
+"1",
+0,
+0,
+0,
+""
+],
+null,
+null,
+null,
+null
+],
+[
+[
+"∫",
+0,
+0,
+0,
+""
+],
+null,
+[
+"x",
+0,
+0,
+0,
+""
+],
+[
+"d",
+0,
+0,
+0,
+""
+],
+[
+"x",
+0,
+0,
+0,
+""
+]
+],
+[
+[
+"0",
+0,
+0,
+0,
+""
+],
+null,
+null,
+null,
+null
+]
+]
+},
+"loose": {
+"text": "1\n∫ xdx\n0"
+},
+"inline": "∫¹₀ xdx"
+},
+{
+"src": "\\int_0^1 f(x)\\,dx",
+"display": {
+"width": 10,
+"height": 1,
+"baseline": 0,
+"text": "∫¹₀ f(x)dx",
+"cells": [
+[
+[
+"∫",
+0,
+0,
+0,
+""
+],
+[
+"¹",
+0,
+0,
+0,
+""
+],
+[
+"₀",
+0,
+0,
+0,
+""
+],
+null,
+[
+"f",
+0,
+0,
+0,
+""
+],
+[
+"(",
+0,
+0,
+0,
+""
+],
+[
+"x",
+0,
+0,
+0,
+""
+],
+[
+")",
+0,
+0,
+0,
+""
+],
+[
+"d",
+0,
+0,
+0,
+""
+],
+[
+"x",
+0,
+0,
+0,
+""
+]
+]
+]
+},
+"loose": {
+"text": "∫¹₀ f(x)dx"
+},
+"inline": "∫¹₀ f(x)dx"
+},
+{
+"src": "\\int_a^b",
+"display": {
+"width": 2,
+"height": 3,
+"baseline": 1,
+"text": " b\n∫\n a",
+"cells": [
+[
+null,
+[
+"b",
+0,
+0,
+0,
+""
+]
+],
+[
+[
+"∫",
+0,
+0,
+0,
+""
+],
+null
+],
+[
+null,
+[
+"a",
+0,
+0,
+0,
+""
+]
+]
+]
+},
+"loose": {
+"text": " b\n∫\n a"
+},
+"inline": "∫ᵇₐ"
+},
+{
+"src": "\\int_{-\\infty}^{\\infty} e^{-x^2} dx = \\sqrt{\\pi}",
+"display": {
+"width": 16,
+"height": 3,
+"baseline": 1,
+"text": " ∞   -x²      ╭─\n∫   e   dx = ╰╯π\n -∞",
+"cells": [
+[
+null,
+[
+"∞",
+0,
+0,
+0,
+""
+],
+null,
+null,
+null,
+[
+"-",
+0,
+0,
+0,
+""
+],
+[
+"x",
+0,
+0,
+0,
+""
+],
+[
+"²",
+0,
+0,
+0,
+""
+],
+null,
+null,
+null,
+null,
+null,
+null,
+[
+"╭",
+0,
+0,
+0,
+""
+],
+[
+"─",
+0,
+0,
+0,
+""
+]
+],
+[
+[
+"∫",
+0,
+0,
+0,
+""
+],
+null,
+null,
+null,
+[
+"e",
+0,
+0,
+0,
+""
+],
+null,
+null,
+null,
+[
+"d",
+0,
+0,
+0,
+""
+],
+[
+"x",
+0,
+0,
+0,
+""
+],
+null,
+[
+"=",
+0,
+0,
+0,
+""
+],
+null,
+[
+"╰",
+0,
+0,
+0,
+""
+],
+[
+"╯",
+0,
+0,
+0,
+""
+],
+[
+"π",
+0,
+0,
+0,
+""
+]
+],
+[
+null,
+[
+"-",
+0,
+0,
+0,
+""
+],
+[
+"∞",
+0,
+0,
+0,
+""
+],
+null,
+null,
+null,
+null,
+null,
+null,
+null,
+null,
+null,
+null,
+null,
+null,
+null
+]
+]
+},
+"loose": {
+"text": " ∞   -x²      ╭─\n∫   e   dx = ╰╯π\n -∞"
+},
+"inline": "∫_(-∞)^∞e^(-x²)dx = √π"
+},
+{
+"src": "\\ker f",
+"display": {
+"width": 5,
+"height": 1,
+"baseline": 0,
+"text": "ker f",
+"cells": [
+[
+[
+"k",
+0,
+0,
+0,
+""
+],
+[
+"e",
+0,
+0,
+0,
+""
+],
+[
+"r",
+0,
+0,
+0,
+""
+],
+null,
+[
+"f",
+0,
+0,
+0,
+""
+]
+]
+]
+},
+"loose": {
+"text": "ker f"
+},
+"inline": "ker f"
+},
+{
+"src": "\\lVert x \\rVert",
+"display": {
+"width": 3,
+"height": 1,
+"baseline": 0,
+"text": "║x║",
+"cells": [
+[
+[
+"║",
+0,
+0,
+0,
+""
+],
+[
+"x",
+0,
+0,
+0,
+""
+],
+[
+"║",
+0,
+0,
+0,
+""
+]
+]
+]
+},
+"loose": {
+"text": "║x║"
+},
+"inline": "║x║"
+},
+{
+"src": "\\langle x \\rangle",
+"display": {
+"width": 3,
+"height": 1,
+"baseline": 0,
+"text": "⟨x⟩",
+"cells": [
+[
+[
+"⟨",
+0,
+0,
+0,
+""
+],
+[
+"x",
+0,
+0,
+0,
+""
+],
+[
+"⟩",
+0,
+0,
+0,
+""
+]
+]
+]
+},
+"loose": {
+"text": "⟨x⟩"
+},
+"inline": "⟨x⟩"
+},
+{
+"src": "\\lbrace \\rbrace",
+"display": {
+"width": 2,
+"height": 1,
+"baseline": 0,
+"text": "{}",
+"cells": [
+[
+[
+"{",
+0,
+0,
+0,
+""
+],
+[
+"}",
+0,
+0,
+0,
+""
+]
+]
+]
+},
+"loose": {
+"text": "{}"
+},
+"inline": "{}"
+},
+{
+"src": "\\lbrace x\\rbrace",
+"display": {
+"width": 3,
+"height": 1,
+"baseline": 0,
+"text": "{x}",
+"cells": [
+[
+[
+"{",
+0,
+0,
+0,
+""
+],
+[
+"x",
+0,
+0,
+0,
+""
+],
+[
+"}",
+0,
+0,
+0,
+""
+]
+]
+]
+},
+"loose": {
+"text": "{x}"
+},
+"inline": "{x}"
+},
+{
+"src": "\\left( \\frac{1}{2} \\middle| \\frac{3}{4} \\right)",
+"display": {
+"width": 11,
+"height": 3,
+"baseline": 1,
+"text": "⎛ 1     3 ⎞\n⎜─── │ ───⎟\n⎝ 2     4 ⎠",
+"cells": [
+[
+[
+"⎛",
+0,
+0,
+0,
+""
+],
+null,
+[
+"1",
+0,
+0,
+0,
+""
+],
+null,
+null,
+null,
+null,
+null,
+[
+"3",
+0,
+0,
+0,
+""
+],
+null,
+[
+"⎞",
+0,
+0,
+0,
+""
+]
+],
+[
+[
+"⎜",
+0,
+0,
+0,
+""
+],
+[
+"─",
+0,
+0,
+0,
+""
+],
+[
+"─",
+0,
+0,
+0,
+""
+],
+[
+"─",
+0,
+0,
+0,
+""
+],
+null,
+[
+"│",
+0,
+0,
+0,
+""
+],
+null,
+[
+"─",
+0,
+0,
+0,
+""
+],
+[
+"─",
+0,
+0,
+0,
+""
+],
+[
+"─",
+0,
+0,
+0,
+""
+],
+[
+"⎟",
+0,
+0,
+0,
+""
+]
+],
+[
+[
+"⎝",
+0,
+0,
+0,
+""
+],
+null,
+[
+"2",
+0,
+0,
+0,
+""
+],
+null,
+null,
+null,
+null,
+null,
+[
+"4",
+0,
+0,
+0,
+""
+],
+null,
+[
+"⎠",
+0,
+0,
+0,
+""
+]
+]
+]
+},
+"loose": {
+"text": "⎛ 1     3 ⎞\n⎜─── │ ───⎟\n⎝ 2     4 ⎠"
+},
+"inline": "(1/2│3/4)"
+},
+{
+"src": "\\left( \\frac{a}{b} \\right)",
+"display": {
+"width": 5,
+"height": 3,
+"baseline": 1,
+"text": "⎛ a ⎞\n⎜───⎟\n⎝ b ⎠",
+"cells": [
+[
+[
+"⎛",
+0,
+0,
+0,
+""
+],
+null,
+[
+"a",
+0,
+0,
+0,
+""
+],
+null,
+[
+"⎞",
+0,
+0,
+0,
+""
+]
+],
+[
+[
+"⎜",
+0,
+0,
+0,
+""
+],
+[
+"─",
+0,
+0,
+0,
+""
+],
+[
+"─",
+0,
+0,
+0,
+""
+],
+[
+"─",
+0,
+0,
+0,
+""
+],
+[
+"⎟",
+0,
+0,
+0,
+""
+]
+],
+[
+[
+"⎝",
+0,
+0,
+0,
+""
+],
+null,
+[
+"b",
+0,
+0,
+0,
+""
+],
+null,
+[
+"⎠",
+0,
+0,
+0,
+""
+]
+]
+]
+},
+"loose": {
+"text": "⎛ a ⎞\n⎜───⎟\n⎝ b ⎠"
+},
+"inline": "(a/b)"
+},
+{
+"src": "\\left( x",
+"display": {
+"error": "parse"
+},
+"loose": {
+"error": "parse"
+},
+"inline": null
+},
+{
+"src": "\\left(A\\rightarrow B",
+"display": {
+"error": "parse"
+},
+"loose": {
+"error": "parse"
+},
+"inline": null
+},
+{
+"src": "\\left(A\\rightarrow B\\right)",
+"display": {
+"width": 7,
+"height": 1,
+"baseline": 0,
+"text": "(A → B)",
+"cells": [
+[
+[
+"(",
+0,
+0,
+0,
+""
+],
+[
+"A",
+0,
+0,
+0,
+""
+],
+null,
+[
+"→",
+0,
+0,
+0,
+""
+],
+null,
+[
+"B",
+0,
+0,
+0,
+""
+],
+[
+")",
+0,
+0,
+0,
+""
+]
+]
+]
+},
+"loose": {
+"text": "(A → B)"
+},
+"inline": "(A → B)"
+},
+{
+"src": "\\left(A\\rightward B\\right)",
+"display": {
+"error": "parse"
+},
+"loose": {
+"text": "(A\\rightwardB)"
+},
+"inline": null
+},
+{
+"src": "\\left(\\left(\\left(x\\right)\\right)\\right)",
+"display": {
+"width": 7,
+"height": 1,
+"baseline": 0,
+"text": "(((x)))",
+"cells": [
+[
+[
+"(",
+0,
+0,
+0,
+""
+],
+[
+"(",
+0,
+0,
+0,
+""
+],
+[
+"(",
+0,
+0,
+0,
+""
+],
+[
+"x",
+0,
+0,
+0,
+""
+],
+[
+")",
+0,
+0,
+0,
+""
+],
+[
+")",
+0,
+0,
+0,
+""
+],
+[
+")",
+0,
+0,
+0,
+""
+]
+]
+]
+},
+"loose": {
+"text": "(((x)))"
+},
+"inline": "(((x)))"
+},
+{
+"src": "\\left(\\left[A\\right]\\rightharpoonup B\\right)",
+"display": {
+"width": 9,
+"height": 1,
+"baseline": 0,
+"text": "([A] ⇀ B)",
+"cells": [
+[
+[
+"(",
+0,
+0,
+0,
+""
+],
+[
+"[",
+0,
+0,
+0,
+""
+],
+[
+"A",
+0,
+0,
+0,
+""
+],
+[
+"]",
+0,
+0,
+0,
+""
+],
+null,
+[
+"⇀",
+0,
+0,
+0,
+""
+],
+null,
+[
+"B",
+0,
+0,
+0,
+""
+],
+[
+")",
+0,
+0,
+0,
+""
+]
+]
+]
+},
+"loose": {
+"text": "([A] ⇀ B)"
+},
+"inline": "([A] ⇀ B)"
+},
+{
+"src": "\\left(x\\middle\\unknown y\\right)",
+"display": {
+"error": "parse"
+},
+"loose": {
+"text": "(x\\unknowny)"
+},
+"inline": null
+},
+{
+"src": "\\left(x\\right\\unknown",
+"display": {
+"error": "parse"
+},
+"loose": {
+"text": "(x\\unknown"
+},
+"inline": null
+},
+{
+"src": "\\left. \\frac{df}{dx} \\right|_{x=0}",
+"display": {
+"width": 10,
+"height": 4,
+"baseline": 1,
+"text": " df │\n────│\n dx │\n     x = 0",
+"cells": [
+[
+null,
+[
+"d",
+0,
+0,
+0,
+""
+],
+[
+"f",
+0,
+0,
+0,
+""
+],
+null,
+[
+"│",
+0,
+0,
+0,
+""
+],
+null,
+null,
+null,
+null,
+null
+],
+[
+[
+"─",
+0,
+0,
+0,
+""
+],
+[
+"─",
+0,
+0,
+0,
+""
+],
+[
+"─",
+0,
+0,
+0,
+""
+],
+[
+"─",
+0,
+0,
+0,
+""
+],
+[
+"│",
+0,
+0,
+0,
+""
+],
+null,
+null,
+null,
+null,
+null
+],
+[
+null,
+[
+"d",
+0,
+0,
+0,
+""
+],
+[
+"x",
+0,
+0,
+0,
+""
+],
+null,
+[
+"│",
+0,
+0,
+0,
+""
+],
+null,
+null,
+null,
+null,
+null
+],
+[
+null,
+null,
+null,
+null,
+null,
+[
+"x",
+0,
+0,
+0,
+""
+],
+null,
+[
+"=",
+0,
+0,
+0,
+""
+],
+null,
+[
+"0",
+0,
+0,
+0,
+""
+]
+]
+]
+},
+"loose": {
+"text": " df │\n────│\n dx │\n     x = 0"
+},
+"inline": "(df)/(dx)│ₓ₌₀"
+},
+{
+"src": "\\left[ x \\right]",
+"display": {
+"width": 3,
+"height": 1,
+"baseline": 0,
+"text": "[x]",
+"cells": [
+[
+[
+"[",
+0,
+0,
+0,
+""
+],
+[
+"x",
+0,
+0,
+0,
+""
+],
+[
+"]",
+0,
+0,
+0,
+""
+]
+]
+]
+},
+"loose": {
+"text": "[x]"
+},
+"inline": "[x]"
+},
+{
+"src": "\\left[\\frac{-b \\pm \\sqrt{b^2-4ac}}{2a}\\right]",
+"display": {
+"width": 19,
+"height": 4,
+"baseline": 2,
+"text": "⎡       ╭──────── ⎤\n⎢ -b ± ╰╯b² - 4ac ⎥\n⎢─────────────────⎥\n⎣       2a        ⎦",
+"cells": [
+[
+[
+"⎡",
+0,
+0,
+0,
+""
+],
+null,
+null,
+null,
+null,
+null,
+null,
+null,
+[
+"╭",
+0,
+0,
+0,
+""
+],
+[
+"─",
+0,
+0,
+0,
+""
+],
+[
+"─",
+0,
+0,
+0,
+""
+],
+[
+"─",
+0,
+0,
+0,
+""
+],
+[
+"─",
+0,
+0,
+0,
+""
+],
+[
+"─",
+0,
+0,
+0,
+""
+],
+[
+"─",
+0,
+0,
+0,
+""
+],
+[
+"─",
+0,
+0,
+0,
+""
+],
+[
+"─",
+0,
+0,
+0,
+""
+],
+null,
+[
+"⎤",
+0,
+0,
+0,
+""
+]
+],
+[
+[
+"⎢",
+0,
+0,
+0,
+""
+],
+null,
+[
+"-",
+0,
+0,
+0,
+""
+],
+[
+"b",
+0,
+0,
+0,
+""
+],
+null,
+[
+"±",
+0,
+0,
+0,
+""
+],
+null,
+[
+"╰",
+0,
+0,
+0,
+""
+],
+[
+"╯",
+0,
+0,
+0,
+""
+],
+[
+"b",
+0,
+0,
+0,
+""
+],
+[
+"²",
+0,
+0,
+0,
+""
+],
+null,
+[
+"-",
+0,
+0,
+0,
+""
+],
+null,
+[
+"4",
+0,
+0,
+0,
+""
+],
+[
+"a",
+0,
+0,
+0,
+""
+],
+[
+"c",
+0,
+0,
+0,
+""
+],
+null,
+[
+"⎥",
+0,
+0,
+0,
+""
+]
+],
+[
+[
+"⎢",
+0,
+0,
+0,
+""
+],
+[
+"─",
+0,
+0,
+0,
+""
+],
+[
+"─",
+0,
+0,
+0,
+""
+],
+[
+"─",
+0,
+0,
+0,
+""
+],
+[
+"─",
+0,
+0,
+0,
+""
+],
+[
+"─",
+0,
+0,
+0,
+""
+],
+[
+"─",
+0,
+0,
+0,
+""
+],
+[
+"─",
+0,
+0,
+0,
+""
+],
+[
+"─",
+0,
+0,
+0,
+""
+],
+[
+"─",
+0,
+0,
+0,
+""
+],
+[
+"─",
+0,
+0,
+0,
+""
+],
+[
+"─",
+0,
+0,
+0,
+""
+],
+[
+"─",
+0,
+0,
+0,
+""
+],
+[
+"─",
+0,
+0,
+0,
+""
+],
+[
+"─",
+0,
+0,
+0,
+""
+],
+[
+"─",
+0,
+0,
+0,
+""
+],
+[
+"─",
+0,
+0,
+0,
+""
+],
+[
+"─",
+0,
+0,
+0,
+""
+],
+[
+"⎥",
+0,
+0,
+0,
+""
+]
+],
+[
+[
+"⎣",
+0,
+0,
+0,
+""
+],
+null,
+null,
+null,
+null,
+null,
+null,
+null,
+[
+"2",
+0,
+0,
+0,
+""
+],
+[
+"a",
+0,
+0,
+0,
+""
+],
+null,
+null,
+null,
+null,
+null,
+null,
+null,
+null,
+[
+"⎦",
+0,
+0,
+0,
+""
+]
+]
+]
+},
+"loose": {
+"text": "⎡       ╭──────── ⎤\n⎢ -b ± ╰╯b² - 4ac ⎥\n⎢─────────────────⎥\n⎣       2a        ⎦"
+},
+"inline": "[(-b ± √(b² - 4ac))/(2a)]"
+},
+{
+"src": "\\left\\langle u, v \\right\\rangle",
+"display": {
+"width": 5,
+"height": 1,
+"baseline": 0,
+"text": "⟨u,v⟩",
+"cells": [
+[
+[
+"⟨",
+0,
+0,
+0,
+""
+],
+[
+"u",
+0,
+0,
+0,
+""
+],
+[
+",",
+0,
+0,
+0,
+""
+],
+[
+"v",
+0,
+0,
+0,
+""
+],
+[
+"⟩",
+0,
+0,
+0,
+""
+]
+]
+]
+},
+"loose": {
+"text": "⟨u,v⟩"
+},
+"inline": "⟨u,v⟩"
+},
+{
+"src": "\\left\\lbrace x\\right\\rbrace",
+"display": {
+"width": 3,
+"height": 1,
+"baseline": 0,
+"text": "{x}",
+"cells": [
+[
+[
+"{",
+0,
+0,
+0,
+""
+],
+[
+"x",
+0,
+0,
+0,
+""
+],
+[
+"}",
+0,
+0,
+0,
+""
+]
+]
+]
+},
+"loose": {
+"text": "{x}"
+},
+"inline": "{x}"
+},
+{
+"src": "\\left\\lceil x \\right\\rceil",
+"display": {
+"width": 3,
+"height": 1,
+"baseline": 0,
+"text": "⌈x⌉",
+"cells": [
+[
+[
+"⌈",
+0,
+0,
+0,
+""
+],
+[
+"x",
+0,
+0,
+0,
+""
+],
+[
+"⌉",
+0,
+0,
+0,
+""
+]
+]
+]
+},
+"loose": {
+"text": "⌈x⌉"
+},
+"inline": "⌈x⌉"
+},
+{
+"src": "\\left\\lfloor x \\right\\rfloor",
+"display": {
+"width": 3,
+"height": 1,
+"baseline": 0,
+"text": "⌊x⌋",
+"cells": [
+[
+[
+"⌊",
+0,
+0,
+0,
+""
+],
+[
+"x",
+0,
+0,
+0,
+""
+],
+[
+"⌋",
+0,
+0,
+0,
+""
+]
+]
+]
+},
+"loose": {
+"text": "⌊x⌋"
+},
+"inline": "⌊x⌋"
+},
+{
+"src": "\\left\\unknown x\\right)",
+"display": {
+"error": "parse"
+},
+"loose": {
+"text": "\\unknownx)"
+},
+"inline": null
+},
+{
+"src": "\\left\\{ x \\right\\}",
+"display": {
+"width": 3,
+"height": 1,
+"baseline": 0,
+"text": "{x}",
+"cells": [
+[
+[
+"{",
+0,
+0,
+0,
+""
+],
+[
+"x",
+0,
+0,
+0,
+""
+],
+[
+"}",
+0,
+0,
+0,
+""
+]
+]
+]
+},
+"loose": {
+"text": "{x}"
+},
+"inline": "{x}"
+},
+{
+"src": "\\left\\| \\frac{x}{y} \\right\\|",
+"display": {
+"width": 5,
+"height": 3,
+"baseline": 1,
+"text": "║ x ║\n║───║\n║ y ║",
+"cells": [
+[
+[
+"║",
+0,
+0,
+0,
+""
+],
+null,
+[
+"x",
+0,
+0,
+0,
+""
+],
+null,
+[
+"║",
+0,
+0,
+0,
+""
+]
+],
+[
+[
+"║",
+0,
+0,
+0,
+""
+],
+[
+"─",
+0,
+0,
+0,
+""
+],
+[
+"─",
+0,
+0,
+0,
+""
+],
+[
+"─",
+0,
+0,
+0,
+""
+],
+[
+"║",
+0,
+0,
+0,
+""
+]
+],
+[
+[
+"║",
+0,
+0,
+0,
+""
+],
+null,
+[
+"y",
+0,
+0,
+0,
+""
+],
+null,
+[
+"║",
+0,
+0,
+0,
+""
+]
+]
+]
+},
+"loose": {
+"text": "║ x ║\n║───║\n║ y ║"
+},
+"inline": "║x/y║"
+},
+{
+"src": "\\left\\|v\\right\\|",
+"display": {
+"width": 3,
+"height": 1,
+"baseline": 0,
+"text": "║v║",
+"cells": [
+[
+[
+"║",
+0,
+0,
+0,
+""
+],
+[
+"v",
+0,
+0,
+0,
+""
+],
+[
+"║",
+0,
+0,
+0,
+""
+]
+]
+]
+},
+"loose": {
+"text": "║v║"
+},
+"inline": "║v║"
+},
+{
+"src": "\\leftarrow\\rightarrow\\leftrightarrow\\Leftarrow\\Rightarrow",
+"display": {
+"width": 9,
+"height": 1,
+"baseline": 0,
+"text": "← → ↔ ⇐ ⇒",
+"cells": [
+[
+[
+"←",
+0,
+0,
+0,
+""
+],
+null,
+[
+"→",
+0,
+0,
+0,
+""
+],
+null,
+[
+"↔",
+0,
+0,
+0,
+""
+],
+null,
+[
+"⇐",
+0,
+0,
+0,
+""
+],
+null,
+[
+"⇒",
+0,
+0,
+0,
+""
+]
+]
+]
+},
+"loose": {
+"text": "← → ↔ ⇐ ⇒"
+},
+"inline": "← → ↔ ⇐ ⇒"
+},
+{
+"src": "\\leftharpoonup \\rightharpoondown",
+"display": {
+"width": 3,
+"height": 1,
+"baseline": 0,
+"text": "↼ ⇁",
+"cells": [
+[
+[
+"↼",
+0,
+0,
+0,
+""
+],
+null,
+[
+"⇁",
+0,
+0,
+0,
+""
+]
+]
+]
+},
+"loose": {
+"text": "↼ ⇁"
+},
+"inline": "↼ ⇁"
+},
+{
+"src": "\\left| \\frac{1}{2} \\right|",
+"display": {
+"width": 5,
+"height": 3,
+"baseline": 1,
+"text": "│ 1 │\n│───│\n│ 2 │",
+"cells": [
+[
+[
+"│",
+0,
+0,
+0,
+""
+],
+null,
+[
+"1",
+0,
+0,
+0,
+""
+],
+null,
+[
+"│",
+0,
+0,
+0,
+""
+]
+],
+[
+[
+"│",
+0,
+0,
+0,
+""
+],
+[
+"─",
+0,
+0,
+0,
+""
+],
+[
+"─",
+0,
+0,
+0,
+""
+],
+[
+"─",
+0,
+0,
+0,
+""
+],
+[
+"│",
+0,
+0,
+0,
+""
+]
+],
+[
+[
+"│",
+0,
+0,
+0,
+""
+],
+null,
+[
+"2",
+0,
+0,
+0,
+""
+],
+null,
+[
+"│",
+0,
+0,
+0,
+""
+]
+]
+]
+},
+"loose": {
+"text": "│ 1 │\n│───│\n│ 2 │"
+},
+"inline": "│1/2│"
+},
+{
+"src": "\\left|v\\right|",
+"display": {
+"width": 3,
+"height": 1,
+"baseline": 0,
+"text": "│v│",
+"cells": [
+[
+[
+"│",
+0,
+0,
+0,
+""
+],
+[
+"v",
+0,
+0,
+0,
+""
+],
+[
+"│",
+0,
+0,
+0,
+""
+]
+]
+]
+},
+"loose": {
+"text": "│v│"
+},
+"inline": "│v│"
+},
+{
+"src": "\\lfloor x \\rfloor \\lceil y \\rceil",
+"display": {
+"width": 6,
+"height": 1,
+"baseline": 0,
+"text": "⌊x⌋⌈y⌉",
+"cells": [
+[
+[
+"⌊",
+0,
+0,
+0,
+""
+],
+[
+"x",
+0,
+0,
+0,
+""
+],
+[
+"⌋",
+0,
+0,
+0,
+""
+],
+[
+"⌈",
+0,
+0,
+0,
+""
+],
+[
+"y",
+0,
+0,
+0,
+""
+],
+[
+"⌉",
+0,
+0,
+0,
+""
+]
+]
+]
+},
+"loose": {
+"text": "⌊x⌋⌈y⌉"
+},
+"inline": "⌊x⌋⌈y⌉"
+},
+{
+"src": "\\lim\\limits_{n} a",
+"display": {
+"width": 5,
+"height": 2,
+"baseline": 0,
+"text": "lim a\n n",
+"cells": [
+[
+[
+"l",
+0,
+0,
+0,
+""
+],
+[
+"i",
+0,
+0,
+0,
+""
+],
+[
+"m",
+0,
+0,
+0,
+""
+],
+null,
+[
+"a",
+0,
+0,
+0,
+""
+]
+],
+[
+null,
+[
+"n",
+0,
+0,
+0,
+""
+],
+null,
+null,
+null
+]
+]
+},
+"loose": {
+"text": "lim a\n n"
+},
+"inline": "limₙ a"
+},
+{
+"src": "\\lim_{x \\to 0} \\frac{\\sin x}{x} = 1",
+"display": {
+"width": 17,
+"height": 3,
+"baseline": 1,
+"text": "       sin x\n lim  ─────── = 1\nx → 0    x",
+"cells": [
+[
+null,
+null,
+null,
+null,
+null,
+null,
+null,
+[
+"s",
+0,
+0,
+0,
+""
+],
+[
+"i",
+0,
+0,
+0,
+""
+],
+[
+"n",
+0,
+0,
+0,
+""
+],
+null,
+[
+"x",
+0,
+0,
+0,
+""
+],
+null,
+null,
+null,
+null,
+null
+],
+[
+null,
+[
+"l",
+0,
+0,
+0,
+""
+],
+[
+"i",
+0,
+0,
+0,
+""
+],
+[
+"m",
+0,
+0,
+0,
+""
+],
+null,
+null,
+[
+"─",
+0,
+0,
+0,
+""
+],
+[
+"─",
+0,
+0,
+0,
+""
+],
+[
+"─",
+0,
+0,
+0,
+""
+],
+[
+"─",
+0,
+0,
+0,
+""
+],
+[
+"─",
+0,
+0,
+0,
+""
+],
+[
+"─",
+0,
+0,
+0,
+""
+],
+[
+"─",
+0,
+0,
+0,
+""
+],
+null,
+[
+"=",
+0,
+0,
+0,
+""
+],
+null,
+[
+"1",
+0,
+0,
+0,
+""
+]
+],
+[
+[
+"x",
+0,
+0,
+0,
+""
+],
+null,
+[
+"→",
+0,
+0,
+0,
+""
+],
+null,
+[
+"0",
+0,
+0,
+0,
+""
+],
+null,
+null,
+null,
+null,
+[
+"x",
+0,
+0,
+0,
+""
+],
+null,
+null,
+null,
+null,
+null,
+null,
+null
+]
+]
+},
+"loose": {
+"text": "       sin x\n lim  ─────── = 1\nx → 0    x"
+},
+"inline": "lim_(x → 0)(sin x)/x = 1"
+},
+{
+"src": "\\limsup_{n\\to\\infty} a_n",
+"display": {
+"width": 9,
+"height": 2,
+"baseline": 0,
+"text": "limsup aₙ\nn → ∞",
+"cells": [
+[
+[
+"l",
+0,
+0,
+0,
+""
+],
+[
+"i",
+0,
+0,
+0,
+""
+],
+[
+"m",
+0,
+0,
+0,
+""
+],
+[
+"s",
+0,
+0,
+0,
+""
+],
+[
+"u",
+0,
+0,
+0,
+""
+],
+[
+"p",
+0,
+0,
+0,
+""
+],
+null,
+[
+"a",
+0,
+0,
+0,
+""
+],
+[
+"ₙ",
+0,
+0,
+0,
+""
+]
+],
+[
+[
+"n",
+0,
+0,
+0,
+""
+],
+null,
+[
+"→",
+0,
+0,
+0,
+""
+],
+null,
+[
+"∞",
+0,
+0,
+0,
+""
+],
+null,
+null,
+null,
+null
+]
+]
+},
+"loose": {
+"text": "limsup aₙ\nn → ∞"
+},
+"inline": "limsup_(n → ∞)aₙ"
+},
+{
+"src": "\\ln x + \\exp(y)",
+"display": {
+"width": 14,
+"height": 1,
+"baseline": 0,
+"text": "ln x + exp (y)",
+"cells": [
+[
+[
+"l",
+0,
+0,
+0,
+""
+],
+[
+"n",
+0,
+0,
+0,
+""
+],
+null,
+[
+"x",
+0,
+0,
+0,
+""
+],
+null,
+[
+"+",
+0,
+0,
+0,
+""
+],
+null,
+[
+"e",
+0,
+0,
+0,
+""
+],
+[
+"x",
+0,
+0,
+0,
+""
+],
+[
+"p",
+0,
+0,
+0,
+""
+],
+null,
+[
+"(",
+0,
+0,
+0,
+""
+],
+[
+"y",
+0,
+0,
+0,
+""
+],
+[
+")",
+0,
+0,
+0,
+""
+]
+]
+]
+},
+"loose": {
+"text": "ln x + exp (y)"
+},
+"inline": "ln x + exp (y)"
+},
+{
+"src": "\\log_2 n",
+"display": {
+"width": 6,
+"height": 1,
+"baseline": 0,
+"text": "log₂ n",
+"cells": [
+[
+[
+"l",
+0,
+0,
+0,
+""
+],
+[
+"o",
+0,
+0,
+0,
+""
+],
+[
+"g",
+0,
+0,
+0,
+""
+],
+[
+"₂",
+0,
+0,
+0,
+""
+],
+null,
+[
+"n",
+0,
+0,
+0,
+""
+]
+]
+]
+},
+"loose": {
+"text": "log₂ n"
+},
+"inline": "log₂ n"
+},
+{
+"src": "\\longrightarrow\\Longleftrightarrow\\longmapsto",
+"display": {
+"width": 5,
+"height": 1,
+"baseline": 0,
+"text": "⟶ ⟺ ⟼",
+"cells": [
+[
+[
+"⟶",
+0,
+0,
+0,
+""
+],
+null,
+[
+"⟺",
+0,
+0,
+0,
+""
+],
+null,
+[
+"⟼",
+0,
+0,
+0,
+""
+]
+]
+]
+},
+"loose": {
+"text": "⟶ ⟺ ⟼"
+},
+"inline": "⟶ ⟺ ⟼"
+},
+{
+"src": "\\lt \\gt",
+"display": {
+"width": 3,
+"height": 1,
+"baseline": 0,
+"text": "< >",
+"cells": [
+[
+[
+"<",
+0,
+0,
+0,
+""
+],
+null,
+[
+">",
+0,
+0,
+0,
+""
+]
+]
+]
+},
+"loose": {
+"text": "< >"
+},
+"inline": "< >"
+},
+{
+"src": "\\lvert x \\rvert",
+"display": {
+"width": 3,
+"height": 1,
+"baseline": 0,
+"text": "│x│",
+"cells": [
+[
+[
+"│",
+0,
+0,
+0,
+""
+],
+[
+"x",
+0,
+0,
+0,
+""
+],
+[
+"│",
+0,
+0,
+0,
+""
+]
+]
+]
+},
+"loose": {
+"text": "│x│"
+},
+"inline": "│x│"
+},
+{
+"src": "\\mathbb",
+"display": {
+"error": "parse"
+},
+"loose": {
+"error": "parse"
+},
+"inline": null
+},
+{
+"src": "\\mathbb{E}[X] = \\sum_x x \\, p(x)",
+"display": {
+"width": 14,
+"height": 2,
+"baseline": 0,
+"text": "𝔼[X] = ∑ xp(x)\n       x",
+"cells": [
+[
+[
+"𝔼",
+0,
+0,
+0,
+""
+],
+[
+"[",
+0,
+0,
+0,
+""
+],
+[
+"X",
+0,
+0,
+0,
+""
+],
+[
+"]",
+0,
+0,
+0,
+""
+],
+null,
+[
+"=",
+0,
+0,
+0,
+""
+],
+null,
+[
+"∑",
+0,
+0,
+0,
+""
+],
+null,
+[
+"x",
+0,
+0,
+0,
+""
+],
+[
+"p",
+0,
+0,
+0,
+""
+],
+[
+"(",
+0,
+0,
+0,
+""
+],
+[
+"x",
+0,
+0,
+0,
+""
+],
+[
+")",
+0,
+0,
+0,
+""
+]
+],
+[
+null,
+null,
+null,
+null,
+null,
+null,
+null,
+[
+"x",
+0,
+0,
+0,
+""
+],
+null,
+null,
+null,
+null,
+null,
+null
+]
+]
+},
+"loose": {
+"text": "𝔼[X] = ∑ xp(x)\n       x"
+},
+"inline": "𝔼[X] = ∑ₓ xp(x)"
+},
+{
+"src": "\\mathbb{NZQRC}\\mathcal{ABC}\\mathscr{L}\\mathfrak{gH}",
+"display": {
+"width": 11,
+"height": 1,
+"baseline": 0,
+"text": "ℕℤℚℝℂ𝒜ℬ𝒞ℒ𝔤ℌ",
+"cells": [
+[
+[
+"ℕ",
+0,
+0,
+0,
+""
+],
+[
+"ℤ",
+0,
+0,
+0,
+""
+],
+[
+"ℚ",
+0,
+0,
+0,
+""
+],
+[
+"ℝ",
+0,
+0,
+0,
+""
+],
+[
+"ℂ",
+0,
+0,
+0,
+""
+],
+[
+"𝒜",
+0,
+0,
+0,
+""
+],
+[
+"ℬ",
+0,
+0,
+0,
+""
+],
+[
+"𝒞",
+0,
+0,
+0,
+""
+],
+[
+"ℒ",
+0,
+0,
+0,
+""
+],
+[
+"𝔤",
+0,
+0,
+0,
+""
+],
+[
+"ℌ",
+0,
+0,
+0,
+""
+]
+]
+]
+},
+"loose": {
+"text": "ℕℤℚℝℂ𝒜ℬ𝒞ℒ𝔤ℌ"
+},
+"inline": "ℕℤℚℝℂ𝒜ℬ𝒞ℒ𝔤ℌ"
+},
+{
+"src": "\\mathbb{R}",
+"display": {
+"width": 1,
+"height": 1,
+"baseline": 0,
+"text": "ℝ",
+"cells": [
+[
+[
+"ℝ",
+0,
+0,
+0,
+""
+]
+]
+]
+},
+"loose": {
+"text": "ℝ"
+},
+"inline": "ℝ"
+},
+{
+"src": "\\mathbb{R} \\to \\mathcal{C} \\times \\mathfrak{g}",
+"display": {
+"width": 9,
+"height": 1,
+"baseline": 0,
+"text": "ℝ → 𝒞 × 𝔤",
+"cells": [
+[
+[
+"ℝ",
+0,
+0,
+0,
+""
+],
+null,
+[
+"→",
+0,
+0,
+0,
+""
+],
+null,
+[
+"𝒞",
+0,
+0,
+0,
+""
+],
+null,
+[
+"×",
+0,
+0,
+0,
+""
+],
+null,
+[
+"𝔤",
+0,
+0,
+0,
+""
+]
+]
+]
+},
+"loose": {
+"text": "ℝ → 𝒞 × 𝔤"
+},
+"inline": "ℝ → 𝒞 × 𝔤"
+},
+{
+"src": "\\mathbf{\\alpha}",
+"display": {
+"width": 1,
+"height": 1,
+"baseline": 0,
+"text": "α",
+"cells": [
+[
+[
+"α",
+1,
+0,
+0,
+""
+]
+]
+]
+},
+"loose": {
+"text": "α"
+},
+"inline": "α"
+},
+{
+"src": "\\mathbf{\\mathsf{\\textcolor{red}{\\mathit{x}}}}",
+"display": {
+"width": 1,
+"height": 1,
+"baseline": 0,
+"text": "x",
+"cells": [
+[
+[
+"x",
+1,
+1,
+0,
+"red"
+]
+]
+]
+},
+"loose": {
+"text": "x"
+},
+"inline": "x"
+},
+{
+"src": "\\mathbf{v}\\mathit{w}\\mathsf{s}\\mathtt{t}\\mathrm{d}",
+"display": {
+"width": 5,
+"height": 1,
+"baseline": 0,
+"text": "vw𝗌𝚝d",
+"cells": [
+[
+[
+"v",
+1,
+0,
+0,
+""
+],
+[
+"w",
+0,
+1,
+0,
+""
+],
+[
+"𝗌",
+0,
+0,
+0,
+""
+],
+[
+"𝚝",
+0,
+0,
+0,
+""
+],
+[
+"d",
+0,
+0,
+0,
+""
+]
+]
+]
+},
+"loose": {
+"text": "vw𝗌𝚝d"
+},
+"inline": "vw𝗌𝚝d"
+},
+{
+"src": "\\mathbf{x}^T\\mathbf{y}",
+"display": {
+"width": 3,
+"height": 2,
+"baseline": 1,
+"text": " T\nx y",
+"cells": [
+[
+null,
+[
+"T",
+0,
+0,
+0,
+""
+],
+null
+],
+[
+[
+"x",
+1,
+0,
+0,
+""
+],
+null,
+[
+"y",
+1,
+0,
+0,
+""
+]
+]
+]
+},
+"loose": {
+"text": " T\nx y"
+},
+"inline": "xᵀy"
+},
+{
+"src": "\\mathnormal{x}",
+"display": {
+"width": 1,
+"height": 1,
+"baseline": 0,
+"text": "x",
+"cells": [
+[
+[
+"x",
+0,
+0,
+0,
+""
+]
+]
+]
+},
+"loose": {
+"text": "x"
+},
+"inline": "x"
+},
+{
+"src": "\\mathsf{0123}\\mathtt{789}\\mathbb{12}",
+"display": {
+"width": 9,
+"height": 1,
+"baseline": 0,
+"text": "𝟢𝟣𝟤𝟥𝟽𝟾𝟿𝟙𝟚",
+"cells": [
+[
+[
+"𝟢",
+0,
+0,
+0,
+""
+],
+[
+"𝟣",
+0,
+0,
+0,
+""
+],
+[
+"𝟤",
+0,
+0,
+0,
+""
+],
+[
+"𝟥",
+0,
+0,
+0,
+""
+],
+[
+"𝟽",
+0,
+0,
+0,
+""
+],
+[
+"𝟾",
+0,
+0,
+0,
+""
+],
+[
+"𝟿",
+0,
+0,
+0,
+""
+],
+[
+"𝟙",
+0,
+0,
+0,
+""
+],
+[
+"𝟚",
+0,
+0,
+0,
+""
+]
+]
+]
+},
+"loose": {
+"text": "𝟢𝟣𝟤𝟥𝟽𝟾𝟿𝟙𝟚"
+},
+"inline": "𝟢𝟣𝟤𝟥𝟽𝟾𝟿𝟙𝟚"
+},
+{
+"src": "\\max_{x\\in X} f(x)",
+"display": {
+"width": 10,
+"height": 2,
+"baseline": 0,
+"text": " max  f(x)\nx ∈ X",
+"cells": [
+[
+null,
+[
+"m",
+0,
+0,
+0,
+""
+],
+[
+"a",
+0,
+0,
+0,
+""
+],
+[
+"x",
+0,
+0,
+0,
+""
+],
+null,
+null,
+[
+"f",
+0,
+0,
+0,
+""
+],
+[
+"(",
+0,
+0,
+0,
+""
+],
+[
+"x",
+0,
+0,
+0,
+""
+],
+[
+")",
+0,
+0,
+0,
+""
+]
+],
+[
+[
+"x",
+0,
+0,
+0,
+""
+],
+null,
+[
+"∈",
+0,
+0,
+0,
+""
+],
+null,
+[
+"X",
+0,
+0,
+0,
+""
+],
+null,
+null,
+null,
+null,
+null
+]
+]
+},
+"loose": {
+"text": " max  f(x)\nx ∈ X"
+},
+"inline": "max_(x ∈ X)f(x)"
+},
+{
+"src": "\\mbox{text}",
+"display": {
+"width": 4,
+"height": 1,
+"baseline": 0,
+"text": "text",
+"cells": [
+[
+[
+"t",
+0,
+0,
+0,
+""
+],
+[
+"e",
+0,
+0,
+0,
+""
+],
+[
+"x",
+0,
+0,
+0,
+""
+],
+[
+"t",
+0,
+0,
+0,
+""
+]
+]
+]
+},
+"loose": {
+"text": "text"
+},
+"inline": "text"
+},
+{
+"src": "\\measuredangle",
+"display": {
+"width": 1,
+"height": 1,
+"baseline": 0,
+"text": "∡",
+"cells": [
+[
+[
+"∡",
+0,
+0,
+0,
+""
+]
+]
+]
+},
+"loose": {
+"text": "∡"
+},
+"inline": "∡"
+},
+{
+"src": "\\mid \\parallel \\perp",
+"display": {
+"width": 5,
+"height": 1,
+"baseline": 0,
+"text": "∣ ∥ ⊥",
+"cells": [
+[
+[
+"∣",
+0,
+0,
+0,
+""
+],
+null,
+[
+"∥",
+0,
+0,
+0,
+""
+],
+null,
+[
+"⊥",
+0,
+0,
+0,
+""
+]
+]
+]
+},
+"loose": {
+"text": "∣ ∥ ⊥"
+},
+"inline": "∣ ∥ ⊥"
+},
+{
+"src": "\\min(a,b)",
+"display": {
+"width": 9,
+"height": 1,
+"baseline": 0,
+"text": "min (a,b)",
+"cells": [
+[
+[
+"m",
+0,
+0,
+0,
+""
+],
+[
+"i",
+0,
+0,
+0,
+""
+],
+[
+"n",
+0,
+0,
+0,
+""
+],
+null,
+[
+"(",
+0,
+0,
+0,
+""
+],
+[
+"a",
+0,
+0,
+0,
+""
+],
+[
+",",
+0,
+0,
+0,
+""
+],
+[
+"b",
+0,
+0,
+0,
+""
+],
+[
+")",
+0,
+0,
+0,
+""
+]
+]
+]
+},
+"loose": {
+"text": "min (a,b)"
+},
+"inline": "min (a,b)"
+},
+{
+"src": "\\nabla \\cdot \\mathbf{E} = \\frac{\\rho}{\\varepsilon_0}",
+"display": {
+"width": 12,
+"height": 3,
+"baseline": 1,
+"text": "         ρ\n∇ · E = ────\n         ϵ₀",
+"cells": [
+[
+null,
+null,
+null,
+null,
+null,
+null,
+null,
+null,
+null,
+[
+"ρ",
+0,
+0,
+0,
+""
+],
+null,
+null
+],
+[
+[
+"∇",
+0,
+0,
+0,
+""
+],
+null,
+[
+"·",
+0,
+0,
+0,
+""
+],
+null,
+[
+"E",
+1,
+0,
+0,
+""
+],
+null,
+[
+"=",
+0,
+0,
+0,
+""
+],
+null,
+[
+"─",
+0,
+0,
+0,
+""
+],
+[
+"─",
+0,
+0,
+0,
+""
+],
+[
+"─",
+0,
+0,
+0,
+""
+],
+[
+"─",
+0,
+0,
+0,
+""
+]
+],
+[
+null,
+null,
+null,
+null,
+null,
+null,
+null,
+null,
+null,
+[
+"ϵ",
+0,
+0,
+0,
+""
+],
+[
+"₀",
+0,
+0,
+0,
+""
+],
+null
+]
+]
+},
+"loose": {
+"text": "         ρ\n∇ · E = ────\n         ϵ₀"
+},
+"inline": "∇ · E = ρ/ϵ₀"
+},
+{
+"src": "\\neg p \\land q \\lor r",
+"display": {
+"width": 10,
+"height": 1,
+"baseline": 0,
+"text": "¬p ∧ q ∨ r",
+"cells": [
+[
+[
+"¬",
+0,
+0,
+0,
+""
+],
+[
+"p",
+0,
+0,
+0,
+""
+],
+null,
+[
+"∧",
+0,
+0,
+0,
+""
+],
+null,
+[
+"q",
+0,
+0,
+0,
+""
+],
+null,
+[
+"∨",
+0,
+0,
+0,
+""
+],
+null,
+[
+"r",
+0,
+0,
+0,
+""
+]
+]
+]
+},
+"loose": {
+"text": "¬p ∧ q ∨ r"
+},
+"inline": "¬p ∧ q ∨ r"
+},
+{
+"src": "\\nexists",
+"display": {
+"width": 1,
+"height": 1,
+"baseline": 0,
+"text": "∄",
+"cells": [
+[
+[
+"∄",
+0,
+0,
+0,
+""
+]
+]
+]
+},
+"loose": {
+"text": "∄"
+},
+"inline": "∄"
+},
+{
+"src": "\\not",
+"display": {
+"width": 0,
+"height": 1,
+"baseline": 0,
+"text": "",
+"cells": [
+[]
+]
+},
+"loose": {
+"text": ""
+},
+"inline": null
+},
+{
+"src": "\\not= \\not\\in \\not\\subset \\not\\equiv \\not\\approx \\not<",
+"display": {
+"width": 11,
+"height": 1,
+"baseline": 0,
+"text": "≠ ∉ ⊄ ≢ ≉ ≮",
+"cells": [
+[
+[
+"≠",
+0,
+0,
+0,
+""
+],
+null,
+[
+"∉",
+0,
+0,
+0,
+""
+],
+null,
+[
+"⊄",
+0,
+0,
+0,
+""
+],
+null,
+[
+"≢",
+0,
+0,
+0,
+""
+],
+null,
+[
+"≉",
+0,
+0,
+0,
+""
+],
+null,
+[
+"≮",
+0,
+0,
+0,
+""
+]
+]
+]
+},
+"loose": {
+"text": "≠ ∉ ⊄ ≢ ≉ ≮"
+},
+"inline": "≠ ∉ ⊄ ≢ ≉ ≮"
+},
+{
+"src": "\\not\\alpha",
+"display": {
+"width": 1,
+"height": 1,
+"baseline": 0,
+"text": "α̸",
+"cells": [
+[
+[
+"α̸",
+0,
+0,
+0,
+""
+]
+]
+]
+},
+"loose": {
+"text": "α̸"
+},
+"inline": "α̸"
+},
+{
+"src": "\\not\\rightarrow",
+"display": {
+"width": 1,
+"height": 1,
+"baseline": 0,
+"text": "↛",
+"cells": [
+[
+[
+"↛",
+0,
+0,
+0,
+""
+]
+]
+]
+},
+"loose": {
+"text": "↛"
+},
+"inline": "↛"
+},
+{
+"src": "\\oint_C \\vec{F}\\cdot d\\vec{r}",
+"display": {
+"width": 9,
+"height": 3,
+"baseline": 1,
+"text": "   →    →\n∮  F · dr\n C",
+"cells": [
+[
+null,
+null,
+null,
+[
+"→",
+0,
+0,
+0,
+""
+],
+null,
+null,
+null,
+null,
+[
+"→",
+0,
+0,
+0,
+""
+]
+],
+[
+[
+"∮",
+0,
+0,
+0,
+""
+],
+null,
+null,
+[
+"F",
+0,
+0,
+0,
+""
+],
+null,
+[
+"·",
+0,
+0,
+0,
+""
+],
+null,
+[
+"d",
+0,
+0,
+0,
+""
+],
+[
+"r",
+0,
+0,
+0,
+""
+]
+],
+[
+null,
+[
+"C",
+0,
+0,
+0,
+""
+],
+null,
+null,
+null,
+null,
+null,
+null,
+null
+]
+]
+},
+"loose": {
+"text": "   →    →\n∮  F · dr\n C"
+},
+"inline": "∮_CF⃗ · dr⃗"
+},
+{
+"src": "\\operatorname",
+"display": {
+"error": "parse"
+},
+"loose": {
+"error": "parse"
+},
+"inline": null
+},
+{
+"src": "\\operatorname*{arg\\,max}_{x}",
+"display": {
+"width": 7,
+"height": 2,
+"baseline": 0,
+"text": "arg max\n   x",
+"cells": [
+[
+[
+"a",
+0,
+0,
+0,
+""
+],
+[
+"r",
+0,
+0,
+0,
+""
+],
+[
+"g",
+0,
+0,
+0,
+""
+],
+[
+" ",
+0,
+0,
+0,
+""
+],
+[
+"m",
+0,
+0,
+0,
+""
+],
+[
+"a",
+0,
+0,
+0,
+""
+],
+[
+"x",
+0,
+0,
+0,
+""
+]
+],
+[
+null,
+null,
+null,
+[
+"x",
+0,
+0,
+0,
+""
+],
+null,
+null,
+null
+]
+]
+},
+"loose": {
+"text": "arg max\n   x"
+},
+"inline": "arg maxₓ"
+},
+{
+"src": "\\operatorname*{argmax}_x f",
+"display": {
+"width": 8,
+"height": 2,
+"baseline": 0,
+"text": "argmax f\n  x",
+"cells": [
+[
+[
+"a",
+0,
+0,
+0,
+""
+],
+[
+"r",
+0,
+0,
+0,
+""
+],
+[
+"g",
+0,
+0,
+0,
+""
+],
+[
+"m",
+0,
+0,
+0,
+""
+],
+[
+"a",
+0,
+0,
+0,
+""
+],
+[
+"x",
+0,
+0,
+0,
+""
+],
+null,
+[
+"f",
+0,
+0,
+0,
+""
+]
+],
+[
+null,
+null,
+[
+"x",
+0,
+0,
+0,
+""
+],
+null,
+null,
+null,
+null,
+null
+]
+]
+},
+"loose": {
+"text": "argmax f\n  x"
+},
+"inline": "argmaxₓ f"
+},
+{
+"src": "\\operatorname{arg\\,max}",
+"display": {
+"width": 7,
+"height": 1,
+"baseline": 0,
+"text": "arg max",
+"cells": [
+[
+[
+"a",
+0,
+0,
+0,
+""
+],
+[
+"r",
+0,
+0,
+0,
+""
+],
+[
+"g",
+0,
+0,
+0,
+""
+],
+[
+" ",
+0,
+0,
+0,
+""
+],
+[
+"m",
+0,
+0,
+0,
+""
+],
+[
+"a",
+0,
+0,
+0,
+""
+],
+[
+"x",
+0,
+0,
+0,
+""
+]
+]
+]
+},
+"loose": {
+"text": "arg max"
+},
+"inline": "arg max"
+},
+{
+"src": "\\operatorname{arg\\,max} x",
+"display": {
+"width": 9,
+"height": 1,
+"baseline": 0,
+"text": "arg max x",
+"cells": [
+[
+[
+"a",
+0,
+0,
+0,
+""
+],
+[
+"r",
+0,
+0,
+0,
+""
+],
+[
+"g",
+0,
+0,
+0,
+""
+],
+[
+" ",
+0,
+0,
+0,
+""
+],
+[
+"m",
+0,
+0,
+0,
+""
+],
+[
+"a",
+0,
+0,
+0,
+""
+],
+[
+"x",
+0,
+0,
+0,
+""
+],
+null,
+[
+"x",
+0,
+0,
+0,
+""
+]
+]
+]
+},
+"loose": {
+"text": "arg max x"
+},
+"inline": "arg max x"
+},
+{
+"src": "\\operatorname{rank}(A)",
+"display": {
+"width": 8,
+"height": 1,
+"baseline": 0,
+"text": "rank (A)",
+"cells": [
+[
+[
+"r",
+0,
+0,
+0,
+""
+],
+[
+"a",
+0,
+0,
+0,
+""
+],
+[
+"n",
+0,
+0,
+0,
+""
+],
+[
+"k",
+0,
+0,
+0,
+""
+],
+null,
+[
+"(",
+0,
+0,
+0,
+""
+],
+[
+"A",
+0,
+0,
+0,
+""
+],
+[
+")",
+0,
+0,
+0,
+""
+]
+]
+]
+},
+"loose": {
+"text": "rank (A)"
+},
+"inline": "rank (A)"
+},
+{
+"src": "\\oplus\\otimes\\odot\\ominus",
+"display": {
+"width": 4,
+"height": 1,
+"baseline": 0,
+"text": "⊕⊗⊙⊖",
+"cells": [
+[
+[
+"⊕",
+0,
+0,
+0,
+""
+],
+[
+"⊗",
+0,
+0,
+0,
+""
+],
+[
+"⊙",
+0,
+0,
+0,
+""
+],
+[
+"⊖",
+0,
+0,
+0,
+""
+]
+]
+]
+},
+"loose": {
+"text": "⊕⊗⊙⊖"
+},
+"inline": "⊕⊗⊙⊖"
+},
+{
+"src": "\\overbrace{1+2+\\cdots+n}^{n}",
+"display": {
+"width": 9,
+"height": 3,
+"baseline": 2,
+"text": "    n\n╭───┴───╮\n1 + 2+⋯+n",
+"cells": [
+[
+null,
+null,
+null,
+null,
+[
+"n",
+0,
+0,
+0,
+""
+],
+null,
+null,
+null,
+null
+],
+[
+[
+"╭",
+0,
+0,
+0,
+""
+],
+[
+"─",
+0,
+0,
+0,
+""
+],
+[
+"─",
+0,
+0,
+0,
+""
+],
+[
+"─",
+0,
+0,
+0,
+""
+],
+[
+"┴",
+0,
+0,
+0,
+""
+],
+[
+"─",
+0,
+0,
+0,
+""
+],
+[
+"─",
+0,
+0,
+0,
+""
+],
+[
+"─",
+0,
+0,
+0,
+""
+],
+[
+"╮",
+0,
+0,
+0,
+""
+]
+],
+[
+[
+"1",
+0,
+0,
+0,
+""
+],
+null,
+[
+"+",
+0,
+0,
+0,
+""
+],
+null,
+[
+"2",
+0,
+0,
+0,
+""
+],
+[
+"+",
+0,
+0,
+0,
+""
+],
+[
+"⋯",
+0,
+0,
+0,
+""
+],
+[
+"+",
+0,
+0,
+0,
+""
+],
+[
+"n",
+0,
+0,
+0,
+""
+]
+]
+]
+},
+"loose": {
+"text": "    n\n╭───┴───╮\n1 + 2+⋯+n"
+},
+"inline": "1 + 2+⋯+nⁿ"
+},
+{
+"src": "\\overbrace{a+b}^{n}",
+"display": {
+"width": 5,
+"height": 3,
+"baseline": 2,
+"text": "  n\n╭─┴─╮\na + b",
+"cells": [
+[
+null,
+null,
+[
+"n",
+0,
+0,
+0,
+""
+],
+null,
+null
+],
+[
+[
+"╭",
+0,
+0,
+0,
+""
+],
+[
+"─",
+0,
+0,
+0,
+""
+],
+[
+"┴",
+0,
+0,
+0,
+""
+],
+[
+"─",
+0,
+0,
+0,
+""
+],
+[
+"╮",
+0,
+0,
+0,
+""
+]
+],
+[
+[
+"a",
+0,
+0,
+0,
+""
+],
+null,
+[
+"+",
+0,
+0,
+0,
+""
+],
+null,
+[
+"b",
+0,
+0,
+0,
+""
+]
+]
+]
+},
+"loose": {
+"text": "  n\n╭─┴─╮\na + b"
+},
+"inline": "a + bⁿ"
+},
+{
+"src": "\\overbrace{abcd}",
+"display": {
+"width": 4,
+"height": 2,
+"baseline": 1,
+"text": "╭┴─╮\nabcd",
+"cells": [
+[
+[
+"╭",
+0,
+0,
+0,
+""
+],
+[
+"┴",
+0,
+0,
+0,
+""
+],
+[
+"─",
+0,
+0,
+0,
+""
+],
+[
+"╮",
+0,
+0,
+0,
+""
+]
+],
+[
+[
+"a",
+0,
+0,
+0,
+""
+],
+[
+"b",
+0,
+0,
+0,
+""
+],
+[
+"c",
+0,
+0,
+0,
+""
+],
+[
+"d",
+0,
+0,
+0,
+""
+]
+]
+]
+},
+"loose": {
+"text": "╭┴─╮\nabcd"
+},
+"inline": "abcd"
+},
+{
+"src": "\\overbrace{abcd}^{n}",
+"display": {
+"width": 4,
+"height": 3,
+"baseline": 2,
+"text": " n\n╭┴─╮\nabcd",
+"cells": [
+[
+null,
+[
+"n",
+0,
+0,
+0,
+""
+],
+null,
+null
+],
+[
+[
+"╭",
+0,
+0,
+0,
+""
+],
+[
+"┴",
+0,
+0,
+0,
+""
+],
+[
+"─",
+0,
+0,
+0,
+""
+],
+[
+"╮",
+0,
+0,
+0,
+""
+]
+],
+[
+[
+"a",
+0,
+0,
+0,
+""
+],
+[
+"b",
+0,
+0,
+0,
+""
+],
+[
+"c",
+0,
+0,
+0,
+""
+],
+[
+"d",
+0,
+0,
+0,
+""
+]
+]
+]
+},
+"loose": {
+"text": " n\n╭┴─╮\nabcd"
+},
+"inline": "abcdⁿ"
+},
+{
+"src": "\\overline{AB}^2",
+"display": {
+"width": 3,
+"height": 3,
+"baseline": 2,
+"text": "  2\n──\nAB",
+"cells": [
+[
+null,
+null,
+[
+"2",
+0,
+0,
+0,
+""
+]
+],
+[
+[
+"─",
+0,
+0,
+0,
+""
+],
+[
+"─",
+0,
+0,
+0,
+""
+],
+null
+],
+[
+[
+"A",
+0,
+0,
+0,
+""
+],
+[
+"B",
+0,
+0,
+0,
+""
+],
+null
+]
+]
+},
+"loose": {
+"text": "  2\n──\nAB"
+},
+"inline": "A̅B̅²"
+},
+{
+"src": "\\overset{def}{=}",
+"display": {
+"width": 3,
+"height": 2,
+"baseline": 1,
+"text": "def\n =",
+"cells": [
+[
+[
+"d",
+0,
+0,
+0,
+""
+],
+[
+"e",
+0,
+0,
+0,
+""
+],
+[
+"f",
+0,
+0,
+0,
+""
+]
+],
+[
+null,
+[
+"=",
+0,
+0,
+0,
+""
+],
+null
+]
+]
+},
+"loose": {
+"text": "def\n ="
+},
+"inline": "=ᵈᵉᶠ"
+},
+{
+"src": "\\owns \\ni",
+"display": {
+"width": 3,
+"height": 1,
+"baseline": 0,
+"text": "∋ ∋",
+"cells": [
+[
+[
+"∋",
+0,
+0,
+0,
+""
+],
+null,
+[
+"∋",
+0,
+0,
+0,
+""
+]
+]
+]
+},
+"loose": {
+"text": "∋ ∋"
+},
+"inline": "∋ ∋"
+},
+{
+"src": "\\partial_t u = \\Delta u",
+"display": {
+"width": 8,
+"height": 1,
+"baseline": 0,
+"text": "∂ₜu = Δu",
+"cells": [
+[
+[
+"∂",
+0,
+0,
+0,
+""
+],
+[
+"ₜ",
+0,
+0,
+0,
+""
+],
+[
+"u",
+0,
+0,
+0,
+""
+],
+null,
+[
+"=",
+0,
+0,
+0,
+""
+],
+null,
+[
+"Δ",
+0,
+0,
+0,
+""
+],
+[
+"u",
+0,
+0,
+0,
+""
+]
+]
+]
+},
+"loose": {
+"text": "∂ₜu = Δu"
+},
+"inline": "∂ₜu = Δu"
+},
+{
+"src": "\\prod\\limits_{k}",
+"display": {
+"width": 1,
+"height": 2,
+"baseline": 0,
+"text": "∏\nk",
+"cells": [
+[
+[
+"∏",
+0,
+0,
+0,
+""
+]
+],
+[
+[
+"k",
+0,
+0,
+0,
+""
+]
+]
+]
+},
+"loose": {
+"text": "∏\nk"
+},
+"inline": "∏ₖ"
+},
+{
+"src": "\\prod_{i=1}^n a_i",
+"display": {
+"width": 8,
+"height": 3,
+"baseline": 1,
+"text": "  n\n  ∏   aᵢ\ni = 1",
+"cells": [
+[
+null,
+null,
+[
+"n",
+0,
+0,
+0,
+""
+],
+null,
+null,
+null,
+null,
+null
+],
+[
+null,
+null,
+[
+"∏",
+0,
+0,
+0,
+""
+],
+null,
+null,
+null,
+[
+"a",
+0,
+0,
+0,
+""
+],
+[
+"ᵢ",
+0,
+0,
+0,
+""
+]
+],
+[
+[
+"i",
+0,
+0,
+0,
+""
+],
+null,
+[
+"=",
+0,
+0,
+0,
+""
+],
+null,
+[
+"1",
+0,
+0,
+0,
+""
+],
+null,
+null,
+null
+]
+]
+},
+"loose": {
+"text": "  n\n  ∏   aᵢ\ni = 1"
+},
+"inline": "∏ⁿᵢ₌₁ aᵢ"
+},
+{
+"src": "\\right)",
+"display": {
+"error": "parse"
+},
+"loose": {
+"error": "parse"
+},
+"inline": null
+},
+{
+"src": "\\rightleftharpoons",
+"display": {
+"width": 1,
+"height": 1,
+"baseline": 0,
+"text": "⇌",
+"cells": [
+[
+[
+"⇌",
+0,
+0,
+0,
+""
+]
+]
+]
+},
+"loose": {
+"text": "⇌"
+},
+"inline": "⇌"
+},
+{
+"src": "\\scriptstyle x \\scriptscriptstyle y \\textstyle z",
+"display": {
+"width": 3,
+"height": 1,
+"baseline": 0,
+"text": "xyz",
+"cells": [
+[
+[
+"x",
+0,
+0,
+0,
+""
+],
+[
+"y",
+0,
+0,
+0,
+""
+],
+[
+"z",
+0,
+0,
+0,
+""
+]
+]
+]
+},
+"loose": {
+"text": "xyz"
+},
+"inline": "xyz"
+},
+{
+"src": "\\setminus",
+"display": {
+"width": 1,
+"height": 1,
+"baseline": 0,
+"text": "∖",
+"cells": [
+[
+[
+"∖",
+0,
+0,
+0,
+""
+]
+]
+]
+},
+"loose": {
+"text": "∖"
+},
+"inline": "∖"
+},
+{
+"src": "\\sin^2\\theta+\\cos^2\\theta=1",
+"display": {
+"width": 19,
+"height": 1,
+"baseline": 0,
+"text": "sin² θ + cos² θ = 1",
+"cells": [
+[
+[
+"s",
+0,
+0,
+0,
+""
+],
+[
+"i",
+0,
+0,
+0,
+""
+],
+[
+"n",
+0,
+0,
+0,
+""
+],
+[
+"²",
+0,
+0,
+0,
+""
+],
+null,
+[
+"θ",
+0,
+0,
+0,
+""
+],
+null,
+[
+"+",
+0,
+0,
+0,
+""
+],
+null,
+[
+"c",
+0,
+0,
+0,
+""
+],
+[
+"o",
+0,
+0,
+0,
+""
+],
+[
+"s",
+0,
+0,
+0,
+""
+],
+[
+"²",
+0,
+0,
+0,
+""
+],
+null,
+[
+"θ",
+0,
+0,
+0,
+""
+],
+null,
+[
+"=",
+0,
+0,
+0,
+""
+],
+null,
+[
+"1",
+0,
+0,
+0,
+""
+]
+]
+]
+},
+"loose": {
+"text": "sin² θ + cos² θ = 1"
+},
+"inline": "sin² θ + cos² θ = 1"
+},
+{
+"src": "\\smile \\frown",
+"display": {
+"width": 3,
+"height": 1,
+"baseline": 0,
+"text": "⌣ ⌢",
+"cells": [
+[
+[
+"⌣",
+0,
+0,
+0,
+""
+],
+null,
+[
+"⌢",
+0,
+0,
+0,
+""
+]
+]
+]
+},
+"loose": {
+"text": "⌣ ⌢"
+},
+"inline": "⌣ ⌢"
+},
+{
+"src": "\\sqcap \\sqcup \\uplus",
+"display": {
+"width": 3,
+"height": 1,
+"baseline": 0,
+"text": "⊓⊔⊎",
+"cells": [
+[
+[
+"⊓",
+0,
+0,
+0,
+""
+],
+[
+"⊔",
+0,
+0,
+0,
+""
+],
+[
+"⊎",
+0,
+0,
+0,
+""
+]
+]
+]
+},
+"loose": {
+"text": "⊓⊔⊎"
+},
+"inline": "⊓⊔⊎"
+},
+{
+"src": "\\sqrt2",
+"display": {
+"width": 3,
+"height": 2,
+"baseline": 1,
+"text": " ╭─\n╰╯2",
+"cells": [
+[
+null,
+[
+"╭",
+0,
+0,
+0,
+""
+],
+[
+"─",
+0,
+0,
+0,
+""
+]
+],
+[
+[
+"╰",
+0,
+0,
+0,
+""
+],
+[
+"╯",
+0,
+0,
+0,
+""
+],
+[
+"2",
+0,
+0,
+0,
+""
+]
+]
+]
+},
+"loose": {
+"text": " ╭─\n╰╯2"
+},
+"inline": "√2"
+},
+{
+"src": "\\sqrt[3",
+"display": {
+"error": "parse"
+},
+"loose": {
+"error": "parse"
+},
+"inline": null
+},
+{
+"src": "\\sqrt[3]{x}",
+"display": {
+"width": 3,
+"height": 2,
+"baseline": 1,
+"text": "3╭─\n╰╯x",
+"cells": [
+[
+[
+"3",
+0,
+0,
+0,
+""
+],
+[
+"╭",
+0,
+0,
+0,
+""
+],
+[
+"─",
+0,
+0,
+0,
+""
+]
+],
+[
+[
+"╰",
+0,
+0,
+0,
+""
+],
+[
+"╯",
+0,
+0,
+0,
+""
+],
+[
+"x",
+0,
+0,
+0,
+""
+]
+]
+]
+},
+"loose": {
+"text": "3╭─\n╰╯x"
+},
+"inline": "∛x"
+},
+{
+"src": "\\sqrt[\\frac{1}{2}]{x}",
+"display": {
+"width": 5,
+"height": 4,
+"baseline": 3,
+"text": " 1\n───\n 2 ╭─\n  ╰╯x",
+"cells": [
+[
+null,
+[
+"1",
+0,
+0,
+0,
+""
+],
+null,
+null,
+null
+],
+[
+[
+"─",
+0,
+0,
+0,
+""
+],
+[
+"─",
+0,
+0,
+0,
+""
+],
+[
+"─",
+0,
+0,
+0,
+""
+],
+null,
+null
+],
+[
+null,
+[
+"2",
+0,
+0,
+0,
+""
+],
+null,
+[
+"╭",
+0,
+0,
+0,
+""
+],
+[
+"─",
+0,
+0,
+0,
+""
+]
+],
+[
+null,
+null,
+[
+"╰",
+0,
+0,
+0,
+""
+],
+[
+"╯",
+0,
+0,
+0,
+""
+],
+[
+"x",
+0,
+0,
+0,
+""
+]
+]
+]
+},
+"loose": {
+"text": " 1\n───\n 2 ╭─\n  ╰╯x"
+},
+"inline": "(1/2)√x"
+},
+{
+"src": "\\sqrt[\\sqrt{n}]{x}",
+"display": {
+"width": 5,
+"height": 3,
+"baseline": 2,
+"text": " ╭─\n╰╯n╭─\n  ╰╯x",
+"cells": [
+[
+null,
+[
+"╭",
+0,
+0,
+0,
+""
+],
+[
+"─",
+0,
+0,
+0,
+""
+],
+null,
+null
+],
+[
+[
+"╰",
+0,
+0,
+0,
+""
+],
+[
+"╯",
+0,
+0,
+0,
+""
+],
+[
+"n",
+0,
+0,
+0,
+""
+],
+[
+"╭",
+0,
+0,
+0,
+""
+],
+[
+"─",
+0,
+0,
+0,
+""
+]
+],
+[
+null,
+null,
+[
+"╰",
+0,
+0,
+0,
+""
+],
+[
+"╯",
+0,
+0,
+0,
+""
+],
+[
+"x",
+0,
+0,
+0,
+""
+]
+]
+]
+},
+"loose": {
+"text": " ╭─\n╰╯n╭─\n  ╰╯x"
+},
+"inline": "(√n)√x"
+},
+{
+"src": "\\sqrt[n]{x+1}",
+"display": {
+"width": 7,
+"height": 2,
+"baseline": 1,
+"text": "n╭─────\n╰╯x + 1",
+"cells": [
+[
+[
+"n",
+0,
+0,
+0,
+""
+],
+[
+"╭",
+0,
+0,
+0,
+""
+],
+[
+"─",
+0,
+0,
+0,
+""
+],
+[
+"─",
+0,
+0,
+0,
+""
+],
+[
+"─",
+0,
+0,
+0,
+""
+],
+[
+"─",
+0,
+0,
+0,
+""
+],
+[
+"─",
+0,
+0,
+0,
+""
+]
+],
+[
+[
+"╰",
+0,
+0,
+0,
+""
+],
+[
+"╯",
+0,
+0,
+0,
+""
+],
+[
+"x",
+0,
+0,
+0,
+""
+],
+null,
+[
+"+",
+0,
+0,
+0,
+""
+],
+null,
+[
+"1",
+0,
+0,
+0,
+""
+]
+]
+]
+},
+"loose": {
+"text": "n╭─────\n╰╯x + 1"
+},
+"inline": "ⁿ√(x + 1)"
+},
+{
+"src": "\\sqrt{2}",
+"display": {
+"width": 3,
+"height": 2,
+"baseline": 1,
+"text": " ╭─\n╰╯2",
+"cells": [
+[
+null,
+[
+"╭",
+0,
+0,
+0,
+""
+],
+[
+"─",
+0,
+0,
+0,
+""
+]
+],
+[
+[
+"╰",
+0,
+0,
+0,
+""
+],
+[
+"╯",
+0,
+0,
+0,
+""
+],
+[
+"2",
+0,
+0,
+0,
+""
+]
+]
+]
+},
+"loose": {
+"text": " ╭─\n╰╯2"
+},
+"inline": "√2"
+},
+{
+"src": "\\sqrt{\\frac{a^2+b^2}{c}}",
+"display": {
+"width": 11,
+"height": 4,
+"baseline": 2,
+"text": " ╭─────────\n │ a² + b²\n │─────────\n╰╯    c",
+"cells": [
+[
+null,
+[
+"╭",
+0,
+0,
+0,
+""
+],
+[
+"─",
+0,
+0,
+0,
+""
+],
+[
+"─",
+0,
+0,
+0,
+""
+],
+[
+"─",
+0,
+0,
+0,
+""
+],
+[
+"─",
+0,
+0,
+0,
+""
+],
+[
+"─",
+0,
+0,
+0,
+""
+],
+[
+"─",
+0,
+0,
+0,
+""
+],
+[
+"─",
+0,
+0,
+0,
+""
+],
+[
+"─",
+0,
+0,
+0,
+""
+],
+[
+"─",
+0,
+0,
+0,
+""
+]
+],
+[
+null,
+[
+"│",
+0,
+0,
+0,
+""
+],
+null,
+[
+"a",
+0,
+0,
+0,
+""
+],
+[
+"²",
+0,
+0,
+0,
+""
+],
+null,
+[
+"+",
+0,
+0,
+0,
+""
+],
+null,
+[
+"b",
+0,
+0,
+0,
+""
+],
+[
+"²",
+0,
+0,
+0,
+""
+],
+null
+],
+[
+null,
+[
+"│",
+0,
+0,
+0,
+""
+],
+[
+"─",
+0,
+0,
+0,
+""
+],
+[
+"─",
+0,
+0,
+0,
+""
+],
+[
+"─",
+0,
+0,
+0,
+""
+],
+[
+"─",
+0,
+0,
+0,
+""
+],
+[
+"─",
+0,
+0,
+0,
+""
+],
+[
+"─",
+0,
+0,
+0,
+""
+],
+[
+"─",
+0,
+0,
+0,
+""
+],
+[
+"─",
+0,
+0,
+0,
+""
+],
+[
+"─",
+0,
+0,
+0,
+""
+]
+],
+[
+[
+"╰",
+0,
+0,
+0,
+""
+],
+[
+"╯",
+0,
+0,
+0,
+""
+],
+null,
+null,
+null,
+null,
+[
+"c",
+0,
+0,
+0,
+""
+],
+null,
+null,
+null,
+null
+]
+]
+},
+"loose": {
+"text": " ╭─────────\n │ a² + b²\n │─────────\n╰╯    c"
+},
+"inline": "√((a² + b²)/c)"
+},
+{
+"src": "\\sqrt{\\frac{a}{b}}",
+"display": {
+"width": 5,
+"height": 4,
+"baseline": 2,
+"text": " ╭───\n │ a\n │───\n╰╯ b",
+"cells": [
+[
+null,
+[
+"╭",
+0,
+0,
+0,
+""
+],
+[
+"─",
+0,
+0,
+0,
+""
+],
+[
+"─",
+0,
+0,
+0,
+""
+],
+[
+"─",
+0,
+0,
+0,
+""
+]
+],
+[
+null,
+[
+"│",
+0,
+0,
+0,
+""
+],
+null,
+[
+"a",
+0,
+0,
+0,
+""
+],
+null
+],
+[
+null,
+[
+"│",
+0,
+0,
+0,
+""
+],
+[
+"─",
+0,
+0,
+0,
+""
+],
+[
+"─",
+0,
+0,
+0,
+""
+],
+[
+"─",
+0,
+0,
+0,
+""
+]
+],
+[
+[
+"╰",
+0,
+0,
+0,
+""
+],
+[
+"╯",
+0,
+0,
+0,
+""
+],
+null,
+[
+"b",
+0,
+0,
+0,
+""
+],
+null
+]
+]
+},
+"loose": {
+"text": " ╭───\n │ a\n │───\n╰╯ b"
+},
+"inline": "√(a/b)"
+},
+{
+"src": "\\sqrt{\\frac{n}{m}}",
+"display": {
+"width": 5,
+"height": 4,
+"baseline": 2,
+"text": " ╭───\n │ n\n │───\n╰╯ m",
+"cells": [
+[
+null,
+[
+"╭",
+0,
+0,
+0,
+""
+],
+[
+"─",
+0,
+0,
+0,
+""
+],
+[
+"─",
+0,
+0,
+0,
+""
+],
+[
+"─",
+0,
+0,
+0,
+""
+]
+],
+[
+null,
+[
+"│",
+0,
+0,
+0,
+""
+],
+null,
+[
+"n",
+0,
+0,
+0,
+""
+],
+null
+],
+[
+null,
+[
+"│",
+0,
+0,
+0,
+""
+],
+[
+"─",
+0,
+0,
+0,
+""
+],
+[
+"─",
+0,
+0,
+0,
+""
+],
+[
+"─",
+0,
+0,
+0,
+""
+]
+],
+[
+[
+"╰",
+0,
+0,
+0,
+""
+],
+[
+"╯",
+0,
+0,
+0,
+""
+],
+null,
+[
+"m",
+0,
+0,
+0,
+""
+],
+null
+]
+]
+},
+"loose": {
+"text": " ╭───\n │ n\n │───\n╰╯ m"
+},
+"inline": "√(n/m)"
+},
+{
+"src": "\\sqrt{\\sqrt{\\sqrt{x}}}",
+"display": {
+"width": 7,
+"height": 4,
+"baseline": 3,
+"text": " ╭─────\n │ ╭───\n │ │ ╭─\n╰╯╰╯╰╯x",
+"cells": [
+[
+null,
+[
+"╭",
+0,
+0,
+0,
+""
+],
+[
+"─",
+0,
+0,
+0,
+""
+],
+[
+"─",
+0,
+0,
+0,
+""
+],
+[
+"─",
+0,
+0,
+0,
+""
+],
+[
+"─",
+0,
+0,
+0,
+""
+],
+[
+"─",
+0,
+0,
+0,
+""
+]
+],
+[
+null,
+[
+"│",
+0,
+0,
+0,
+""
+],
+null,
+[
+"╭",
+0,
+0,
+0,
+""
+],
+[
+"─",
+0,
+0,
+0,
+""
+],
+[
+"─",
+0,
+0,
+0,
+""
+],
+[
+"─",
+0,
+0,
+0,
+""
+]
+],
+[
+null,
+[
+"│",
+0,
+0,
+0,
+""
+],
+null,
+[
+"│",
+0,
+0,
+0,
+""
+],
+null,
+[
+"╭",
+0,
+0,
+0,
+""
+],
+[
+"─",
+0,
+0,
+0,
+""
+]
+],
+[
+[
+"╰",
+0,
+0,
+0,
+""
+],
+[
+"╯",
+0,
+0,
+0,
+""
+],
+[
+"╰",
+0,
+0,
+0,
+""
+],
+[
+"╯",
+0,
+0,
+0,
+""
+],
+[
+"╰",
+0,
+0,
+0,
+""
+],
+[
+"╯",
+0,
+0,
+0,
+""
+],
+[
+"x",
+0,
+0,
+0,
+""
+]
+]
+]
+},
+"loose": {
+"text": " ╭─────\n │ ╭───\n │ │ ╭─\n╰╯╰╯╰╯x"
+},
+"inline": "√(√(√x))"
+},
+{
+"src": "\\sqrt{\\sqrt{x}+1}",
+"display": {
+"width": 8,
+"height": 3,
+"baseline": 2,
+"text": " ╭──────\n │ ╭─\n╰╯╰╯x +1",
+"cells": [
+[
+null,
+[
+"╭",
+0,
+0,
+0,
+""
+],
+[
+"─",
+0,
+0,
+0,
+""
+],
+[
+"─",
+0,
+0,
+0,
+""
+],
+[
+"─",
+0,
+0,
+0,
+""
+],
+[
+"─",
+0,
+0,
+0,
+""
+],
+[
+"─",
+0,
+0,
+0,
+""
+],
+[
+"─",
+0,
+0,
+0,
+""
+]
+],
+[
+null,
+[
+"│",
+0,
+0,
+0,
+""
+],
+null,
+[
+"╭",
+0,
+0,
+0,
+""
+],
+[
+"─",
+0,
+0,
+0,
+""
+],
+null,
+null,
+null
+],
+[
+[
+"╰",
+0,
+0,
+0,
+""
+],
+[
+"╯",
+0,
+0,
+0,
+""
+],
+[
+"╰",
+0,
+0,
+0,
+""
+],
+[
+"╯",
+0,
+0,
+0,
+""
+],
+[
+"x",
+0,
+0,
+0,
+""
+],
+null,
+[
+"+",
+0,
+0,
+0,
+""
+],
+[
+"1",
+0,
+0,
+0,
+""
+]
+]
+]
+},
+"loose": {
+"text": " ╭──────\n │ ╭─\n╰╯╰╯x +1"
+},
+"inline": "√(√x + 1)"
+},
+{
+"src": "\\sqrt{\\text{界}}",
+"display": {
+"width": 4,
+"height": 2,
+"baseline": 1,
+"text": " ╭──\n╰╯界",
+"cells": [
+[
+null,
+[
+"╭",
+0,
+0,
+0,
+""
+],
+[
+"─",
+0,
+0,
+0,
+""
+],
+[
+"─",
+0,
+0,
+0,
+""
+]
+],
+[
+[
+"╰",
+0,
+0,
+0,
+""
+],
+[
+"╯",
+0,
+0,
+0,
+""
+],
+[
+"界",
+0,
+0,
+0,
+""
+],
+null
+]
+]
+},
+"loose": {
+"text": " ╭──\n╰╯界"
+},
+"inline": "√界"
+},
+{
+"src": "\\sqrt{n}",
+"display": {
+"width": 3,
+"height": 2,
+"baseline": 1,
+"text": " ╭─\n╰╯n",
+"cells": [
+[
+null,
+[
+"╭",
+0,
+0,
+0,
+""
+],
+[
+"─",
+0,
+0,
+0,
+""
+]
+],
+[
+[
+"╰",
+0,
+0,
+0,
+""
+],
+[
+"╯",
+0,
+0,
+0,
+""
+],
+[
+"n",
+0,
+0,
+0,
+""
+]
+]
+]
+},
+"loose": {
+"text": " ╭─\n╰╯n"
+},
+"inline": "√n"
+},
+{
+"src": "\\sqrt{x^2+y^2}",
+"display": {
+"width": 9,
+"height": 2,
+"baseline": 1,
+"text": " ╭───────\n╰╯x² + y²",
+"cells": [
+[
+null,
+[
+"╭",
+0,
+0,
+0,
+""
+],
+[
+"─",
+0,
+0,
+0,
+""
+],
+[
+"─",
+0,
+0,
+0,
+""
+],
+[
+"─",
+0,
+0,
+0,
+""
+],
+[
+"─",
+0,
+0,
+0,
+""
+],
+[
+"─",
+0,
+0,
+0,
+""
+],
+[
+"─",
+0,
+0,
+0,
+""
+],
+[
+"─",
+0,
+0,
+0,
+""
+]
+],
+[
+[
+"╰",
+0,
+0,
+0,
+""
+],
+[
+"╯",
+0,
+0,
+0,
+""
+],
+[
+"x",
+0,
+0,
+0,
+""
+],
+[
+"²",
+0,
+0,
+0,
+""
+],
+null,
+[
+"+",
+0,
+0,
+0,
+""
+],
+null,
+[
+"y",
+0,
+0,
+0,
+""
+],
+[
+"²",
+0,
+0,
+0,
+""
+]
+]
+]
+},
+"loose": {
+"text": " ╭───────\n╰╯x² + y²"
+},
+"inline": "√(x² + y²)"
+},
+{
+"src": "\\sqrt{x}",
+"display": {
+"width": 3,
+"height": 2,
+"baseline": 1,
+"text": " ╭─\n╰╯x",
+"cells": [
+[
+null,
+[
+"╭",
+0,
+0,
+0,
+""
+],
+[
+"─",
+0,
+0,
+0,
+""
+]
+],
+[
+[
+"╰",
+0,
+0,
+0,
+""
+],
+[
+"╯",
+0,
+0,
+0,
+""
+],
+[
+"x",
+0,
+0,
+0,
+""
+]
+]
+]
+},
+"loose": {
+"text": " ╭─\n╰╯x"
+},
+"inline": "√x"
+},
+{
+"src": "\\sqrt{x}^2",
+"display": {
+"width": 4,
+"height": 3,
+"baseline": 2,
+"text": "   2\n ╭─\n╰╯x",
+"cells": [
+[
+null,
+null,
+null,
+[
+"2",
+0,
+0,
+0,
+""
+]
+],
+[
+null,
+[
+"╭",
+0,
+0,
+0,
+""
+],
+[
+"─",
+0,
+0,
+0,
+""
+],
+null
+],
+[
+[
+"╰",
+0,
+0,
+0,
+""
+],
+[
+"╯",
+0,
+0,
+0,
+""
+],
+[
+"x",
+0,
+0,
+0,
+""
+],
+null
+]
+]
+},
+"loose": {
+"text": "   2\n ╭─\n╰╯x"
+},
+"inline": "√x²"
+},
+{
+"src": "\\sqsubset \\sqsupseteq",
+"display": {
+"width": 3,
+"height": 1,
+"baseline": 0,
+"text": "⊏ ⊒",
+"cells": [
+[
+[
+"⊏",
+0,
+0,
+0,
+""
+],
+null,
+[
+"⊒",
+0,
+0,
+0,
+""
+]
+]
+]
+},
+"loose": {
+"text": "⊏ ⊒"
+},
+"inline": "⊏ ⊒"
+},
+{
+"src": "\\square \\triangle \\lozenge",
+"display": {
+"width": 3,
+"height": 1,
+"baseline": 0,
+"text": "□△◊",
+"cells": [
+[
+[
+"□",
+0,
+0,
+0,
+""
+],
+[
+"△",
+0,
+0,
+0,
+""
+],
+[
+"◊",
+0,
+0,
+0,
+""
+]
+]
+]
+},
+"loose": {
+"text": "□△◊"
+},
+"inline": "□△◊"
+},
+{
+"src": "\\stackrel{?}{=}",
+"display": {
+"width": 1,
+"height": 2,
+"baseline": 1,
+"text": "?\n=",
+"cells": [
+[
+[
+"?",
+0,
+0,
+0,
+""
+]
+],
+[
+[
+"=",
+0,
+0,
+0,
+""
+]
+]
+]
+},
+"loose": {
+"text": "?\n="
+},
+"inline": "=^?"
+},
+{
+"src": "\\sum",
+"display": {
+"width": 1,
+"height": 1,
+"baseline": 0,
+"text": "∑",
+"cells": [
+[
+[
+"∑",
+0,
+0,
+0,
+""
+]
+]
+]
+},
+"loose": {
+"text": "∑"
+},
+"inline": "∑"
+},
+{
+"src": "\\sum\\nolimits_{i=1}",
+"display": {
+"width": 4,
+"height": 1,
+"baseline": 0,
+"text": "∑ᵢ₌₁",
+"cells": [
+[
+[
+"∑",
+0,
+0,
+0,
+""
+],
+[
+"ᵢ",
+0,
+0,
+0,
+""
+],
+[
+"₌",
+0,
+0,
+0,
+""
+],
+[
+"₁",
+0,
+0,
+0,
+""
+]
+]
+]
+},
+"loose": {
+"text": "∑ᵢ₌₁"
+},
+"inline": "∑ᵢ₌₁"
+},
+{
+"src": "\\sum\\nolimits_{i} x",
+"display": {
+"width": 4,
+"height": 1,
+"baseline": 0,
+"text": "∑ᵢ x",
+"cells": [
+[
+[
+"∑",
+0,
+0,
+0,
+""
+],
+[
+"ᵢ",
+0,
+0,
+0,
+""
+],
+null,
+[
+"x",
+0,
+0,
+0,
+""
+]
+]
+]
+},
+"loose": {
+"text": "∑ᵢ x"
+},
+"inline": "∑ᵢ x"
+},
+{
+"src": "\\sum^n",
+"display": {
+"width": 1,
+"height": 2,
+"baseline": 1,
+"text": "n\n∑",
+"cells": [
+[
+[
+"n",
+0,
+0,
+0,
+""
+]
+],
+[
+[
+"∑",
+0,
+0,
+0,
+""
+]
+]
+]
+},
+"loose": {
+"text": "n\n∑"
+},
+"inline": "∑ⁿ"
+},
+{
+"src": "\\sum_1^n",
+"display": {
+"width": 1,
+"height": 3,
+"baseline": 1,
+"text": "n\n∑\n1",
+"cells": [
+[
+[
+"n",
+0,
+0,
+0,
+""
+]
+],
+[
+[
+"∑",
+0,
+0,
+0,
+""
+]
+],
+[
+[
+"1",
+0,
+0,
+0,
+""
+]
+]
+]
+},
+"loose": {
+"text": "n\n∑\n1"
+},
+"inline": "∑ⁿ₁"
+},
+{
+"src": "\\sum_i",
+"display": {
+"width": 1,
+"height": 2,
+"baseline": 0,
+"text": "∑\ni",
+"cells": [
+[
+[
+"∑",
+0,
+0,
+0,
+""
+]
+],
+[
+[
+"i",
+0,
+0,
+0,
+""
+]
+]
+]
+},
+"loose": {
+"text": "∑\ni"
+},
+"inline": "∑ᵢ"
+},
+{
+"src": "\\sum_{i=1}^{n} i^2",
+"display": {
+"width": 8,
+"height": 3,
+"baseline": 1,
+"text": "  n\n  ∑   i²\ni = 1",
+"cells": [
+[
+null,
+null,
+[
+"n",
+0,
+0,
+0,
+""
+],
+null,
+null,
+null,
+null,
+null
+],
+[
+null,
+null,
+[
+"∑",
+0,
+0,
+0,
+""
+],
+null,
+null,
+null,
+[
+"i",
+0,
+0,
+0,
+""
+],
+[
+"²",
+0,
+0,
+0,
+""
+]
+],
+[
+[
+"i",
+0,
+0,
+0,
+""
+],
+null,
+[
+"=",
+0,
+0,
+0,
+""
+],
+null,
+[
+"1",
+0,
+0,
+0,
+""
+],
+null,
+null,
+null
+]
+]
+},
+"loose": {
+"text": "  n\n  ∑   i²\ni = 1"
+},
+"inline": "∑ⁿᵢ₌₁ i²"
+},
+{
+"src": "\\sum_{i=1}^{n}\\sum_{j=1}^{m} a_{ij}",
+"display": {
+"width": 15,
+"height": 3,
+"baseline": 1,
+"text": "  n     m\n  ∑     ∑   aᵢⱼ\ni = 1 j = 1",
+"cells": [
+[
+null,
+null,
+[
+"n",
+0,
+0,
+0,
+""
+],
+null,
+null,
+null,
+null,
+null,
+[
+"m",
+0,
+0,
+0,
+""
+],
+null,
+null,
+null,
+null,
+null,
+null
+],
+[
+null,
+null,
+[
+"∑",
+0,
+0,
+0,
+""
+],
+null,
+null,
+null,
+null,
+null,
+[
+"∑",
+0,
+0,
+0,
+""
+],
+null,
+null,
+null,
+[
+"a",
+0,
+0,
+0,
+""
+],
+[
+"ᵢ",
+0,
+0,
+0,
+""
+],
+[
+"ⱼ",
+0,
+0,
+0,
+""
+]
+],
+[
+[
+"i",
+0,
+0,
+0,
+""
+],
+null,
+[
+"=",
+0,
+0,
+0,
+""
+],
+null,
+[
+"1",
+0,
+0,
+0,
+""
+],
+null,
+[
+"j",
+0,
+0,
+0,
+""
+],
+null,
+[
+"=",
+0,
+0,
+0,
+""
+],
+null,
+[
+"1",
+0,
+0,
+0,
+""
+],
+null,
+null,
+null,
+null
+]
+]
+},
+"loose": {
+"text": "  n     m\n  ∑     ∑   aᵢⱼ\ni = 1 j = 1"
+},
+"inline": "∑ⁿᵢ₌₁ ∑ᵐⱼ₌₁ aᵢⱼ"
+},
+{
+"src": "\\sum_{k=0}^{\\infty} \\frac{x^k}{k!}",
+"display": {
+"width": 10,
+"height": 4,
+"baseline": 2,
+"text": "        k\n  ∞    x\n  ∑   ────\nk = 0  k!",
+"cells": [
+[
+null,
+null,
+null,
+null,
+null,
+null,
+null,
+null,
+[
+"k",
+0,
+0,
+0,
+""
+],
+null
+],
+[
+null,
+null,
+[
+"∞",
+0,
+0,
+0,
+""
+],
+null,
+null,
+null,
+null,
+[
+"x",
+0,
+0,
+0,
+""
+],
+null,
+null
+],
+[
+null,
+null,
+[
+"∑",
+0,
+0,
+0,
+""
+],
+null,
+null,
+null,
+[
+"─",
+0,
+0,
+0,
+""
+],
+[
+"─",
+0,
+0,
+0,
+""
+],
+[
+"─",
+0,
+0,
+0,
+""
+],
+[
+"─",
+0,
+0,
+0,
+""
+]
+],
+[
+[
+"k",
+0,
+0,
+0,
+""
+],
+null,
+[
+"=",
+0,
+0,
+0,
+""
+],
+null,
+[
+"0",
+0,
+0,
+0,
+""
+],
+null,
+null,
+[
+"k",
+0,
+0,
+0,
+""
+],
+[
+"!",
+0,
+0,
+0,
+""
+],
+null
+]
+]
+},
+"loose": {
+"text": "        k\n  ∞    x\n  ∑   ────\nk = 0  k!"
+},
+"inline": "∑_(k = 0)^∞xᵏ/(k!)"
+},
+{
+"src": "\\swarrow \\nwarrow",
+"display": {
+"width": 3,
+"height": 1,
+"baseline": 0,
+"text": "↙ ↖",
+"cells": [
+[
+[
+"↙",
+0,
+0,
+0,
+""
+],
+null,
+[
+"↖",
+0,
+0,
+0,
+""
+]
+]
+]
+},
+"loose": {
+"text": "↙ ↖"
+},
+"inline": "↙ ↖"
+},
+{
+"src": "\\tanh x",
+"display": {
+"width": 6,
+"height": 1,
+"baseline": 0,
+"text": "tanh x",
+"cells": [
+[
+[
+"t",
+0,
+0,
+0,
+""
+],
+[
+"a",
+0,
+0,
+0,
+""
+],
+[
+"n",
+0,
+0,
+0,
+""
+],
+[
+"h",
+0,
+0,
+0,
+""
+],
+null,
+[
+"x",
+0,
+0,
+0,
+""
+]
+]
+]
+},
+"loose": {
+"text": "tanh x"
+},
+"inline": "tanh x"
+},
+{
+"src": "\\textbf{bold}",
+"display": {
+"error": "parse"
+},
+"loose": {
+"text": "\\textbfbold"
+},
+"inline": null
+},
+{
+"src": "\\textcolor{red}{x}+\\color{blue}y",
+"display": {
+"width": 5,
+"height": 1,
+"baseline": 0,
+"text": "x + y",
+"cells": [
+[
+[
+"x",
+0,
+0,
+0,
+"red"
+],
+null,
+[
+"+",
+0,
+0,
+0,
+""
+],
+null,
+[
+"y",
+0,
+0,
+0,
+"blue"
+]
+]
+]
+},
+"loose": {
+"text": "x + y"
+},
+"inline": "x + y"
+},
+{
+"src": "\\textrm{ if }",
+"display": {
+"width": 4,
+"height": 1,
+"baseline": 0,
+"text": " if",
+"cells": [
+[
+[
+" ",
+0,
+0,
+0,
+""
+],
+[
+"i",
+0,
+0,
+0,
+""
+],
+[
+"f",
+0,
+0,
+0,
+""
+],
+[
+" ",
+0,
+0,
+0,
+""
+]
+]
+]
+},
+"loose": {
+"text": " if"
+},
+"inline": " if"
+},
+{
+"src": "\\textrm{ab}\\mathrm{cd}",
+"display": {
+"width": 4,
+"height": 1,
+"baseline": 0,
+"text": "abcd",
+"cells": [
+[
+[
+"a",
+0,
+0,
+0,
+""
+],
+[
+"b",
+0,
+0,
+0,
+""
+],
+[
+"c",
+0,
+0,
+0,
+""
+],
+[
+"d",
+0,
+0,
+0,
+""
+]
+]
+]
+},
+"loose": {
+"text": "abcd"
+},
+"inline": "abcd"
+},
+{
+"src": "\\textrm{if }x",
+"display": {
+"width": 4,
+"height": 1,
+"baseline": 0,
+"text": "if x",
+"cells": [
+[
+[
+"i",
+0,
+0,
+0,
+""
+],
+[
+"f",
+0,
+0,
+0,
+""
+],
+[
+" ",
+0,
+0,
+0,
+""
+],
+[
+"x",
+0,
+0,
+0,
+""
+]
+]
+]
+},
+"loose": {
+"text": "if x"
+},
+"inline": "if x"
+},
+{
+"src": "\\text{a\\textit{b}c}",
+"display": {
+"width": 12,
+"height": 1,
+"baseline": 0,
+"text": "a\\textit{b}c",
+"cells": [
+[
+[
+"a",
+0,
+0,
+0,
+""
+],
+[
+"\\",
+0,
+0,
+0,
+""
+],
+[
+"t",
+0,
+0,
+0,
+""
+],
+[
+"e",
+0,
+0,
+0,
+""
+],
+[
+"x",
+0,
+0,
+0,
+""
+],
+[
+"t",
+0,
+0,
+0,
+""
+],
+[
+"i",
+0,
+0,
+0,
+""
+],
+[
+"t",
+0,
+0,
+0,
+""
+],
+[
+"{",
+0,
+0,
+0,
+""
+],
+[
+"b",
+0,
+0,
+0,
+""
+],
+[
+"}",
+0,
+0,
+0,
+""
+],
+[
+"c",
+0,
+0,
+0,
+""
+]
+]
+]
+},
+"loose": {
+"text": "a\\textit{b}c"
+},
+"inline": "a\\textit{b}c"
+},
+{
+"src": "\\text{a\\{b\\}c\\%d\\textbackslash e\\,f\\!g~h}",
+"display": {
+"width": 15,
+"height": 1,
+"baseline": 0,
+"text": "a{b}c%d\\ e fg h",
+"cells": [
+[
+[
+"a",
+0,
+0,
+0,
+""
+],
+[
+"{",
+0,
+0,
+0,
+""
+],
+[
+"b",
+0,
+0,
+0,
+""
+],
+[
+"}",
+0,
+0,
+0,
+""
+],
+[
+"c",
+0,
+0,
+0,
+""
+],
+[
+"%",
+0,
+0,
+0,
+""
+],
+[
+"d",
+0,
+0,
+0,
+""
+],
+[
+"\\",
+0,
+0,
+0,
+""
+],
+[
+" ",
+0,
+0,
+0,
+""
+],
+[
+"e",
+0,
+0,
+0,
+""
+],
+[
+" ",
+0,
+0,
+0,
+""
+],
+[
+"f",
+0,
+0,
+0,
+""
+],
+[
+"g",
+0,
+0,
+0,
+""
+],
+[
+" ",
+0,
+0,
+0,
+""
+],
+[
+"h",
+0,
+0,
+0,
+""
+]
+]
+]
+},
+"loose": {
+"text": "a{b}c%d\\ e fg h"
+},
+"inline": "a{b}c%d\\ e fg h"
+},
+{
+"src": "\\text{if } x > 0",
+"display": {
+"width": 8,
+"height": 1,
+"baseline": 0,
+"text": "if x > 0",
+"cells": [
+[
+[
+"i",
+0,
+0,
+0,
+""
+],
+[
+"f",
+0,
+0,
+0,
+""
+],
+[
+" ",
+0,
+0,
+0,
+""
+],
+[
+"x",
+0,
+0,
+0,
+""
+],
+null,
+[
+">",
+0,
+0,
+0,
+""
+],
+null,
+[
+"0",
+0,
+0,
+0,
+""
+]
+]
+]
+},
+"loose": {
+"text": "if x > 0"
+},
+"inline": "if x > 0"
+},
+{
+"src": "\\text{left \\{ only}",
+"display": {
+"width": 11,
+"height": 1,
+"baseline": 0,
+"text": "left { only",
+"cells": [
+[
+[
+"l",
+0,
+0,
+0,
+""
+],
+[
+"e",
+0,
+0,
+0,
+""
+],
+[
+"f",
+0,
+0,
+0,
+""
+],
+[
+"t",
+0,
+0,
+0,
+""
+],
+[
+" ",
+0,
+0,
+0,
+""
+],
+[
+"{",
+0,
+0,
+0,
+""
+],
+[
+" ",
+0,
+0,
+0,
+""
+],
+[
+"o",
+0,
+0,
+0,
+""
+],
+[
+"n",
+0,
+0,
+0,
+""
+],
+[
+"l",
+0,
+0,
+0,
+""
+],
+[
+"y",
+0,
+0,
+0,
+""
+]
+]
+]
+},
+"loose": {
+"text": "left { only"
+},
+"inline": "left { only"
+},
+{
+"src": "\\text{right \\} only}",
+"display": {
+"width": 12,
+"height": 1,
+"baseline": 0,
+"text": "right } only",
+"cells": [
+[
+[
+"r",
+0,
+0,
+0,
+""
+],
+[
+"i",
+0,
+0,
+0,
+""
+],
+[
+"g",
+0,
+0,
+0,
+""
+],
+[
+"h",
+0,
+0,
+0,
+""
+],
+[
+"t",
+0,
+0,
+0,
+""
+],
+[
+" ",
+0,
+0,
+0,
+""
+],
+[
+"}",
+0,
+0,
+0,
+""
+],
+[
+" ",
+0,
+0,
+0,
+""
+],
+[
+"o",
+0,
+0,
+0,
+""
+],
+[
+"n",
+0,
+0,
+0,
+""
+],
+[
+"l",
+0,
+0,
+0,
+""
+],
+[
+"y",
+0,
+0,
+0,
+""
+]
+]
+]
+},
+"loose": {
+"text": "right } only"
+},
+"inline": "right } only"
+},
+{
+"src": "\\text{unclosed",
+"display": {
+"error": "parse"
+},
+"loose": {
+"error": "parse"
+},
+"inline": null
+},
+{
+"src": "\\text{中文}+x",
+"display": {
+"width": 8,
+"height": 1,
+"baseline": 0,
+"text": "中文 + x",
+"cells": [
+[
+[
+"中",
+0,
+0,
+0,
+""
+],
+null,
+[
+"文",
+0,
+0,
+0,
+""
+],
+null,
+null,
+[
+"+",
+0,
+0,
+0,
+""
+],
+null,
+[
+"x",
+0,
+0,
+0,
+""
+]
+]
+]
+},
+"loose": {
+"text": "中文 + x"
+},
+"inline": "中文 + x"
+},
+{
+"src": "\\text{日本}^2",
+"display": {
+"width": 5,
+"height": 1,
+"baseline": 0,
+"text": "日本²",
+"cells": [
+[
+[
+"日",
+0,
+0,
+0,
+""
+],
+null,
+[
+"本",
+0,
+0,
+0,
+""
+],
+null,
+[
+"²",
+0,
+0,
+0,
+""
+]
+]
+]
+},
+"loose": {
+"text": "日本²"
+},
+"inline": "日本²"
+},
+{
+"src": "\\text{次}",
+"display": {
+"width": 2,
+"height": 1,
+"baseline": 0,
+"text": "次",
+"cells": [
+[
+[
+"次",
+0,
+0,
+0,
+""
+],
+null
+]
+]
+},
+"loose": {
+"text": "次"
+},
+"inline": "次"
+},
+{
+"src": "\\text{界}",
+"display": {
+"width": 2,
+"height": 1,
+"baseline": 0,
+"text": "界",
+"cells": [
+[
+[
+"界",
+0,
+0,
+0,
+""
+],
+null
+]
+]
+},
+"loose": {
+"text": "界"
+},
+"inline": "界"
+},
+{
+"src": "\\thinspace \\enspace",
+"display": {
+"width": 1,
+"height": 1,
+"baseline": 0,
+"text": "",
+"cells": [
+[
+null
+]
+]
+},
+"loose": {
+"text": ""
+},
+"inline": ""
+},
+{
+"src": "\\top \\bot",
+"display": {
+"width": 2,
+"height": 1,
+"baseline": 0,
+"text": "⊤⊥",
+"cells": [
+[
+[
+"⊤",
+0,
+0,
+0,
+""
+],
+[
+"⊥",
+0,
+0,
+0,
+""
+]
+]
+]
+},
+"loose": {
+"text": "⊤⊥"
+},
+"inline": "⊤⊥"
+},
+{
+"src": "\\triangleleft \\triangleright",
+"display": {
+"width": 2,
+"height": 1,
+"baseline": 0,
+"text": "◁▷",
+"cells": [
+[
+[
+"◁",
+0,
+0,
+0,
+""
+],
+[
+"▷",
+0,
+0,
+0,
+""
+]
+]
+]
+},
+"loose": {
+"text": "◁▷"
+},
+"inline": "◁▷"
+},
+{
+"src": "\\underbrace{a+b+c}_{n}",
+"display": {
+"width": 9,
+"height": 3,
+"baseline": 0,
+"text": "a + b + c\n╰───┬───╯\n    n",
+"cells": [
+[
+[
+"a",
+0,
+0,
+0,
+""
+],
+null,
+[
+"+",
+0,
+0,
+0,
+""
+],
+null,
+[
+"b",
+0,
+0,
+0,
+""
+],
+null,
+[
+"+",
+0,
+0,
+0,
+""
+],
+null,
+[
+"c",
+0,
+0,
+0,
+""
+]
+],
+[
+[
+"╰",
+0,
+0,
+0,
+""
+],
+[
+"─",
+0,
+0,
+0,
+""
+],
+[
+"─",
+0,
+0,
+0,
+""
+],
+[
+"─",
+0,
+0,
+0,
+""
+],
+[
+"┬",
+0,
+0,
+0,
+""
+],
+[
+"─",
+0,
+0,
+0,
+""
+],
+[
+"─",
+0,
+0,
+0,
+""
+],
+[
+"─",
+0,
+0,
+0,
+""
+],
+[
+"╯",
+0,
+0,
+0,
+""
+]
+],
+[
+null,
+null,
+null,
+null,
+[
+"n",
+0,
+0,
+0,
+""
+],
+null,
+null,
+null,
+null
+]
+]
+},
+"loose": {
+"text": "a + b + c\n╰───┬───╯\n    n"
+},
+"inline": "a + b + cₙ"
+},
+{
+"src": "\\underbrace{abcd}",
+"display": {
+"width": 4,
+"height": 2,
+"baseline": 0,
+"text": "abcd\n╰┬─╯",
+"cells": [
+[
+[
+"a",
+0,
+0,
+0,
+""
+],
+[
+"b",
+0,
+0,
+0,
+""
+],
+[
+"c",
+0,
+0,
+0,
+""
+],
+[
+"d",
+0,
+0,
+0,
+""
+]
+],
+[
+[
+"╰",
+0,
+0,
+0,
+""
+],
+[
+"┬",
+0,
+0,
+0,
+""
+],
+[
+"─",
+0,
+0,
+0,
+""
+],
+[
+"╯",
+0,
+0,
+0,
+""
+]
+]
+]
+},
+"loose": {
+"text": "abcd\n╰┬─╯"
+},
+"inline": "abcd"
+},
+{
+"src": "\\underbrace{abcd}_{n}",
+"display": {
+"width": 4,
+"height": 3,
+"baseline": 0,
+"text": "abcd\n╰┬─╯\n n",
+"cells": [
+[
+[
+"a",
+0,
+0,
+0,
+""
+],
+[
+"b",
+0,
+0,
+0,
+""
+],
+[
+"c",
+0,
+0,
+0,
+""
+],
+[
+"d",
+0,
+0,
+0,
+""
+]
+],
+[
+[
+"╰",
+0,
+0,
+0,
+""
+],
+[
+"┬",
+0,
+0,
+0,
+""
+],
+[
+"─",
+0,
+0,
+0,
+""
+],
+[
+"╯",
+0,
+0,
+0,
+""
+]
+],
+[
+null,
+[
+"n",
+0,
+0,
+0,
+""
+],
+null,
+null
+]
+]
+},
+"loose": {
+"text": "abcd\n╰┬─╯\n n"
+},
+"inline": "abcdₙ"
+},
+{
+"src": "\\underbrace{x+y}_{\\text{sum}}",
+"display": {
+"width": 5,
+"height": 3,
+"baseline": 0,
+"text": "x + y\n╰─┬─╯\n sum",
+"cells": [
+[
+[
+"x",
+0,
+0,
+0,
+""
+],
+null,
+[
+"+",
+0,
+0,
+0,
+""
+],
+null,
+[
+"y",
+0,
+0,
+0,
+""
+]
+],
+[
+[
+"╰",
+0,
+0,
+0,
+""
+],
+[
+"─",
+0,
+0,
+0,
+""
+],
+[
+"┬",
+0,
+0,
+0,
+""
+],
+[
+"─",
+0,
+0,
+0,
+""
+],
+[
+"╯",
+0,
+0,
+0,
+""
+]
+],
+[
+null,
+[
+"s",
+0,
+0,
+0,
+""
+],
+[
+"u",
+0,
+0,
+0,
+""
+],
+[
+"m",
+0,
+0,
+0,
+""
+],
+null
+]
+]
+},
+"loose": {
+"text": "x + y\n╰─┬─╯\n sum"
+},
+"inline": "x + yₛᵤₘ"
+},
+{
+"src": "\\underbrace{x}_{k}",
+"display": {
+"width": 3,
+"height": 3,
+"baseline": 0,
+"text": " x\n╰┬╯\n k",
+"cells": [
+[
+null,
+[
+"x",
+0,
+0,
+0,
+""
+],
+null
+],
+[
+[
+"╰",
+0,
+0,
+0,
+""
+],
+[
+"┬",
+0,
+0,
+0,
+""
+],
+[
+"╯",
+0,
+0,
+0,
+""
+]
+],
+[
+null,
+[
+"k",
+0,
+0,
+0,
+""
+],
+null
+]
+]
+},
+"loose": {
+"text": " x\n╰┬╯\n k"
+},
+"inline": "xₖ"
+},
+{
+"src": "\\underset{x}{\\arg\\min}",
+"display": {
+"width": 7,
+"height": 2,
+"baseline": 0,
+"text": "arg min\n   x",
+"cells": [
+[
+[
+"a",
+0,
+0,
+0,
+""
+],
+[
+"r",
+0,
+0,
+0,
+""
+],
+[
+"g",
+0,
+0,
+0,
+""
+],
+null,
+[
+"m",
+0,
+0,
+0,
+""
+],
+[
+"i",
+0,
+0,
+0,
+""
+],
+[
+"n",
+0,
+0,
+0,
+""
+]
+],
+[
+null,
+null,
+null,
+[
+"x",
+0,
+0,
+0,
+""
+],
+null,
+null,
+null
+]
+]
+},
+"loose": {
+"text": "arg min\n   x"
+},
+"inline": "arg minₓ"
+},
+{
+"src": "\\unknown",
+"display": {
+"error": "parse"
+},
+"loose": {
+"text": "\\unknown"
+},
+"inline": null
+},
+{
+"src": "\\unsupported{x}",
+"display": {
+"error": "parse"
+},
+"loose": {
+"text": "\\unsupportedx"
+},
+"inline": null
+},
+{
+"src": "\\uparrow\\downarrow\\nearrow\\searrow",
+"display": {
+"width": 7,
+"height": 1,
+"baseline": 0,
+"text": "↑ ↓ ↗ ↘",
+"cells": [
+[
+[
+"↑",
+0,
+0,
+0,
+""
+],
+null,
+[
+"↓",
+0,
+0,
+0,
+""
+],
+null,
+[
+"↗",
+0,
+0,
+0,
+""
+],
+null,
+[
+"↘",
+0,
+0,
+0,
+""
+]
+]
+]
+},
+"loose": {
+"text": "↑ ↓ ↗ ↘"
+},
+"inline": "↑ ↓ ↗ ↘"
+},
+{
+"src": "\\vec{AB}",
+"display": {
+"width": 2,
+"height": 2,
+"baseline": 1,
+"text": "→\nAB",
+"cells": [
+[
+[
+"→",
+0,
+0,
+0,
+""
+],
+null
+],
+[
+[
+"A",
+0,
+0,
+0,
+""
+],
+[
+"B",
+0,
+0,
+0,
+""
+]
+]
+]
+},
+"loose": {
+"text": "→\nAB"
+},
+"inline": "A⃗B⃗"
+},
+{
+"src": "\\vert x \\vert \\Vert y \\Vert",
+"display": {
+"width": 6,
+"height": 1,
+"baseline": 0,
+"text": "│x│║y║",
+"cells": [
+[
+[
+"│",
+0,
+0,
+0,
+""
+],
+[
+"x",
+0,
+0,
+0,
+""
+],
+[
+"│",
+0,
+0,
+0,
+""
+],
+[
+"║",
+0,
+0,
+0,
+""
+],
+[
+"y",
+0,
+0,
+0,
+""
+],
+[
+"║",
+0,
+0,
+0,
+""
+]
+]
+]
+},
+"loose": {
+"text": "│x│║y║"
+},
+"inline": "│x│║y║"
+},
+{
+"src": "\\widehat{abc}\\overline{xyz}\\underline{uvw}\\widetilde{pq}",
+"display": {
+"width": 11,
+"height": 3,
+"baseline": 1,
+"text": " ⌢ ───   ~\nabcxyzuvwpq\n      ───",
+"cells": [
+[
+null,
+[
+"⌢",
+0,
+0,
+0,
+""
+],
+null,
+[
+"─",
+0,
+0,
+0,
+""
+],
+[
+"─",
+0,
+0,
+0,
+""
+],
+[
+"─",
+0,
+0,
+0,
+""
+],
+null,
+null,
+null,
+[
+"~",
+0,
+0,
+0,
+""
+],
+null
+],
+[
+[
+"a",
+0,
+0,
+0,
+""
+],
+[
+"b",
+0,
+0,
+0,
+""
+],
+[
+"c",
+0,
+0,
+0,
+""
+],
+[
+"x",
+0,
+0,
+0,
+""
+],
+[
+"y",
+0,
+0,
+0,
+""
+],
+[
+"z",
+0,
+0,
+0,
+""
+],
+[
+"u",
+0,
+0,
+0,
+""
+],
+[
+"v",
+0,
+0,
+0,
+""
+],
+[
+"w",
+0,
+0,
+0,
+""
+],
+[
+"p",
+0,
+0,
+0,
+""
+],
+[
+"q",
+0,
+0,
+0,
+""
+]
+],
+[
+null,
+null,
+null,
+null,
+null,
+null,
+[
+"─",
+0,
+0,
+0,
+""
+],
+[
+"─",
+0,
+0,
+0,
+""
+],
+[
+"─",
+0,
+0,
+0,
+""
+],
+null,
+null
+]
+]
+},
+"loose": {
+"text": " ⌢ ───   ~\nabcxyzuvwpq\n      ───"
+},
+"inline": "âb̂ĉx̅y̅z̅u̲v̲w̲p̃q̃"
+},
+{
+"src": "\\wr",
+"display": {
+"width": 1,
+"height": 1,
+"baseline": 0,
+"text": "≀",
+"cells": [
+[
+[
+"≀",
+0,
+0,
+0,
+""
+]
+]
+]
+},
+"loose": {
+"text": "≀"
+},
+"inline": "≀"
+},
+{
+"src": "\\{",
+"display": {
+"width": 1,
+"height": 1,
+"baseline": 0,
+"text": "{",
+"cells": [
+[
+[
+"{",
+0,
+0,
+0,
+""
+]
+]
+]
+},
+"loose": {
+"text": "{"
+},
+"inline": "{"
+},
+{
+"src": "\\{1, 2, 3\\}",
+"display": {
+"width": 7,
+"height": 1,
+"baseline": 0,
+"text": "{1,2,3}",
+"cells": [
+[
+[
+"{",
+0,
+0,
+0,
+""
+],
+[
+"1",
+0,
+0,
+0,
+""
+],
+[
+",",
+0,
+0,
+0,
+""
+],
+[
+"2",
+0,
+0,
+0,
+""
+],
+[
+",",
+0,
+0,
+0,
+""
+],
+[
+"3",
+0,
+0,
+0,
+""
+],
+[
+"}",
+0,
+0,
+0,
+""
+]
+]
+]
+},
+"loose": {
+"text": "{1,2,3}"
+},
+"inline": "{1,2,3}"
+},
+{
+"src": "\\{x\\}^c",
+"display": {
+"width": 4,
+"height": 2,
+"baseline": 1,
+"text": "   c\n{x}",
+"cells": [
+[
+null,
+null,
+null,
+[
+"c",
+0,
+0,
+0,
+""
+]
+],
+[
+[
+"{",
+0,
+0,
+0,
+""
+],
+[
+"x",
+0,
+0,
+0,
+""
+],
+[
+"}",
+0,
+0,
+0,
+""
+],
+null
+]
+]
+},
+"loose": {
+"text": "   c\n{x}"
+},
+"inline": "{x}ᶜ"
+},
+{
+"src": "\\|v\\|",
+"display": {
+"width": 3,
+"height": 1,
+"baseline": 0,
+"text": "║v║",
+"cells": [
+[
+[
+"║",
+0,
+0,
+0,
+""
+],
+[
+"v",
+0,
+0,
+0,
+""
+],
+[
+"║",
+0,
+0,
+0,
+""
+]
+]
+]
+},
+"loose": {
+"text": "║v║"
+},
+"inline": "║v║"
+},
+{
+"src": "\\|x\\|_2 = \\sqrt{\\sum_i x_i^2}",
+"display": {
+"width": 14,
+"height": 3,
+"baseline": 1,
+"text": "        ╭─────\n║x║₂ =  │∑ x²ᵢ\n       ╰╯i",
+"cells": [
+[
+null,
+null,
+null,
+null,
+null,
+null,
+null,
+null,
+[
+"╭",
+0,
+0,
+0,
+""
+],
+[
+"─",
+0,
+0,
+0,
+""
+],
+[
+"─",
+0,
+0,
+0,
+""
+],
+[
+"─",
+0,
+0,
+0,
+""
+],
+[
+"─",
+0,
+0,
+0,
+""
+],
+[
+"─",
+0,
+0,
+0,
+""
+]
+],
+[
+[
+"║",
+0,
+0,
+0,
+""
+],
+[
+"x",
+0,
+0,
+0,
+""
+],
+[
+"║",
+0,
+0,
+0,
+""
+],
+[
+"₂",
+0,
+0,
+0,
+""
+],
+null,
+[
+"=",
+0,
+0,
+0,
+""
+],
+null,
+null,
+[
+"│",
+0,
+0,
+0,
+""
+],
+[
+"∑",
+0,
+0,
+0,
+""
+],
+null,
+[
+"x",
+0,
+0,
+0,
+""
+],
+[
+"²",
+0,
+0,
+0,
+""
+],
+[
+"ᵢ",
+0,
+0,
+0,
+""
+]
+],
+[
+null,
+null,
+null,
+null,
+null,
+null,
+null,
+[
+"╰",
+0,
+0,
+0,
+""
+],
+[
+"╯",
+0,
+0,
+0,
+""
+],
+[
+"i",
+0,
+0,
+0,
+""
+],
+null,
+null,
+null,
+null
+]
+]
+},
+"loose": {
+"text": "        ╭─────\n║x║₂ =  │∑ x²ᵢ\n       ╰╯i"
+},
+"inline": "║x║₂ = √(∑ᵢ x²ᵢ)"
+},
+{
+"src": "^2",
+"display": {
+"width": 1,
+"height": 1,
+"baseline": 0,
+"text": "²",
+"cells": [
+[
+[
+"²",
+0,
+0,
+0,
+""
+]
+]
+]
+},
+"loose": {
+"text": "²"
+},
+"inline": "²"
+},
+{
+"src": "_x",
+"display": {
+"width": 1,
+"height": 1,
+"baseline": 0,
+"text": "ₓ",
+"cells": [
+[
+[
+"ₓ",
+0,
+0,
+0,
+""
+]
+]
+]
+},
+"loose": {
+"text": "ₓ"
+},
+"inline": "ₓ"
+},
+{
+"src": "a = -b",
+"display": {
+"width": 6,
+"height": 1,
+"baseline": 0,
+"text": "a = -b",
+"cells": [
+[
+[
+"a",
+0,
+0,
+0,
+""
+],
+null,
+[
+"=",
+0,
+0,
+0,
+""
+],
+null,
+[
+"-",
+0,
+0,
+0,
+""
+],
+[
+"b",
+0,
+0,
+0,
+""
+]
+]
+]
+},
+"loose": {
+"text": "a = -b"
+},
+"inline": "a = -b"
+},
+{
+"src": "a \\% b \\# c \\$ d \\& e \\_ f",
+"display": {
+"width": 11,
+"height": 1,
+"baseline": 0,
+"text": "a%b#c$d&e_f",
+"cells": [
+[
+[
+"a",
+0,
+0,
+0,
+""
+],
+[
+"%",
+0,
+0,
+0,
+""
+],
+[
+"b",
+0,
+0,
+0,
+""
+],
+[
+"#",
+0,
+0,
+0,
+""
+],
+[
+"c",
+0,
+0,
+0,
+""
+],
+[
+"$",
+0,
+0,
+0,
+""
+],
+[
+"d",
+0,
+0,
+0,
+""
+],
+[
+"&",
+0,
+0,
+0,
+""
+],
+[
+"e",
+0,
+0,
+0,
+""
+],
+[
+"_",
+0,
+0,
+0,
+""
+],
+[
+"f",
+0,
+0,
+0,
+""
+]
+]
+]
+},
+"loose": {
+"text": "a%b#c$d&e_f"
+},
+"inline": "a%b#c$d&e_f"
+},
+{
+"src": "a \\\\ b",
+"display": {
+"width": 2,
+"height": 1,
+"baseline": 0,
+"text": "ab",
+"cells": [
+[
+[
+"a",
+0,
+0,
+0,
+""
+],
+[
+"b",
+0,
+0,
+0,
+""
+]
+]
+]
+},
+"loose": {
+"text": "ab"
+},
+"inline": "ab"
+},
+{
+"src": "a \\bmod b",
+"display": {
+"width": 7,
+"height": 1,
+"baseline": 0,
+"text": "a mod b",
+"cells": [
+[
+[
+"a",
+0,
+0,
+0,
+""
+],
+null,
+[
+"m",
+0,
+0,
+0,
+""
+],
+[
+"o",
+0,
+0,
+0,
+""
+],
+[
+"d",
+0,
+0,
+0,
+""
+],
+null,
+[
+"b",
+0,
+0,
+0,
+""
+]
+]
+]
+},
+"loose": {
+"text": "a mod b"
+},
+"inline": "a mod b"
+},
+{
+"src": "a \\circ b \\bullet c \\star d \\ast e",
+"display": {
+"width": 17,
+"height": 1,
+"baseline": 0,
+"text": "a ∘ b ∙ c ⋆ d ∗ e",
+"cells": [
+[
+[
+"a",
+0,
+0,
+0,
+""
+],
+null,
+[
+"∘",
+0,
+0,
+0,
+""
+],
+null,
+[
+"b",
+0,
+0,
+0,
+""
+],
+null,
+[
+"∙",
+0,
+0,
+0,
+""
+],
+null,
+[
+"c",
+0,
+0,
+0,
+""
+],
+null,
+[
+"⋆",
+0,
+0,
+0,
+""
+],
+null,
+[
+"d",
+0,
+0,
+0,
+""
+],
+null,
+[
+"∗",
+0,
+0,
+0,
+""
+],
+null,
+[
+"e",
+0,
+0,
+0,
+""
+]
+]
+]
+},
+"loose": {
+"text": "a ∘ b ∙ c ⋆ d ∗ e"
+},
+"inline": "a ∘ b ∙ c ⋆ d ∗ e"
+},
+{
+"src": "a \\leq b \\geq c \\neq d \\approx e \\equiv f",
+"display": {
+"width": 21,
+"height": 1,
+"baseline": 0,
+"text": "a ≤ b ≥ c ≠ d ≈ e ≡ f",
+"cells": [
+[
+[
+"a",
+0,
+0,
+0,
+""
+],
+null,
+[
+"≤",
+0,
+0,
+0,
+""
+],
+null,
+[
+"b",
+0,
+0,
+0,
+""
+],
+null,
+[
+"≥",
+0,
+0,
+0,
+""
+],
+null,
+[
+"c",
+0,
+0,
+0,
+""
+],
+null,
+[
+"≠",
+0,
+0,
+0,
+""
+],
+null,
+[
+"d",
+0,
+0,
+0,
+""
+],
+null,
+[
+"≈",
+0,
+0,
+0,
+""
+],
+null,
+[
+"e",
+0,
+0,
+0,
+""
+],
+null,
+[
+"≡",
+0,
+0,
+0,
+""
+],
+null,
+[
+"f",
+0,
+0,
+0,
+""
+]
+]
+]
+},
+"loose": {
+"text": "a ≤ b ≥ c ≠ d ≈ e ≡ f"
+},
+"inline": "a ≤ b ≥ c ≠ d ≈ e ≡ f"
+},
+{
+"src": "a \\mod b",
+"display": {
+"width": 7,
+"height": 1,
+"baseline": 0,
+"text": "a mod b",
+"cells": [
+[
+[
+"a",
+0,
+0,
+0,
+""
+],
+null,
+[
+"m",
+0,
+0,
+0,
+""
+],
+[
+"o",
+0,
+0,
+0,
+""
+],
+[
+"d",
+0,
+0,
+0,
+""
+],
+null,
+[
+"b",
+0,
+0,
+0,
+""
+]
+]
+]
+},
+"loose": {
+"text": "a mod b"
+},
+"inline": "a mod b"
+},
+{
+"src": "a+-b",
+"display": {
+"width": 6,
+"height": 1,
+"baseline": 0,
+"text": "a+ - b",
+"cells": [
+[
+[
+"a",
+0,
+0,
+0,
+""
+],
+[
+"+",
+0,
+0,
+0,
+""
+],
+null,
+[
+"-",
+0,
+0,
+0,
+""
+],
+null,
+[
+"b",
+0,
+0,
+0,
+""
+]
+]
+]
+},
+"loose": {
+"text": "a+ - b"
+},
+"inline": "a+ - b"
+},
+{
+"src": "a,b",
+"display": {
+"width": 3,
+"height": 1,
+"baseline": 0,
+"text": "a,b",
+"cells": [
+[
+[
+"a",
+0,
+0,
+0,
+""
+],
+[
+",",
+0,
+0,
+0,
+""
+],
+[
+"b",
+0,
+0,
+0,
+""
+]
+]
+]
+},
+"loose": {
+"text": "a,b"
+},
+"inline": "a,b"
+},
+{
+"src": "a:b",
+"display": {
+"width": 3,
+"height": 1,
+"baseline": 0,
+"text": "a:b",
+"cells": [
+[
+[
+"a",
+0,
+0,
+0,
+""
+],
+[
+":",
+0,
+0,
+0,
+""
+],
+[
+"b",
+0,
+0,
+0,
+""
+]
+]
+]
+},
+"loose": {
+"text": "a:b"
+},
+"inline": "a:b"
+},
+{
+"src": "a;b",
+"display": {
+"width": 3,
+"height": 1,
+"baseline": 0,
+"text": "a;b",
+"cells": [
+[
+[
+"a",
+0,
+0,
+0,
+""
+],
+[
+";",
+0,
+0,
+0,
+""
+],
+[
+"b",
+0,
+0,
+0,
+""
+]
+]
+]
+},
+"loose": {
+"text": "a;b"
+},
+"inline": "a;b"
+},
+{
+"src": "a=b",
+"display": {
+"width": 5,
+"height": 1,
+"baseline": 0,
+"text": "a = b",
+"cells": [
+[
+[
+"a",
+0,
+0,
+0,
+""
+],
+null,
+[
+"=",
+0,
+0,
+0,
+""
+],
+null,
+[
+"b",
+0,
+0,
+0,
+""
+]
+]
+]
+},
+"loose": {
+"text": "a = b"
+},
+"inline": "a = b"
+},
+{
+"src": "a\\\tb",
+"display": {
+"width": 3,
+"height": 1,
+"baseline": 0,
+"text": "a b",
+"cells": [
+[
+[
+"a",
+0,
+0,
+0,
+""
+],
+null,
+[
+"b",
+0,
+0,
+0,
+""
+]
+]
+]
+},
+"loose": {
+"text": "a b"
+},
+"inline": "a b"
+},
+{
+"src": "a\\\nb",
+"display": {
+"width": 3,
+"height": 1,
+"baseline": 0,
+"text": "a b",
+"cells": [
+[
+[
+"a",
+0,
+0,
+0,
+""
+],
+null,
+[
+"b",
+0,
+0,
+0,
+""
+]
+]
+]
+},
+"loose": {
+"text": "a b"
+},
+"inline": "a b"
+},
+{
+"src": "a\\ b",
+"display": {
+"width": 3,
+"height": 1,
+"baseline": 0,
+"text": "a b",
+"cells": [
+[
+[
+"a",
+0,
+0,
+0,
+""
+],
+null,
+[
+"b",
+0,
+0,
+0,
+""
+]
+]
+]
+},
+"loose": {
+"text": "a b"
+},
+"inline": "a b"
+},
+{
+"src": "a\\,\\,b",
+"display": {
+"width": 2,
+"height": 1,
+"baseline": 0,
+"text": "ab",
+"cells": [
+[
+[
+"a",
+0,
+0,
+0,
+""
+],
+[
+"b",
+0,
+0,
+0,
+""
+]
+]
+]
+},
+"loose": {
+"text": "ab"
+},
+"inline": "ab"
+},
+{
+"src": "a\\quad b\\qquad c\\, d\\: e\\; f\\! g\\ h~i",
+"display": {
+"width": 19,
+"height": 1,
+"baseline": 0,
+"text": "a  b    cd e fg h i",
+"cells": [
+[
+[
+"a",
+0,
+0,
+0,
+""
+],
+null,
+null,
+[
+"b",
+0,
+0,
+0,
+""
+],
+null,
+null,
+null,
+null,
+[
+"c",
+0,
+0,
+0,
+""
+],
+[
+"d",
+0,
+0,
+0,
+""
+],
+null,
+[
+"e",
+0,
+0,
+0,
+""
+],
+null,
+[
+"f",
+0,
+0,
+0,
+""
+],
+[
+"g",
+0,
+0,
+0,
+""
+],
+null,
+[
+"h",
+0,
+0,
+0,
+""
+],
+null,
+[
+"i",
+0,
+0,
+0,
+""
+]
+]
+]
+},
+"loose": {
+"text": "a  b    cd e fg h i"
+},
+"inline": "a  b    cd e fg h i"
+},
+{
+"src": "a^{b^c}",
+"display": {
+"width": 3,
+"height": 3,
+"baseline": 2,
+"text": "  c\n b\na",
+"cells": [
+[
+null,
+null,
+[
+"c",
+0,
+0,
+0,
+""
+]
+],
+[
+null,
+[
+"b",
+0,
+0,
+0,
+""
+],
+null
+],
+[
+[
+"a",
+0,
+0,
+0,
+""
+],
+null,
+null
+]
+]
+},
+"loose": {
+"text": "  c\n b\na"
+},
+"inline": "a^bᶜ"
+},
+{
+"src": "a_n",
+"display": {
+"width": 2,
+"height": 1,
+"baseline": 0,
+"text": "aₙ",
+"cells": [
+[
+[
+"a",
+0,
+0,
+0,
+""
+],
+[
+"ₙ",
+0,
+0,
+0,
+""
+]
+]
+]
+},
+"loose": {
+"text": "aₙ"
+},
+"inline": "aₙ"
+},
+{
+"src": "e^{-x^2}",
+"display": {
+"width": 4,
+"height": 2,
+"baseline": 1,
+"text": " -x²\ne",
+"cells": [
+[
+null,
+[
+"-",
+0,
+0,
+0,
+""
+],
+[
+"x",
+0,
+0,
+0,
+""
+],
+[
+"²",
+0,
+0,
+0,
+""
+]
+],
+[
+[
+"e",
+0,
+0,
+0,
+""
+],
+null,
+null,
+null
+]
+]
+},
+"loose": {
+"text": " -x²\ne"
+},
+"inline": "e^(-x²)"
+},
+{
+"src": "e^{i\\pi}+1=0",
+"display": {
+"width": 11,
+"height": 2,
+"baseline": 1,
+"text": " iπ\ne   + 1 = 0",
+"cells": [
+[
+null,
+[
+"i",
+0,
+0,
+0,
+""
+],
+[
+"π",
+0,
+0,
+0,
+""
+],
+null,
+null,
+null,
+null,
+null,
+null,
+null,
+null
+],
+[
+[
+"e",
+0,
+0,
+0,
+""
+],
+null,
+null,
+null,
+[
+"+",
+0,
+0,
+0,
+""
+],
+null,
+[
+"1",
+0,
+0,
+0,
+""
+],
+null,
+[
+"=",
+0,
+0,
+0,
+""
+],
+null,
+[
+"0",
+0,
+0,
+0,
+""
+]
+]
+]
+},
+"loose": {
+"text": " iπ\ne   + 1 = 0"
+},
+"inline": "e^(iπ) + 1 = 0"
+},
+{
+"src": "f'(x) = 2x",
+"display": {
+"width": 10,
+"height": 1,
+"baseline": 0,
+"text": "f'(x) = 2x",
+"cells": [
+[
+[
+"f",
+0,
+0,
+0,
+""
+],
+[
+"'",
+0,
+0,
+0,
+""
+],
+[
+"(",
+0,
+0,
+0,
+""
+],
+[
+"x",
+0,
+0,
+0,
+""
+],
+[
+")",
+0,
+0,
+0,
+""
+],
+null,
+[
+"=",
+0,
+0,
+0,
+""
+],
+null,
+[
+"2",
+0,
+0,
+0,
+""
+],
+[
+"x",
+0,
+0,
+0,
+""
+]
+]
+]
+},
+"loose": {
+"text": "f'(x) = 2x"
+},
+"inline": "f'(x) = 2x"
+},
+{
+"src": "f(a,b)",
+"display": {
+"width": 6,
+"height": 1,
+"baseline": 0,
+"text": "f(a,b)",
+"cells": [
+[
+[
+"f",
+0,
+0,
+0,
+""
+],
+[
+"(",
+0,
+0,
+0,
+""
+],
+[
+"a",
+0,
+0,
+0,
+""
+],
+[
+",",
+0,
+0,
+0,
+""
+],
+[
+"b",
+0,
+0,
+0,
+""
+],
+[
+")",
+0,
+0,
+0,
+""
+]
+]
+]
+},
+"loose": {
+"text": "f(a,b)"
+},
+"inline": "f(a,b)"
+},
+{
+"src": "f(x) = \\begin{cases} x & \\text{if } x \\ge 0 \\\\ -x & \\text{if } x < 0 \\end{cases}",
+"display": {
+"width": 20,
+"height": 3,
+"baseline": 1,
+"text": "       ⎧x   if x ≥ 0\nf(x) = ⎨\n       ⎩-x  if x < 0",
+"cells": [
+[
+null,
+null,
+null,
+null,
+null,
+null,
+null,
+[
+"⎧",
+0,
+0,
+0,
+""
+],
+[
+"x",
+0,
+0,
+0,
+""
+],
+null,
+null,
+null,
+[
+"i",
+0,
+0,
+0,
+""
+],
+[
+"f",
+0,
+0,
+0,
+""
+],
+[
+" ",
+0,
+0,
+0,
+""
+],
+[
+"x",
+0,
+0,
+0,
+""
+],
+null,
+[
+"≥",
+0,
+0,
+0,
+""
+],
+null,
+[
+"0",
+0,
+0,
+0,
+""
+]
+],
+[
+[
+"f",
+0,
+0,
+0,
+""
+],
+[
+"(",
+0,
+0,
+0,
+""
+],
+[
+"x",
+0,
+0,
+0,
+""
+],
+[
+")",
+0,
+0,
+0,
+""
+],
+null,
+[
+"=",
+0,
+0,
+0,
+""
+],
+null,
+[
+"⎨",
+0,
+0,
+0,
+""
+],
+null,
+null,
+null,
+null,
+null,
+null,
+null,
+null,
+null,
+null,
+null,
+null
+],
+[
+null,
+null,
+null,
+null,
+null,
+null,
+null,
+[
+"⎩",
+0,
+0,
+0,
+""
+],
+[
+"-",
+0,
+0,
+0,
+""
+],
+[
+"x",
+0,
+0,
+0,
+""
+],
+null,
+null,
+[
+"i",
+0,
+0,
+0,
+""
+],
+[
+"f",
+0,
+0,
+0,
+""
+],
+[
+" ",
+0,
+0,
+0,
+""
+],
+[
+"x",
+0,
+0,
+0,
+""
+],
+null,
+[
+"<",
+0,
+0,
+0,
+""
+],
+null,
+[
+"0",
+0,
+0,
+0,
+""
+]
+]
+]
+},
+"loose": {
+"text": "       ⎧x   if x ≥ 0\nf(x) = ⎨\n       ⎩-x  if x < 0"
+},
+"inline": "f(x) = {x, if x ≥ 0; -x, if x < 0"
+},
+{
+"src": "f: A \\to B",
+"display": {
+"width": 7,
+"height": 1,
+"baseline": 0,
+"text": "f:A → B",
+"cells": [
+[
+[
+"f",
+0,
+0,
+0,
+""
+],
+[
+":",
+0,
+0,
+0,
+""
+],
+[
+"A",
+0,
+0,
+0,
+""
+],
+null,
+[
+"→",
+0,
+0,
+0,
+""
+],
+null,
+[
+"B",
+0,
+0,
+0,
+""
+]
+]
+]
+},
+"loose": {
+"text": "f:A → B"
+},
+"inline": "f:A → B"
+},
+{
+"src": "f^{(n)}(x)",
+"display": {
+"width": 7,
+"height": 1,
+"baseline": 0,
+"text": "f⁽ⁿ⁾(x)",
+"cells": [
+[
+[
+"f",
+0,
+0,
+0,
+""
+],
+[
+"⁽",
+0,
+0,
+0,
+""
+],
+[
+"ⁿ",
+0,
+0,
+0,
+""
+],
+[
+"⁾",
+0,
+0,
+0,
+""
+],
+[
+"(",
+0,
+0,
+0,
+""
+],
+[
+"x",
+0,
+0,
+0,
+""
+],
+[
+")",
+0,
+0,
+0,
+""
+]
+]
+]
+},
+"loose": {
+"text": "f⁽ⁿ⁾(x)"
+},
+"inline": "f⁽ⁿ⁾(x)"
+},
+{
+"src": "p \\Rightarrow q \\Leftrightarrow r",
+"display": {
+"width": 9,
+"height": 1,
+"baseline": 0,
+"text": "p ⇒ q ⇔ r",
+"cells": [
+[
+[
+"p",
+0,
+0,
+0,
+""
+],
+null,
+[
+"⇒",
+0,
+0,
+0,
+""
+],
+null,
+[
+"q",
+0,
+0,
+0,
+""
+],
+null,
+[
+"⇔",
+0,
+0,
+0,
+""
+],
+null,
+[
+"r",
+0,
+0,
+0,
+""
+]
+]
+]
+},
+"loose": {
+"text": "p ⇒ q ⇔ r"
+},
+"inline": "p ⇒ q ⇔ r"
+},
+{
+"src": "x",
+"display": {
+"width": 1,
+"height": 1,
+"baseline": 0,
+"text": "x",
+"cells": [
+[
+[
+"x",
+0,
+0,
+0,
+""
+]
+]
+]
+},
+"loose": {
+"text": "x"
+},
+"inline": "x"
+},
+{
+"src": "x % trailing comment",
+"display": {
+"width": 1,
+"height": 1,
+"baseline": 0,
+"text": "x",
+"cells": [
+[
+[
+"x",
+0,
+0,
+0,
+""
+]
+]
+]
+},
+"loose": {
+"text": "x"
+},
+"inline": "x"
+},
+{
+"src": "x \\cdot y \\times z \\div w \\pm v \\mp u",
+"display": {
+"width": 21,
+"height": 1,
+"baseline": 0,
+"text": "x · y × z ÷ w ± v ∓ u",
+"cells": [
+[
+[
+"x",
+0,
+0,
+0,
+""
+],
+null,
+[
+"·",
+0,
+0,
+0,
+""
+],
+null,
+[
+"y",
+0,
+0,
+0,
+""
+],
+null,
+[
+"×",
+0,
+0,
+0,
+""
+],
+null,
+[
+"z",
+0,
+0,
+0,
+""
+],
+null,
+[
+"÷",
+0,
+0,
+0,
+""
+],
+null,
+[
+"w",
+0,
+0,
+0,
+""
+],
+null,
+[
+"±",
+0,
+0,
+0,
+""
+],
+null,
+[
+"v",
+0,
+0,
+0,
+""
+],
+null,
+[
+"∓",
+0,
+0,
+0,
+""
+],
+null,
+[
+"u",
+0,
+0,
+0,
+""
+]
+]
+]
+},
+"loose": {
+"text": "x · y × z ÷ w ± v ∓ u"
+},
+"inline": "x · y × z ÷ w ± v ∓ u"
+},
+{
+"src": "x \\in \\mathbb{R}^n",
+"display": {
+"width": 6,
+"height": 1,
+"baseline": 0,
+"text": "x ∈ ℝⁿ",
+"cells": [
+[
+[
+"x",
+0,
+0,
+0,
+""
+],
+null,
+[
+"∈",
+0,
+0,
+0,
+""
+],
+null,
+[
+"ℝ",
+0,
+0,
+0,
+""
+],
+[
+"ⁿ",
+0,
+0,
+0,
+""
+]
+]
+]
+},
+"loose": {
+"text": "x ∈ ℝⁿ"
+},
+"inline": "x ∈ ℝⁿ"
+},
+{
+"src": "x \\le y \\ge z",
+"display": {
+"width": 9,
+"height": 1,
+"baseline": 0,
+"text": "x ≤ y ≥ z",
+"cells": [
+[
+[
+"x",
+0,
+0,
+0,
+""
+],
+null,
+[
+"≤",
+0,
+0,
+0,
+""
+],
+null,
+[
+"y",
+0,
+0,
+0,
+""
+],
+null,
+[
+"≥",
+0,
+0,
+0,
+""
+],
+null,
+[
+"z",
+0,
+0,
+0,
+""
+]
+]
+]
+},
+"loose": {
+"text": "x ≤ y ≥ z"
+},
+"inline": "x ≤ y ≥ z"
+},
+{
+"src": "x \\ll y \\gg z",
+"display": {
+"width": 9,
+"height": 1,
+"baseline": 0,
+"text": "x ≪ y ≫ z",
+"cells": [
+[
+[
+"x",
+0,
+0,
+0,
+""
+],
+null,
+[
+"≪",
+0,
+0,
+0,
+""
+],
+null,
+[
+"y",
+0,
+0,
+0,
+""
+],
+null,
+[
+"≫",
+0,
+0,
+0,
+""
+],
+null,
+[
+"z",
+0,
+0,
+0,
+""
+]
+]
+]
+},
+"loose": {
+"text": "x ≪ y ≫ z"
+},
+"inline": "x ≪ y ≫ z"
+},
+{
+"src": "x \\mapsto x^2",
+"display": {
+"width": 6,
+"height": 1,
+"baseline": 0,
+"text": "x ↦ x²",
+"cells": [
+[
+[
+"x",
+0,
+0,
+0,
+""
+],
+null,
+[
+"↦",
+0,
+0,
+0,
+""
+],
+null,
+[
+"x",
+0,
+0,
+0,
+""
+],
+[
+"²",
+0,
+0,
+0,
+""
+]
+]
+]
+},
+"loose": {
+"text": "x ↦ x²"
+},
+"inline": "x ↦ x²"
+},
+{
+"src": "x \\pmod{p}",
+"display": {
+"width": 9,
+"height": 1,
+"baseline": 0,
+"text": "x (mod p)",
+"cells": [
+[
+[
+"x",
+0,
+0,
+0,
+""
+],
+null,
+[
+"(",
+0,
+0,
+0,
+""
+],
+[
+"m",
+0,
+0,
+0,
+""
+],
+[
+"o",
+0,
+0,
+0,
+""
+],
+[
+"d",
+0,
+0,
+0,
+""
+],
+[
+" ",
+0,
+0,
+0,
+""
+],
+[
+"p",
+0,
+0,
+0,
+""
+],
+[
+")",
+0,
+0,
+0,
+""
+]
+]
+]
+},
+"loose": {
+"text": "x (mod p)"
+},
+"inline": "x (mod p)"
+},
+{
+"src": "x \\prec y \\succ z",
+"display": {
+"width": 9,
+"height": 1,
+"baseline": 0,
+"text": "x ≺ y ≻ z",
+"cells": [
+[
+[
+"x",
+0,
+0,
+0,
+""
+],
+null,
+[
+"≺",
+0,
+0,
+0,
+""
+],
+null,
+[
+"y",
+0,
+0,
+0,
+""
+],
+null,
+[
+"≻",
+0,
+0,
+0,
+""
+],
+null,
+[
+"z",
+0,
+0,
+0,
+""
+]
+]
+]
+},
+"loose": {
+"text": "x ≺ y ≻ z"
+},
+"inline": "x ≺ y ≻ z"
+},
+{
+"src": "x \\propto y",
+"display": {
+"width": 5,
+"height": 1,
+"baseline": 0,
+"text": "x ∝ y",
+"cells": [
+[
+[
+"x",
+0,
+0,
+0,
+""
+],
+null,
+[
+"∝",
+0,
+0,
+0,
+""
+],
+null,
+[
+"y",
+0,
+0,
+0,
+""
+]
+]
+]
+},
+"loose": {
+"text": "x ∝ y"
+},
+"inline": "x ∝ y"
+},
+{
+"src": "x \\sim y \\simeq z \\cong w",
+"display": {
+"width": 13,
+"height": 1,
+"baseline": 0,
+"text": "x ∼ y ≃ z ≅ w",
+"cells": [
+[
+[
+"x",
+0,
+0,
+0,
+""
+],
+null,
+[
+"∼",
+0,
+0,
+0,
+""
+],
+null,
+[
+"y",
+0,
+0,
+0,
+""
+],
+null,
+[
+"≃",
+0,
+0,
+0,
+""
+],
+null,
+[
+"z",
+0,
+0,
+0,
+""
+],
+null,
+[
+"≅",
+0,
+0,
+0,
+""
+],
+null,
+[
+"w",
+0,
+0,
+0,
+""
+]
+]
+]
+},
+"loose": {
+"text": "x ∼ y ≃ z ≅ w"
+},
+"inline": "x ∼ y ≃ z ≅ w"
+},
+{
+"src": "x \\vdash y \\models z",
+"display": {
+"width": 9,
+"height": 1,
+"baseline": 0,
+"text": "x ⊢ y ⊨ z",
+"cells": [
+[
+[
+"x",
+0,
+0,
+0,
+""
+],
+null,
+[
+"⊢",
+0,
+0,
+0,
+""
+],
+null,
+[
+"y",
+0,
+0,
+0,
+""
+],
+null,
+[
+"⊨",
+0,
+0,
+0,
+""
+],
+null,
+[
+"z",
+0,
+0,
+0,
+""
+]
+]
+]
+},
+"loose": {
+"text": "x ⊢ y ⊨ z"
+},
+"inline": "x ⊢ y ⊨ z"
+},
+{
+"src": "x!",
+"display": {
+"width": 2,
+"height": 1,
+"baseline": 0,
+"text": "x!",
+"cells": [
+[
+[
+"x",
+0,
+0,
+0,
+""
+],
+[
+"!",
+0,
+0,
+0,
+""
+]
+]
+]
+},
+"loose": {
+"text": "x!"
+},
+"inline": "x!"
+},
+{
+"src": "x\\in[0,1]",
+"display": {
+"width": 9,
+"height": 1,
+"baseline": 0,
+"text": "x ∈ [0,1]",
+"cells": [
+[
+[
+"x",
+0,
+0,
+0,
+""
+],
+null,
+[
+"∈",
+0,
+0,
+0,
+""
+],
+null,
+[
+"[",
+0,
+0,
+0,
+""
+],
+[
+"0",
+0,
+0,
+0,
+""
+],
+[
+",",
+0,
+0,
+0,
+""
+],
+[
+"1",
+0,
+0,
+0,
+""
+],
+[
+"]",
+0,
+0,
+0,
+""
+]
+]
+]
+},
+"loose": {
+"text": "x ∈ [0,1]"
+},
+"inline": "x ∈ [0,1]"
+},
+{
+"src": "x^",
+"display": {
+"error": "parse"
+},
+"loose": {
+"error": "parse"
+},
+"inline": null
+},
+{
+"src": "x^2+y^2=z^2",
+"display": {
+"width": 12,
+"height": 1,
+"baseline": 0,
+"text": "x² + y² = z²",
+"cells": [
+[
+[
+"x",
+0,
+0,
+0,
+""
+],
+[
+"²",
+0,
+0,
+0,
+""
+],
+null,
+[
+"+",
+0,
+0,
+0,
+""
+],
+null,
+[
+"y",
+0,
+0,
+0,
+""
+],
+[
+"²",
+0,
+0,
+0,
+""
+],
+null,
+[
+"=",
+0,
+0,
+0,
+""
+],
+null,
+[
+"z",
+0,
+0,
+0,
+""
+],
+[
+"²",
+0,
+0,
+0,
+""
+]
+]
+]
+},
+"loose": {
+"text": "x² + y² = z²"
+},
+"inline": "x² + y² = z²"
+},
+{
+"src": "x^2_3",
+"display": {
+"width": 3,
+"height": 1,
+"baseline": 0,
+"text": "x²₃",
+"cells": [
+[
+[
+"x",
+0,
+0,
+0,
+""
+],
+[
+"²",
+0,
+0,
+0,
+""
+],
+[
+"₃",
+0,
+0,
+0,
+""
+]
+]
+]
+},
+"loose": {
+"text": "x²₃"
+},
+"inline": "x²₃"
+},
+{
+"src": "x^2_q",
+"display": {
+"width": 2,
+"height": 3,
+"baseline": 1,
+"text": " 2\nx\n q",
+"cells": [
+[
+null,
+[
+"2",
+0,
+0,
+0,
+""
+]
+],
+[
+[
+"x",
+0,
+0,
+0,
+""
+],
+null
+],
+[
+null,
+[
+"q",
+0,
+0,
+0,
+""
+]
+]
+]
+},
+"loose": {
+"text": " 2\nx\n q"
+},
+"inline": "x_q^2"
+},
+{
+"src": "x^\\prime",
+"display": {
+"width": 2,
+"height": 2,
+"baseline": 1,
+"text": " ′\nx",
+"cells": [
+[
+null,
+[
+"′",
+0,
+0,
+0,
+""
+]
+],
+[
+[
+"x",
+0,
+0,
+0,
+""
+],
+null
+]
+]
+},
+"loose": {
+"text": " ′\nx"
+},
+"inline": "x′"
+},
+{
+"src": "x^m_1",
+"display": {
+"width": 2,
+"height": 3,
+"baseline": 1,
+"text": " m\nx\n 1",
+"cells": [
+[
+null,
+[
+"m",
+0,
+0,
+0,
+""
+]
+],
+[
+[
+"x",
+0,
+0,
+0,
+""
+],
+null
+],
+[
+null,
+[
+"1",
+0,
+0,
+0,
+""
+]
+]
+]
+},
+"loose": {
+"text": " m\nx\n 1"
+},
+"inline": "xᵐ₁"
+},
+{
+"src": "x^{(2)}",
+"display": {
+"width": 4,
+"height": 1,
+"baseline": 0,
+"text": "x⁽²⁾",
+"cells": [
+[
+[
+"x",
+0,
+0,
+0,
+""
+],
+[
+"⁽",
+0,
+0,
+0,
+""
+],
+[
+"²",
+0,
+0,
+0,
+""
+],
+[
+"⁾",
+0,
+0,
+0,
+""
+]
+]
+]
+},
+"loose": {
+"text": "x⁽²⁾"
+},
+"inline": "x⁽²⁾"
+},
+{
+"src": "x^{2^{3}}",
+"display": {
+"width": 3,
+"height": 2,
+"baseline": 1,
+"text": " 2³\nx",
+"cells": [
+[
+null,
+[
+"2",
+0,
+0,
+0,
+""
+],
+[
+"³",
+0,
+0,
+0,
+""
+]
+],
+[
+[
+"x",
+0,
+0,
+0,
+""
+],
+null,
+null
+]
+]
+},
+"loose": {
+"text": " 2³\nx"
+},
+"inline": "x^2³"
+},
+{
+"src": "x^{A}",
+"display": {
+"width": 2,
+"height": 2,
+"baseline": 1,
+"text": " A\nx",
+"cells": [
+[
+null,
+[
+"A",
+0,
+0,
+0,
+""
+]
+],
+[
+[
+"x",
+0,
+0,
+0,
+""
+],
+null
+]
+]
+},
+"loose": {
+"text": " A\nx"
+},
+"inline": "xᴬ"
+},
+{
+"src": "x^{\\alpha}",
+"display": {
+"width": 2,
+"height": 2,
+"baseline": 1,
+"text": " α\nx",
+"cells": [
+[
+null,
+[
+"α",
+0,
+0,
+0,
+""
+]
+],
+[
+[
+"x",
+0,
+0,
+0,
+""
+],
+null
+]
+]
+},
+"loose": {
+"text": " α\nx"
+},
+"inline": "xᵅ"
+},
+{
+"src": "x^{\\frac{1}{2}}_1",
+"display": {
+"width": 4,
+"height": 5,
+"baseline": 3,
+"text": "  1\n ───\n  2\nx\n 1",
+"cells": [
+[
+null,
+null,
+[
+"1",
+0,
+0,
+0,
+""
+],
+null
+],
+[
+null,
+[
+"─",
+0,
+0,
+0,
+""
+],
+[
+"─",
+0,
+0,
+0,
+""
+],
+[
+"─",
+0,
+0,
+0,
+""
+]
+],
+[
+null,
+null,
+[
+"2",
+0,
+0,
+0,
+""
+],
+null
+],
+[
+[
+"x",
+0,
+0,
+0,
+""
+],
+null,
+null,
+null
+],
+[
+null,
+[
+"1",
+0,
+0,
+0,
+""
+],
+null,
+null
+]
+]
+},
+"loose": {
+"text": "  1\n ───\n  2\nx\n 1"
+},
+"inline": "x_1^(1/2)"
+},
+{
+"src": "x^{\\theta}_{\\rho}",
+"display": {
+"width": 2,
+"height": 3,
+"baseline": 1,
+"text": " θ\nx\n ρ",
+"cells": [
+[
+null,
+[
+"θ",
+0,
+0,
+0,
+""
+]
+],
+[
+[
+"x",
+0,
+0,
+0,
+""
+],
+null
+],
+[
+null,
+[
+"ρ",
+0,
+0,
+0,
+""
+]
+]
+]
+},
+"loose": {
+"text": " θ\nx\n ρ"
+},
+"inline": "xᶿᵨ"
+},
+{
+"src": "x^{ab}",
+"display": {
+"width": 3,
+"height": 2,
+"baseline": 1,
+"text": " ab\nx",
+"cells": [
+[
+null,
+[
+"a",
+0,
+0,
+0,
+""
+],
+[
+"b",
+0,
+0,
+0,
+""
+]
+],
+[
+[
+"x",
+0,
+0,
+0,
+""
+],
+null,
+null
+]
+]
+},
+"loose": {
+"text": " ab\nx"
+},
+"inline": "xᵃᵇ"
+},
+{
+"src": "x^{n+1}_{i-1}",
+"display": {
+"width": 7,
+"height": 1,
+"baseline": 0,
+"text": "xⁿ⁺¹ᵢ₋₁",
+"cells": [
+[
+[
+"x",
+0,
+0,
+0,
+""
+],
+[
+"ⁿ",
+0,
+0,
+0,
+""
+],
+[
+"⁺",
+0,
+0,
+0,
+""
+],
+[
+"¹",
+0,
+0,
+0,
+""
+],
+[
+"ᵢ",
+0,
+0,
+0,
+""
+],
+[
+"₋",
+0,
+0,
+0,
+""
+],
+[
+"₁",
+0,
+0,
+0,
+""
+]
+]
+]
+},
+"loose": {
+"text": "xⁿ⁺¹ᵢ₋₁"
+},
+"inline": "xⁿ⁺¹ᵢ₋₁"
+},
+{
+"src": "x^{xyz}",
+"display": {
+"width": 4,
+"height": 2,
+"baseline": 1,
+"text": " xyz\nx",
+"cells": [
+[
+null,
+[
+"x",
+0,
+0,
+0,
+""
+],
+[
+"y",
+0,
+0,
+0,
+""
+],
+[
+"z",
+0,
+0,
+0,
+""
+]
+],
+[
+[
+"x",
+0,
+0,
+0,
+""
+],
+null,
+null,
+null
+]
+]
+},
+"loose": {
+"text": " xyz\nx"
+},
+"inline": "xˣʸᶻ"
+},
+{
+"src": "x^{}",
+"display": {
+"width": 1,
+"height": 1,
+"baseline": 0,
+"text": "x",
+"cells": [
+[
+[
+"x",
+0,
+0,
+0,
+""
+]
+]
+]
+},
+"loose": {
+"text": "x"
+},
+"inline": "x"
+},
+{
+"src": "x^{}_{}",
+"display": {
+"width": 1,
+"height": 1,
+"baseline": 0,
+"text": "x",
+"cells": [
+[
+[
+"x",
+0,
+0,
+0,
+""
+]
+]
+]
+},
+"loose": {
+"text": "x"
+},
+"inline": "x"
+},
+{
+"src": "x_1 x_2 x_{10} x_{n+1}",
+"display": {
+"width": 11,
+"height": 1,
+"baseline": 0,
+"text": "x₁x₂x₁₀xₙ₊₁",
+"cells": [
+[
+[
+"x",
+0,
+0,
+0,
+""
+],
+[
+"₁",
+0,
+0,
+0,
+""
+],
+[
+"x",
+0,
+0,
+0,
+""
+],
+[
+"₂",
+0,
+0,
+0,
+""
+],
+[
+"x",
+0,
+0,
+0,
+""
+],
+[
+"₁",
+0,
+0,
+0,
+""
+],
+[
+"₀",
+0,
+0,
+0,
+""
+],
+[
+"x",
+0,
+0,
+0,
+""
+],
+[
+"ₙ",
+0,
+0,
+0,
+""
+],
+[
+"₊",
+0,
+0,
+0,
+""
+],
+[
+"₁",
+0,
+0,
+0,
+""
+]
+]
+]
+},
+"loose": {
+"text": "x₁x₂x₁₀xₙ₊₁"
+},
+"inline": "x₁x₂x₁₀xₙ₊₁"
+},
+{
+"src": "x_3^2",
+"display": {
+"width": 3,
+"height": 1,
+"baseline": 0,
+"text": "x²₃",
+"cells": [
+[
+[
+"x",
+0,
+0,
+0,
+""
+],
+[
+"²",
+0,
+0,
+0,
+""
+],
+[
+"₃",
+0,
+0,
+0,
+""
+]
+]
+]
+},
+"loose": {
+"text": "x²₃"
+},
+"inline": "x²₃"
+},
+{
+"src": "x_i^2",
+"display": {
+"width": 3,
+"height": 1,
+"baseline": 0,
+"text": "x²ᵢ",
+"cells": [
+[
+[
+"x",
+0,
+0,
+0,
+""
+],
+[
+"²",
+0,
+0,
+0,
+""
+],
+[
+"ᵢ",
+0,
+0,
+0,
+""
+]
+]
+]
+},
+"loose": {
+"text": "x²ᵢ"
+},
+"inline": "x²ᵢ"
+},
+{
+"src": "x_{\\beta}",
+"display": {
+"width": 2,
+"height": 2,
+"baseline": 0,
+"text": "x\n β",
+"cells": [
+[
+[
+"x",
+0,
+0,
+0,
+""
+],
+null
+],
+[
+null,
+[
+"β",
+0,
+0,
+0,
+""
+]
+]
+]
+},
+"loose": {
+"text": "x\n β"
+},
+"inline": "xᵦ"
+},
+{
+"src": "x_{a_b}",
+"display": {
+"width": 3,
+"height": 3,
+"baseline": 0,
+"text": "x\n a\n  b",
+"cells": [
+[
+[
+"x",
+0,
+0,
+0,
+""
+],
+null,
+null
+],
+[
+null,
+[
+"a",
+0,
+0,
+0,
+""
+],
+null
+],
+[
+null,
+null,
+[
+"b",
+0,
+0,
+0,
+""
+]
+]
+]
+},
+"loose": {
+"text": "x\n a\n  b"
+},
+"inline": "x_(a_b)"
+},
+{
+"src": "x_{ij}",
+"display": {
+"width": 3,
+"height": 1,
+"baseline": 0,
+"text": "xᵢⱼ",
+"cells": [
+[
+[
+"x",
+0,
+0,
+0,
+""
+],
+[
+"ᵢ",
+0,
+0,
+0,
+""
+],
+[
+"ⱼ",
+0,
+0,
+0,
+""
+]
+]
+]
+},
+"loose": {
+"text": "xᵢⱼ"
+},
+"inline": "xᵢⱼ"
+},
+{
+"src": "x_{y}",
+"display": {
+"width": 2,
+"height": 2,
+"baseline": 0,
+"text": "x\n y",
+"cells": [
+[
+[
+"x",
+0,
+0,
+0,
+""
+],
+null
+],
+[
+null,
+[
+"y",
+0,
+0,
+0,
+""
+]
+]
+]
+},
+"loose": {
+"text": "x\n y"
+},
+"inline": "x_y"
+},
+{
+"src": "x_{}",
+"display": {
+"width": 1,
+"height": 1,
+"baseline": 0,
+"text": "x",
+"cells": [
+[
+[
+"x",
+0,
+0,
+0,
+""
+]
+]
+]
+},
+"loose": {
+"text": "x"
+},
+"inline": "x"
+},
+{
+"src": "x}",
+"display": {
+"error": "parse"
+},
+"loose": {
+"error": "parse"
+},
+"inline": null
+},
+{
+"src": "{a}^{b}_{c}",
+"display": {
+"width": 2,
+"height": 3,
+"baseline": 1,
+"text": " b\na\n c",
+"cells": [
+[
+null,
+[
+"b",
+0,
+0,
+0,
+""
+]
+],
+[
+[
+"a",
+0,
+0,
+0,
+""
+],
+null
+],
+[
+null,
+[
+"c",
+0,
+0,
+0,
+""
+]
+]
+]
+},
+"loose": {
+"text": " b\na\n c"
+},
+"inline": "a_c^b"
+},
+{
+"src": "{x",
+"display": {
+"error": "parse"
+},
+"loose": {
+"error": "parse"
+},
+"inline": null
+},
+{
+"src": "{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{x}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}",
+"display": {
+"error": "parse"
+},
+"loose": {
+"error": "parse"
+},
+"inline": null
+},
+{
+"src": "|x|",
+"display": {
+"width": 3,
+"height": 1,
+"baseline": 0,
+"text": "|x|",
+"cells": [
+[
+[
+"|",
+0,
+0,
+0,
+""
+],
+[
+"x",
+0,
+0,
+0,
+""
+],
+[
+"|",
+0,
+0,
+0,
+""
+]
+]
+]
+},
+"loose": {
+"text": "|x|"
+},
+"inline": "|x|"
+}
+]
