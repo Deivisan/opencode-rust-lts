@@ -778,6 +778,12 @@ impl Engine {
             let _ = registry.namespace(crate::automation::tools::namespace());
             crate::plugins::insert_tools(&mut registry, crate::automation::PLUGIN_ID, crate::automation::tools::tools(&self.automations));
         }
+        // `opencode.tool.cancel` adds `cancel` only with `full_codemode` (2.4.5).
+        if full_codemode(&location.entries)
+            && self.app.plugins.enabled(key).is_none_or(|enabled| enabled.iter().any(|e| e == crate::cancel_tool::PLUGIN_ID))
+        {
+            crate::plugins::insert_tools(&mut registry, crate::cancel_tool::PLUGIN_ID, vec![crate::cancel_tool::CancelTool::new(&self.app)]);
+        }
         // `opencode.tools.mcp-events` always adds `list_mcp_events`.
         if self.app.plugins.enabled(key).is_none_or(|enabled| enabled.iter().any(|e| e == crate::mcp_events::PLUGIN_ID)) {
             let tool: Arc<dyn oc_tools::Tool> = crate::mcp_events::ListMcpEvents::new(mcp.clone());

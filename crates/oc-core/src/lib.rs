@@ -11,6 +11,7 @@ pub mod browser;
 pub mod blob;
 pub mod bus;
 pub mod claude_agent;
+pub mod cancel_tool;
 pub mod codemode;
 pub mod codemode_bun;
 pub mod codemode_diffs;

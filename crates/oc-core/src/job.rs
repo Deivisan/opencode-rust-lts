@@ -136,6 +136,8 @@ pub struct Jobs {
     /// Told the listed shape of a job with a recovery that started in the background, moved there, or ended
     /// (`experimental.job.updated`, 2.4.1): clients follow listed jobs through it instead of polling the list.
     updated: parking_lot::RwLock<Option<UpdatedFn>>,
+    /// Generations cancelled `quiet` (2.4.5): their caller reported the cancel, so no notice follows.
+    quiet: Mutex<std::collections::HashSet<(String, u64)>>,
 }
 
 /// Called with the listed job and whether the change happened at the job's location (its session's): a change a
@@ -159,7 +161,7 @@ async fn await_some(mut rx: watch::Receiver<Option<JobInfo>>) -> JobInfo {
 
 impl Jobs {
     pub fn new(db: Database) -> Self {
-        Jobs { db, jobs: Mutex::new(IndexMap::new()), generation: Mutex::new(0), updated: Default::default() }
+        Jobs { db, jobs: Mutex::new(IndexMap::new()), generation: Mutex::new(0), updated: Default::default(), quiet: Default::default() }
     }
 
     /// `persistBackground`: upsert on `notification_id`; a conflict only updates the status, output, error,
@@ -391,6 +393,10 @@ impl Jobs {
             (job.done.subscribe(), job.generation, job.recovery.is_some())
         };
         let info = await_some(rx).await;
+        // A quietly cancelled job is gone, as if it had been acknowledged: its caller reported it, so no one else does.
+        if self.quiet.lock().contains(&(id.to_string(), generation)) {
+            return None;
+        }
         if !recoverable {
             self.consume(id, generation);
         }
@@ -523,6 +529,53 @@ impl Jobs {
         cancel.cancel();
         self.consume(id, generation);
         Some(info)
+    }
+
+    /// `cancel(id, {quiet: true})` (2.4.5, #68207): cancels a running job whose caller reports the cancel itself, so
+    /// no completion notice follows: its outbox row is deleted and its entry dropped, and waiters see it gone. True
+    /// when it was cancelled so; false when it had already finished or is settling (reporting its outcome), so its
+    /// notice still follows.
+    pub fn cancel_quiet(&self, id: &str) -> bool {
+        let mut jobs = self.jobs.lock();
+        let Some(job) = jobs.get_mut(id) else { return false };
+        if job.info.status != JobStatus::Running || job.settling {
+            return false;
+        }
+        job.blocking.clear();
+        job.cancelled_by_caller = true;
+        job.info.status = JobStatus::Cancelled;
+        job.info.completed_at = Some(now());
+        let info = job.info.clone();
+        let (done, cancel, generation) = (job.done.clone(), job.cancel.clone(), job.generation);
+        let ended = listed(&info, &job.recovery);
+        self.quiet.lock().insert((id.to_string(), generation));
+        jobs.shift_remove(id);
+        drop(jobs);
+        if let Some(notification_id) = &info.notification_id
+            && let Err(e) = self.db.with(|c| Self::delete_background_row(c, notification_id))
+        {
+            tracing::error!(error = %e, notificationID = %notification_id, "failed to delete a cancelled job's row");
+        }
+        let _ = done.send_replace(Some(info));
+        self.publish_updated(ended);
+        cancel.cancel();
+        true
+    }
+
+    /// `cancelSession(sessionID, {quiet: true})`: like [`Jobs::cancel_quiet`] for each running job of the session, then
+    /// as [`Jobs::cancel_session`]: its rows deleted and its jobs forgotten.
+    pub fn cancel_session_quiet(&self, session: &str) {
+        let ids: Vec<String> = self
+            .jobs
+            .lock()
+            .values()
+            .filter(|j| j.info.status == JobStatus::Running && matches_session(j, session))
+            .map(|j| j.info.id.clone())
+            .collect();
+        for id in &ids {
+            self.cancel_quiet(id);
+        }
+        self.cancel_session(session);
     }
 
     /// `cancelSession` (on session delete): cancel the running jobs that belong to the session (by metadata,
@@ -688,13 +741,18 @@ impl Jobs {
     }
 
     /// `isCancelled`: whether an explicit caller cancellation stopped this job (not teardown).
+    /// A quietly cancelled job has no entry left, but its work still sees the caller's cancel as it stops.
     pub fn is_cancelled(&self, id: &str) -> bool {
-        self.jobs.lock().get(id).is_some_and(|j| j.cancelled_by_caller)
+        match self.jobs.lock().get(id) {
+            Some(j) => j.cancelled_by_caller,
+            None => self.quiet.lock().iter().any(|(quiet, _)| quiet == id),
+        }
     }
 
     /// [`Jobs::is_cancelled`] for one generation.
     pub fn is_cancelled_generation(&self, id: &str, generation: u64) -> bool {
         self.jobs.lock().get(id).is_some_and(|j| j.generation == generation && j.cancelled_by_caller)
+            || self.quiet.lock().contains(&(id.to_string(), generation))
     }
 
     /// `prepareSubagentReport`: claim the report of a backgrounded subagent job for the busy period that just settled.
