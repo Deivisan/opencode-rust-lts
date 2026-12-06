@@ -16641,7 +16641,7 @@ pub const OPS: &[OpMeta] = &[
     OpMeta { op: Op::ExperimentalMachineAdd, id: "experimental.machine.add", method: "POST", path: "/api/experimental/machine", route: "/api/experimental/machine", scope: Scope::G, envelope: Envelope::Data, special: false },
     OpMeta { op: Op::ExperimentalMachineRemove, id: "experimental.machine.remove", method: "DELETE", path: "/api/experimental/machine/{name}", route: "/api/experimental/machine/{name}", scope: Scope::G, envelope: Envelope::NoContent, special: false },
     OpMeta { op: Op::ExperimentalMachineUpdate, id: "experimental.machine.update", method: "POST", path: "/api/experimental/machine/{name}/update", route: "/api/experimental/machine/{name}/update", scope: Scope::G, envelope: Envelope::Data, special: false },
-    OpMeta { op: Op::ExperimentalMachineFileTicket, id: "experimental.machine.file.ticket", method: "POST", path: "/api/experimental/machine/file/ticket", route: "/api/experimental/machine/file/ticket", scope: Scope::G, envelope: Envelope::Data, special: false },
+    OpMeta { op: Op::ExperimentalMachineFileTicket, id: "experimental.machine.file.ticket", method: "POST", path: "/api/experimental/machine/file/ticket", route: "/api/experimental/machine/file/ticket", scope: Scope::G, envelope: Envelope::Data, special: true },
     OpMeta { op: Op::ExperimentalMachineFileRead, id: "experimental.machine.file.read", method: "GET", path: "/api/experimental/machine/file/read", route: "/api/experimental/machine/file/read", scope: Scope::G, envelope: Envelope::Raw, special: true },
     OpMeta { op: Op::ExperimentalMachineFileList, id: "experimental.machine.file.list", method: "GET", path: "/api/experimental/machine/file/list", route: "/api/experimental/machine/file/list", scope: Scope::G, envelope: Envelope::Data, special: false },
     OpMeta { op: Op::ExperimentalPushGet, id: "experimental.push.get", method: "GET", path: "/api/experimental/push", route: "/api/experimental/push", scope: Scope::G, envelope: Envelope::Data, special: false },
@@ -19578,13 +19578,6 @@ pub(crate) async fn dispatch(
                 body: call.json_body_for("experimental.machine.update")?,
             };
             let out = backend.experimental_machine_update(&call.ctx, req).await?;
-            Ok(respond::data(&out))
-        }
-        Op::ExperimentalMachineFileTicket => {
-            let req = ExperimentalMachineFileTicketRequest {
-                path: crate::router::required(call.query_str("path", None)?, "path")?,
-            };
-            let out = backend.experimental_machine_file_ticket(&call.ctx, req).await?;
             Ok(respond::data(&out))
         }
         Op::ExperimentalMachineFileList => {

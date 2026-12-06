@@ -300,6 +300,7 @@ async fn body(source: &FsSource, offset: u64, length: u64) -> std::io::Result<Bo
             let reader = f.take(length);
             Ok(Body::from_stream(tokio_util_stream(reader)))
         }
+        FsSource::Ranged(reader) => Ok(Body::from_stream((reader.read)(offset, length))),
     }
 }
 

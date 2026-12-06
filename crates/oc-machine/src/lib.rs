@@ -3,12 +3,14 @@
 //! between two machines and worker pull mode are not.
 
 pub mod driver;
+pub mod files;
 pub mod frames;
 pub mod identity;
 pub mod join;
 pub mod link;
 pub mod machines;
 pub mod noise;
+pub mod path;
 pub mod wire;
 #[cfg(feature = "worker")]
 pub mod worker;

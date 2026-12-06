@@ -154,6 +154,8 @@ SPECIAL = {
     "experimental.blob.create": ("crate::backend::BlobCreateRequest", "BlobInfo"),
     # A raw download; with the `machines` flag off (every release build) it answers 401/403 before any file.
     "experimental.machine.file.read": ("MachineFileReadRequest", "crate::backend::FsFile"),
+    # The server signs the ticket: the backend checks the path and answers the plain URL.
+    "experimental.machine.file.ticket": ("MachineFileTicketRequest", "MachineFileTicket"),
     # 2.4.5: the WebSocket where a machine's worker links; the server owns the socket, the backend the link.
     "experimental.machine.link": ("crate::backend::MachineLinkRequest", "crate::backend::MachineLinkAttachment"),
     "experimental.persistentPty.connect": ("crate::backend::PersistentPtyAttachRequest",

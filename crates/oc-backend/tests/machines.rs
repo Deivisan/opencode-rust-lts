@@ -223,3 +223,124 @@ async fn the_driver_reads_files_and_runs_processes_on_a_linked_worker() {
     }
     server.shutdown().await;
 }
+
+async fn raw(server: &oc_server::RunningServer, path: &str, headers: &[(&str, &str)], auth: bool) -> (u16, reqwest::header::HeaderMap, Vec<u8>) {
+    let client = reqwest::Client::builder().no_proxy().build().unwrap();
+    let mut request = client.get(format!("{}{path}", server.url()));
+    if auth {
+        request = request.basic_auth("opencode", Some("pw"));
+    }
+    for (name, value) in headers {
+        request = request.header(*name, *value);
+    }
+    let response = request.send().await.unwrap();
+    let status = response.status().as_u16();
+    let headers = response.headers().clone();
+    (status, headers, response.bytes().await.unwrap().to_vec())
+}
+
+fn file_route(action: &str, path: &str) -> String {
+    let query: String = form_urlencoded::Serializer::new(String::new()).append_pair("path", path).finish();
+    format!("/api/experimental/machine/file/{action}?{query}")
+}
+
+/// `machine-workspace-routes.test.ts` and the file parts of `machine-routes.test.ts`, on a linked stand-in worker:
+/// reads with ranges, lists with symlinks followed, tickets, and each refusal.
+#[cfg(unix)]
+#[tokio::test]
+async fn reads_and_lists_a_machines_files_through_the_file_routes() {
+    let (h, server) = machines_on(Some("pw")).await;
+    let worker = linked(&h, &server, "gpu", 11, UpdateAnswer::default()).await;
+    let root = h.root.path().display().to_string();
+    std::fs::write(h.root.path().join("a.txt"), "hello machine").unwrap();
+    std::fs::create_dir_all(h.root.path().join("dir/sub")).unwrap();
+    std::fs::write(h.root.path().join("dir/b.txt"), "b").unwrap();
+    std::os::unix::fs::symlink("b.txt", h.root.path().join("dir/link")).unwrap();
+    std::os::unix::fs::symlink("missing", h.root.path().join("dir/dead")).unwrap();
+
+    let (status, headers, body) = raw(&server, &file_route("read", "gpu:~/a.txt"), &[], true).await;
+    assert_eq!((status, body.as_slice()), (200, &b"hello machine"[..]), "{}", String::from_utf8_lossy(&body));
+    assert!(headers["content-disposition"].to_str().unwrap().contains("a.txt"));
+    assert_eq!(headers["accept-ranges"], "bytes");
+    let (status, headers, body) = raw(&server, &file_route("read", &format!("gpu:{root}/a.txt")), &[("range", "bytes=6-12")], true).await;
+    assert_eq!((status, body.as_slice()), (206, &b"machine"[..]));
+    assert_eq!(headers["content-range"], "bytes 6-12/13");
+
+    let (status, list) = call(&server, "GET", &file_route("list", "gpu:~/dir"), None, true).await;
+    assert_eq!(status, 200);
+    assert_eq!(
+        list,
+        json!([
+            { "path": format!("gpu:{root}/dir/sub"), "type": "directory" },
+            { "path": format!("gpu:{root}/dir/b.txt"), "type": "file" },
+            { "path": format!("gpu:{root}/dir/link"), "type": "file" },
+        ])
+    );
+
+    let (status, missing) = call(&server, "GET", &file_route("read", "gpu:~/missing.txt"), None, true).await;
+    assert_eq!(status, 404);
+    assert_eq!(missing["_tag"], "FileNotFoundError");
+    assert_eq!(missing["message"], "File not found: gpu:~/missing.txt");
+    let (status, missing) = call(&server, "GET", &file_route("list", "gpu:~/a.txt"), None, true).await;
+    assert_eq!((status, missing["message"].as_str()), (404, Some("Directory not found: gpu:~/a.txt")));
+
+    for relative in ["gpu:a.txt", "gpu:./a.txt", "wrk_disk:C:\\a.txt", "a.txt"] {
+        let (status, body) = call(&server, "GET", &file_route("read", relative), None, true).await;
+        assert_eq!((status, body["_tag"].as_str(), body["field"].as_str()), (400, Some("InvalidRequestError"), Some("path")), "{relative}");
+    }
+    let (status, unknown) = call(&server, "GET", &file_route("read", "nope:/a.txt"), None, true).await;
+    assert_eq!(status, 404);
+    assert_eq!((unknown["_tag"].as_str(), unknown["machine"].as_str()), (Some("MachineNotFoundError"), Some("nope")));
+    assert_eq!(unknown["message"], "No machine named \"nope\".");
+    let (status, unknown) = call(&server, "GET", &file_route("read", "wrk_nope:/a.txt"), None, true).await;
+    assert_eq!((status, unknown["message"].as_str()), (404, Some("No workspace named \"wrk_nope\".")));
+    h.app
+        .db
+        .with(|c| c.execute("INSERT INTO workspace (id, provider, binding, created_at, last_used_at) VALUES ('wrk_disk', 'disk', NULL, 0, 0)", []))
+        .unwrap();
+    for action in ["read", "list"] {
+        let (status, down) = call(&server, "GET", &file_route(action, "wrk_disk:~/a.txt"), None, true).await;
+        assert_eq!((status, down["service"].as_str()), (503, Some("wrk_disk")), "{action}");
+    }
+    let (status, relative) = call(&server, "GET", &file_route("read", "wrk_disk:~a"), None, true).await;
+    assert_eq!((status, relative["field"].as_str()), (400, Some("path")));
+
+    // A ticket reads that one file without credentials; nothing else does.
+    let (status, ticket) = call(&server, "POST", &file_route("ticket", "gpu:~/a.txt"), None, true).await;
+    assert_eq!(status, 200, "{ticket}");
+    let url = ticket["url"].as_str().unwrap();
+    assert!(url.starts_with("/api/experimental/machine/file/read?path=gpu%3A%7E%2Fa.txt&ticket="), "{url}");
+    assert!(ticket["expires"].as_i64().unwrap() > 0);
+    let (status, _, body) = raw(&server, url, &[], false).await;
+    assert_eq!((status, body.as_slice()), (200, &b"hello machine"[..]));
+    let ticket_only = url.split("&ticket=").nth(1).unwrap();
+    let other = format!("{}&ticket={ticket_only}", file_route("read", "gpu:~/dir/b.txt"));
+    assert_eq!(raw(&server, &other, &[], false).await.0, 401);
+    assert_eq!(raw(&server, &file_route("read", "gpu:~/a.txt"), &[], false).await.0, 401);
+    let (status, _) = call(&server, "POST", &file_route("ticket", "gpu:a.txt"), None, true).await;
+    assert_eq!(status, 400);
+
+    // A machine whose worker is gone is offline.
+    worker.abort();
+    let mut answer = (0, Value::Null);
+    for _ in 0..200 {
+        answer = call(&server, "GET", &file_route("read", "gpu:~/a.txt"), None, true).await;
+        if answer.0 == 503 {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(25)).await;
+    }
+    assert_eq!(answer.0, 503, "{answer:?}");
+    assert_eq!((answer.1["message"].as_str(), answer.1["service"].as_str()), (Some("machine gpu is offline"), Some("gpu")));
+    server.shutdown().await;
+}
+
+/// Without a password a ticket is not needed, so none is issued.
+#[tokio::test]
+async fn a_server_without_a_password_answers_the_plain_read_url() {
+    let (_h, server) = machines_on(None).await;
+    let (status, ticket) = call(&server, "POST", &file_route("ticket", "gpu:/work/a b.png"), None, false).await;
+    assert_eq!(status, 200, "{ticket}");
+    assert_eq!(ticket, json!({ "url": "/api/experimental/machine/file/read?path=gpu%3A%2Fwork%2Fa+b.png" }));
+    server.shutdown().await;
+}

@@ -884,25 +884,25 @@ impl Backend for Engine {
     async fn experimental_machine_file_ticket(
         &self,
         _ctx: &RequestContext,
-        _req: ExperimentalMachineFileTicketRequest,
+        req: ExperimentalMachineFileTicketRequest,
     ) -> Result<MachineFileTicket, ApiError> {
-        Err(ApiError::forbidden(crate::automations::MACHINES_DISABLED))
+        Ok(MachineFileTicket { url: self.machine_file_ticket(&req.path).await?, expires: None })
     }
 
     async fn experimental_machine_file_read(
         &self,
         _ctx: &RequestContext,
-        _req: ExperimentalMachineFileReadRequest,
+        req: ExperimentalMachineFileReadRequest,
     ) -> Result<oc_server::FsFile, ApiError> {
-        Err(ApiError::forbidden(crate::automations::MACHINES_DISABLED))
+        self.machine_file_read(&req.path).await
     }
 
     async fn experimental_machine_file_list(
         &self,
         _ctx: &RequestContext,
-        _req: ExperimentalMachineFileListRequest,
+        req: ExperimentalMachineFileListRequest,
     ) -> Result<Vec<MachineFileEntry>, ApiError> {
-        Err(ApiError::forbidden(crate::automations::MACHINES_DISABLED))
+        from_json(serde_json::Value::Array(self.machine_file_list(&req.path).await?))
     }
 
     async fn plugin_gui(&self, ctx: &RequestContext, req: PluginGuiRequest) -> Result<PluginGuiBundle, ApiError> {

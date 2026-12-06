@@ -215,6 +215,24 @@ pub struct FsFile {
 pub enum FsSource {
     Path(PathBuf),
     Bytes(Bytes),
+    /// Read in ranges from elsewhere, such as a paired machine.
+    Ranged(RangeReader),
+}
+
+/// A file read in ranges: `read(offset, length)` streams those bytes, and ends short with an error when the file can
+/// no longer be read as it was.
+#[derive(Clone)]
+pub struct RangeReader {
+    /// The file's own name, for its download headers.
+    pub name: String,
+    #[allow(clippy::type_complexity)]
+    pub read: Arc<dyn Fn(u64, u64) -> BoxStream<'static, std::io::Result<Bytes>> + Send + Sync>,
+}
+
+impl std::fmt::Debug for RangeReader {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("RangeReader").field("name", &self.name).finish_non_exhaustive()
+    }
 }
 
 // ---- experimental.artifacts.view ------------------------------------------------------------

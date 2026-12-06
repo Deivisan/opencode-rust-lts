@@ -4,7 +4,7 @@
 use std::sync::Arc;
 
 use oc_machine::frames::{self, Carrier};
-use oc_machine::identity::{self, Identity, Key};
+use oc_machine::identity::{Identity, Key};
 use oc_machine::join::{self, InviteReach, Join};
 use oc_machine::link::{self, Fixed};
 use oc_machine::machines::{Error, Machines};

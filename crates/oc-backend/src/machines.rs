@@ -178,3 +178,227 @@ impl Engine {
         Ok(data)
     }
 }
+
+/// `MACHINE_FILE_READ_PATH`.
+pub const FILE_READ_PATH: &str = "/api/experimental/machine/file/read";
+/// How often a file read lost with its machine's link is asked again, and for how long, before its response ends.
+const RESUME_EVERY: std::time::Duration = std::time::Duration::from_millis(500);
+const RESUME_FOR: std::time::Duration = std::time::Duration::from_secs(15);
+
+fn quoted(text: &str) -> String {
+    serde_json::to_string(text).unwrap_or_default()
+}
+
+fn invalid_path(message: impl Into<String>) -> ApiError {
+    ApiError::invalid_request(message).with_field("path")
+}
+
+/// A machine that cannot be reached, with the reason its worker was refused when there is one.
+fn offline(machine: &str, cause: Option<&oc_machine::MachineError>) -> ApiError {
+    use oc_machine::driver::Offline;
+    let message = match cause {
+        Some(oc_machine::MachineError::NotSent { offline: Offline::Refused(reason), .. }) => {
+            format!("machine {machine} is offline: {}", reason.describe())
+        }
+        _ => format!("machine {machine} is offline"),
+    };
+    ApiError::service_unavailable(message, Some(machine.into()))
+}
+
+/// A workspace whose provider could not wake it: this server registers no workspace provider.
+fn unavailable(workspace: &str) -> ApiError {
+    ApiError::service_unavailable(format!("workspace {workspace} is unavailable"), Some(workspace.into()))
+}
+
+/// A machine path's machine and its absolute path there, by that machine's own rules.
+struct Located {
+    machine: String,
+    driver: Arc<oc_machine::Machine>,
+    rules: oc_machine::path::Rules,
+    absolute: String,
+}
+
+/// `fileErrors`: a file call's failure as the routes answer it.
+fn file_error(error: oc_machine::driver::FileError, machine: &str, text: &str, kind: &str) -> ApiError {
+    use oc_machine::driver::FileError;
+    match error {
+        FileError::NotFound { .. } | FileError::WrongKind { .. } => {
+            ApiError::file_not_found_message(text, format!("{kind} not found: {text}"))
+        }
+        FileError::Failed { transient: true, cause, .. } => offline(machine, cause.as_ref()),
+        FileError::Failed { cause: Some(cause @ oc_machine::MachineError::NotSent { .. }), .. } => offline(machine, Some(&cause)),
+        FileError::Failed { message, .. } => {
+            // The machine answered and refused, such as a file it may not open or a listing too large to send.
+            let full = format!("{machine} could not serve {text}: {message}");
+            let lower = message.to_lowercase();
+            if ["eacces", "eperm", "permission denied", "access is denied"].iter().any(|m| lower.contains(m)) {
+                ApiError::forbidden(full)
+            } else {
+                ApiError::conflict(full, Some(text.into()))
+            }
+        }
+    }
+}
+
+impl Engine {
+    /// `parse`: a machine or workspace path's environment and the path as written there, before anything is asked.
+    async fn machine_path(&self, text: &str) -> Result<(String, String), ApiError> {
+        self.require_machines().await?;
+        match oc_machine::path::parse(text) {
+            Some(parsed)
+                if (oc_machine::path::is_workspace_id(&parsed.environment) || oc_machine::wire::is_name(&parsed.environment))
+                    && !text.contains('\0') =>
+            {
+                Ok((parsed.environment, parsed.path))
+            }
+            _ => Err(invalid_path(format!("Not a machine path: {}. Write <machine>:/… or <machine>:~/…", quoted(text)))),
+        }
+    }
+
+    /// A workspace path: a workspace this server does not know is not found; one it knows has no provider here to
+    /// wake it, so it is unavailable once the path is absolute.
+    fn workspace_path(&self, workspace: &str, written: &str) -> ApiError {
+        use rusqlite::OptionalExtension;
+        let exists = self
+            .app
+            .db
+            .with(|c| c.query_row("SELECT 1 FROM workspace WHERE id = ?", [workspace], |_| Ok(())).optional())
+            .ok()
+            .flatten()
+            .is_some();
+        if !exists {
+            return machine_not_found(workspace, format!("No workspace named {}.", quoted(workspace)));
+        }
+        if written == "~" || written.starts_with("~/") || written.starts_with('/') {
+            return unavailable(workspace);
+        }
+        invalid_path(oc_machine::path::Typed::NotAbsolute { machine: workspace.into(), windows: false }.to_string())
+    }
+
+    /// `locate`: a paired, connected machine, with `~` resolved to its home, and its path absolute by its own rules.
+    async fn locate(&self, text: &str) -> Result<Located, ApiError> {
+        let (machine, written) = self.machine_path(text).await?;
+        if oc_machine::path::is_workspace_id(&machine) {
+            return Err(self.workspace_path(&machine, &written));
+        }
+        let machines = self.app.machines();
+        let driver = machines.ready(&machine).map_err(|error| match error {
+            Error::Machine(cause) => offline(&machine, Some(&cause)),
+            other => machine_not_found(&machine, other.to_string()),
+        })?;
+        let rules = oc_machine::path::Rules { windows: driver.rules().windows };
+        let windows = rules.windows;
+        let home = written == "~" || written.starts_with("~/") || (windows && written.starts_with("~\\"));
+        let rooted = if home {
+            let home = driver.home().map_err(|_| offline(&machine, None))?;
+            rules.join(&home, &written[1..])
+        } else {
+            written
+        };
+        // A UNC share or a device path is refused before the machine is asked: reaching for a share signs the machine
+        // in to that server, which a path in a markdown image could name.
+        if windows && rooted.len() >= 2 && rooted.as_bytes()[..2].iter().all(|b| *b == b'\\' || *b == b'/') {
+            return Err(invalid_path(format!(
+                "Windows network shares and device paths are not read on machines: {}. Write {machine}:C:\\… or {machine}:~/…",
+                quoted(text)
+            )));
+        }
+        // On Windows only a drive with its root (`C:\`) is absolute.
+        let absolute = if windows { rules.root(&rooted).len() > 2 } else { rules.is_absolute(&rooted) };
+        if !absolute {
+            return Err(invalid_path(oc_machine::path::Typed::NotAbsolute { machine, windows }.to_string()));
+        }
+        Ok(Located { machine, driver, rules, absolute: rules.normalize(&rooted) })
+    }
+
+    /// `machine.file.ticket`: the path is checked here; the server signs the ticket when it has a password.
+    pub async fn machine_file_ticket(&self, text: &str) -> Result<String, ApiError> {
+        self.machine_path(text).await?;
+        let query: String = form_urlencoded::Serializer::new(String::new()).append_pair("path", text).finish();
+        Ok(format!("{FILE_READ_PATH}?{query}"))
+    }
+
+    /// `machine.file.read`: a one-byte read follows symlinks, checks the kind, size and mtime, and opens the file, so a
+    /// file the machine may not open is refused before any header is sent. The bytes are then read ahead in ranges; a
+    /// read lost with the link is asked again for a while, and a file that changed ends the response short.
+    pub async fn machine_file_read(&self, text: &str) -> Result<oc_server::FsFile, ApiError> {
+        let file = self.locate(text).await?;
+        let (info, _) = file.driver.read(&file.absolute, Some((0, 1))).await.map_err(|e| file_error(e, &file.machine, text, "File"))?;
+        let name = file.rules.basename(&file.absolute);
+        let mime = oc_tools::mime::lookup(std::path::Path::new(&name));
+        let (driver, absolute, shown) = (file.driver.clone(), file.absolute.clone(), text.to_string());
+        let read = move |offset: u64, length: u64| {
+            let (driver, absolute, shown, info) = (driver.clone(), absolute.clone(), shown.clone(), info.clone());
+            let stream = oc_machine::files::read_ahead(offset, length, None, move |offset, length| {
+                let (driver, absolute, shown, info) = (driver.clone(), absolute.clone(), shown.clone(), info.clone());
+                async move {
+                    let deadline = tokio::time::Instant::now() + RESUME_FOR;
+                    let (now, bytes) = loop {
+                        match driver.read(&absolute, Some((offset, length))).await {
+                            Ok(read) => break read,
+                            Err(e) if e.is_transient() && tokio::time::Instant::now() + RESUME_EVERY <= deadline => {
+                                tokio::time::sleep(RESUME_EVERY).await;
+                            }
+                            Err(e) => return Err(std::io::Error::other(e.to_string())),
+                        }
+                    };
+                    if now.size != info.size || now.mtime_ms != info.mtime_ms {
+                        return Err(std::io::Error::other(format!("{shown} changed while it was read")));
+                    }
+                    Ok(bytes)
+                }
+            });
+            futures::StreamExt::boxed(futures::StreamExt::map(stream, |item| item.map(bytes::Bytes::from)))
+        };
+        Ok(oc_server::FsFile {
+            size: info.size,
+            mtime_ms: (info.mtime_ms > 0.0).then(|| info.mtime_ms.trunc() as i64),
+            mime,
+            source: oc_server::FsSource::Ranged(oc_server::backend::RangeReader { name, read: Arc::new(read) }),
+        })
+    }
+
+    /// `machine.file.list`: files and directories, directories first. A symlink shows as what it points to, found
+    /// with a zero-byte read; a dangling link, or one whose target the machine refuses, is left out.
+    pub async fn machine_file_list(&self, text: &str) -> Result<Vec<serde_json::Value>, ApiError> {
+        use futures::StreamExt;
+        use oc_machine::driver::FileError;
+        use oc_machine::wire::FileType;
+        let file = self.locate(text).await?;
+        let entries = file.driver.list(&file.absolute).await.map_err(|e| file_error(e, &file.machine, text, "Directory"))?;
+        let (driver, rules, absolute) = (&file.driver, file.rules, &file.absolute);
+        let kinds: Vec<Result<Option<(String, FileType)>, FileError>> = futures::stream::iter(entries)
+            .map(|entry| async move {
+                if entry.kind != FileType::Symlink {
+                    return Ok(Some((entry.name, entry.kind)));
+                }
+                match driver.read(&rules.join(absolute, &entry.name), Some((0, 0))).await {
+                    Ok((info, _)) => Ok(Some((entry.name, info.kind))),
+                    Err(FileError::WrongKind { actual, .. }) => Ok(Some((entry.name, actual))),
+                    Err(e @ FileError::Failed { transient: true, .. }) => Err(e),
+                    Err(e @ FileError::Failed { cause: Some(oc_machine::MachineError::NotSent { .. }), .. }) => Err(e),
+                    Err(_) => Ok(None),
+                }
+            })
+            .buffered(8)
+            .collect()
+            .await;
+        let mut items: Vec<(String, bool)> = Vec::new();
+        for kind in kinds {
+            match kind.map_err(|e| file_error(e, &file.machine, text, "Directory"))? {
+                Some((name, FileType::File)) => items.push((name, false)),
+                Some((name, FileType::Directory)) => items.push((name, true)),
+                _ => {}
+            }
+        }
+        let mut items: Vec<(String, bool)> = items
+            .into_iter()
+            .map(|(name, directory)| (oc_machine::path::resource(&file.machine, &rules.join(absolute, &name), rules), directory))
+            .collect();
+        items.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| oc_schema::collate::locale_compare(&a.0, &b.0)));
+        Ok(items
+            .into_iter()
+            .map(|(path, directory)| serde_json::json!({ "path": path, "type": if directory { "directory" } else { "file" } }))
+            .collect())
+    }
+}

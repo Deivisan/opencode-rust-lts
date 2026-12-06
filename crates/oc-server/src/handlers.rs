@@ -16,7 +16,7 @@ use crate::backend::{
 use crate::cors::is_allowed_request_origin;
 use crate::error::ApiError;
 use crate::generated::{
-    ExperimentalBlobContentRequest, ExperimentalMachineFileReadRequest, ExperimentalMediaGetRequest, ExperimentalPersistentPtyGetRequest, ExperimentalSessionLogRequest, Op, OpMeta,
+    ExperimentalBlobContentRequest, ExperimentalMachineFileReadRequest, ExperimentalMachineFileTicketRequest, ExperimentalMediaGetRequest, ExperimentalPersistentPtyGetRequest, ExperimentalSessionLogRequest, Op, OpMeta,
     PairingCode, PairingSession, PtyGetRequest, PtyTicketConnectToken, SessionInfo, SessionMessageListOrder,
 };
 use crate::location::decode_uri_component;
@@ -94,7 +94,28 @@ pub(crate) async fn special(
             }
             let path = req.path.clone();
             let file = app.backend.experimental_machine_file_read(&call.ctx, req).await?;
-            Ok(crate::fsread::serve(&call.method, &call.headers, file, &path).await)
+            // `ContentHeaders.download({path: name})`: the file's name where it lives, by that machine's rules.
+            let name = match &file.source {
+                crate::backend::FsSource::Ranged(reader) => reader.name.clone(),
+                _ => path,
+            };
+            Ok(crate::fsread::serve(&call.method, &call.headers, file, &name).await)
+        }
+        Op::ExperimentalMachineFileTicket => {
+            let req = ExperimentalMachineFileTicketRequest {
+                path: crate::router::required(call.query_str("path", None)?, "path")?,
+            };
+            let path = req.path.clone();
+            let mut out = app.backend.experimental_machine_file_ticket(&call.ctx, req).await?;
+            // `MachineHandler.fileTicket`: without a password the read takes no credentials, so the URL needs no
+            // ticket. The ticket is URL-safe, so appending it reads as `URLSearchParams({path, ticket})`.
+            if app.auth.required()
+                && let Some((ticket, expires)) = app.auth.issue_file_ticket(&path)
+            {
+                out.url = format!("{}&ticket={ticket}", out.url);
+                out.expires = Some(expires as i64);
+            }
+            Ok(respond::data(&out))
         }
         Op::ExperimentalArtifactsView => {
             let artifact_id = call.path_str("artifactID", Some("^art_"))?;
