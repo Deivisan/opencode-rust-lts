@@ -878,7 +878,10 @@ impl Tool for ExecuteTool {
         ctx.cancel = ctx.cancel.child_token();
         let _registered = crate::codemode_runs::register(&run_id, &ctx.session_id, ctx.cancel.clone());
         let (session_id, host) = (ctx.session_id.clone(), ctx.host.clone());
-        host.tool_durable(&session_id, &ctx.message_id, &ctx.call_id, serde_json::json!({ "runID": run_id })).await;
+        // A job's run was saved as the job started (the runner), before its receipt.
+        if durable.job.is_none() {
+            host.tool_durable(&session_id, &ctx.message_id, &ctx.call_id, serde_json::json!({ "runID": run_id })).await;
+        }
         // wait: the run settles here. One that ends without a result is cancelled, unless a planned handoff
         // interrupted it: then its saved run is left for the next server.
         let result = execute_in(&self.0, input, ctx, self.1.clone(), path).await;

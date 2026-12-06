@@ -292,3 +292,34 @@ Filled in as batches land.
   cover host API, exact search and host members, ported in S4 and S8b; `suspend.test.ts` is unreachable in a release
   build. Left: `es-AR` and `es-419` (the generator finds no currency with a plain symbol), `ar-EG`, `hi-IN` and
   `tr-TR` (plural rules and symbols ocd lacks), `translate.functions: "mark"`.
+- **S9** (done): opt-in `full_codemode` as 2.4.5 has it, without interpreter snapshots. Every `execute` call that
+  decodes and prepares runs as a Code Mode job that waits up to its `timeout` (2 minutes by default) or starts in the
+  `background`, answering with 2.4.5's receipts; bad input or code fails on the call and starts no job. A Code Mode
+  shell has no `timeout` or `background` and runs until the command exits. 2.4.1's leftovers: Code Mode's own
+  descriptions for `read`, `edit`, `write` and `patch`, and the model policy (glob, grep and webfetch hidden, `edit` and
+  `write` or `patch` by model, `websearch` hidden where it is off) applied in the catalog too, while an agent that
+  denies `execute` keeps every tool direct. The `Bun` global and `bun` module (`Bun.file`, `Bun.write`, `Bun.Glob`)
+  go through the file tools' permissions, diffs and change records, and `path` resolves from the session's directory.
+  Tools carry 2.4.5's `idempotent` marking, which plugins see in `tool.list`. Durable execute: a direct call saves
+  `{runID}` on its running part (`session.tool.durable`) as it starts (the job's ID inside a Code Mode job, before a
+  background script's receipt; otherwise a fresh `cmr_` ID), and a direct shell call saves its shell, command and
+  timeout; a run that ends without a result is cancelled and any snapshot left for it removed. While a planned handoff
+  is in flight (#68329, the persistent PTY handoff route raises it), an interrupted step is left unsettled as a crash
+  would leave it. On restart with the flag on, a running execute call that saved a run and a Code Mode job are
+  reported with "Interrupted by server restart.", their parts failed, their snapshots discarded and the commands they
+  started stopped; with the flag off a saved run is discarded silently. The snapshot store
+  `<cache>/codemode/<runID>.snapshot` keeps 2.4.5's format checks (magic, version, header, the 64 MiB cap, private
+  files), and the sweep runs at boot and hourly while a location has the flag on (7 days, 1 hour's grace). The
+  `cancel` tool (#68207) cancels the caller's own background work: a job quietly (no outbox row, no entry, no
+  `<background-result>`), a subagent with everything it owns. Code Mode programs get `opencode.session.interrupt`.
+  `ocd run` cancels and waits on Code Mode jobs (#68198), and an automation's shell call gets no job, so its timeout
+  stops the command and fails the call (#65626). With the flag off none of this changes anything: the flag-off tests
+  in `full_codemode`, `codemode_bun`, `codemode_restart` and `cancel_tool` cover it. Upstream's snapshot-file,
+  durable-tool-restart (the restart cases without a snapshot), snapshot-sweep, the job quiet-cancel case and
+  tool-execute's Bun and job cases are ported; focused tests cover the receipts, inputs, the step handoff, the cancel
+  and interrupt tools and the automation shell. Side by side with the 2.4.5 binary: `fcm231` (4 scenarios) and the
+  new `fcm245` group (background input, Bun, cancel) give 4 of 7 identical; the other 3 differ only in where a
+  foreground script's `experimental.job.updated` lands against the next step's usage update. Left: interpreter
+  suspend/resume and the snapshot codec (no script resumes after a restart or handoff, and nothing writes snapshots);
+  the step handoff on a daemon ticket alone, with the flag off; the shell's `retain`/`release` around a durable call;
+  `agent()` workers' session markers, which the `cancel` tool checks (S10).

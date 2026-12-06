@@ -69,6 +69,7 @@ pub mod runner;
 pub mod automation;
 pub mod services;
 pub mod session;
+pub mod session_interrupt_tool;
 pub mod shell_cmd;
 pub mod skill_discovery;
 pub mod skills;

@@ -7,7 +7,7 @@ host tools from a single `execute` tool call.
 Programs can only use the supported JavaScript built-ins (with Node's `Buffer` since 2.3.1), the `tools` tree, the
 `search(...)` discovery function (synchronous, and its result can also be awaited or chained like a Promise), and
 globals the host adds through extensions (core adds `fetch`, and with the opt-in `experimental.full_codemode` also
-`path`, see The `path` global). `import`, `import()` and
+`path`, see The `path` global, and `Bun`). `import`, `import()` and
 `require` load those globals by Node module name (see Modules). Getters and setters and classes are supported since
 2.4.1 (see Getters and setters, Classes). BigInt is supported since 2.4.3. Private class members, decorators, arbitrary symbols, timers,
 exports, `eval`/`Function`, and TypeScript syntax are rejected with the same diagnostics as upstream. The exact support matrix is upstream's `interpreter-support.md`; behaviour, diagnostics, and model-visible
@@ -604,8 +604,14 @@ About 1 in 5 000 generated nonsense patterns still differs (a run of six stars a
   only with the flag (`select_extensions`, or a runtime made with it).
 - Object globals, constructible globals, functions passed back, `HostCall::Block` and per-run selection: the host API
   above, for anything else core moves into Code Mode.
-- Background slow scripts (#64343) need nothing more from the runtime: core runs `execute` as a job and drops its
-  future to cancel it (dropping interrupts the program and its host work), and suspend/resume is not used by core.
+- The full Code Mode `execute` surface (2.4.5): `execute_tool::description(full)` (`FULL_DESCRIPTION` adds Bun's file
+  APIs, the 2-minute background move and input blocks), `input_schema_for(full)` (`full_input_schema` adds `timeout`
+  and `background`), `BLOCK_TIMEOUT_MS` (2 minutes) and `ProgressRows::extension_row`, which shows a `Bun` call under
+  the file tool it stands in for. Core's `Bun` global (`Bun.file`, `Bun.write`, `Bun.Glob` and the `bun` module) is
+  built on the host API above.
+- Background scripts (#64343) need nothing more from the runtime: core runs `execute` as a job and drops its future
+  to cancel it (dropping interrupts the program and its host work). Suspend/resume is not used by core: 2.4.5's
+  durable execute saves a run ID only, and a restart reports the run interrupted instead of resuming it.
 
 ## Unsupported JavaScript (same as upstream, same diagnostics)
 

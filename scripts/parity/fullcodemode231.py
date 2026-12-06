@@ -2,7 +2,12 @@
 shell, read, edit, write, patch and websearch become Code Mode tools (the first five pinned), grep, glob and webfetch
 are hidden, `tools.shell` has no `background` input and a 10-minute default timeout, and a script still running after
 10 s (or moved by a session-wide background request) becomes a `codemode` job whose result arrives as a
-`<codemode>` synthetic message."""
+`<codemode>` synthetic message.
+
+2.4.5: the job waits 2 minutes by default and `execute` takes `timeout` and `background`; the result arrives as a
+`<background-result kind="codemode">` message; `tools.shell` takes no `timeout` or `background` and runs until the
+command exits; programs get `Bun` (`Bun.file`, `Bun.write`, `Bun.Glob`); a direct call saves `{runID}` on its running
+part; and the model cancels its own background work with the `cancel` tool."""
 from parity.codemode230 import execute
 from parity.loop import run_prompt
 from parity.registry import scenario
@@ -85,20 +90,25 @@ def fcm231_all_flags(ctx):
 def _script(ctx, sid, mark):
     """The job list while the script runs in the background, then the session's second idle (the result step)."""
     ctx.call("job.list", "GET", "/api/experimental/job")
-    ev = ctx.wait_for("session.inbox.enqueued", start=mark, timeout=60,
-                      pred=lambda e: "<codemode" in str(e.get("data", {})))
+    ev = ctx.wait_for("session.inbox.enqueued", start=mark, timeout=60, pred=_notice)
     if ev is None:
-        ctx.rec("TIMEOUT waiting for the <codemode> message", sid)
+        ctx.rec("TIMEOUT waiting for the <background-result> message", sid)
     ctx.wait_idle(sid, start=ctx.server.events.index(ev) if ev else None, timeout=60)
+
+
+def _notice(event):
+    """A Code Mode script's result notice (`<background-result kind="codemode">` since 2.4.5)."""
+    data = str(event.get("data", {}))
+    return "background-result" in data and "codemode" in data
 
 
 @scenario("fcm231", timeout=240)
 def fcm231_slow_script(ctx):
-    """a script still running after 10 s returns a receipt; the job is listed as a running `codemode` job, and its
-    result arrives as a `<codemode>` message that wakes the session."""
-    slow = "const r = await tools.shell({ command: \"sleep 14; echo late\" })\nreturn \"result: \" + r.output.trim()"
+    """a script still running after its `timeout` (3 s here; 2 minutes by default) returns a receipt; the job is listed
+    as a running `codemode` job, and its result arrives as a `<background-result>` message that wakes the session."""
+    slow = "const r = await tools.shell({ command: \"sleep 6; echo late\" })\nreturn \"result: \" + r.output.trim()"
     ctx.set_script([
-        {"tools": [execute(slow, "call_slow")]},
+        {"tools": [{"name": "execute", "args": {"code": slow, "timeout": 3000}, "id": "call_slow"}]},
         {"text": "Finished the step."},
         {"text": "Received the result."},
     ])
@@ -137,10 +147,9 @@ def fcm231_background_request(ctx):
     ctx.call("session.background", "POST", f"/api/session/{sid}/background")
     ctx.wait_for("session.tool.success", start=mark, timeout=30)
     ctx.call("job.list", "GET", "/api/experimental/job")
-    ev = ctx.wait_for("session.inbox.enqueued", start=mark, timeout=60,
-                      pred=lambda e: "<codemode" in str(e.get("data", {})))
+    ev = ctx.wait_for("session.inbox.enqueued", start=mark, timeout=60, pred=_notice)
     if ev is None:
-        ctx.rec("TIMEOUT waiting for the <codemode> message", sid)
+        ctx.rec("TIMEOUT waiting for the <background-result> message", sid)
     ctx.wait_idle(sid, start=ctx.server.events.index(ev) if ev else None, timeout=60)
     messages = ctx.data("messages", "GET", f"/api/session/{sid}/message", record=False)
     parts = [part for m in messages if m.get("type") == "assistant" for part in m.get("content", [])
@@ -148,3 +157,84 @@ def fcm231_background_request(ctx):
     ctx.rec("execute", parts)
     ctx.rec("synthetic", [m for m in messages if m.get("type") == "synthetic"])
     ctx.call("job.list.after", "GET", "/api/experimental/job")
+
+
+@scenario("fcm245", timeout=240)
+def fcm245_background_input(ctx):
+    """`background: true` starts the script as a job at once: the call returns its receipt, the step ends, and the
+    result arrives as a `<background-result>` message. A Code Mode shell's `timeout` is dropped, so the command runs
+    until it exits."""
+    code = "\n".join([
+        "const r = await tools.shell({ command: \"sleep 2; echo late\", timeout: 100 })",
+        "return [r.exitCode, r.output.trim()]",
+    ])
+    ctx.set_script([
+        {"tools": [{"name": "execute", "args": {"code": code, "background": True}, "id": "call_bg"}]},
+        {"text": "Finished the step."},
+        {"text": "Received the result."},
+    ])
+    ctx.make_project(config_extra=FLAG)
+    ctx.start()
+    sid = ctx.create_session()
+    mark = len(ctx.server.events)
+    ctx.prompt(sid, "run it in the background", timeout=60)
+    _script(ctx, sid, mark)
+    ctx.call("messages", "GET", f"/api/session/{sid}/message")
+    ctx.record_events(filt=QUIET)
+    ctx.record_llm()
+
+
+# `Bun.write`, `Bun.file` and `Bun.Glob` through the session's permissions, and the `bun` module.
+BUN = "\n".join([
+    "import { file } from \"bun\"",
+    "await Bun.write(\"out/a.txt\", \"alpha\")",
+    "const f = file(\"out/a.txt\")",
+    "const glob = new Bun.Glob(\"**/*.txt\")",
+    "const found = []",
+    "for await (const p of glob.scan({ cwd: \".\" })) found.push(p)",
+    "let missing",
+    "try { await Bun.file(\"nope.txt\").text() } catch (e) { missing = [e.name, e.code, e.message] }",
+    "return [await f.text(), f.size, f.type, await f.exists(), found.sort(), missing, typeof Bun.spawn]",
+])
+
+
+@scenario("fcm245")
+def fcm245_bun(ctx):
+    """the `Bun` global with full_codemode: a write (diffed and recorded like the write tool's), a read, a glob scan,
+    a missing file's Node-style error, and only the supported members."""
+    run_prompt(ctx, [
+        {"tools": [execute(BUN, "call_bun")]},
+        {"text": "Done."},
+    ], text="use Bun", files={"hello.txt": "hi there\n"}, config_extra=FLAG, events=QUIET)
+
+
+@scenario("fcm245", timeout=240)
+def fcm245_cancel(ctx):
+    """the `cancel` tool: a background script is cancelled quietly (no `<background-result>` follows), an unknown ID
+    reads as missing, and the job list shows it cancelled."""
+    slow = "await tools.shell({ command: \"sleep 30\" })\nreturn \"late\""
+    ctx.set_script([
+        {"tools": [{"name": "execute", "args": {"code": slow, "background": True}, "id": "call_slow"}]},
+        {"text": "Started."},
+    ])
+    ctx.make_project(config_extra=FLAG)
+    ctx.start()
+    sid = ctx.create_session()
+    ctx.prompt(sid, "start the script", timeout=60)
+    jobs = ctx.data("job.list", "GET", "/api/experimental/job")
+    running = [j["id"] for j in (jobs if isinstance(jobs, list) else jobs.get("data", jobs.get("items", [])))
+               if isinstance(j, dict) and j.get("kind") == "codemode"] if jobs else []
+    job = running[0] if running else "cm_unknown"
+    ctx.set_script([
+        {"tools": [{"name": "cancel", "args": {"ids": [job, "cm_00000000000000000000000000"]}, "id": "call_cancel"}]},
+        {"text": "Cancelled."},
+    ])
+    mark = len(ctx.server.events)
+    ctx.prompt(sid, "cancel it", timeout=60)
+    ctx.wait_idle(sid, start=mark, timeout=30, settle=2.0)
+    ctx.call("job.list.after", "GET", "/api/experimental/job")
+    messages = ctx.data("messages", "GET", f"/api/session/{sid}/message", record=False)
+    ctx.rec("cancel", [part for m in messages if m.get("type") == "assistant" for part in m.get("content", [])
+                       if part.get("type") == "tool" and part.get("name") == "cancel"])
+    ctx.rec("synthetic", [m for m in messages if m.get("type") == "synthetic"])
+    ctx.record_llm()

@@ -190,7 +190,9 @@ responses always match `openapi.json` key order and shapes (a mismatch is a defe
   "Terminal renaming will be available after OpenCode's terminal service restarts"}`.
   `Engine::prepare_pty_handoff()` is the hook for the CLI's service stop/restart (spec 01 §7.5). It goes through
   `pty_handoff::Endpoint` (2.4.5, #68329): concurrent and repeated requests share one run cached for 120 s, a failure
-  clears it and the Code Mode handoff signal, and `persistentPty.shutdown` clears both first.
+  clears it and the Code Mode handoff signal, and `persistentPty.shutdown` clears both first. The signal is the
+  App's `server_handoff` (`oc_core::handoff::ServerHandoff`), which the session runner reads with `full_codemode`: a
+  step interrupted during a handoff is left unsettled for the next server (S9).
 * **shell** (`ShellService`: the runner's, else `oc_core::services::default_services` whose sink
   publishes `shell.created/exited/deleted` to the bus): `shell.list` (running only), `shell.create`
   (cwd defaults to the location, shell from `select::resolve(Config, …)`, session environment from

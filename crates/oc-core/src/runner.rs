@@ -784,6 +784,13 @@ impl Engine {
         {
             crate::plugins::insert_tools(&mut registry, crate::cancel_tool::PLUGIN_ID, vec![crate::cancel_tool::CancelTool::new(&self.app)]);
         }
+        // `opencode.tool.session-interrupt` adds `opencode.session.interrupt` only with `full_codemode`.
+        if full_codemode(&location.entries)
+            && self.app.plugins.enabled(key).is_none_or(|enabled| enabled.iter().any(|e| e == crate::session_interrupt_tool::PLUGIN_ID))
+        {
+            let tool = crate::session_interrupt_tool::SessionInterruptTool::new(&self.app);
+            crate::plugins::insert_tools(&mut registry, crate::session_interrupt_tool::PLUGIN_ID, vec![tool]);
+        }
         // `opencode.tools.mcp-events` always adds `list_mcp_events`.
         if self.app.plugins.enabled(key).is_none_or(|enabled| enabled.iter().any(|e| e == crate::mcp_events::PLUGIN_ID)) {
             let tool: Arc<dyn oc_tools::Tool> = crate::mcp_events::ListMcpEvents::new(mcp.clone());
@@ -1954,6 +1961,12 @@ impl ToolRunner for LocalTools {
                             tool.3 = durable(Some(id.clone()));
                             let mut ctx = ctx;
                             ctx.host = self.host(Some(id.clone()));
+                            // `runDurable` saves the run as it starts: before the receipt of a script started in the
+                            // background, and before a foreground script's wait.
+                            if !ctx.codemode && ctx.parent_call_id.is_none() {
+                                let data = serde_json::json!({ "runID": id });
+                                ctx.host.tool_durable(&ctx.session_id, &ctx.message_id, &ctx.call_id, data).await;
+                            }
                             let output = crate::codemode_job::Output { max_lines, max_bytes, data: data.clone() };
                             let hooks = hooks.clone();
                             let execute: crate::codemode_job::Execute = Box::new(move |ctx| {

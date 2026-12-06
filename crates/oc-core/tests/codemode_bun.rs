@@ -58,7 +58,9 @@ async fn execute(dir: &Path, code: &str, host: Arc<Host>, full: bool) -> ToolRes
 }
 
 async fn execute_with(dir: &Path, code: &str, host: Arc<Host>, full: bool, progress: Arc<Mutex<Vec<Metadata>>>) -> ToolResult {
-    let mut snapshot = Registry::new().snapshot(&[]);
+    let mut registry = Registry::new();
+    registry.add(Arc::new(Pause)).unwrap();
+    let mut snapshot = registry.snapshot(&[]);
     snapshot.full = full;
     let tool = ExecuteTool(snapshot, Arc::new(NoHooks), full, None);
     oc_tools::registry::execute_tool(&tool, "execute", json!({ "code": code }), context(dir, host, progress), &NoHooks).await.unwrap()
@@ -68,6 +70,26 @@ async fn run(dir: &Path, code: &str, host: Arc<Host>) -> Value {
     let result = execute(dir, code, host, true).await;
     let output = result.output.unwrap()["output"].as_str().unwrap().to_string();
     serde_json::from_str(&output).unwrap_or_else(|_| panic!("{output}"))
+}
+
+/// `tools.pause({})`: waits 150 ms, past the 100 ms progress throttle, so a trailing update goes out.
+struct Pause;
+
+#[async_trait]
+impl oc_tools::Tool for Pause {
+    fn name(&self) -> &str {
+        "pause"
+    }
+    fn options(&self) -> oc_tools::tool::ToolOptions {
+        oc_tools::tool::ToolOptions { codemode: true, ..Default::default() }
+    }
+    fn definition(&self, _ctx: &oc_tools::tool::DefinitionContext) -> oc_tools::ToolDefinition {
+        oc_tools::ToolDefinition::new("pause", "Pause", json!({ "type": "object", "properties": {} }))
+    }
+    async fn execute(&self, _input: Value, _ctx: ToolContext) -> Result<ToolResult, oc_tools::ToolError> {
+        tokio::time::sleep(std::time::Duration::from_millis(150)).await;
+        Ok(ToolResult::text("ok"))
+    }
 }
 
 fn write(path: impl AsRef<Path>, content: &str) {
@@ -257,8 +279,14 @@ async fn a_scripts_changes_are_recorded_one_per_change() {
 async fn progress_carries_the_changes_made_so_far() {
     let tmp = tempfile::tempdir().unwrap();
     let progress = Arc::new(Mutex::new(Vec::new()));
-    let code = "await Bun.write(\"a.txt\", \"x\\n\")\nfor (let i = 0; i < 55; i++) await Bun.write(`f${i}.txt`, \"x\\n\")\nthrow new Error(\"boom\")";
+    // As upstream's test, a pause after the first write and after the loop lets the throttled updates go out.
+    let code = "await Bun.write(\"a.txt\", \"x\\n\")\nawait tools.pause({})\nfor (let i = 0; i < 55; i++) await Bun.write(`f${i}.txt`, \"x\\n\")\nawait tools.pause({})\nthrow new Error(\"boom\")";
     let result = execute_with(tmp.path(), code, Default::default(), true, progress.clone()).await;
+    let counts: Vec<usize> =
+        progress.lock().unwrap().iter().map(|m| m.get("files").and_then(Value::as_array).map_or(0, Vec::len)).collect();
+    assert!(counts.contains(&1), "{counts:?}");
+    assert!(counts.windows(2).all(|w| w[0] <= w[1]), "{counts:?}");
+    assert_eq!(counts.last().copied(), Some(oc_core::codemode_diffs::MAX_FILES));
     let first = progress.lock().unwrap().iter().find_map(|m| m.get("files").cloned()).expect("progress with files");
     assert_eq!((first[0]["file"].clone(), first[0]["status"].clone()), (json!("a.txt"), json!("added")));
     let metadata = result.metadata.unwrap();

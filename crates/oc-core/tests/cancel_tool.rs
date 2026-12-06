@@ -1,7 +1,8 @@
 //! The `cancel` tool (`tool/plugin/cancel.ts`, 2.4.5, #68207) and the quiet job cancel behind it (`job.test.ts` "runs
 //! a job's cancel hook when it is cancelled, alone or with its session"): with `full_codemode` on, the model cancels
-//! its own background work by ID; a cancelled job leaves no `<background-result>`, no outbox row and no entry. Without
-//! the flag there is no `cancel` tool.
+//! its own background work by ID; a cancelled job leaves no `<background-result>`, no outbox row and no entry. Also
+//! `opencode.session.interrupt` (`tool/plugin/session-interrupt.ts`), the other tool `full_codemode` adds. Without the
+//! flag there is neither.
 
 use std::path::Path;
 use std::sync::Arc;
@@ -185,9 +186,14 @@ async fn the_cancel_tool_cancels_the_callers_own_background_work() {
         let registry = engine.base_registry(&location, &mcp).await;
         let names: Vec<String> = registry.list().into_iter().map(|(id, _)| id).collect();
         assert_eq!(names.iter().any(|n| n == "cancel"), expected, "{names:?}");
+        assert_eq!(names.iter().any(|n| n == "opencode_session_interrupt"), expected, "{names:?}");
         if expected {
             let snapshot = registry.snapshot(&[]);
             assert!(snapshot.direct_tool("cancel").is_some() && snapshot.codemode_tool("cancel").is_none());
+            assert!(snapshot.direct_tool("opencode_session_interrupt").is_none());
+            // Ordered by plugin: `opencode.tool.cancel` before `opencode.tool.session-interrupt`.
+            let at = |id: &str| names.iter().position(|n| n == id).unwrap();
+            assert!(at("cancel") < at("opencode_session_interrupt"));
         }
     }
 
@@ -266,4 +272,40 @@ async fn the_cancel_tool_cancels_the_callers_own_background_work() {
 
     app.jobs.cancel("cm_theirs");
     app.jobs.cancel("cm_foreground");
+
+    // `opencode.session.interrupt`: the caller and the sessions above it are refused, an unknown session fails, and
+    // another session is interrupted with its jobs and its subagents' jobs, none of which reports.
+    let interrupt = oc_core::session_interrupt_tool::SessionInterruptTool::new(&app);
+    let call = |session: &str, target: &str| {
+        let tool = interrupt.clone();
+        let ctx = context(&on, session);
+        let input = json!({ "sessionID": target });
+        async move { tool.execute(input, ctx).await.map(|r| r.output.unwrap().as_str().unwrap().to_string()).map_err(|e| e.message) }
+    };
+    let refused = Err("A session can't interrupt itself or a session above it".to_string());
+    assert_eq!(call(&caller, &caller).await, refused);
+    assert_eq!(call(&busy, &caller).await, refused);
+    assert_eq!(call(&caller, "ses_missing").await, Err("Unable to interrupt session ses_missing".to_string()));
+    let target = session(None).await;
+    let below = {
+        let app = app.clone();
+        let directory = on.display().to_string();
+        let parent_id = Some(target.clone());
+        app.sessions
+            .create(CreateInput { parent_id, location: Some(LocationRef { directory, workspace_id: None }), ..Default::default() })
+            .await
+            .unwrap()
+            .id
+    };
+    let top = start(&app.jobs, "cm_target", codemode(&target, "cm_target"), true);
+    let nested = start(&app.jobs, "cm_below", codemode(&below, "cm_below"), true);
+    tokio::task::yield_now().await;
+    assert_eq!(call(&caller, &target).await, Ok(format!("Interrupted session {target}.")));
+    tokio::time::timeout(Duration::from_secs(30), top).await.unwrap().unwrap();
+    tokio::time::timeout(Duration::from_secs(30), nested).await.unwrap().unwrap();
+    assert!(app.jobs.get("cm_target").is_none() && app.jobs.get("cm_below").is_none());
+    assert!(app.jobs.background_jobs().iter().all(|job| job.id != "cm_target" && job.id != "cm_below"));
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    assert!(oc_core::inbox::list(&app.bus, &target).unwrap().is_empty());
+    assert!(oc_core::inbox::list(&app.bus, &below).unwrap().is_empty());
 }
