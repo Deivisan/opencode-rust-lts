@@ -31,3 +31,5 @@ reqwest.workspace = true
 
 [dev-dependencies]
 tokio = { workspace = true }
+# The 2.4.5 recordings hold results nested 255 deep, past serde_json's default limit of 128.
+serde_json = { workspace = true, features = ["unbounded_depth"] }

@@ -38,6 +38,11 @@ pub trait Cursor {
     fn teardown(&self) -> Box<dyn std::any::Any> {
         Box::new(())
     }
+    /// The `@@toStringTag` of an iterator object around it: what it walks (`Array Iterator`, psychoscript 0.7.0), or
+    /// `Iterator` for a helper.
+    fn tag(&self) -> &'static str {
+        "Iterator"
+    }
 }
 
 pub type CursorRef = Rc<dyn Cursor>;
@@ -74,6 +79,9 @@ impl ArrayCursor {
 }
 
 impl Cursor for ArrayCursor {
+    fn tag(&self) -> &'static str {
+        "Array Iterator"
+    }
     fn next(&self) -> LocalBoxFuture<'static, JsResult<Step>> {
         let Some(array) = self.array.borrow().clone() else { return ready(Ok(Step::done())) };
         let i = self.index.get();
@@ -108,6 +116,7 @@ impl Cursor for ArrayCursor {
 /// A live Map/Set iterator over insertion order (tombstones keep the position stable).
 pub struct MapCursor {
     target: RefCell<Option<Obj>>,
+    tag: &'static str,
     index: Cell<usize>,
     mode: Mode,
     array_proto: Obj,
@@ -115,7 +124,9 @@ pub struct MapCursor {
 
 impl MapCursor {
     pub fn new(rt: &Rt, target: Obj, mode: Mode) -> Rc<dyn Cursor> {
+        let tag = if matches!(target.kind(), ObjKind::Set(_)) { "Set Iterator" } else { "Map Iterator" };
         Rc::new(MapCursor {
+            tag,
             target: RefCell::new(Some(target)),
             index: Cell::new(0),
             mode,
@@ -168,16 +179,24 @@ impl Cursor for MapCursor {
     fn teardown(&self) -> Box<dyn std::any::Any> {
         Box::new(self.target.borrow_mut().take())
     }
+    fn tag(&self) -> &'static str {
+        self.tag
+    }
 }
 
 /// A cursor over a fixed list (string code points, `arguments`, snapshots).
 pub struct ListCursor {
     items: RefCell<std::collections::VecDeque<Value>>,
+    tag: &'static str,
 }
 
 impl ListCursor {
     pub fn new(items: Vec<Value>) -> Rc<dyn Cursor> {
-        Rc::new(ListCursor { items: RefCell::new(items.into()) })
+        Self::tagged(items, "Iterator")
+    }
+    /// A list cursor whose iterator object reports `tag`.
+    pub fn tagged(items: Vec<Value>, tag: &'static str) -> Rc<dyn Cursor> {
+        Rc::new(ListCursor { items: RefCell::new(items.into()), tag })
     }
 }
 
@@ -194,6 +213,9 @@ impl Cursor for ListCursor {
     }
     fn teardown(&self) -> Box<dyn std::any::Any> {
         Box::new(std::mem::take(&mut *self.items.borrow_mut()))
+    }
+    fn tag(&self) -> &'static str {
+        self.tag
     }
 }
 

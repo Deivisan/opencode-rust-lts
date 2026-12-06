@@ -127,6 +127,16 @@ impl Resolving {
         }
         rt.runner.settle(rt, &self.promise, Err(locate(reason, self.site)));
     }
+    /// Rejects with how host work ended, delivered while the program is elsewhere: the failure is located at the call
+    /// and given the stack of the frame awaiting it (upstream `deliver`).
+    pub fn reject_delivered(&self, rt: &Rt, reason: Thrown) {
+        if self.done.get() {
+            return;
+        }
+        let reason = locate(reason, self.site);
+        super::stack::trace_failure(&reason, |top| rt.runner.settled_trace(top, &self.promise));
+        self.reject(rt, reason);
+    }
     /// Settles with a completion: a fulfillment value is resolved, so a thenable is adopted.
     pub fn settle_with(&self, rt: &Rt, completion: Exit) {
         match completion {
@@ -165,6 +175,8 @@ impl Wake for HostWaker {
 struct Parked {
     promise: Obj,
     node: Option<Loc>,
+    /// The awaited expression, so a host failure can tell whether this `await` waits on its call directly.
+    argument: Option<Loc>,
 }
 
 /// How a run ended.
@@ -556,10 +568,65 @@ impl Runner {
 
     // --- Await ---
 
-    fn park(&self, task: TaskId, promise: &Obj, node: Option<Loc>) {
+    fn park(&self, task: TaskId, promise: &Obj, node: Option<Loc>, argument: Option<Loc>) {
         let mut parked = self.parked.borrow_mut();
         parked.shift_remove(&task);
-        parked.insert(task, Parked { promise: promise.clone(), node });
+        parked.insert(task, Parked { promise: promise.clone(), node, argument });
+    }
+
+    /// The task whose frames the current stack starts with (upstream's bottom frame).
+    pub fn root_task(&self) -> Option<TaskId> {
+        self.running.borrow().first().copied()
+    }
+
+    /// The task awaiting `promise` (the first to), with its `await` and the awaited expression.
+    fn awaiter(&self, promise: &Obj) -> Option<(TaskId, Option<Loc>, Option<Loc>)> {
+        self.parked
+            .borrow()
+            .iter()
+            .find(|(_, p)| Obj::ptr_eq(&p.promise, promise))
+            .map(|(task, p)| (*task, p.node, p.argument))
+    }
+
+    /// The name of a suspended task's frame (see `stack::task_frame_name`).
+    fn task_frame_name(&self, task: TaskId) -> Option<Option<String>> {
+        self.stacks.borrow().get(&task).and_then(|entries| super::stack::task_frame_name(entries))
+    }
+
+    /// The `at async` lines after a stack that started in `root`: for each async body awaiting the one before it
+    /// (starting with `root`'s), its frame at its `await`, as V8's async stack traces (psychoscript 0.6.0).
+    pub fn async_trace(&self, root: Option<TaskId>, out: &mut String, shown: &mut usize) {
+        let mut root = root;
+        let mut hops = 0;
+        while *shown < 10 && hops < 100 {
+            hops += 1;
+            let Some(task) = root else { break };
+            let Some(promise) = self.task_results.borrow().get(&task).cloned() else { break };
+            let Some((awaiting, node, _)) = self.awaiter(&promise) else { break };
+            if let (Some(node), Some(name)) = (node, self.task_frame_name(awaiting)) {
+                out.push_str(&super::stack::async_frame_line(node, name.as_deref(), true));
+                *shown += 1;
+            }
+            root = Some(awaiting);
+        }
+    }
+
+    /// The stack of a failure at `top` that settles `promise` while the program is elsewhere (host work finishing):
+    /// it starts at the frame awaiting the promise, when that frame awaits the call at `top` directly, and is
+    /// otherwise only its own line.
+    pub fn settled_trace(&self, top: Loc, promise: &Obj) -> String {
+        let mut out = String::new();
+        let mut shown = 0;
+        if let Some((awaiting, _, argument)) = self.awaiter(promise)
+            && argument == Some(top)
+        {
+            if let Some(name) = self.task_frame_name(awaiting) {
+                out.push_str(&super::stack::frame_line(top, name.as_deref()));
+                shown += 1;
+            }
+            self.async_trace(Some(awaiting), &mut out, &mut shown);
+        }
+        if shown == 0 { super::stack::frame_line(top, None) } else { out }
     }
 
     // The innermost stuck `await`: an outer one waits on the result of a parked async body, so prefer one that does
@@ -625,6 +692,7 @@ impl Runner {
                 suggestions: None,
                 value: RefCell::new(None),
                 unlocated: false,
+                trace: RefCell::new(None),
             }));
             return Outcome::Done(Err(stalled));
         }
@@ -659,7 +727,7 @@ fn thenable_job(promise: Obj, thenable: Obj, then: Value) {
         super::function::NResult::ok(Value::Undefined)
     });
     let reject = super::function::fn_(function, "", 1, move |rt, _, _, args| {
-        r2.reject(rt, Thrown::Value(super::function::arg(&args, 0)));
+        r2.reject(rt, Thrown::value(super::function::arg(&args, 0)));
         super::function::NResult::ok(Value::Undefined)
     });
     let rt2 = rt.clone();
@@ -680,13 +748,18 @@ fn thenable_job(promise: Obj, thenable: Obj, then: Value) {
 
 /// Await: suspends the innermost async body until `value` settles; a stall while it waits is reported at `node`.
 pub async fn await_value(rt: &Rt, value: Value, node: Option<Loc>) -> JsResult<Value> {
+    await_expression(rt, value, node, None).await
+}
+
+/// `await_value` for an `await` expression whose operand is at `argument`.
+pub async fn await_expression(rt: &Rt, value: Value, node: Option<Loc>, argument: Option<Loc>) -> JsResult<Value> {
     let runner = &rt.runner;
     let promise = runner.promise_resolve(rt, value)?;
     let Some(task) = runner.current() else {
         return Err(type_error("await is only valid in async functions."));
     };
     let slot: Rc<RefCell<Option<Exit>>> = Rc::new(RefCell::new(None));
-    runner.park(task, &promise, node);
+    runner.park(task, &promise, node, argument);
     let filled = slot.clone();
     runner.then(
         &promise,

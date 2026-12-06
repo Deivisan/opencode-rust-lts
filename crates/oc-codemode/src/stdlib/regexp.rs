@@ -1097,13 +1097,20 @@ pub fn regexp_global(rt: &Rt) -> Value {
         "RegExp",
         2,
         NativeFn {
-            // 2.4.3: `RegExp(re)` without new is `re` itself when it is a plain RegExp and no flags are given.
+            // `RegExp(re)` without new and without flags is `re` itself when `re.constructor` (read, a getter runs:
+            // 2.4.5) is RegExp.
             call: Rc::new(|rt, _, _, args| match (arg(&args, 0), arg(&args, 1)) {
-                (Value::Object(re), Value::Undefined)
-                    if matches!(re.kind(), ObjKind::RegExp(_))
-                        && re.proto().is_some_and(|p| Obj::ptr_eq(&p, &rt.builtins.regexp)) =>
-                {
-                    NResult::ok(Value::Object(re))
+                (Value::Object(re), Value::Undefined) if matches!(re.kind(), ObjKind::RegExp(_)) => {
+                    let same = match (crate::object::get(&re, &crate::value::PropKey::str("constructor")), crate::object::get(&rt.builtins.regexp, &crate::value::PropKey::str("constructor"))) {
+                        (Ok(Value::Object(c)), Ok(Value::Object(ours))) => Obj::ptr_eq(&c, &ours),
+                        (Err(e), _) => return NResult::err(e),
+                        _ => false,
+                    };
+                    if same {
+                        NResult::ok(Value::Object(re))
+                    } else {
+                        NResult::Ready(construct_regexp(&args, &rt.builtins.regexp).map(Value::Object))
+                    }
                 }
                 _ => NResult::Ready(construct_regexp(&args, &rt.builtins.regexp).map(Value::Object)),
             }),

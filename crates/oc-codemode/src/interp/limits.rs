@@ -8,8 +8,11 @@ pub const MAX_STRING_LENGTH: usize = 1 << 24;
 pub const MAX_ARRAY_LENGTH: usize = 10_000_000;
 /// Most promises that may be pending at once.
 pub const MAX_PENDING_PROMISES: usize = 10_000;
-/// Deepest nesting a value may have when it crosses to or from the host.
-pub const MAX_VALUE_DEPTH: usize = 32;
+/// Deepest nesting a value may have when it crosses to or from the host, or `JSON.stringify` copies it: Code Mode's
+/// `limits.maxValueDepth` (2.4.5, psychoscript's most; real JSON such as accessibility trees nests past its default of
+/// 32). The walk for a result holding a promise or a `toJSON`, and `JSON.stringify` with a replacer, allow
+/// max(100, this).
+pub const MAX_VALUE_DEPTH: usize = 256;
 /// Deepest program call nesting.
 pub const MAX_CALL_DEPTH: usize = 10_000;
 

@@ -73,7 +73,7 @@ fn harness_for(rt: &Rt, prelude: bool) -> Vec<(String, Value)> {
     };
     let fail = {
         let make = make.clone();
-        Rc::new(move |message: String| NResult::err(Thrown::Value(make(&[Value::str(&message)]))))
+        Rc::new(move |message: String| NResult::err(Thrown::value(make(&[Value::str(&message)]))))
     };
     let prefix = |m: &Value| if m.is_undefined() { String::new() } else { format!("{} ", oc_codemode::interp::coerce::coerce_to_string(m)) };
     let compare = |a: &Value, b: &Value| match (a, b) {
@@ -206,7 +206,7 @@ fn harness_for(rt: &Rt, prelude: bool) -> Vec<(String, Value)> {
         (
             "$DONOTEVALUATE".into(),
             Value::Object(fn_(&b.function, "$DONOTEVALUATE", 0, |_, _, _, _| {
-                NResult::err(Thrown::Value(Value::str("Test262: This statement should not be evaluated.")))
+                NResult::err(Thrown::value(Value::str("Test262: This statement should not be evaluated.")))
             })),
         ),
     ]

@@ -1223,7 +1223,7 @@ async fn code_keeps_state_and_its_schedule_on_failed_runs_never_pauses_and_runs_
         let info = h.get(id(&automation));
         subset(
             &info,
-            json!({"status": "active", "runCount": 1, "lastOutcome": "failed", "lastOutput": "Slack is down", "state": {"replies": 2}, "nextDueAt": minute * MINUTE}),
+            json!({"status": "active", "runCount": 1, "lastOutcome": "failed", "lastOutput": "Error: Slack is down\n    at <program>:1:17", "state": {"replies": 2}, "nextDueAt": minute * MINUTE}),
         );
         assert_eq!(h.automations.row(id(&automation)).unwrap().failures, minute - 2);
     }

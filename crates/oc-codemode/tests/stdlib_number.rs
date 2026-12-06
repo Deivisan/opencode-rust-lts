@@ -4,6 +4,8 @@
 //! host error texts, the libm-backed functions, `hypot`/`pow`/`round`, and `sumPrecise` (sampled from fuzzing
 //! against the host).
 
+mod common;
+
 #[path = "common/dump.rs"]
 mod dump;
 
@@ -15,14 +17,8 @@ use serde_json::Value as Json;
 
 /// JSON equality with numbers compared as doubles (an integral result may be an integer or a float).
 fn same(a: &Json, b: &Json) -> bool {
-    match (a, b) {
-        (Json::Number(x), Json::Number(y)) => x.as_f64() == y.as_f64(),
-        (Json::Array(x), Json::Array(y)) => x.len() == y.len() && x.iter().zip(y).all(|(p, q)| same(p, q)),
-        (Json::Object(x), Json::Object(y)) => {
-            x.len() == y.len() && x.iter().zip(y.iter()).all(|((k, v), (l, w))| k == l && same(v, w))
-        }
-        _ => a == b,
-    }
+    // Recorded before 2.4.5: diagnostics compare as `common::json_eq` maps them.
+    common::json_eq(a, b)
 }
 
 /// The transcendental `Math` functions come from the platform's libm, in JavaScriptCore as in ocd, so their last

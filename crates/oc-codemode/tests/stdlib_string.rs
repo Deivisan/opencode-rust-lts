@@ -5,6 +5,8 @@
 //! upstream: coercion order, invalid-pattern reasons, `lastIndex`/sticky/global semantics, named groups and `d`
 //! indices, substitution patterns, `RegExp.escape`, lone surrogates, and `localeCompare` ordering.
 
+mod common;
+
 #[path = "common/dump.rs"]
 mod dump;
 
@@ -27,7 +29,8 @@ fn check(cases: &[(&str, &str, &str)]) {
         let result = runtime.execute_blocking(code);
         let actual = normalize(&serde_json::to_string(&result.to_json()).unwrap());
         let expected = normalize(expected);
-        if actual != expected {
+        // Recorded before 2.4.5: diagnostics compare as `common::json_eq` maps them.
+        if !common::json_eq(&serde_json::from_str(&actual).unwrap(), &serde_json::from_str(&expected).unwrap()) {
             failures.push(format!("[{origin}]\n  program: {code}\n  expected: {expected}\n  actual:   {actual}"));
         }
     }
@@ -3047,7 +3050,7 @@ return ["a1b".match(o("m", "\\d")), "a1b".search(o("s", "b")), "aXbX".matchAll(o
         (
             "probe s4.txt",
             r#"const it = "a😀"[Symbol.iterator](); return [it.next(), it.next(), it.next(), typeof it[Symbol.iterator], Object.prototype.toString.call(it)]"#,
-            r#"{"ok":true,"value":[{"value":"a","done":false},{"value":"😀","done":false},{"done":true},"function","[object Iterator]"],"toolCalls":[]}"#,
+            r#"{"ok":true,"value":[{"value":"a","done":false},{"value":"😀","done":false},{"done":true},"function","[object String Iterator]"],"toolCalls":[]}"#,
         ),
         (
             "probe s4.txt",

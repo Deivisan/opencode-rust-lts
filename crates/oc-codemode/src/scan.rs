@@ -67,7 +67,7 @@ pub fn scan_program(code: &str, globals: &[&str], forwarding: &[&str]) -> Result
     }
     let code = code.to_string();
     let worker = std::thread::Builder::new().name("codemode-scan".into()).stack_size(STACK_SIZE).spawn(move || {
-        let program = crate::codemode::parse_program(&code)?;
+        let program = crate::codemode::parse_source(&code)?;
         Ok::<Value, Diagnostic>(crate::parser::to_estree_full(&program))
     });
     let tree = match worker.map(|w| w.join()) {
@@ -146,10 +146,7 @@ fn fail(node: &Value, message: &str) -> Diagnostic {
         node.get("loc").and_then(|loc| Some(Location { line: loc.get("line")?.as_u64()? as u32, column: loc.get("column")?.as_u64()? as u32 + 1 }));
     Diagnostic {
         kind: DiagnosticKind::UnsupportedSyntax,
-        message: match &loc {
-            Some(l) => format!("{message} (line {}, col {})", l.line, l.column),
-            None => message.to_string(),
-        },
+        message: format!("{message}{}", crate::interp::errors::format_location(loc)),
         location: loc,
         suggestions: None,
     }
@@ -581,9 +578,9 @@ mod tests {
     fn rejects_empty_syntax_dynamic_and_alias() {
         assert_eq!(scan_tools("   ").unwrap_err().message, "Code cannot be empty.");
         assert_eq!(scan_tools("const x = {").unwrap_err().kind, DiagnosticKind::ParseError);
-        assert_eq!(scan_tools("return await tools.slack[name]({})").unwrap_err().message, format!("{DYNAMIC} (line 1, col 26)"));
-        assert_eq!(scan_tools("const s = tools.slack; return await s.read_thread({})").unwrap_err().message, format!("{ALIAS} (line 1, col 11)"));
-        assert_eq!(scan_tools("return Object.keys(tools)").unwrap_err().message, format!("{ALIAS} (line 1, col 20)"));
+        assert_eq!(scan_tools("return await tools.slack[name]({})").unwrap_err().message, format!("{DYNAMIC}\n    at <program>:1:26"));
+        assert_eq!(scan_tools("const s = tools.slack; return await s.read_thread({})").unwrap_err().message, format!("{ALIAS}\n    at <program>:1:11"));
+        assert_eq!(scan_tools("return Object.keys(tools)").unwrap_err().message, format!("{ALIAS}\n    at <program>:1:20"));
         assert_eq!(scan_tools("return tools.a?.b()").unwrap(), vec!["a.b"]);
     }
 }

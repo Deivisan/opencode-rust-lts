@@ -61,11 +61,14 @@ pub struct Closure {
     pub home: RefCell<Option<Obj>>,
     /// Set on class constructors only (2.4.1, #64965).
     pub class: RefCell<Option<Rc<ClassInfo>>>,
+    /// The source a method's `toString` gives (its whole definition, from the key or `get`, `async` or `*`), when
+    /// it is not the function node's own.
+    pub text: std::cell::Cell<Option<ast::Loc>>,
 }
 
 impl Closure {
     pub fn new(func: Rc<ast::Function>, env: Option<Env>) -> Closure {
-        Closure { func, env: RefCell::new(env), home: RefCell::new(None), class: RefCell::new(None) }
+        Closure { func, env: RefCell::new(env), home: RefCell::new(None), class: RefCell::new(None), text: Default::default() }
     }
 }
 

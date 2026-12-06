@@ -12,7 +12,7 @@ use crate::interp::errors::{syntax_error, JsResult};
 use crate::interp::function::{arg, method, methods, NResult};
 use crate::interp::limits::check_string_length;
 use crate::interp::{Rt, Site};
-use crate::object::{define_data, get, keys, record, remove, set, Obj};
+use crate::object::{define_data, get, keys, record, remove, set, Obj, ObjKind};
 use crate::value::{JsStr, PropKey, Value};
 
 pub fn json_global(rt: &Rt) -> Value {
@@ -403,6 +403,13 @@ fn revivable(rt: &Rt, parsed: &Parsed, source: &Source) -> (Value, Snapshot) {
 }
 
 fn parse(rt: &Rt, site: Site, args: Vec<Value>) -> NResult {
+    // psychoscript 0.10.0: a plain object or an array is a value that was parsed already, returned unchanged rather
+    // than parsed from its text ("[object Object]", or the array's elements joined). A deliberate difference from JS.
+    if let Value::Object(o) = &arg(&args, 0)
+        && matches!(o.kind(), ObjKind::Ordinary | ObjKind::Array(_))
+    {
+        return NResult::ok(Value::Object(o.clone()));
+    }
     let text = coerce_to_string(&arg(&args, 0));
     let parsed = match parse_json(&text) {
         Ok(v) => v,

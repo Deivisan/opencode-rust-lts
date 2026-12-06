@@ -1,5 +1,7 @@
 //! `CodeMode.scanTools` and execution bindings (`packages/codemode/test/scan.test.ts`, 2.2.5).
 
+mod common;
+
 use std::sync::Arc;
 
 use oc_codemode::codemode::{CodeMode, ExecResult, ExecutionLimits};
@@ -39,7 +41,8 @@ fn scan_tools_matches_upstream() {
             Ok(paths) => json!({"_id": "Result", "_tag": "Success", "value": paths}),
             Err(d) => json!({"_id": "Result", "_tag": "Failure", "failure": serde_json::to_value(&d).unwrap()}),
         };
-        assert_eq!(got, case["result"], "{code}");
+        // Recorded before 2.4.5, whose diagnostics end in a stack line: compared as `common::json_eq` maps them.
+        assert!(common::json_eq(&got, &case["result"]), "{code}\n  got      {got}\n  expected {}", case["result"]);
     }
 }
 

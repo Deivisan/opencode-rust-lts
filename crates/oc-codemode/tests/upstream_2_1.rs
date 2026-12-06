@@ -342,37 +342,32 @@ fn fetch_display_falls_back_to_get_when_the_method_is_not_a_string() {
 
 #[test]
 fn async_and_generator_recursion_hits_the_located_call_depth_limit() {
-    let located = |column: u32| {
+    // 2.4.5: the failure carries the innermost 10 frames of the recursion.
+    let located = |column: u32, frames: Vec<String>| {
+        let trace: String = frames.iter().map(|f| format!("\n    at {f}")).collect();
         json!({"ok": false, "error": {"kind": "ExecutionFailure",
-            "message": format!("RangeError: Maximum call stack size exceeded (line 1, col {column})"),
+            "message": format!("RangeError: Maximum call stack size exceeded{trace}"),
             "location": {"line": 1, "column": column}}, "toolCalls": []})
     };
+    let repeated = |name: &str, column: u32| vec![format!("{name} (<program>:1:{column})"); 10];
+    let mut alternating = Vec::new();
+    for _ in 0..5 {
+        alternating.push("<anonymous> (<program>:1:31)".to_string());
+        alternating.push("g (<program>:1:18)".to_string());
+    }
+    let mut delegating = vec!["g (<program>:1:25)".to_string()];
+    delegating.extend(vec!["g (<program>:1:18)".to_string(); 9]);
     let cases = [
-        (
-            "const f = async (n) => f(n + 1); return await f(0)",
-            located(24),
-        ),
-        (
-            "const f = async (n) => await f(n + 1); return await f(0)",
-            located(30),
-        ),
-        (
-            "async function f(n) { return f(n + 1) } return await f(0)",
-            located(30),
-        ),
+        ("const f = async (n) => f(n + 1); return await f(0)", located(24, repeated("f", 24))),
+        ("const f = async (n) => await f(n + 1); return await f(0)", located(30, repeated("f", 30))),
+        ("async function f(n) { return f(n + 1) } return await f(0)", located(30, repeated("f", 30))),
         (
             "const f = async (n) => { if (n > 20000) return n; return f(n + 1) }; return await f(0)",
-            located(58),
+            located(58, repeated("f", 58)),
         ),
-        (
-            "const g = (n) => (async () => g(n + 1))(); return await g(0)",
-            located(31),
-        ),
-        (
-            "function* g(n) { yield* g(n + 1) } return [...g(0)]",
-            located(25),
-        ),
-        ("const f = (n) => f(n + 1); return f(0)", located(18)),
+        ("const g = (n) => (async () => g(n + 1))(); return await g(0)", located(31, alternating)),
+        ("function* g(n) { yield* g(n + 1) } return [...g(0)]", located(25, delegating)),
+        ("const f = (n) => f(n + 1); return f(0)", located(18, repeated("f", 18))),
     ];
     let mut failures = Vec::new();
     for (code, expected) in cases {

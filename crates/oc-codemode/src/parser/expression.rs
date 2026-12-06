@@ -758,7 +758,14 @@ impl Parser {
         };
         let (start, start_loc) = (self.start, self.start_loc);
         self.next(false)?;
-        Ok(Lit { value, loc: self.finish_loc(start, start_loc) })
+        let loc = self.finish_loc(start, start_loc);
+        if let LitValue::BigInt(digits) = &value
+            && self.oversized_bigint.is_none()
+            && crate::bigint::literal_within_limit(digits).is_none()
+        {
+            self.oversized_bigint = Some(loc);
+        }
+        Ok(Lit { value, loc })
     }
 
     pub(super) fn parse_paren_expression(&mut self) -> R<Expr> {

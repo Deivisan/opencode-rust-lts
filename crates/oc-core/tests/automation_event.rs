@@ -603,7 +603,7 @@ async fn records_a_failed_code_run_moves_past_its_event_and_stays_active() {
     let stream = h.server.next_stream().await;
     event(&stream, "one", "broken");
     let row = h.settled(&id(&watch), |row| row["lastOutcome"] == "failed").await;
-    assert_eq!((&row["status"], &row["runCount"], &row["lastOutput"]), (&json!("active"), &json!(0), &json!("Error: bad build")));
+    assert_eq!((&row["status"], &row["runCount"], &row["lastOutput"]), (&json!("active"), &json!(0), &json!("Error: bad build\n    at <program>:1:49")));
     assert_eq!(h.position(&id(&watch)).and_then(|p| p.get("cursor").cloned()), Some(json!("one")));
     event(&stream, "two", "pending");
     let row = h.settled(&id(&watch), |row| row["runCount"] == 1).await;

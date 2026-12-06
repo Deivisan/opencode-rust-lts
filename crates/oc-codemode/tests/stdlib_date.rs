@@ -5,6 +5,8 @@
 //! getters and setters (coercion order, snapshots, invalid dates, TimeClip), receivers, and local-time behavior in
 //! zones with daylight saving time and historical offsets.
 
+mod common;
+
 use std::sync::Arc;
 
 use oc_codemode::codemode::{CodeMode, ExecutionLimits};
@@ -13,14 +15,8 @@ use serde_json::Value as Json;
 
 /// JSON equality with numbers compared as doubles (an integral result may be an integer or a float).
 fn same(a: &Json, b: &Json) -> bool {
-    match (a, b) {
-        (Json::Number(x), Json::Number(y)) => x.as_f64() == y.as_f64(),
-        (Json::Array(x), Json::Array(y)) => x.len() == y.len() && x.iter().zip(y).all(|(p, q)| same(p, q)),
-        (Json::Object(x), Json::Object(y)) => {
-            x.len() == y.len() && x.iter().zip(y.iter()).all(|((k, v), (l, w))| k == l && same(v, w))
-        }
-        _ => a == b,
-    }
+    // Recorded before 2.4.5: diagnostics compare as `common::json_eq` maps them.
+    common::json_eq(a, b)
 }
 
 /// Runs every `(program, upstream result JSON)` pair and reports all mismatches at once.

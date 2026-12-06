@@ -68,33 +68,3 @@ async fn console_timers_show_elapsed_milliseconds() {
     assert_eq!(elapsed(&logs[4], "  default: "), "");
 }
 
-/// A BigInt literal past 2^20 bits is a `RangeError` where it is evaluated (and nothing while it is not), as 2.4.3
-/// gives it. The programs are too long to keep in the recording, so they are built here; the results are 2.4.3's.
-#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn bigint_literals_past_the_size_limit_throw_when_evaluated() {
-    let runtime = language::runtime();
-    let exceeded = |column: u32| {
-        serde_json::json!({
-            "ok": false,
-            "error": {
-                "kind": "ExecutionFailure",
-                "message": format!("RangeError: Maximum BigInt size exceeded (line 2, col {column})"),
-                "location": { "line": 2, "column": column },
-            },
-            "toolCalls": [],
-        })
-    };
-    let value = |v: &str| serde_json::json!({ "ok": true, "value": v, "toolCalls": [] });
-    let cases = [
-        (format!("const a = 1;\nreturn String(0x{}n > 0n)", "f".repeat(262144)), value("true")),
-        (format!("const a = 1;\nreturn String(0x1{}n > 0n)", "0".repeat(262144)), exceeded(15)),
-        (format!("const a = 1;\nreturn String({}n > 0n)", "9".repeat(315653)), exceeded(15)),
-        (format!("const a = 1;\nreturn String({}n > 0n)", "9".repeat(315652)), value("true")),
-        (format!("const a = 1;\nreturn [1, 2].map(() => 0b1{}n)", "0".repeat(1048576)), exceeded(25)),
-        (format!("const a = 1;\nreturn typeof (() => 0o1{}n)", "0".repeat(349526)), value("function")),
-    ];
-    for (code, expected) in cases {
-        let result = runtime.execute(&code).await.to_json();
-        assert_eq!(result, expected, "{}...", &code[..40]);
-    }
-}

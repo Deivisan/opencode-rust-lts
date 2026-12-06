@@ -96,7 +96,11 @@ async fn fetch_returns_the_response_shape() {
         json!(["TypeError", "Unable to connect. Is the computer able to access the url?"])
     );
     let uncaught = runtime.execute(r#"await fetch("https://down.test/")"#).await;
-    assert_eq!(format_result(&uncaught), "TypeError: Unable to connect. Is the computer able to access the url?");
+    // 2.4.5: located at the call, like any failure a host function raises.
+    assert_eq!(
+        format_result(&uncaught),
+        "TypeError: Unable to connect. Is the computer able to access the url?\n    at <program>:1:7"
+    );
     assert_eq!(host.rows.rows()[4].status, CallStatus::Error);
 }
 

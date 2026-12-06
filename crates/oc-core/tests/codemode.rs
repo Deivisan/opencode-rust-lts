@@ -254,7 +254,7 @@ async fn failures_are_results_not_tool_errors() {
     .await
     .unwrap();
     let output = result.output.unwrap();
-    assert_eq!(output["output"], json!("Order not found: missing\n\nLogs:\nchecking"));
+    assert_eq!(output["output"], json!("Error: Order not found: missing\n    at <program>:1:39\n\nLogs:\nchecking"));
     assert_eq!(output["error"], json!(true));
     assert_eq!(output["toolCalls"][0]["status"], json!("error"));
     assert_eq!(result.metadata.unwrap()["error"], json!(true));
@@ -264,7 +264,7 @@ async fn failures_are_results_not_tool_errors() {
         .unwrap();
     assert_eq!(
         unknown.output.unwrap()["output"],
-        json!("Unknown tool 'orders.look'. Did you mean tools.orders.lookup?\nUse search to find available tools.")
+        json!("Error: Unknown tool 'orders.look'. Did you mean tools.orders.lookup?\n    at <program>:1:8\nUse search to find available tools.")
     );
 }
 

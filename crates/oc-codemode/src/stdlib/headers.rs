@@ -215,6 +215,9 @@ struct HeadersCursor {
 }
 
 impl Cursor for HeadersCursor {
+    fn tag(&self) -> &'static str {
+        "Headers Iterator"
+    }
     fn next(&self) -> LocalBoxFuture<'static, JsResult<Step>> {
         let value = (|| {
             let target = self.target.borrow().clone()?;

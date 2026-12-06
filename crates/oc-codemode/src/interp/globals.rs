@@ -44,32 +44,51 @@ pub fn error_to_string(value: &Obj) -> String {
     super::coerce::error_text(&shown_name, &shown_message)
 }
 
+/// A failure as plain data (upstream `normalizeError`, psychoscript 0.6.0). Its message is what Node prints for an
+/// uncaught error: `name: message` and the program's stack where it was thrown, or for a value that is not an Error,
+/// `Uncaught <value>` and the stack of the throw. `location` is the stack's innermost frame.
 pub fn normalize_error(error: &Thrown) -> Diagnostic {
     match error {
-        Thrown::Pending(p) => {
-            let node = *p.node.borrow();
-            Diagnostic {
-                kind: p.kind,
-                message: format!("{}: {}{}", p.error_type.name(), p.message, format_location(node)),
-                location: node.map(source_location),
-                suggestions: p.suggestions.clone(),
-            }
+        Thrown::Pending(p) => traced(
+            p.kind,
+            format!("{}: {}", p.error_type.name(), p.message),
+            *p.node.borrow(),
+            p.trace.borrow().as_deref(),
+            p.suggestions.clone(),
+        ),
+        Thrown::ToolRuntime(e) => {
+            let header = if e.message.is_empty() { "Error".to_string() } else { format!("Error: {}", e.message) };
+            let suggestions = if e.suggestions.is_empty() { None } else { Some(e.suggestions.clone()) };
+            traced(e.kind, header, e.node.get(), e.trace.borrow().as_deref(), suggestions)
         }
-        Thrown::ToolRuntime(e) => Diagnostic {
-            kind: e.kind,
-            message: e.message.clone(),
-            location: None,
-            suggestions: if e.suggestions.is_empty() { None } else { Some(e.suggestions.clone()) },
-        },
-        Thrown::ToolFailure(m) => Diagnostic::new(DiagnosticKind::ToolFailure, m.to_string()),
-        Thrown::Value(value) => {
+        Thrown::Value(thrown) => {
+            let value = &thrown.value;
             if let Value::Object(o) = value
                 && let ObjKind::Error(host, _) = o.kind()
             {
                 let host = host.borrow().clone();
-                return match host {
-                    Some(h) => normalize_error(&Thrown::Pending(h)),
-                    None => Diagnostic::new(DiagnosticKind::ExecutionFailure, error_to_string(o)),
+                if let Some(h) = host {
+                    return normalize_error(&Thrown::Pending(h));
+                }
+                let text = match crate::object::peek(o, &PropKey::str("stack")) {
+                    Value::String(s) if !s.is_empty() => s.to_rust(),
+                    _ => error_to_string(o),
+                };
+                // A `stack` the program replaced with text naming no frame still says where the error was thrown.
+                return match stack_frame_location(&text) {
+                    None => traced(
+                        DiagnosticKind::ExecutionFailure,
+                        text,
+                        thrown.node.get(),
+                        thrown.trace.borrow().as_deref(),
+                        None,
+                    ),
+                    Some(location) => Diagnostic {
+                        kind: DiagnosticKind::ExecutionFailure,
+                        message: text,
+                        location,
+                        suggestions: None,
+                    },
                 };
             }
             let message = if contains_runtime_reference(value) {
@@ -80,17 +99,72 @@ pub fn normalize_error(error: &Thrown) -> Diagnostic {
             } else {
                 stdlib::console::format_value(value)
             };
-            Diagnostic::new(DiagnosticKind::ExecutionFailure, format!("Uncaught: {message}"))
+            traced(
+                DiagnosticKind::ExecutionFailure,
+                format!("Uncaught {message}"),
+                thrown.node.get(),
+                thrown.trace.borrow().as_deref(),
+                None,
+            )
         }
-        Thrown::GeneratorReturn(_) => Diagnostic::new(DiagnosticKind::ExecutionFailure, "Uncaught: generator return"),
+        Thrown::GeneratorReturn(_) => Diagnostic::new(DiagnosticKind::ExecutionFailure, "Uncaught generator return"),
         Thrown::Interrupt => Diagnostic::new(DiagnosticKind::ExecutionFailure, "Execution was interrupted."),
         Thrown::ShortCircuit => Diagnostic::new(DiagnosticKind::ExecutionFailure, "Optional chain short-circuited."),
     }
 }
 
-pub fn create_aggregate_error_value(rt: &Rt, errors: Vec<Value>, message: &str, proto: Option<&Obj>) -> Obj {
+/// A diagnostic whose message is `header` and the failure's stack, located at the stack's innermost frame.
+fn traced(
+    kind: DiagnosticKind,
+    header: String,
+    node: Option<crate::ast::Loc>,
+    trace: Option<&str>,
+    suggestions: Option<Vec<String>>,
+) -> Diagnostic {
+    let stack = match (trace, node) {
+        (Some(trace), _) => trace.to_string(),
+        (None, Some(node)) => super::stack::frame_line(node, None),
+        (None, None) => String::new(),
+    };
+    Diagnostic {
+        kind,
+        message: header + &stack,
+        location: node.map(source_location),
+        suggestions: suggestions.filter(|s| !s.is_empty()),
+    }
+}
+
+fn program_frame(text: &str) -> Option<(&str, &str)> {
+    let text = text.strip_prefix("<program>:")?;
+    let text = text.strip_suffix(')').unwrap_or(text);
+    let (line, column) = text.split_once(':')?;
+    let digits = |s: &str| !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit());
+    (digits(line) && digits(column)).then_some((line, column))
+}
+
+/// The location in an Error's `stack` text: its first line naming a program frame, `    at name (<program>:L:C)` or
+/// `    at <program>:L:C` (`Some(None)` when that line names a line no source has); `None` when no line does.
+pub fn stack_frame_location(text: &str) -> Option<Option<Location>> {
+    // JavaScript's `m` flag: lines end at \n, \r, U+2028 and U+2029.
+    for line in text.split(['\n', '\r', '\u{2028}', '\u{2029}']) {
+        let Some(rest) = line.strip_prefix("    at ") else { continue };
+        let found = program_frame(rest).or_else(|| rest.rmatch_indices(" (").find_map(|(at, _)| program_frame(&rest[at + 2..])));
+        let Some((line, column)) = found else { continue };
+        // Text the program wrote may name a line no source has.
+        let number = |s: &str| s.parse::<f64>().ok().filter(|n| *n >= 1.0 && *n <= 9007199254740991.0);
+        return Some(match (number(line), number(column)) {
+            (Some(l), Some(c)) if l <= u32::MAX as f64 && c <= u32::MAX as f64 => {
+                Some(Location { line: l as u32, column: c as u32 })
+            }
+            _ => None,
+        });
+    }
+    None
+}
+
+pub fn create_aggregate_error_value(rt: &Rt, errors: Vec<Value>, message: Option<&str>, proto: Option<&Obj>) -> Obj {
     let proto = proto.cloned().unwrap_or_else(|| rt.builtins.error(ErrorType::AggregateError).clone());
-    let value = create_error_value(&proto, Some(message));
+    let value = create_error_value(&proto, message);
     define(&value, "errors", Value::Object(Obj::array(&rt.builtins.array, errors)), HIDDEN);
     value
 }
@@ -99,9 +173,10 @@ fn construct_error(rt: &Rt, site: Site, error_type: ErrorType, args: Vec<Value>,
     let rt = rt.clone();
     NResult::future(async move {
         let created = if error_type == ErrorType::AggregateError {
+            // 2.4.5: without a message there is no own `message`, as with the other error constructors.
             let message = match arg(&args, 1) {
-                Value::Undefined => String::new(),
-                m => to_primitive_string(&rt, &m, site).await?.to_rust(),
+                Value::Undefined => None,
+                m => Some(to_primitive_string(&rt, &m, site).await?.to_rust()),
             };
             let cursor = iteration::iterate(&rt, &arg(&args, 0), None, site).await?;
             let Some(cursor) = cursor else {
@@ -115,7 +190,7 @@ fn construct_error(rt: &Rt, site: Site, error_type: ErrorType, args: Vec<Value>,
                 }
                 errors.push(step.value);
             }
-            let created = create_aggregate_error_value(&rt, errors, &message, Some(&proto));
+            let created = create_aggregate_error_value(&rt, errors, message.as_deref(), Some(&proto));
             if let ObjKind::Error(_, trace) = created.kind() {
                 *trace.borrow_mut() = Some(super::stack::trace());
             }
@@ -208,6 +283,25 @@ fn list_from_array_like(value: &Value) -> JsResult<Vec<Value>> {
     }
 }
 
+/// What `Function.prototype.toString` gives for `f`: a program function's text as written (a class's whole
+/// definition, a method's from its key or `get`, `async` or `*`), and `function name() { [native code] }` for a
+/// built-in, host or bound function.
+fn function_source(rt: &Rt, f: &Obj) -> crate::value::JsStr {
+    if let Some(c) = f.closure() {
+        let loc = c.text.get().or_else(|| c.class.borrow().as_ref().map(|info| info.node.loc)).unwrap_or(c.func.loc);
+        let source = &rt.source;
+        let (start, end) = (loc.start as usize, (loc.end as usize).min(source.len()));
+        if start <= end {
+            return crate::value::JsStr::from_units(source[start..end].to_vec());
+        }
+    }
+    let name = match crate::object::get_own(f, &PropKey::str("name")) {
+        Ok(Value::String(s)) => s.to_rust(),
+        _ => String::new(),
+    };
+    crate::value::JsStr::from(format!("function {name}() {{ [native code] }}").as_str())
+}
+
 // Function.prototype.constructor exists so `fn.constructor === Function` holds; dynamic code is unsupported.
 fn function_global(rt: &Rt) -> Value {
     let b = &rt.builtins;
@@ -216,6 +310,14 @@ fn function_global(rt: &Rt) -> Value {
         &b.function,
         &b.function,
         vec![
+            // 2.4.5: a program function's source text, `function name() { [native code] }` for the others.
+            method("toString", 0, move |rt, _, this, _| {
+                let f = match target(&this, "toString") {
+                    Ok(f) => f,
+                    Err(e) => return NResult::err(e),
+                };
+                NResult::ok(Value::String(function_source(rt, &f)))
+            }),
             method("call", 1, move |rt, site, this, args| {
                 let f = match target(&this, "call") {
                     Ok(f) => f,

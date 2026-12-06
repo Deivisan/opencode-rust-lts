@@ -727,7 +727,7 @@ fn tool_work(rt: &Rt, target: ToolTarget, args: Vec<HostValue>) -> LocalBoxFutur
             Some(request) => Ok(Some(tools.prepared.search(&request))),
             None => match host.call(&name, input).await {
                 Ok(value) => Ok(if def.as_ref().unwrap().output.is_none() { None } else { value }),
-                Err(ToolCallError::Failure(m)) => Err(Thrown::ToolFailure(m.into())),
+                Err(ToolCallError::Failure(m)) => Err(Thrown::tool_failure(m)),
                 Err(ToolCallError::InvalidOutput(m)) => Err(tool_runtime_error(
                     DiagnosticKind::InvalidToolOutput,
                     format!("Invalid output from tool '{name}': {m}"),
@@ -738,7 +738,6 @@ fn tool_work(rt: &Rt, target: ToolTarget, args: Vec<HostValue>) -> LocalBoxFutur
         let call = guard.call.take().unwrap();
         let result = match &outcome {
             Ok(v) => CallResult::Success(v.clone()),
-            Err(Thrown::ToolFailure(m)) => CallResult::Failure(m.to_string()),
             Err(Thrown::ToolRuntime(e)) => CallResult::Failure(e.message.clone()),
             Err(_) => CallResult::Failure(String::new()),
         };
@@ -760,7 +759,7 @@ pub fn start_tool(rt: &Rt, target: ToolTarget, args: Vec<HostValue>, made: Resol
                     let value = from_json(&rt, value.as_ref());
                     made.resolve(&rt, value)
                 }
-                Err(error) => made.reject(&rt, locate(error, site)),
+                Err(error) => made.reject_delivered(&rt, locate(error, site)),
             }
         }) as Box<dyn FnOnce()>
     }));
@@ -859,7 +858,7 @@ fn object_fields(fields: &[(String, HostValue)], out: &mut Vec<(String, Json)>) 
 
 fn tool_error(e: ToolCallError) -> Thrown {
     match e {
-        ToolCallError::Failure(m) | ToolCallError::InvalidOutput(m) => Thrown::ToolFailure(m.into()),
+        ToolCallError::Failure(m) | ToolCallError::InvalidOutput(m) => Thrown::tool_failure(m),
     }
 }
 

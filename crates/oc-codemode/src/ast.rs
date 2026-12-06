@@ -28,6 +28,8 @@ pub type Utf16 = Rc<[u16]>;
 pub struct Program {
     pub body: Vec<Stmt>,
     pub loc: Loc,
+    /// The first BigInt literal past the size limit (2.4.5 refuses the program before it runs).
+    pub oversized_bigint: Option<Loc>,
 }
 
 #[derive(Debug, Clone)]

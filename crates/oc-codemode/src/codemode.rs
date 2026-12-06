@@ -343,6 +343,7 @@ impl CodeMode {
             hosted: RefCell::new(HashMap::new()),
             tags: RefCell::new(Vec::new()),
             console: RefCell::new(Default::default()),
+            source: code.encode_utf16().collect(),
         });
         set_rt(Some(rt.clone()));
         let logs = |rt: &Rc<Interp>| {
@@ -433,7 +434,27 @@ impl CodeMode {
 
 /// `parseProgram`: acorn with `allowImportExportEverywhere` (imports bind globals by module name; scripts keep
 /// sloppy-mode semantics), and a top-level export is a located `ParseError`.
+/// The program to run: `parse_source`, and a BigInt literal past the size limit refused, as 2.4.5 (psychoscript
+/// 0.11.0) does when it compiles the program.
 pub(crate) fn parse_program(code: &str) -> Result<crate::ast::Program, Diagnostic> {
+    let program = parse_source(code)?;
+    if let Some(loc) = program.oversized_bigint {
+        let location = crate::interp::errors::Location { line: loc.line, column: loc.column + 1 };
+        return Err(Diagnostic {
+            kind: DiagnosticKind::ParseError,
+            message: format!(
+                "RangeError: Maximum BigInt size exceeded{}",
+                crate::interp::errors::format_location(Some(location))
+            ),
+            location: Some(location),
+            suggestions: None,
+        });
+    }
+    Ok(program)
+}
+
+/// The program as `scan` reads it: parsed, with exports refused.
+pub(crate) fn parse_source(code: &str) -> Result<crate::ast::Program, Diagnostic> {
     let program = crate::parser::parse(code).map_err(|e| parse_diagnostic(&e))?;
     if let Some(exported) = program.body.iter().find(|s| matches!(s, crate::ast::Stmt::Export(_))) {
         let loc = exported.loc();
@@ -441,8 +462,8 @@ pub(crate) fn parse_program(code: &str) -> Result<crate::ast::Program, Diagnosti
         return Err(Diagnostic {
             kind: DiagnosticKind::ParseError,
             message: format!(
-                "SyntaxError: Exports aren't available. Return the result instead. (line {}, col {})",
-                location.line, location.column
+                "SyntaxError: Exports aren't available. Return the result instead.{}",
+                crate::interp::errors::format_location(Some(location))
             ),
             location: Some(location),
             suggestions: None,
@@ -487,7 +508,7 @@ pub(crate) fn parse_diagnostic(error: &crate::parser::ParseError) -> Diagnostic 
     };
     Diagnostic {
         kind: DiagnosticKind::ParseError,
-        message: format!("SyntaxError: {text} (line {}, col {})", location.line, location.column),
+        message: format!("SyntaxError: {text}{}", crate::interp::errors::format_location(Some(location))),
         location: Some(location),
         suggestions: None,
     }

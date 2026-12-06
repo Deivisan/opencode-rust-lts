@@ -561,6 +561,9 @@ struct ParamsCursor {
 }
 
 impl Cursor for ParamsCursor {
+    fn tag(&self) -> &'static str {
+        "URLSearchParams Iterator"
+    }
     fn next(&self) -> LocalBoxFuture<'static, JsResult<Step>> {
         let step = (|| {
             let params = self.params.borrow().clone()?;
@@ -629,7 +632,8 @@ pub fn url_search_params_global(rt: &Rt) -> Value {
                         wrap(p.pairs())
                     }
                     Value::String(s) => wrap(parse_init(&s.to_rust())),
-                    Value::Null | Value::Number(_) | Value::Bool(_) => {
+                    // A BigInt reads as its digits too (2.4.5).
+                    Value::Null | Value::Number(_) | Value::Bool(_) | Value::BigInt(_) => {
                         wrap(parse_init(&coerce_to_string(&init).to_rust()))
                     }
                     _ => NResult::future(construct_search_params(rt.clone(), init, into, site)),

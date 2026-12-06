@@ -10,11 +10,12 @@ use num_traits::{One, Signed, ToPrimitive, Zero};
 use crate::interp::errors::{range_error, JsResult, Thrown};
 use crate::number::trim_units;
 
-/// Most bits a BigInt may have. Past about a million bits, one multiplication, division or decimal conversion can
-/// take tens of milliseconds.
-pub const MAX_BITS: u64 = 1 << 20;
+/// Most bits a BigInt may have besides its sign: it lies in [-2^MAX_BITS, 2^MAX_BITS). Past about a million bits, one
+/// multiplication, division or decimal conversion can take tens of milliseconds; psychoscript 0.11.0 keeps one 64-bit
+/// digit under 2^20 so Firefox and Safari can hold every BigInt in range.
+pub const MAX_BITS: u64 = (1 << 20) - 64;
 
-/// Decimal digits past this many always exceed [`MAX_BITS`] (barring leading zeros): `ceil(2^20 * log10(2)) + 1`.
+/// Decimal digits past this many always exceed [`MAX_BITS`] (barring leading zeros): `ceil(MAX_BITS * log10(2)) + 1`.
 fn max_decimal_digits() -> usize {
     ((MAX_BITS as f64) * 2f64.log10()).ceil() as usize + 1
 }
@@ -23,9 +24,11 @@ pub fn size_exceeded() -> Thrown {
     range_error("Maximum BigInt size exceeded")
 }
 
-/// Whether `value` is strictly between -2^MAX_BITS and 2^MAX_BITS.
+/// Whether `value` lies in [-2^MAX_BITS, 2^MAX_BITS) (`value >> MAX_BITS` is 0 or -1).
 pub fn fits(value: &BigInt) -> bool {
-    value.bits() <= MAX_BITS
+    let bits = value.bits();
+    bits <= MAX_BITS
+        || (value.is_negative() && bits == MAX_BITS + 1 && value.magnitude().trailing_zeros() == Some(MAX_BITS))
 }
 
 pub fn check(value: BigInt) -> JsResult<BigInt> {
@@ -56,7 +59,7 @@ pub fn apply(op: Op, lhs: &BigInt, rhs: &BigInt) -> JsResult<BigInt> {
         Op::Sub => check(lhs - rhs),
         Op::Mul => {
             // The product has at least bits(a) + bits(b) - 1 bits.
-            if !lhs.is_zero() && !rhs.is_zero() && lhs.bits() + rhs.bits() - 1 > MAX_BITS {
+            if !lhs.is_zero() && !rhs.is_zero() && lhs.bits() + rhs.bits() - 1 > MAX_BITS + 1 {
                 return Err(size_exceeded());
             }
             check(lhs * rhs)
@@ -148,8 +151,9 @@ fn shift_left(value: &BigInt, shift: &BigInt) -> JsResult<BigInt> {
         });
     }
     match shift.to_u64() {
-        Some(n) if n < MAX_BITS => {
-            if value.bits() + n > MAX_BITS {
+        // `-1n << MAX_BITS` is the least BigInt.
+        Some(n) if n <= MAX_BITS => {
+            if value.bits() + n > MAX_BITS + 1 {
                 return Err(size_exceeded());
             }
             check(value << (n as usize))
@@ -410,8 +414,11 @@ mod tests {
         assert_eq!(apply(Op::Shl, &big("5"), &big("-1")).unwrap(), big("2"));
         assert_eq!(apply(Op::BitAnd, &big("-5"), &big("3")).unwrap(), big("3"));
         assert_eq!(apply(Op::BitXor, &big("-5"), &big("3")).unwrap(), big("-8"));
-        assert!(apply(Op::Shl, &big("1"), &big("1048576")).is_err());
-        assert!(apply(Op::Shl, &big("1"), &big("1048575")).is_ok());
+        // 2.4.5: a BigInt lies in [-2^(2^20 - 64), 2^(2^20 - 64)).
+        assert!(apply(Op::Shl, &big("1"), &big("1048512")).is_err());
+        assert!(apply(Op::Shl, &big("1"), &big("1048511")).is_ok());
+        assert!(apply(Op::Shl, &big("-1"), &big("1048512")).is_ok());
+        assert!(apply(Op::Shl, &big("-3"), &big("1048511")).is_err());
         assert_eq!(apply(Op::Mod, &big("-7"), &big("3")).unwrap(), big("-1"));
         assert_eq!(apply(Op::Div, &big("-7"), &big("2")).unwrap(), big("-3"));
     }

@@ -1053,7 +1053,7 @@ pub fn text_decoder_global(rt: &Rt) -> Value {
                     Value::Object(o) if o.bytes().is_some() => view_of(o).to_vec(),
                     other => {
                         return Err(type_error(format!(
-                            "TextDecoder.decode expects a Uint8Array, received {}.",
+                            "TextDecoder.decode expects an ArrayBuffer or a Uint8Array, received {}.",
                             describe_value(other)
                         )));
                     }

@@ -112,15 +112,26 @@ pub fn decode(value: &Json) -> Option<Json> {
     }
 }
 
-/// JSON equality with numbers compared as f64.
+/// JSON equality of our result `a` with a recorded one `b`, numbers compared as f64. A diagnostic recorded before
+/// 2.4.5 is compared as `older_diagnostic_eq` does.
 pub fn json_eq(a: &Json, b: &Json) -> bool {
+    json_eq_in(a, b, true)
+}
+
+/// JSON equality with numbers compared as f64, for recordings of 2.4.5 and later: diagnostics as they read.
+pub fn json_eq_strict(a: &Json, b: &Json) -> bool {
+    json_eq_in(a, b, false)
+}
+
+fn json_eq_in(a: &Json, b: &Json, older: bool) -> bool {
     match (a, b) {
         (Json::Number(x), Json::Number(y)) => x.as_f64() == y.as_f64(),
-        (Json::Array(x), Json::Array(y)) => x.len() == y.len() && x.iter().zip(y).all(|(p, q)| json_eq(p, q)),
+        (Json::Array(x), Json::Array(y)) => x.len() == y.len() && x.iter().zip(y).all(|(p, q)| json_eq_in(p, q, older)),
+        (Json::Object(x), Json::Object(y)) if older && older_diagnostic(y) && diagnostic(x) => older_diagnostic_eq(x, y),
         (Json::Object(x), Json::Object(y)) => {
             x.len() == y.len()
                 && x.iter().zip(y.iter()).all(|((k1, v1), (k2, v2))| {
-                    (k1 == k2 || reworded(k1) == reworded(k2)) && json_eq(v1, v2)
+                    (k1 == k2 || reworded(k1) == reworded(k2)) && json_eq_in(v1, v2, older)
                 })
         }
         (Json::String(x), Json::String(y)) => x == y || reworded(x) == reworded(y),
@@ -128,10 +139,90 @@ pub fn json_eq(a: &Json, b: &Json) -> bool {
     }
 }
 
+/// Whether 2.4.5 (psychoscript 0.11.0) changed what `code` gives beyond the wording `json_eq` maps: a stack with
+/// more frames, the iterator tags, the BigInt size limit, numbers sorted by value, `Function.prototype.toString`.
+/// The programs are in `tests/fixtures/changed-2.4.5.json`; an older recording of one must differ from our result,
+/// and `tests/fixtures/psychoscript-0.11.0.json` covers what 2.4.5 gives instead.
+pub fn changed_in_2_4_5(code: &str) -> bool {
+    static CHANGED: std::sync::OnceLock<std::collections::HashSet<String>> = std::sync::OnceLock::new();
+    CHANGED
+        .get_or_init(|| {
+            let text = std::fs::read_to_string(fixtures_root().join("changed-2.4.5.json")).unwrap();
+            serde_json::from_str::<Vec<String>>(&text).unwrap().into_iter().collect()
+        })
+        .contains(code)
+}
+
+fn fixtures_root() -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures")
+}
+
+fn diagnostic(m: &Map<String, Json>) -> bool {
+    m.get("kind").is_some_and(Json::is_string) && m.get("message").is_some_and(Json::is_string)
+}
+
+/// A diagnostic as recordings before 2.4.5 have it: no stack lines in its message.
+fn older_diagnostic(m: &Map<String, Json>) -> bool {
+    diagnostic(m) && !m["message"].as_str().unwrap_or_default().contains("\n    at ")
+}
+
+/// 2.4.5 (psychoscript 0.11.0) writes a failure like a JavaScript stack: `Type: message` and `    at` lines, where
+/// earlier versions appended ` (line L, col C)`, wrote a thrown value as `Uncaught: value`, and gave tool and host
+/// failures no `Error: ` and no location (nor a thrown Error object any). Our diagnostic matches an older one when
+/// the message reads the same once the stack lines, the old location suffix and those prefixes are set aside, and it
+/// has the recorded location, if the recording has one; every other field must be identical.
+fn older_diagnostic_eq(ours: &Map<String, Json>, old: &Map<String, Json>) -> bool {
+    let fields = |m: &Map<String, Json>| -> Vec<String> {
+        m.keys().filter(|k| *k != "message" && (*k != "location" || old.contains_key("location"))).cloned().collect()
+    };
+    let (mine, theirs) = (fields(ours), fields(old));
+    if mine.len() != theirs.len()
+        || !mine.iter().all(|k| old.get(k).is_some_and(|v| json_eq_in(&ours[k], v, true)))
+    {
+        return false;
+    }
+    let (a, b) = (older_text(ours["message"].as_str().unwrap()), older_text(old["message"].as_str().unwrap()));
+    a == b
+        || a.strip_prefix("Error: ") == Some(b.as_str())
+        || a.replacen("promise: Error: ", "promise: ", 1) == b
+        || (a == "Error" && b.is_empty())
+}
+
+/// A diagnostic message without its stack lines, the old ` (line L, col C)` suffix, or the old `Uncaught: `.
+fn older_text(message: &str) -> String {
+    let mut out = String::with_capacity(message.len());
+    for (i, line) in message.split('\n').enumerate() {
+        if i > 0 && line.starts_with("    at ") {
+            continue;
+        }
+        if i > 0 {
+            out.push('\n');
+        }
+        out.push_str(line);
+    }
+    let mut text = out.replace("Uncaught: ", "Uncaught ");
+    // ` (line 12, col 3)`, wherever it stands (an unhandled-rejection warning quotes the message).
+    while let Some(at) = text.find(" (line ") {
+        let rest = &text[at + " (line ".len()..];
+        let Some(close) = rest.find(')') else { break };
+        let inner = &rest[..close];
+        let well_formed = inner.split_once(", col ").is_some_and(|(l, c)| {
+            !l.is_empty() && !c.is_empty() && l.bytes().all(|b| b.is_ascii_digit()) && c.bytes().all(|b| b.is_ascii_digit())
+        });
+        if !well_formed {
+            break;
+        }
+        text.replace_range(at..at + " (line ".len() + close + 1, "");
+    }
+    reworded(&text)
+}
+
 /// The texts 2.4.1 reworded when it moved the language to the `psychoscript` package, and the ones 2.4.3 reworded with
 /// psychoscript 0.3.0, as they read in recordings of earlier versions: the supported-syntax summary (0.3.0 drops
 /// BigInt from it), `new.target is not supported.` for a `MetaProperty`, the well-known symbols' names
-/// (`Symbol(Symbol.iterator)` since 0.3.0), and the three import errors (#64587). Older corpora are compared as if
+/// (`Symbol(Symbol.iterator)` since 0.3.0), the three import errors (#64587), and the two texts 2.4.5 reworded with
+/// psychoscript 0.11.0 (a period after `Cannot convert a symbol to a number`, `TextDecoder.decode` naming
+/// ArrayBuffer, and the value depth limit of 256 rather than 32 in its messages). Older corpora are compared as if
 /// recorded with these texts; everything else they hold must still match.
 pub fn reworded(text: &str) -> String {
     const SUMMARY: &str = "Unsupported: private class members and custom Symbols.";
@@ -146,7 +237,12 @@ pub fn reworded(text: &str) -> String {
         .replace("Symbol(codemode.iterator)", "Symbol(Symbol.iterator)")
         .replace("Symbol(codemode.async-iterator)", "Symbol(Symbol.asyncIterator)")
         .replace("Symbol(psychoscript.iterator)", "Symbol(Symbol.iterator)")
-        .replace("Symbol(psychoscript.async-iterator)", "Symbol(Symbol.asyncIterator)");
+        .replace("Symbol(psychoscript.async-iterator)", "Symbol(Symbol.asyncIterator)")
+        // 2.4.5 (psychoscript 0.11.0).
+        .replace("Cannot convert a symbol to a number.", "Cannot convert a symbol to a number")
+        .replace("TextDecoder.decode expects an ArrayBuffer or a Uint8Array,", "TextDecoder.decode expects a Uint8Array,")
+        .replace("the maximum value depth of 256.", "the maximum value depth of 32.")
+        .replace("the maximum depth of 256.", "the maximum depth of 32.");
     const OLD: &str = "\": it isn't available here, where packages and files can't be loaded.";
     while let Some(at) = text.find(OLD) {
         let Some(open) = text[..at].rfind("Cannot import \"") else { break };

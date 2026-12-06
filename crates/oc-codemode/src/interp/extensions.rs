@@ -461,7 +461,7 @@ fn hooks(rt: &Rt, label: &str, extension: &Option<Rc<str>>, args: &[HostValue]) 
 /// What the host threw, as the program catches it.
 fn cross(rt: &Rt, reason: &HostValue, label: &str) -> Thrown {
     match from_host(rt, reason, label, 0) {
-        Ok(v) => Thrown::Value(v),
+        Ok(v) => Thrown::value(v),
         Err(e) => e,
     }
 }
@@ -534,7 +534,7 @@ fn settle_later(
                     Ok(value) => resolving.resolve(&rt, value),
                     Err(e) => resolving.reject(&rt, e),
                 },
-                Err(reason) => resolving.reject(&rt, cross(&rt, &reason, &label)),
+                Err(reason) => resolving.reject_delivered(&rt, cross(&rt, &reason, &label)),
             }
         }) as Box<dyn FnOnce()>
     }));

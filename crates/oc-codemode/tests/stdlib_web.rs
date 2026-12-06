@@ -4,6 +4,8 @@
 //! (including the WPT forgiving-base64 fixture), plus URL input and setter matrices that pin Bun's WebKit URL
 //! behavior, and edge cases for coercion, receivers, live iteration, and error texts.
 
+mod common;
+
 #[path = "common/dump.rs"]
 mod dump;
 
@@ -11,10 +13,6 @@ use std::sync::Arc;
 
 use oc_codemode::codemode::{CodeMode, ExecutionLimits};
 use oc_codemode::host::NoTools;
-
-fn normalize(json: &str) -> serde_json::Value {
-    serde_json::from_str(json).expect("expected JSON")
-}
 
 /// Runs every `(program, expected result JSON)` pair and reports all mismatches at once.
 fn check(cases: &[(&str, &str)]) {
@@ -24,7 +22,8 @@ fn check(cases: &[(&str, &str)]) {
         dump::case("stdlib_web", code, expected);
         let result = runtime.execute_blocking(code);
         let actual = serde_json::to_string(&result.to_json()).unwrap();
-        if normalize(&actual) != normalize(expected) {
+        // Recorded before 2.4.5: diagnostics compare as `common::json_eq` maps them.
+        if !common::json_eq(&serde_json::from_str(&actual).unwrap(), &serde_json::from_str(expected).expect("expected JSON")) {
             failures.push(format!("program: {code}\n  expected: {expected}\n  actual:   {actual}"));
         }
     }
@@ -204,7 +203,7 @@ const rest = [...it]
 const seen = []
 p.forEach(function (v, k, o) { seen.push([v, k, o === p, this.t]) }, { t: 1 })
 return [keys, values, entries, first, rest, seen, p.toString(), Object.prototype.toString.call(p), Object.prototype.toString.call(it), p[Symbol.iterator] === p.entries]"####,
-            r####"{"ok":true,"value":[["A","a","a","z","é","😀","｡"],["4","2","0","1","3","5","6"],[["A","4"],["a","2"],["a","0"],["z","1"],["é","3"],["😀","5"],["｡","6"]],{"value":"A","done":false},["a","a","z","é","😀","｡","late"],[["4","A",true,1],["2","a",true,1],["0","a",true,1],["1","z",true,1],["3","é",true,1],["5","😀",true,1],["6","｡",true,1],["x","late",true,1]],"A=4&a=2&a=0&z=1&%C3%A9=3&%F0%9F%98%80=5&%EF%BD%A1=6&late=x","[object URLSearchParams]","[object Iterator]",true],"toolCalls":[]}"####,
+            r####"{"ok":true,"value":[["A","a","a","z","é","😀","｡"],["4","2","0","1","3","5","6"],[["A","4"],["a","2"],["a","0"],["z","1"],["é","3"],["😀","5"],["｡","6"]],{"value":"A","done":false},["a","a","z","é","😀","｡","late"],[["4","A",true,1],["2","a",true,1],["0","a",true,1],["1","z",true,1],["3","é",true,1],["5","😀",true,1],["6","｡",true,1],["x","late",true,1]],"A=4&a=2&a=0&z=1&%C3%A9=3&%F0%9F%98%80=5&%EF%BD%A1=6&late=x","[object URLSearchParams]","[object URLSearchParams Iterator]",true],"toolCalls":[]}"####,
         ),
         (
             r####"const p = new URLSearchParams()
@@ -1023,7 +1022,7 @@ out.push(h.getSetCookie(), h.has("set-cookie"), h.get("set-cookie"), new Headers
 const it = h.entries()
 out.push(Object.prototype.toString.call(it), it[Symbol.iterator]() === it, typeof it.map, h[Symbol.iterator] === h.entries, JSON.stringify(h), h + "", Object.keys(h))
 return out"####,
-            r####"{"ok":true,"value":["a=1, b=2",["a=1","b=2"],"c=1; d=2","x, y, ","",true,[["accept","x, y, "],["cookie","c=1; d=2"],["x-empty",""],["set-cookie","a=1"],["set-cookie","b=2"]],{"accept":"x, y, ","cookie":"c=1; d=2","x-empty":"","set-cookie":"b=2"},["z=9"],["accept","cookie","x-empty","set-cookie"],[],false,null,[],[["a","1"],["zz","2"],["set-cookie","q"],["set-cookie","r"]],"[object Iterator]",true,"function",true,"{\"accept\":\"x, y, \",\"cookie\":\"c=1; d=2\",\"x-empty\":\"\"}","[object Headers]",[]],"toolCalls":[]}"####,
+            r####"{"ok":true,"value":["a=1, b=2",["a=1","b=2"],"c=1; d=2","x, y, ","",true,[["accept","x, y, "],["cookie","c=1; d=2"],["x-empty",""],["set-cookie","a=1"],["set-cookie","b=2"]],{"accept":"x, y, ","cookie":"c=1; d=2","x-empty":"","set-cookie":"b=2"},["z=9"],["accept","cookie","x-empty","set-cookie"],[],false,null,[],[["a","1"],["zz","2"],["set-cookie","q"],["set-cookie","r"]],"[object Headers Iterator]",true,"function",true,"{\"accept\":\"x, y, \",\"cookie\":\"c=1; d=2\",\"x-empty\":\"\"}","[object Headers]",[]],"toolCalls":[]}"####,
         ),
         (
             r####"const h = new Headers({ b: "1", a: "2" })

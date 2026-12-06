@@ -76,6 +76,11 @@ pub struct Builtins {
     pub async_iterator: Obj,
     pub generator: Obj,
     pub async_generator: Obj,
+    /// The prototypes of generator, async generator and async functions (2.4.5): plain objects inheriting from
+    /// `Function.prototype`, the first two with the generator prototypes as their `prototype`.
+    pub generator_function: Obj,
+    pub async_generator_function: Obj,
+    pub async_function: Obj,
     pub errors: Vec<(ErrorType, Obj)>,
 }
 
@@ -131,6 +136,9 @@ impl Builtins {
             iterator_helper: Obj::ordinary(&iterator),
             generator: Obj::ordinary(&iterator),
             async_generator: Obj::ordinary(&async_iterator),
+            generator_function: Obj::ordinary(&function),
+            async_generator_function: Obj::ordinary(&function),
+            async_function: Obj::ordinary(&function),
             iterator,
             async_iterator,
             errors,
@@ -298,6 +306,8 @@ pub struct Interp {
     pub tags: RefCell<Vec<(Obj, &'static str, bool)>>,
     /// What `console.count`, `group` and `time` remember between calls (2.4.3).
     pub console: RefCell<crate::stdlib::console::ConsoleState>,
+    /// The program's text in UTF-16, which `Function.prototype.toString` cuts a function's source from (2.4.5).
+    pub source: crate::ast::Utf16,
 }
 
 pub type Rt = Rc<Interp>;

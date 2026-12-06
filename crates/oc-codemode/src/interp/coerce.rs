@@ -88,10 +88,12 @@ pub fn bigint_to_number() -> super::errors::Thrown {
 
 /// ToNumber without consulting program-defined methods; tool references are not numbers, and a BigInt refuses.
 pub fn coerce_to_number(value: &Value) -> JsResult<f64> {
-    if let Value::BigInt(_) = value {
-        return Err(bigint_to_number());
+    match value {
+        Value::BigInt(_) => Err(bigint_to_number()),
+        // psychoscript 0.11.0 says it itself, where 0.3.0 left the host engine's wording.
+        Value::Symbol(_) => Err(super::errors::type_error("Cannot convert a symbol to a number.")),
+        _ => Ok(coerce_to_number_lossy(value)),
     }
-    Ok(coerce_to_number_lossy(value))
 }
 
 /// ToNumber, reading a BigInt as NaN, for the few places that never see one.

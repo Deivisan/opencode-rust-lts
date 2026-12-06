@@ -2,6 +2,8 @@
 //! printed for it (cases ported from upstream stdlib, callbacks, parity, enumeration, and test262-derived tests,
 //! plus edge cases for holes, integrity levels, coercion, and live iteration).
 
+mod common;
+
 #[path = "common/dump.rs"]
 mod dump;
 
@@ -9,11 +11,6 @@ use std::sync::Arc;
 
 use oc_codemode::codemode::{CodeMode, ExecutionLimits};
 use oc_codemode::host::NoTools;
-
-fn normalize(json: &str) -> String {
-    let value: serde_json::Value = serde_json::from_str(json).expect("expected JSON");
-    serde_json::to_string(&value).unwrap()
-}
 
 /// Runs every `(program, expected result JSON)` pair and reports all mismatches at once.
 pub fn check(cases: &[(&str, &str)]) {
@@ -23,7 +20,8 @@ pub fn check(cases: &[(&str, &str)]) {
         dump::case("stdlib_iterator", code, expected);
         let result = runtime.execute_blocking(code);
         let actual = serde_json::to_string(&result.to_json()).unwrap();
-        if normalize(&actual) != normalize(expected) {
+        // Recorded before 2.4.5: diagnostics compare as `common::json_eq` maps them.
+        if !common::json_eq(&serde_json::from_str(&actual).unwrap(), &serde_json::from_str(expected).expect("expected JSON")) {
             failures.push(format!("program: {code}\n  expected: {expected}\n  actual:   {actual}"));
         }
     }

@@ -87,6 +87,8 @@ enum MemberRef {
     Super { base: Obj, key: PropKey, this: Value },
     Tool(ToolRef),
     Value(Value),
+    /// `null.x = v`: the failure to raise once `v` is evaluated (2.4.5).
+    Nullish(Thrown),
 }
 
 /// A class constructor (a program function made by a class).
@@ -592,6 +594,10 @@ impl Frame {
     pub async fn run(&self, global: &Env, program: &Program) -> JsResult<Value> {
         self.program.set(true);
         let _frame = super::stack::enter(None);
+        self.run_body(global, program).await.map_err(super::stack::seen_thrown)
+    }
+
+    async fn run_body(&self, global: &Env, program: &Program) -> JsResult<Value> {
         // Keep top-level declarations separate so they can shadow builtins.
         let env = new_env(Some(global));
         // Imports load before any code runs, as in a module.
@@ -688,12 +694,20 @@ impl Frame {
 
     /// The continuation runs from the job queue, so the stack below it is gone when it resumes.
     pub async fn await_value(&self, value: Value, node: Option<Loc>) -> JsResult<Value> {
+        self.await_expression(value, node, None).await
+    }
+
+    /// `await` of the operand at `argument`: a rejection is rethrown here, at `node` (see `stack::seen_awaited`).
+    pub async fn await_expression(&self, value: Value, node: Option<Loc>, argument: Option<Loc>) -> JsResult<Value> {
         if let Some(node) = node {
             super::stack::mark(node);
         }
-        let result = await_value(&self.rt, value, node).await;
+        let result = super::runner::await_expression(&self.rt, value, node, argument).await;
         self.depth.set(0);
-        result
+        match (result, node) {
+            (Err(e), Some(node)) => Err(super::stack::seen_awaited(e, node)),
+            (result, _) => result,
+        }
     }
 
     // ---- statements ----
@@ -725,7 +739,10 @@ impl Frame {
                 Some(a) => Box::pin(async move {
                     let value = self.eval(env, a).await?;
                     if self.derived.get() && !matches!(value, Value::Object(_) | Value::Undefined) {
-                        return Err(type_error_at("Derived constructors may only return object or undefined", *loc));
+                        return Err(raised_by_caller(type_error_at(
+                            "Derived constructors may only return object or undefined",
+                            *loc,
+                        )));
                     }
                     // An async generator awaits what it returns, as it awaits what it yields.
                     if self.gen_async.get() && self.generator.borrow().is_some() {
@@ -751,11 +768,11 @@ impl Frame {
             }
             Stmt::Break { label, .. } => ready(Ok(Completion::Break(label.as_ref().map(|l| l.name.clone())))),
             Stmt::Continue { label, .. } => ready(Ok(Completion::Continue(label.as_ref().map(|l| l.name.clone())))),
-            Stmt::Throw { argument, .. } => Box::pin(async move {
+            Stmt::Throw { argument, loc } => Box::pin(async move {
                 let value = self.eval(env, argument).await?;
-                Err(Thrown::Value(value))
+                Err(Thrown::value_at(value, Some(*loc)))
             }),
-            Stmt::Try { block, handler, finalizer, .. } => Box::pin(self.try_stmt(env, block, handler, finalizer)),
+            Stmt::Try { block, handler, finalizer, loc } => Box::pin(self.try_stmt(env, block, handler, finalizer, *loc)),
             Stmt::Empty(_) | Stmt::FunctionDecl(_) => ready(Ok(Completion::Normal)),
             // Upstream 2.3.0's VM compiles an import nested in the program's own blocks (outside any function) to
             // nothing: it binds and loads nothing. Inside a function it is still an error.
@@ -1007,6 +1024,8 @@ impl Frame {
             }
         };
         loop {
+            // A generator that throws shows the loop as its caller's line.
+            super::stack::mark(node);
             let step = match (&iterator, &cursor) {
                 (Some(it), _) => iteration::next_iterator_result(&self.rt, it, Some(node), self.site(Some(node))).await?,
                 (None, Some(c)) => c.next().await?,
@@ -1043,12 +1062,7 @@ impl Frame {
                     if let (Err(ce), Thrown::GeneratorReturn(_)) = (&closed, &e) {
                         return Err(ce.clone());
                     }
-                    // The loop's iterator-closing handler catches and rethrows: a host failure leaves it as the
-                    // program Error it materialized into, as upstream's VM does (its kind becomes ExecutionFailure).
-                    if matches!(e, Thrown::ToolRuntime(_) | Thrown::ToolFailure(_)) {
-                        return Err(Thrown::Value(materialize_at(&self.rt, &e, super::stack::current_site())));
-                    }
-                    return Err(e);
+                    return Err(self.rethrown(e, node));
                 }
                 Ok(c) => {
                     if let Some(exit) = loop_exit(c, &labels) {
@@ -1145,12 +1159,33 @@ impl Frame {
         Ok(Completion::Normal)
     }
 
+    /// A failure a `finally` (or a `for...of` loop's iterator-closing handler) catches and rethrows from `node`, the
+    /// statement, as psychoscript's VM does: a thrown value starts over there, without the stack it had (`Uncaught 1`
+    /// at the `try`), and a host failure becomes the program Error it materialized into (its kind ExecutionFailure).
+    fn rethrown(&self, e: Thrown, node: Loc) -> Thrown {
+        match e {
+            Thrown::Value(_) => {
+                // An Error a host function threw gets its stack where it was raised first.
+                let e = super::stack::seen_thrown(e);
+                let Thrown::Value(t) = e else { return e };
+                Thrown::value_at(t.value.clone(), Some(node))
+            }
+            Thrown::ToolRuntime(_) => {
+                let site = super::stack::current_site();
+                let e = super::stack::seen_thrown(e);
+                Thrown::value_at(materialize_at(&self.rt, &e, site), site)
+            }
+            other => other,
+        }
+    }
+
     async fn try_stmt(
         &self,
         env: &Env,
         block: &Block,
         handler: &Option<CatchClause>,
         finalizer: &Option<Block>,
+        node: Loc,
     ) -> JsResult<Completion> {
         let attempted = match self.block(env, block).await {
             Ok(c) => Ok(c),
@@ -1158,7 +1193,9 @@ impl Frame {
             Err(e) => match handler {
                 None => Err(e),
                 Some(h) => {
-                    let caught = materialize_at(&self.rt, &e, super::stack::current_site());
+                    let site = super::stack::current_site();
+                    let e = super::stack::seen_thrown(e);
+                    let caught = materialize_at(&self.rt, &e, site);
                     let catch_env = new_env(Some(env));
                     let result: JsResult<Completion> = async {
                         if let Some(p) = &h.param {
@@ -1176,6 +1213,7 @@ impl Frame {
         match attempted {
             Err(Thrown::Interrupt) => Err(Thrown::Interrupt),
             Err(e) => {
+                let e = self.rethrown(e, node);
                 let fin = self.block(env, f).await?;
                 if abrupt(&fin) { Ok(fin) } else { Err(e) }
             }
@@ -1378,6 +1416,8 @@ impl Frame {
                     }
                 }
             }
+            // A generator that throws shows the element it was stepped for as its caller's line.
+            super::stack::mark(element.as_ref().map_or(*loc, |e| e.loc()));
             let step = cursor.next().await?;
             done = step.done;
             let Some(element) = element else { continue };
@@ -1440,6 +1480,7 @@ impl Frame {
             MemberRef::Value(v) => Ok(v),
             MemberRef::Super { base, key, this } => self.read_property(&base, &key, node, &this),
             MemberRef::Prop { target, key, receiver } => self.read_property(&target, &key, node, &receiver),
+            MemberRef::Nullish(error) => Err(error),
         }
     }
 
@@ -1460,7 +1501,14 @@ impl Frame {
             .position(|p| matches!(p, Pat::Assign { .. } | Pat::Rest { .. }))
             .unwrap_or(node.params.len());
         let closure = Rc::new(Closure::new(node.clone(), Some(env.clone())));
-        let f = make_function(&b.function, &name, length, FuncImpl::Closure(closure.clone()));
+        // 2.4.5: generator, async generator and async functions inherit from their own intrinsic prototypes.
+        let proto = match (node.is_async, node.is_generator) {
+            (true, true) => &b.async_generator_function,
+            (false, true) => &b.generator_function,
+            (true, false) => &b.async_function,
+            (false, false) => &b.function,
+        };
+        let f = make_function(proto, &name, length, FuncImpl::Closure(closure.clone()));
         // Each generator function gets its own prototype, so `g() instanceof g` holds as in JS.
         if node.is_generator {
             let proto = Obj::ordinary(if node.is_async { &b.async_generator } else { &b.generator });
@@ -1475,6 +1523,16 @@ impl Frame {
             *closure.env.borrow_mut() = Some(own);
         }
         Value::Object(f)
+    }
+
+    /// A static method's source, which starts after `static` (and the space after it).
+    fn after_static(&self, loc: Loc) -> Loc {
+        let source = &self.rt.source;
+        let (mut start, end) = (loc.start as usize + "static".len(), (loc.end as usize).min(source.len()));
+        while start < end && char::from_u32(source[start] as u32).is_some_and(|c| c.is_whitespace()) {
+            start += 1;
+        }
+        Loc { start: start as u32, ..loc }
     }
 
     // NamedEvaluation: an anonymous function definition takes the name of what it is assigned to.
@@ -1558,6 +1616,7 @@ impl Frame {
                         let Value::Object(f) = self.create_function(&class_env, value, Some(&shown)) else { unreachable!() };
                         if let Some(c) = f.closure() {
                             *c.home.borrow_mut() = Some(home.clone());
+                            c.text.set(Some(if *is_static { self.after_static(*loc) } else { *loc }));
                         }
                         match kind {
                             MethodKind::Method => define(home, key, Value::Object(f), HIDDEN),
@@ -1646,6 +1705,20 @@ impl Frame {
         label: &'static str,
     ) -> JsResult<()> {
         let ClassMember::Field { value, loc, .. } = member else { return Ok(()) };
+        let _entry = super::stack::enter_named(label);
+        self.define_field(class_env, target, home, value, *loc, key).await.map_err(super::stack::seen_thrown)
+    }
+
+    async fn define_field(
+        &self,
+        class_env: &Env,
+        target: &Obj,
+        home: &Obj,
+        value: &Option<Expr>,
+        loc: Loc,
+        key: PropKey,
+    ) -> JsResult<()> {
+        let loc = &loc;
         let value = match value {
             None => Value::Undefined,
             Some(expr) => {
@@ -1653,7 +1726,6 @@ impl Frame {
                 field_env.set_binding(Rc::from("this"), Binding { mutable: false, value: Value::Object(target.clone()), initialized: true });
                 field_env.set_binding(Rc::from("%home"), Binding { mutable: false, value: Value::Object(home.clone()), initialized: true });
                 let frame = Frame::new(self.rt.clone(), self.depth.get().max(self.ambient.depth) + 1, self.ambient);
-                let _entry = super::stack::enter_named(label);
                 frame.eval_named(&field_env, expr, &key_label(&key)).await?
             }
         };
@@ -1851,6 +1923,7 @@ impl Frame {
                         return Err(type_error_at("Spread requires a synchronous iterable.", *loc));
                     };
                     loop {
+                        super::stack::mark(*loc);
                         let step = cursor.next().await?;
                         if step.done {
                             break;
@@ -1967,36 +2040,40 @@ impl Frame {
         // Generators bind parameters at the call and defer only the body to the first `next()`.
         if func.is_generator {
             let _frame = super::stack::enter(Some(fn_obj.clone()));
-            bind.await?;
+            bind.await.map_err(super::stack::seen_thrown)?;
             let entry = fn_obj.clone();
             let body = async move {
                 let _frame = super::stack::enter(Some(entry));
-                body.await
+                body.await.map_err(super::stack::seen_thrown)
             };
             return Ok(self.create_generator(invocation, Box::pin(body), &fn_obj, func.is_async));
         }
         if !func.is_async {
             let _frame = super::stack::enter(Some(fn_obj.clone()));
-            bind.await?;
-            let result = body.await?;
-            if new_target.is_none() || matches!(result, Value::Object(_)) {
-                return Ok(result);
-            }
-            if !derived {
-                return Ok(constructed);
-            }
-            // `this` as `super()` left it; unbound, the constructor returned before calling it.
-            let bound = param_env.vars.borrow().get("this").cloned();
-            return match bound {
-                Some(b) if b.initialized => Ok(b.value),
-                _ => {
-                    let at = match &func.body {
-                        FunctionBody::Block(b) => b.loc,
-                        FunctionBody::Expr(e) => e.loc(),
-                    };
-                    Err(reference_error_at(THIS_BEFORE_SUPER, at))
+            let completion = async {
+                bind.await?;
+                let result = body.await?;
+                if new_target.is_none() || matches!(result, Value::Object(_)) {
+                    return Ok(result);
                 }
-            };
+                if !derived {
+                    return Ok(constructed);
+                }
+                // `this` as `super()` left it; unbound, the constructor returned before calling it.
+                let bound = param_env.vars.borrow().get("this").cloned();
+                match bound {
+                    Some(b) if b.initialized => Ok(b.value),
+                    _ => {
+                        let at = match &func.body {
+                            FunctionBody::Block(b) => b.loc,
+                            FunctionBody::Expr(e) => e.loc(),
+                        };
+                        Err(raised_by_caller(reference_error_at(THIS_BEFORE_SUPER, at)))
+                    }
+                }
+            }
+            .await;
+            return completion.map_err(super::stack::seen_thrown);
         }
         // The body runs now, nested in the caller's job, until it first suspends; its completion settles the promise.
         let made = super::promises::capability(&self.rt, None)?;
@@ -2005,8 +2082,12 @@ impl Frame {
         let task = async move {
             let completion = async move {
                 let _frame = super::stack::enter(Some(fn_obj));
-                bind.await?;
-                body.await
+                let completion = async move {
+                    bind.await?;
+                    body.await
+                }
+                .await;
+                completion.map_err(super::stack::seen_thrown)
             }
             .await;
             made.settle_with(&rt, completion);
@@ -2060,7 +2141,7 @@ impl Frame {
         let request = suspend_body(&self.rt, &generator, value).await;
         match request.kind {
             ReqKind::Next => Ok(request.value),
-            ReqKind::Throw => Err(Thrown::Value(request.value)),
+            ReqKind::Throw => Err(Thrown::value_at(request.value, super::stack::current_site())),
             ReqKind::Return => {
                 if self.gen_async.get() {
                     Err(Thrown::GeneratorReturn(self.await_value(request.value, None).await?))
@@ -2083,6 +2164,7 @@ impl Frame {
             return self.delegate_yield(value, node).await;
         }
         let yielded = if self.gen_async.get() { self.await_value(value, Some(node)).await? } else { value };
+        super::stack::mark(node);
         self.suspend_generator(yielded).await
     }
 
@@ -2093,6 +2175,7 @@ impl Frame {
             && !asynchronous
         {
             loop {
+                super::stack::mark(node);
                 let step = cursor.next().await?;
                 if step.done {
                     return Ok(Value::Undefined);
@@ -2171,9 +2254,9 @@ impl Frame {
                     kind = ReqKind::Return;
                     input = v;
                 }
-                Err(Thrown::Value(v)) => {
+                Err(Thrown::Value(t)) => {
                     kind = ReqKind::Throw;
-                    input = v;
+                    input = t.value.clone();
                 }
                 Err(e) => return Err(e),
             }
@@ -2239,7 +2322,7 @@ impl Frame {
             // Await always suspends, including for plain values.
             Expr::Await { argument, loc } => Box::pin(async move {
                 let value = self.eval(env, argument).await?;
-                self.await_value(value, Some(*loc)).await
+                self.await_expression(value, Some(*loc), Some(argument.loc())).await
             }),
             Expr::Yield { argument, delegate, loc } => Box::pin(self.yield_expr(env, argument, *delegate, *loc)),
             Expr::New { callee, arguments, loc } => Box::pin(self.new_expr(env, callee, arguments, *loc)),
@@ -2253,10 +2336,11 @@ impl Frame {
 
     async fn new_expr(&self, env: &Env, callee: &Expr, arguments: &[ExprOrSpread], loc: Loc) -> JsResult<Value> {
         let value = self.eval(env, callee).await?;
+        // 2.4.5: the arguments are evaluated before the check that the callee is a constructor.
+        let args = self.call_arguments(env, arguments).await?;
         if let Value::Object(o) = &value
             && is_class(o)
         {
-            let args = self.call_arguments(env, arguments).await?;
             super::stack::mark(loc);
             return self.construct_class(o, args, o, loc).await;
         }
@@ -2277,7 +2361,6 @@ impl Frame {
             };
             return Err(type_error_at(message, loc));
         };
-        let args = self.call_arguments(env, arguments).await?;
         let Value::Object(target) = value else { unreachable!() };
         let site = self.site(Some(loc));
         super::stack::mark(loc);
@@ -2300,6 +2383,15 @@ impl Frame {
     }
 
     async fn to_primitive_at(&self, value: &Value, hint: Hint, node: Loc) -> JsResult<Value> {
+        self.to_primitive_marked(value, hint, node, node).await
+    }
+
+    /// A conversion whose failures are located at `node`, and whose program `toString` or `valueOf` shows `mark` as
+    /// its caller's line in a `stack`.
+    async fn to_primitive_marked(&self, value: &Value, hint: Hint, mark: Loc, node: Loc) -> JsResult<Value> {
+        if matches!(value, Value::Object(_)) {
+            super::stack::mark(mark);
+        }
         to_primitive(&self.rt, value, hint, self.site(Some(node))).await.map_err(|e| locate(e, Some(node)))
     }
 
@@ -2510,13 +2602,14 @@ impl Frame {
     }
 
     async fn read_method(&self, env: &Env, node: &Member) -> JsResult<(Value, Value)> {
-        Ok(match self.member_reference(env, node).await? {
+        Ok(match self.member_reference(env, node, false, false).await? {
             MemberRef::Tool(t) => (Value::Tool(t), Value::Undefined),
             MemberRef::Value(v) => (v, Value::Undefined),
             MemberRef::Super { base, key, this } => (self.read_property(&base, &key, node.loc, &this)?, this),
             MemberRef::Prop { target, key, receiver } => {
                 (self.read_reference(&target, &key, node, &receiver)?, receiver)
             }
+            MemberRef::Nullish(error) => return Err(error),
         })
     }
 
@@ -2557,6 +2650,7 @@ impl Frame {
                         let Value::Object(f) = self.eval_named(env, &p.value, &label).await? else { unreachable!() };
                         if let Some(c) = f.closure() {
                             *c.home.borrow_mut() = Some(object.clone());
+                            c.text.set(Some(p.loc));
                         }
                         object::define_accessor_half(&object, key.prop(), getter, f, true);
                         continue;
@@ -2568,6 +2662,7 @@ impl Frame {
                         && let Some(c) = f.closure()
                     {
                         *c.home.borrow_mut() = Some(object.clone());
+                        c.text.set(Some(p.loc));
                     }
                     define(&object, key.prop(), value, object::DATA);
                 }
@@ -2588,6 +2683,7 @@ impl Frame {
                         return Err(type_error_at("Spread requires a synchronous iterable.", *loc));
                     };
                     loop {
+                        super::stack::mark(*loc);
                         let step = cursor.next().await?;
                         if step.done {
                             break;
@@ -2649,7 +2745,12 @@ impl Frame {
         self.call(callable, this, args, Some(node), Some(tag)).await
     }
 
-    async fn member_reference(&self, env: &Env, node: &Member) -> JsResult<MemberRef> {
+    /// `whole` shows the member expression itself, rather than its key, as the caller's line of a `toString` the
+    /// key's conversion runs: psychoscript does that for a plain read and for `delete`.
+    ///
+    /// `defer` (a plain assignment) answers `null.x` with the failure to raise after the assigned value is evaluated,
+    /// as psychoscript does for a dot member; `null[k]` still fails at once.
+    async fn member_reference(&self, env: &Env, node: &Member, whole: bool, defer: bool) -> JsResult<MemberRef> {
         if let Expr::Super(loc) = &*node.object {
             let (base, this) = self.super_base(env, *loc)?;
             let key = match &node.property {
@@ -2676,16 +2777,21 @@ impl Frame {
         };
         // GetValue applies ToObject to the base before ToPropertyKey.
         if object_value.is_nullish() {
-            return Err(type_error_at(
+            let error = type_error_at(
                 format!(
                     "Cannot read properties of {} (reading '{}').",
                     coerce_to_string(&object_value),
                     coerce_to_string(&key_value)
                 ),
                 node.object.loc(),
-            ));
+            );
+            if defer && matches!(node.property, MemberProp::Ident(_)) {
+                return Ok(MemberRef::Nullish(error));
+            }
+            return Err(error);
         }
-        let key = self.to_property_key(key_value, property_loc).await?;
+        let mark = if whole { node.loc } else { property_loc };
+        let key = self.to_property_key_marked(key_value, mark, property_loc).await?;
         self.resolve_property(&object_value, &key, node.object.loc(), property_loc)
     }
 
@@ -2748,11 +2854,12 @@ impl Frame {
     }
 
     async fn read_member(&self, env: &Env, node: &Member) -> JsResult<Value> {
-        match self.member_reference(env, node).await? {
+        match self.member_reference(env, node, true, false).await? {
             MemberRef::Tool(t) => Ok(Value::Tool(t)),
             MemberRef::Value(v) => Ok(v),
             MemberRef::Super { base, key, this } => self.read_property(&base, &key, node.loc, &this),
             MemberRef::Prop { target, key, receiver } => self.read_reference(&target, &key, node, &receiver),
+            MemberRef::Nullish(error) => Err(error),
         }
     }
 
@@ -2777,7 +2884,7 @@ impl Frame {
             }
             return Err(reference_error_at("Unsupported reference to 'super'.", m.loc));
         }
-        let reference = match self.member_reference(env, m).await {
+        let reference = match self.member_reference(env, m, true, false).await {
             Err(Thrown::ShortCircuit) => return Ok(Value::Bool(true)),
             other => other?,
         };
@@ -2801,10 +2908,14 @@ impl Frame {
         read: bool,
         compute: impl FnOnce(Value) -> LocalBoxFuture<'a, JsResult<(bool, Value, Value)>>,
     ) -> JsResult<Value> {
-        let reference = match self.member_reference(env, node).await {
+        let reference = match self.member_reference(env, node, false, !read).await {
             Err(Thrown::ShortCircuit) => return Err(type_error_at("Only data fields may be assigned.", node.loc)),
             other => other?,
         };
+        if let MemberRef::Nullish(error) = reference {
+            compute(Value::Undefined).await?;
+            return Err(error);
+        }
         if let MemberRef::Super { base, key, this } = reference {
             let current = if read { self.read_property(&base, &key, node.loc, &this)? } else { Value::Undefined };
             let (write, next, result) = compute(current).await?;
@@ -2834,7 +2945,7 @@ impl Frame {
             return Ok(result);
         }
         if !matches!(&receiver, Value::Object(r) if Obj::ptr_eq(r, &target)) {
-            return Err(type_error_at(
+            let error = type_error_at(
                 format!(
                     "Cannot create property '{}' on {} '{}'.",
                     key.display(),
@@ -2842,7 +2953,12 @@ impl Frame {
                     coerce_to_string(&receiver)
                 ),
                 node.loc,
-            ));
+            );
+            // A plain assignment evaluates its value first (2.4.5).
+            if !read {
+                compute(Value::Undefined).await?;
+            }
+            return Err(error);
         }
         let current = if read { self.read_reference(&target, &key, node, &receiver)? } else { Value::Undefined };
         let (write, next, result) = compute(current).await?;
@@ -2887,12 +3003,22 @@ impl Frame {
 
     // ToPropertyKey: a data object converts through its own `toString`/`valueOf` first.
     async fn to_property_key(&self, value: Value, node: Loc) -> JsResult<EvKey> {
+        self.to_property_key_marked(value, node, node).await
+    }
+
+    async fn to_property_key_marked(&self, value: Value, mark: Loc, node: Loc) -> JsResult<EvKey> {
         if !matches!(value, Value::Object(_)) {
             return Ok(primitive_key(&value));
         }
-        let p = self.to_primitive_at(&value, Hint::String, node).await?;
+        let p = self.to_primitive_marked(&value, Hint::String, mark, node).await?;
         Ok(primitive_key(&p))
     }
+}
+
+/// A failure upstream's VM raises in the caller once the frame has returned: its stack starts at the caller.
+fn raised_by_caller(e: Thrown) -> Thrown {
+    super::stack::trace_failure(&e, super::stack::caller_trace);
+    e
 }
 
 fn located(e: Thrown, node: Option<Loc>) -> Thrown {
@@ -2941,7 +3067,7 @@ fn primitive_loose_equal(a: &Value, b: &Value) -> bool {
 /// ToNumber on a primitive operand, which a symbol and a BigInt refuse as the host does.
 fn to_number_at(value: &Value, node: Loc) -> JsResult<f64> {
     match value {
-        Value::Symbol(_) => Err(type_error_at("Cannot convert a symbol to a number", node)),
+        Value::Symbol(_) => Err(type_error_at("Cannot convert a symbol to a number.", node)),
         other => coerce_to_number(other).map_err(|e| locate(e, Some(node))),
     }
 }
@@ -3116,19 +3242,25 @@ pub fn materialize(rt: &Rt, thrown: &Thrown) -> Value {
 pub fn materialize_at(rt: &Rt, thrown: &Thrown, site: Option<Loc>) -> Value {
     let line = |at: Option<Loc>| at.map(|n| super::stack::frame_line(n, None)).unwrap_or_default();
     match thrown {
-        Thrown::Value(v) => v.clone(),
+        Thrown::Value(t) => t.value.clone(),
         Thrown::Pending(p) => {
             if let Some(v) = p.value.borrow().clone() {
                 return Value::Object(v);
             }
             let node = *p.node.borrow();
-            let value =
-                super::globals::create_traced_error(rt.builtins.error(p.error_type), Some(&p.message), line(node));
+            let trace = p.trace.borrow().clone().unwrap_or_else(|| line(node));
+            let value = super::globals::create_traced_error(rt.builtins.error(p.error_type), Some(&p.message), trace);
             if let ObjKind::Error(host, _) = value.kind() {
                 *host.borrow_mut() = Some(p.clone());
             }
             *p.value.borrow_mut() = Some(value.clone());
             Value::Object(value)
+        }
+        // A host failure the run never located has no stack of its own, so its `stack` names `site`, where the
+        // handler observed it.
+        Thrown::ToolRuntime(e) => {
+            let trace = e.trace.borrow().clone().unwrap_or_else(|| line(site));
+            Value::Object(super::globals::create_traced_error(rt.builtins.error(ErrorType::Error), Some(&e.message), trace))
         }
         other => {
             let message = super::globals::normalize_error(other).message;

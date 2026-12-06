@@ -209,17 +209,7 @@ fn merge_sort(
 /// Sorts a snapshot like `Array.prototype.sort` (see the module docs). Holes should be passed as `undefined`.
 pub async fn sort_array(rt: &Rt, target: Vec<Value>, comparator: &Value, name: &str, site: Site) -> JsResult<Vec<Value>> {
     if comparator.is_undefined() {
-        let mut keyed: Vec<(Option<JsStr>, Value)> = target
-            .into_iter()
-            .map(|v| (if v.is_undefined() { None } else { Some(coerce_to_string(&v)) }, v))
-            .collect();
-        keyed.sort_by(|a, b| match (&a.0, &b.0) {
-            (Some(x), Some(y)) => x.cmp(y),
-            (Some(_), None) => std::cmp::Ordering::Less,
-            (None, Some(_)) => std::cmp::Ordering::Greater,
-            (None, None) => std::cmp::Ordering::Equal,
-        });
-        return Ok(keyed.into_iter().map(|(_, v)| v).collect());
+        return sort_default(rt, target, name, site).await;
     }
     let apply = Rc::new(apply_collection_callback(comparator, name)?);
     let defined: Vec<Value> = target.iter().filter(|v| !v.is_undefined()).cloned().collect();
@@ -227,6 +217,93 @@ pub async fn sort_array(rt: &Rt, target: Vec<Value>, comparator: &Value, name: &
     let mut sorted = merge_sort(rt.clone(), apply, defined, site).await?;
     sorted.extend(std::iter::repeat_n(Value::Undefined, undefined_count));
     Ok(sorted)
+}
+
+/// Whether a default sort refuses to order `value` (psychoscript 0.10.0): plain objects and class instances have no
+/// order of their own, while built-ins with a text form (arrays, Dates, RegExps, URLs, bytes, errors) sort by it.
+fn unsortable(value: &Value) -> bool {
+    let Value::Object(o) = value else { return false };
+    !matches!(
+        o.kind(),
+        ObjKind::Array(_)
+            | ObjKind::Date(_)
+            | ObjKind::RegExp(_)
+            | ObjKind::URL(_)
+            | ObjKind::URLSearchParams(_)
+            | ObjKind::Bytes(_)
+            | ObjKind::Error(..)
+    )
+}
+
+/// What a default sort compares an item by: numbers and BigInts by value when every item is one (a deliberate
+/// difference from JavaScript, whose `[10, 9, 1].sort()` is `[1, 10, 9]`), otherwise strings by UTF-16 code unit.
+enum SortKey {
+    Number(f64),
+    BigInt(Rc<num_bigint::BigInt>),
+    Text(JsStr),
+}
+
+fn compare_keys(a: &SortKey, b: &SortKey) -> std::cmp::Ordering {
+    use std::cmp::Ordering::*;
+    match (a, b) {
+        (SortKey::Text(x), SortKey::Text(y)) => x.cmp(y),
+        // NaN sorts last, and -0 equals 0.
+        (SortKey::Number(x), SortKey::Number(y)) => match (x.is_nan(), y.is_nan()) {
+            (true, true) => Equal,
+            (true, false) => Greater,
+            (false, true) => Less,
+            _ => x.partial_cmp(y).unwrap_or(Equal),
+        },
+        (SortKey::BigInt(x), SortKey::BigInt(y)) => x.cmp(y),
+        (SortKey::BigInt(x), SortKey::Number(n)) => {
+            if n.is_nan() { Less } else { crate::bigint::compare_number(x, *n).unwrap_or(Equal) }
+        }
+        (SortKey::Number(n), SortKey::BigInt(x)) => {
+            if n.is_nan() { Greater } else { crate::bigint::compare_number(x, *n).map(|o| o.reverse()).unwrap_or(Equal) }
+        }
+        _ => Equal,
+    }
+}
+
+/// `Array.prototype.sort` without a comparator (psychoscript 0.10.0): objects convert as `String()` would, in program
+/// code, then the items sort by [`SortKey`], undefined last.
+async fn sort_default(rt: &Rt, target: Vec<Value>, name: &str, site: Site) -> JsResult<Vec<Value>> {
+    if target.iter().any(unsortable) && target.iter().filter(|v| !v.is_undefined()).count() > 1 {
+        let method = if name.ends_with("toSorted") { "toSorted" } else { "sort" };
+        return Err(type_error(format!(
+            "{method} without a comparator needs numbers or strings; pass a comparator for objects, e.g. (a, b) => a.age - b.age"
+        )));
+    }
+    let mut primitives = Vec::with_capacity(target.len());
+    for item in &target {
+        // Built-ins around a host value (Dates, URLs, bytes) take their built-in text, as they always did.
+        primitives.push(match item {
+            Value::Object(o) if !o.is_wrapper() => to_primitive(rt, item, Hint::String, site).await?,
+            other => other.clone(),
+        });
+    }
+    let numeric = |v: &Value| matches!(v, Value::Number(_) | Value::BigInt(_));
+    let by_value = primitives.iter().any(numeric) && primitives.iter().all(|v| v.is_undefined() || numeric(v));
+    let mut keyed: Vec<(Option<SortKey>, Value)> = target
+        .into_iter()
+        .zip(primitives)
+        .map(|(item, primitive)| {
+            let key = match (&item, primitive) {
+                (Value::Undefined, _) => None,
+                (_, Value::Number(n)) if by_value => Some(SortKey::Number(n)),
+                (_, Value::BigInt(b)) if by_value => Some(SortKey::BigInt(b)),
+                (_, primitive) => Some(SortKey::Text(coerce_to_string(&primitive))),
+            };
+            (key, item)
+        })
+        .collect();
+    keyed.sort_by(|a, b| match (&a.0, &b.0) {
+        (Some(x), Some(y)) => compare_keys(x, y),
+        (Some(_), None) => std::cmp::Ordering::Less,
+        (None, Some(_)) => std::cmp::Ordering::Greater,
+        (None, None) => std::cmp::Ordering::Equal,
+    });
+    Ok(keyed.into_iter().map(|(_, v)| v).collect())
 }
 
 /// The JS `splice` on a plain list: relative start, clamped delete count.
@@ -716,24 +793,64 @@ pub fn array_global(rt: &Rt) -> Value {
             });
             NResult::ok(Value::Object(target))
         }),
-        method("copyWithin", 2, |_, _, this, args| {
+        // psychoscript 0.11.0 follows the spec: `len` is read once, before an argument's `valueOf` can shrink the array,
+        // and after a shrink or over holes each index is read, written or deleted on its own.
+        method("copyWithin", 2, |rt, site, this, args| {
             let target = tri!(this_array(&this, "copyWithin"));
-            tri!(mutable(&target, None));
-            let to = tri!(opt_number(&arg(&args, 0))).unwrap_or(0.0);
-            let start = tri!(opt_number(&arg(&args, 1))).unwrap_or(0.0);
-            let end = tri!(opt_number(&arg(&args, 2)));
-            with_items(&target, |items| {
-                let len = items.len();
-                let to = relative(to, len);
-                let from = relative(start, len);
-                let last = end.map(|e| relative(e, len)).unwrap_or(len);
-                let count = last.saturating_sub(from).min(len - to);
-                if count > 0 {
+            let len = target.array_len() as f64;
+            let values = vec![arg(&args, 0), arg(&args, 1), arg(&args, 2)];
+            with_primitives(rt, site, vec![Hint::Number; 3], values, move |p| {
+                mutable(&target, None)?;
+                let relative = |value: &Value, fallback: f64| -> JsResult<f64> {
+                    if value.is_undefined() {
+                        return Ok(fallback);
+                    }
+                    let at = coerce_to_integer(value)?;
+                    Ok(if at < 0.0 { (len + at).max(0.0) } else { at.min(len) })
+                };
+                let to = relative(&p[0], 0.0)?;
+                let from = relative(&p[1], 0.0)?;
+                let last = relative(&p[2], len)?;
+                if from >= last {
+                    return Ok(Value::Object(target));
+                }
+                let count = (last - from).min(len - to);
+                if count <= 0.0 {
+                    return Ok(Value::Object(target));
+                }
+                let (to, from, count) = (to as usize, from as usize, count as usize);
+                let fast = with_items(&target, |items| {
+                    if items.len() as f64 != len || items[from..from + count].iter().any(Option::is_none) {
+                        return false;
+                    }
                     let source: Vec<Option<Value>> = items[from..from + count].to_vec();
                     items[to..to + count].clone_from_slice(&source);
+                    true
+                });
+                if fast {
+                    return Ok(Value::Object(target));
                 }
-            });
-            NResult::ok(Value::Object(target))
+                let (mut source, mut destination, backwards) =
+                    if from < to && to < from + count { (from + count - 1, to + count - 1, true) } else { (from, to, false) };
+                for _ in 0..count {
+                    let source_key = PropKey::from(index_key(source));
+                    let destination_key = PropKey::from(index_key(destination));
+                    if crate::object::has(&target, &source_key) {
+                        let value = get(&target, &source_key)?;
+                        crate::object::set(&target, &destination_key, value)?;
+                    } else if !crate::object::remove(&target, &destination_key) {
+                        return Err(type_error(format!("Cannot delete property '{destination}'.")));
+                    }
+                    if backwards {
+                        source = source.wrapping_sub(1);
+                        destination = destination.wrapping_sub(1);
+                    } else {
+                        source += 1;
+                        destination += 1;
+                    }
+                }
+                Ok(Value::Object(target))
+            })
         }),
         // 2.4.3: each element's `toLocaleString` gets the locales and options.
         method("toLocaleString", 0, |rt, site, this, args| {

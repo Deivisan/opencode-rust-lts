@@ -1,7 +1,7 @@
 //! Failures inside the interpreter and their normalization into diagnostics. Port of `interpreter/errors.ts` and
 //! the failure half of `interpreter/model.ts`.
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 use serde::{Deserialize, Serialize};
@@ -121,6 +121,8 @@ pub struct PendingThrow {
     pub value: RefCell<Option<Obj>>,
     /// Never given a source location (a host failure upstream reports without one).
     pub unlocated: bool,
+    /// The program's stack where the run first saw it thrown (`    at` lines), once it has a location.
+    pub trace: RefCell<Option<String>>,
 }
 
 impl std::fmt::Debug for PendingThrow {
@@ -129,26 +131,36 @@ impl std::fmt::Debug for PendingThrow {
     }
 }
 
-/// A tool-runtime failure with its own diagnostic kind (`UnknownTool`, `InvalidToolInput`, ...).
+/// A host failure with its own diagnostic kind (`ToolFailure`, `UnknownTool`, `InvalidToolInput`, ...): upstream's
+/// `HostFailure`. It reads as `Error: message`, located at the call that raised it (psychoscript 0.6.0).
 #[derive(Debug, Clone)]
 pub struct ToolRuntimeError {
     pub kind: DiagnosticKind,
     pub message: String,
     pub suggestions: Vec<String>,
+    pub node: Cell<Option<Loc>>,
+    pub trace: RefCell<Option<String>>,
+}
+
+/// A thrown program value (upstream `Throw`): where it was thrown, and the program's stack there.
+#[derive(Debug)]
+pub struct ThrowValue {
+    pub value: Value,
+    pub node: Cell<Option<Loc>>,
+    pub trace: RefCell<Option<String>>,
 }
 
 /// Everything that can unwind through evaluation.
 #[derive(Clone, Debug)]
 pub enum Thrown {
     /// `throw value` (and rejections with program values).
-    Value(Value),
+    Value(Rc<ThrowValue>),
     /// An interpreter or built-in failure.
     Pending(Rc<PendingThrow>),
     /// A generator's `return()` unwinding its body.
     GeneratorReturn(Value),
+    /// A host failure: a tool refused or failed (`ToolError`), an unknown tool, invalid input or output...
     ToolRuntime(Rc<ToolRuntimeError>),
-    /// A tool refused or failed (`ToolError`).
-    ToolFailure(Rc<str>),
     /// Timeout or cancellation: bypasses `catch` and `finally`.
     Interrupt,
     /// Internal: an optional chain short-circuited (caught at the `ChainExpression`).
@@ -156,6 +168,37 @@ pub enum Thrown {
 }
 
 pub type JsResult<T> = Result<T, Thrown>;
+
+impl Thrown {
+    /// A thrown program value, not located yet.
+    pub fn value(value: Value) -> Thrown {
+        Thrown::Value(Rc::new(ThrowValue { value, node: Cell::new(None), trace: RefCell::new(None) }))
+    }
+    /// A thrown program value, located at `node` (a `throw` statement).
+    pub fn value_at(value: Value, node: Option<Loc>) -> Thrown {
+        Thrown::Value(Rc::new(ThrowValue { value, node: Cell::new(node), trace: RefCell::new(None) }))
+    }
+    /// A tool's own failure (`ToolError`), reported as `ToolFailure`.
+    pub fn tool_failure(message: impl Into<String>) -> Thrown {
+        tool_runtime_error(DiagnosticKind::ToolFailure, message, Vec::new())
+    }
+    /// The thrown program value, if this is one.
+    pub fn thrown_value(&self) -> Option<&Value> {
+        match self {
+            Thrown::Value(t) => Some(&t.value),
+            _ => None,
+        }
+    }
+    /// Where the failure is located, when it is.
+    pub fn node(&self) -> Option<Loc> {
+        match self {
+            Thrown::Value(t) => t.node.get(),
+            Thrown::Pending(p) => *p.node.borrow(),
+            Thrown::ToolRuntime(e) => e.node.get(),
+            _ => None,
+        }
+    }
+}
 
 fn pending(error_type: ErrorType, message: String, node: Option<Loc>, kind: DiagnosticKind) -> Thrown {
     Thrown::Pending(Rc::new(PendingThrow {
@@ -166,6 +209,7 @@ fn pending(error_type: ErrorType, message: String, node: Option<Loc>, kind: Diag
         suggestions: None,
         value: RefCell::new(None),
         unlocated: false,
+        trace: RefCell::new(None),
     }))
 }
 
@@ -238,11 +282,18 @@ pub fn unsupported_message(message: String, node: Loc) -> Thrown {
         suggestions: Some(vec![SUPPORTED_SYNTAX_MESSAGE.to_string()]),
         value: RefCell::new(None),
         unlocated: false,
+        trace: RefCell::new(None),
     }))
 }
 
 pub fn tool_runtime_error(kind: DiagnosticKind, message: impl Into<String>, suggestions: Vec<String>) -> Thrown {
-    Thrown::ToolRuntime(Rc::new(ToolRuntimeError { kind, message: message.into(), suggestions }))
+    Thrown::ToolRuntime(Rc::new(ToolRuntimeError {
+        kind,
+        message: message.into(),
+        suggestions,
+        node: Cell::new(None),
+        trace: RefCell::new(None),
+    }))
 }
 
 /// Acorn lines are 1-based and its columns are 0-based. Diagnostics use 1-based columns.
@@ -250,24 +301,22 @@ pub fn source_location(node: Loc) -> Location {
     Location { line: node.line, column: node.column + 1 }
 }
 
-pub fn format_location(node: Option<Loc>) -> String {
-    match node {
+/// `formatLocation`: a diagnostic's location as a stack line, `\n    at <program>:line:col` (psychoscript 0.6.0).
+pub fn format_location(location: Option<Location>) -> String {
+    match location {
         None => String::new(),
-        Some(node) => {
-            let l = source_location(node);
-            format!(" (line {}, col {})", l.line, l.column)
-        }
+        Some(l) => format!("\n    at <program>:{}:{}", l.line, l.column),
     }
 }
 
 /// Gives a failure the source location of the expression that raised it, keeping the first one attached.
 pub fn locate(error: Thrown, node: Option<Loc>) -> Thrown {
-    if let Thrown::Pending(p) = &error
-        && p.node.borrow().is_none()
-        && !p.unlocated
-        && let Some(node) = node
-    {
-        *p.node.borrow_mut() = Some(node);
+    let Some(node) = node else { return error };
+    match &error {
+        Thrown::Pending(p) if p.node.borrow().is_none() && !p.unlocated => *p.node.borrow_mut() = Some(node),
+        Thrown::Value(t) if t.node.get().is_none() => t.node.set(Some(node)),
+        Thrown::ToolRuntime(e) if e.node.get().is_none() => e.node.set(Some(node)),
+        _ => {}
     }
     error
 }
@@ -282,5 +331,6 @@ pub fn unlocated_error(error_type: ErrorType, message: impl Into<String>) -> Thr
         suggestions: None,
         value: RefCell::new(None),
         unlocated: true,
+        trace: RefCell::new(None),
     }))
 }

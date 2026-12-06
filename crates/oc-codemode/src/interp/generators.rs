@@ -161,7 +161,7 @@ fn step(rt: &Rt, generator: &Rc<GeneratorHandle>, kind: ReqKind, value: Value) -
     }
     if generator.state.get() == GenState::Completed {
         if kind == ReqKind::Throw {
-            return Err(Thrown::Value(value));
+            return Err(Thrown::value(value));
         }
         return Ok(iter_result(rt, if kind == ReqKind::Return { value } else { Value::Undefined }, true));
     }
@@ -200,7 +200,7 @@ fn request(rt: &Rt, this: &Value, kind: ReqKind, value: Value) -> JsResult<Value
             generator.state.set(GenState::Completed);
         }
         if generator.state.get() == GenState::Completed {
-            resolving.reject(rt, Thrown::Value(value));
+            resolving.reject(rt, Thrown::value(value));
             return Ok(promise);
         }
     }
@@ -240,7 +240,7 @@ fn drain_queue(rt: &Rt, generator: &Rc<GeneratorHandle>) {
             generator.state.set(GenState::AwaitingReturn);
             return await_return(rt, generator);
         }
-        let completion = if next.kind == ReqKind::Throw { Err(Thrown::Value(next.value)) } else { Ok(Value::Undefined) };
+        let completion = if next.kind == ReqKind::Throw { Err(Thrown::value(next.value)) } else { Ok(Value::Undefined) };
         complete_step(rt, generator, completion, true);
     }
 }
@@ -276,6 +276,12 @@ pub fn generator_globals(rt: &Rt) {
     let sync = |name: &'static str, kind: ReqKind| {
         method(name, 1, move |rt, _: Site, this, args| NResult::Ready(sync_method(rt, kind, this, args)))
     };
+    // 2.4.5: GeneratorFunction.prototype and AsyncGeneratorFunction.prototype, each the `constructor` of its
+    // generator prototype, which is its read-only `prototype`.
+    for (function, generator) in [(&b.generator_function, &b.generator), (&b.async_generator_function, &b.async_generator)] {
+        define(function, "prototype", Value::Object(generator.clone()), crate::object::READONLY);
+        define(generator, "constructor", Value::Object(function.clone()), HIDDEN);
+    }
     methods(&b.function, &b.generator, vec![sync("next", ReqKind::Next), sync("return", ReqKind::Return), sync("throw", ReqKind::Throw)]);
     let asynchronous = |name: &'static str, kind: ReqKind| {
         method(name, 1, move |rt, _: Site, this, args| NResult::Ready(request(rt, &this, kind, arg(&args, 0))))

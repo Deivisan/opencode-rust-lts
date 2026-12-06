@@ -597,10 +597,6 @@ pub fn set_global(rt: &Rt) -> Value {
                 map_data(&target).borrow_mut().clear();
                 NResult::ok(Value::Undefined)
             }),
-            method("keys", 0, |rt, _, this, _| {
-                let target = tri!(this_set(&this, "keys"));
-                NResult::ok(iterator_object(rt, MapCursor::new(rt, target, Mode::Values)))
-            }),
             method("values", 0, |rt, _, this, _| {
                 let target = tri!(this_set(&this, "values"));
                 NResult::ok(iterator_object(rt, MapCursor::new(rt, target, Mode::Values)))
@@ -609,6 +605,8 @@ pub fn set_global(rt: &Rt) -> Value {
                 let target = tri!(this_set(&this, "entries"));
                 NResult::ok(iterator_object(rt, MapCursor::new(rt, target, Mode::Entries)))
             }),
+            // A placeholder for `keys`, which is `values` itself (psychoscript 0.7.0), in its place among the methods.
+            method("keys", 0, |_, _, _, _| NResult::ok(Value::Undefined)),
             method("forEach", 1, |rt, site, this, args| {
                 let target = tri!(this_set(&this, "forEach"));
                 let apply = tri!(apply_collection_callback(&arg(&args, 0), "Set.forEach"));
@@ -626,6 +624,7 @@ pub fn set_global(rt: &Rt) -> Value {
         ],
     );
     let values = get(&proto, &PropKey::str("values")).unwrap_or_default();
+    define(&proto, "keys", values.clone(), HIDDEN);
     define(&proto, PropKey::Sym(Sym::Iterator), values, HIDDEN);
     Value::Object(set)
 }

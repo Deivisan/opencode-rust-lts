@@ -172,6 +172,8 @@ pub(super) struct Parser {
     /// acorn's defaults for a classic script (`new vm.Script` / `<script>`): no `return` or `await` outside functions
     /// and no `import`/`export` declarations or `import.meta`.
     pub classic: bool,
+    /// The first BigInt literal past the size limit, which psychoscript 0.11.0 refuses when it compiles the program.
+    pub oversized_bigint: Option<crate::ast::Loc>,
 }
 
 /// Deepest nesting the parser allows before failing with "Maximum call stack size exceeded" (where acorn would run out
@@ -217,6 +219,7 @@ impl Parser {
             last_class_id: None,
             depth: 0,
             classic: false,
+            oversized_bigint: None,
         };
         p.strict = p.strict_directive(0);
         if p.input.len() >= 2 && p.input[0] == b'#' as u16 && p.input[1] == b'!' as u16 {

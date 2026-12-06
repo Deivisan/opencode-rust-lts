@@ -355,7 +355,7 @@ impl Obj {
             ObjKind::Arguments => "Arguments",
             ObjKind::Promise(_) => "Promise",
             ObjKind::Generator(_) => "Generator",
-            ObjKind::Iterator(_) => "Iterator",
+            ObjKind::Iterator(cursor) => cursor.tag(),
             ObjKind::Date(_) => "Date",
             ObjKind::RegExp(_) => "RegExp",
             ObjKind::Map(_) => "Map",

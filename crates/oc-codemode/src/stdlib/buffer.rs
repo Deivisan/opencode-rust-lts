@@ -59,7 +59,7 @@ fn fail(t: ErrorType, message: impl AsRef<str>, code: Option<&str>) -> Thrown {
     if let Some(code) = code {
         define_data(&value, "code", Value::str(code));
     }
-    Thrown::Value(Value::Object(value))
+    Thrown::value(Value::Object(value))
 }
 
 fn unknown_encoding(name: &str) -> Thrown {

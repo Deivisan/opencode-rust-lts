@@ -50,7 +50,7 @@ impl Parser {
         self.adapt_directive_prologue(&mut body);
         self.next(false)?;
         let loc = ast::Loc { line: 1, column: 0, start: 0, end: self.last_tok_end as u32 };
-        Ok(ast::Program { body, loc })
+        Ok(ast::Program { body, loc, oversized_bigint: self.oversized_bigint })
     }
 
     /// Parses a single statement.

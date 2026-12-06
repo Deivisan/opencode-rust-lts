@@ -1327,7 +1327,7 @@ pub fn string_global(rt: &Rt) -> Value {
             }
             other => coerce_to_string(other),
         };
-        NResult::ok(iterator_object(rt, ListCursor::new(string_code_points(&value))))
+        NResult::ok(iterator_object(rt, ListCursor::tagged(string_code_points(&value), "String Iterator")))
     });
     define(&b.string, PropKey::Sym(Sym::Iterator), Value::Object(iterate), HIDDEN);
     Value::Object(string)

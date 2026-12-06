@@ -16,7 +16,7 @@ use crate::value::Value;
 /// ToNumber of an already-primitive value, throwing the host's `TypeError` for symbols as JavaScript does.
 pub fn to_number(value: &Value) -> JsResult<f64> {
     if let Value::Symbol(_) = value {
-        return Err(host_error(ErrorType::TypeError, "Cannot convert a symbol to a number"));
+        return Err(host_error(ErrorType::TypeError, "Cannot convert a symbol to a number."));
     }
     coerce_to_number(value)
 }

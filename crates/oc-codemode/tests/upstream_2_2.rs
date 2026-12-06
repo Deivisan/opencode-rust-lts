@@ -145,7 +145,7 @@ fn a_program_that_can_never_finish_fails_at_the_stuck_await() {
     for (code, line, column) in cases {
         assert_eq!(
             error(&runtime, code),
-            json!({ "kind": "ExecutionFailure", "message": format!("{STALLED} (line {line}, col {column})"), "location": { "line": line, "column": column } }),
+            json!({ "kind": "ExecutionFailure", "message": format!("{STALLED}\n    at <program>:{line}:{column}"), "location": { "line": line, "column": column } }),
             "{code}"
         );
     }
@@ -156,7 +156,7 @@ fn a_program_that_can_never_finish_fails_at_the_stuck_await() {
     assert!(deep["message"].as_str().unwrap().starts_with(STALLED));
     assert_eq!(
         error(&runtime, r#"try { await new Promise(() => {}) } catch { return "caught" }"#),
-        json!({ "kind": "ExecutionFailure", "message": format!("{STALLED} (line 1, col 7)"), "location": { "line": 1, "column": 7 } })
+        json!({ "kind": "ExecutionFailure", "message": format!("{STALLED}\n    at <program>:1:7"), "location": { "line": 1, "column": 7 } })
     );
 }
 
@@ -197,19 +197,19 @@ fn parse_errors_carry_a_location_and_a_hint() {
     let runtime = plain();
     assert_eq!(
         error(&runtime, "const = 1"),
-        json!({ "kind": "ParseError", "message": "SyntaxError: Unexpected token. Code must be plain JavaScript written as a program body. (line 1, col 7)", "location": { "line": 1, "column": 7 } })
+        json!({ "kind": "ParseError", "message": "SyntaxError: Unexpected token. Code must be plain JavaScript written as a program body.\n    at <program>:1:7", "location": { "line": 1, "column": 7 } })
     );
     // 2.2.7: imports load globals and exports have their own text (see `tests/upstream_2_2_7.rs`).
     assert_eq!(
         error(&runtime, "export const x = 1"),
-        json!({ "kind": "ParseError", "message": "SyntaxError: Exports aren't available. Return the result instead. (line 1, col 1)", "location": { "line": 1, "column": 1 } })
+        json!({ "kind": "ParseError", "message": "SyntaxError: Exports aren't available. Return the result instead.\n    at <program>:1:1", "location": { "line": 1, "column": 1 } })
     );
     let typescript = error(&runtime, "const value: number = 1; return value");
-    assert!(typescript["message"].as_str().unwrap().ends_with("Code must be plain JavaScript written as a program body. (line 1, col 12)"));
+    assert!(typescript["message"].as_str().unwrap().ends_with("Code must be plain JavaScript written as a program body.\n    at <program>:1:12"));
     assert_eq!(typescript["location"], json!({ "line": 1, "column": 12 }));
     assert_eq!(
         error(&runtime, "const a = 1\nconst b = 2\nreturn a +* b")["message"],
-        json!("SyntaxError: Unexpected token. Code must be plain JavaScript written as a program body. (line 3, col 11)")
+        json!("SyntaxError: Unexpected token. Code must be plain JavaScript written as a program body.\n    at <program>:3:11")
     );
     assert_eq!(error(&runtime, " \n\t"), json!({ "kind": "ParseError", "message": "Code cannot be empty." }));
 }
@@ -298,7 +298,7 @@ fn search_results_can_be_read_awaited_or_chained() {
         &runtime,
         "// Try search with different namespaces\nfor (const ns of [\"github\", \"tools.github\", \"tools\", \"\"]) {\n  const s = await search({query: \"star\", namespace: ns, limit: 100}).filter((item) => item.path);\n  return s\n}",
     );
-    assert_eq!(missing["message"], json!("TypeError: search(...).filter is not a function. (line 3, col 19)"));
+    assert_eq!(missing["message"], json!("TypeError: search(...).filter is not a function.\n    at <program>:3:19"));
     assert_eq!(missing["location"], json!({ "line": 3, "column": 19 }));
 }
 

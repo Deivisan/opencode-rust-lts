@@ -78,7 +78,7 @@ fn explains_that_exports_are_not_available() {
         result["error"],
         json!({
             "kind": "ParseError",
-            "message": "SyntaxError: Exports aren't available. Return the result instead. (line 2, col 1)",
+            "message": "SyntaxError: Exports aren't available. Return the result instead.\n    at <program>:2:1",
             "location": { "line": 2, "column": 1 },
         })
     );
@@ -116,14 +116,14 @@ fn scan_tools_parses_modules() {
         ("import { URL } from \"url\"\nawait tools.a.b({})", Ok(vec!["a.b"])),
         (
             "export const x = tools.a.b()",
-            Err("SyntaxError: Exports aren't available. Return the result instead. (line 1, col 1)".into()),
+            Err("SyntaxError: Exports aren't available. Return the result instead.\n    at <program>:1:1".into()),
         ),
-        ("import tools from \"tools\"", Err(format!("{loaded} (line 1, col 1)"))),
+        ("import tools from \"tools\"", Err(format!("{loaded}\n    at <program>:1:1"))),
         ("{ export const x = tools.a.b() }", Ok(vec!["a.b"])),
-        ("const m = await import(tools.a.b())", Err(format!("{loaded} (line 1, col 17)"))),
+        ("const m = await import(tools.a.b())", Err(format!("{loaded}\n    at <program>:1:17"))),
         // 2.4.1: an import's bindings shadow `tools` (2.3.1 refused the namespace import as an alias).
         ("import * as tools from \"url\"\ntools.x()", Ok(vec![])),
-        ("const t = require(\"node:tools\"); await t.slack.post({})", Err(format!("{loaded} (line 1, col 11)"))),
+        ("const t = require(\"node:tools\"); await t.slack.post({})", Err(format!("{loaded}\n    at <program>:1:11"))),
         ("const fs = require(\"fs\"); return await tools.slack.read_thread({})", Ok(vec!["slack.read_thread"])),
         ("require()", Ok(vec![])),
     ];
