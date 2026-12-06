@@ -503,3 +503,86 @@ fn run_stopped_by_a_signal_cancels_and_exits_at_once() {
         }
     }
 }
+
+/// A fake API server for `run --server`: `/api/info` answers with another version (so the client warns and goes on),
+/// GETs answer an empty list and anything else 404. Records each request's path.
+#[cfg(unix)]
+fn start_fake_api() -> (u16, Arc<Mutex<Vec<String>>>) {
+    let requests = Arc::new(Mutex::new(Vec::new()));
+    let log = requests.clone();
+    let app = Router::new().fallback(move |request: axum::extract::Request| async move {
+        let path = request.uri().path().to_string();
+        log.lock().unwrap().push(path.clone());
+        let json = |v: Value| Response::builder().header("content-type", "application/json").body(Body::from(v.to_string())).unwrap();
+        if path == "/api/info" {
+            return json(json!({"version": "test", "pid": 0, "urls": [], "paths": {"tmp": "/tmp"}}));
+        }
+        if request.method() == axum::http::Method::GET {
+            return json(json!({"data": []}));
+        }
+        Response::builder().status(404).body(Body::empty()).unwrap()
+    });
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = listener.local_addr().unwrap().port();
+    listener.set_nonblocking(true).unwrap();
+    std::thread::spawn(move || {
+        let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
+        rt.block_on(async move {
+            let l = tokio::net::TcpListener::from_std(listener).unwrap();
+            axum::serve(l, app).await.unwrap();
+        });
+    });
+    (port, requests)
+}
+
+// process.test.ts (2.4.5, #65910): a stop signal while `run` still waits on stdin ends it at once, without the
+// shutdown deadline and without sending anything. Windows has no SIGTERM/SIGINT delivery or FIFOs.
+#[cfg(unix)]
+#[test]
+fn run_cancels_an_open_stdin_read_on_sigterm_and_sigint() {
+    use std::io::Read;
+    use std::time::{Duration, Instant};
+    let env = common::Env::new();
+    let (port, requests) = start_fake_api();
+    let url = format!("http://127.0.0.1:{port}");
+    let fifo = env.path("work/stdin.fifo");
+    let c_path = std::ffi::CString::new(fifo.to_str().unwrap()).unwrap();
+    // SAFETY: a valid NUL-terminated path.
+    assert_eq!(unsafe { libc::mkfifo(c_path.as_ptr(), 0o600) }, 0);
+    // Held open for writing (and never written to) so the run's read blocks rather than ending.
+    let writer = std::fs::OpenOptions::new().read(true).write(true).open(&fifo).unwrap();
+    let reader = std::fs::File::open(&fifo).unwrap();
+    let mut pipe = env.command(&["run", "--server", &url]);
+    pipe.stdin(std::process::Stdio::piped());
+    let mut fed = env.command(&["run", "--server", &url, "hello"]);
+    fed.stdin(reader);
+    let cases = [(pipe, libc::SIGTERM, 143), (fed, libc::SIGINT, 130)];
+    for (mut command, signal, code) in cases {
+        let mut child = command.stdout(std::process::Stdio::piped()).stderr(std::process::Stdio::piped()).spawn().unwrap();
+        let _stdin = child.stdin.take();
+        // The warning about the server's version comes before stdin is read.
+        let mut stderr = child.stderr.take().unwrap();
+        let mut seen = Vec::new();
+        let mut chunk = [0u8; 1024];
+        while !String::from_utf8_lossy(&seen).contains("Continuing anyway.") {
+            let n = stderr.read(&mut chunk).unwrap();
+            assert!(n > 0, "no warning: {}", String::from_utf8_lossy(&seen));
+            seen.extend_from_slice(&chunk[..n]);
+        }
+        // Let the run reach its stdin wait.
+        std::thread::sleep(Duration::from_millis(500));
+        let sent = Instant::now();
+        // SAFETY: signals the child this test spawned and still owns.
+        unsafe { libc::kill(child.id() as i32, signal) };
+        stderr.read_to_end(&mut seen).unwrap();
+        let out = child.wait_with_output().unwrap();
+        let elapsed = sent.elapsed();
+        let text = String::from_utf8_lossy(&seen).to_string();
+        assert_eq!(out.status.code(), Some(code), "{text}");
+        assert!(!text.contains("shutdown did not finish"), "{text}");
+        assert_eq!(common::text(&out.stdout), "");
+        assert!(elapsed < Duration::from_secs(5), "took {elapsed:?}");
+    }
+    assert!(!requests.lock().unwrap().iter().any(|p| p == "/api/session"), "{:?}", requests.lock().unwrap());
+    drop(writer);
+}

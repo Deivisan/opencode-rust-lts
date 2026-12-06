@@ -598,15 +598,42 @@ async fn api(global: &Global, input: &Input) -> anyhow::Result<i32> {
     let list: Vec<(String, String)> = headers.into_values().collect();
     let response = client.raw(&method, &path, &list, body).await?;
     let status = response.status();
-    let output = response.text().await.unwrap_or_default();
-    if !output.is_empty() {
-        write_stdout(&format!("{output}{}", if output.ends_with(EOL) { "" } else { EOL }));
-    }
+    write_body(response.bytes_stream(), &mut std::io::stdout()).await;
     if !status.is_success() {
         write_stderr(&format!("HTTP {} {}{EOL}", status.as_u16(), status.canonical_reason().unwrap_or("")));
         return Ok(1);
     }
     Ok(0)
+}
+
+/// `writeBody` (2.4.5, #67856): each chunk is written as it arrives, so a streaming response such as `/api/event`
+/// shows up before it ends. A stream like that never ends on its own, so reading stops once the output closes
+/// (`| head -1`). A newline follows unless the last byte written was one.
+pub async fn write_body<S, B, E, W>(body: S, output: &mut W)
+where
+    S: futures::Stream<Item = Result<B, E>>,
+    B: AsRef<[u8]>,
+    W: std::io::Write,
+{
+    use futures::StreamExt;
+    let mut body = std::pin::pin!(body);
+    let mut last = None;
+    while let Some(chunk) = body.next().await {
+        // A body cut off midway ends the output as `response.text()`'s rejection did not reach stdout either.
+        let Ok(chunk) = chunk else { break };
+        let chunk = chunk.as_ref();
+        if chunk.is_empty() {
+            continue;
+        }
+        if output.write_all(chunk).and_then(|()| output.flush()).is_err() {
+            // The output closed: stop reading (dropping the body cancels it) and write nothing more.
+            return;
+        }
+        last = chunk.last().copied();
+    }
+    if last.is_some_and(|b| b != b'\n') {
+        let _ = output.write_all(EOL.as_bytes()).and_then(|()| output.flush());
+    }
 }
 
 /// `uqr.renderUnicodeCompact(data, {border: 2})`: two modules per character (`▀ ▄ █`).
@@ -1046,6 +1073,71 @@ async fn service_unset(global: &Global, input: &Input) -> anyhow::Result<i32> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// An output that records what was written and can be closed after a number of writes.
+    struct Out {
+        data: std::rc::Rc<std::cell::RefCell<Vec<u8>>>,
+        writes_left: usize,
+    }
+    impl std::io::Write for Out {
+        fn write(&mut self, b: &[u8]) -> std::io::Result<usize> {
+            if self.writes_left == 0 {
+                return Err(std::io::Error::from(std::io::ErrorKind::BrokenPipe));
+            }
+            self.writes_left -= 1;
+            self.data.borrow_mut().extend_from_slice(b);
+            Ok(b.len())
+        }
+        fn flush(&mut self) -> std::io::Result<()> {
+            Ok(())
+        }
+    }
+
+    // api.test.ts (2.4.5): "writes streamed chunks before the response ends".
+    #[tokio::test]
+    async fn api_writes_streamed_chunks_before_the_body_ends() {
+        let data = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+        let mut out = Out { data: data.clone(), writes_left: usize::MAX };
+        let seen = data.clone();
+        let body = futures::StreamExt::chain(
+            futures::stream::iter([Ok::<_, ()>(b"data: one\n".to_vec())]),
+            futures::stream::once(async move {
+                // The first chunk is out before the body goes on.
+                assert_eq!(seen.borrow().as_slice(), b"data: one\n");
+                Ok(b"data: two".to_vec())
+            }),
+        );
+        write_body(body, &mut out).await;
+        assert_eq!(String::from_utf8(data.borrow().clone()).unwrap(), format!("data: one\ndata: two{EOL}"));
+    }
+
+    #[tokio::test]
+    async fn api_adds_no_newline_after_one_and_nothing_for_an_empty_body() {
+        let data = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+        let mut out = Out { data: data.clone(), writes_left: usize::MAX };
+        write_body(futures::stream::iter([Ok::<_, ()>(b"{}\n".to_vec())]), &mut out).await;
+        assert_eq!(data.borrow().as_slice(), b"{}\n");
+        data.borrow_mut().clear();
+        write_body(futures::stream::iter([Ok::<_, ()>(Vec::new())]), &mut out).await;
+        assert!(data.borrow().is_empty());
+    }
+
+    // api.test.ts (2.4.5): "stops reading when the output closes".
+    #[tokio::test]
+    async fn api_stops_reading_once_the_output_closes() {
+        let data = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+        let mut out = Out { data: data.clone(), writes_left: 1 };
+        let pulled = std::rc::Rc::new(std::cell::Cell::new(0));
+        let count = pulled.clone();
+        // A body that never ends on its own, like `/api/event`.
+        let body = futures::stream::repeat_with(move || {
+            count.set(count.get() + 1);
+            Ok::<_, ()>(b"x".to_vec())
+        });
+        write_body(body, &mut out).await;
+        assert_eq!(data.borrow().as_slice(), b"x");
+        assert_eq!(pulled.get(), 2);
+    }
 
     #[test]
     fn interpolates_like_api_ts() {

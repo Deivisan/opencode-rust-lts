@@ -2672,14 +2672,17 @@ fn permission_params(root: &str, cwd: &str, data: &Value, tool: Option<&Tracked>
     if let Some(c) = child {
         o.insert("_meta".into(), child_meta(c));
     }
+    // A request with no `save` patterns can't be approved for good, so it offers no "Always allow" (2.4.5, #67687).
+    let saves = data.get("save").and_then(Value::as_array).is_some_and(|a| !a.is_empty());
+    let mut options = vec![json!({"optionId": "once", "kind": "allow_once", "name": "Allow once"})];
+    if saves {
+        options.push(json!({"optionId": "always", "kind": "allow_always", "name": "Always allow"}));
+    }
+    options.push(json!({"optionId": "reject", "kind": "reject_once", "name": "Reject"}));
     json!({
         "sessionId": root,
         "toolCall": call,
-        "options": [
-            {"optionId": "once", "kind": "allow_once", "name": "Allow once"},
-            {"optionId": "always", "kind": "allow_always", "name": "Always allow"},
-            {"optionId": "reject", "kind": "reject_once", "name": "Reject"},
-        ],
+        "options": options,
     })
 }
 
@@ -3265,6 +3268,27 @@ mod tests {
         assert!(permission_params("root", &cwd, &data, Some(&edit), None)["toolCall"].get("content").is_none());
         std::fs::remove_file(dir.path().join("a.txt")).unwrap();
         assert!(permission_params("root", &cwd, &data, Some(&edit), None)["toolCall"].get("content").is_none());
+    }
+
+    // permission.test.ts (2.4.5): "omits Always allow when a permission request has no save patterns"; a request with
+    // save patterns keeps all three options.
+    #[test]
+    fn always_allow_needs_save_patterns() {
+        let ids = |data: Value| -> Vec<String> {
+            permission_params("root", "/w", &data, None, None)["options"].as_array().unwrap().iter().map(|o| o["optionId"].as_str().unwrap().to_string()).collect()
+        };
+        assert_eq!(ids(json!({"id": "perm_nosave", "action": "shell", "resources": ["*"]})), ["once", "reject"]);
+        assert_eq!(ids(json!({"id": "perm_empty", "action": "shell", "resources": ["*"], "save": []})), ["once", "reject"]);
+        assert_eq!(ids(json!({"id": "perm_once", "action": "shell", "resources": ["*"], "save": ["printf *"]})), ["once", "always", "reject"]);
+        let options = permission_params("root", "/w", &json!({"id": "p", "action": "shell", "save": ["*"]}), None, None)["options"].clone();
+        assert_eq!(
+            options,
+            json!([
+                {"optionId": "once", "kind": "allow_once", "name": "Allow once"},
+                {"optionId": "always", "kind": "allow_always", "name": "Always allow"},
+                {"optionId": "reject", "kind": "reject_once", "name": "Reject"},
+            ])
+        );
     }
 
     #[test]

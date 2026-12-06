@@ -65,7 +65,9 @@ parse errors match the upstream binary with `opencode` read as `ocd` (side-by-si
   scope matrix of `cli/test/server-connection.test.ts`; since 4.1.0 also repeated flags and global flags' own parse
   errors (help, then `ERROR`, exit 1). A defect's stack trace is cut to its first line (it names the capturing
   machine's paths). The `machine` group (2.4.1) was added from the 2.4.1 binary's output: its help and parse errors,
-  and its entry in the root help and the completion scripts.
+  and its entry in the root help and the completion scripts. 2.4.5's `-p` alias of `--prompt` (help, completions,
+  the unknown-flag suggestion, parse cases) and `serve --port`'s 0 to 65535 range were patched in from the 2.4.5
+  binary's output.
 * `parse.json`: the decoded handler input (`JSON.stringify(input)` incl. Effect `Option` encoding) and the
   server settings the handler sees (`{"server", "standalone"}`, `null` outside their scope) for ~110 valid
   command lines, including the `--worktree` matrix of upstream's `cli/test/flag.test.ts`. The binary prints the same

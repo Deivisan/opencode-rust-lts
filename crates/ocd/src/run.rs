@@ -543,16 +543,31 @@ async fn execute(server: &connection::Resolved, input: &RunInput, exit: Arc<Atom
     let argument = Some(input.message.join(" ")).filter(|m| !m.is_empty());
     // With a message argument, stdin is extra context: a shell pipe is read in full, but the open, silent stdin
     // that spawn's default stdio gives a child must not hold the run.
-    let piped = if crate::term::stdin_is_tty() {
-        None
-    } else if argument.is_some() {
-        read_stdin_if_ready(PIPED_INPUT_GRACE).await
-    } else {
-        Some(read_stdin().await)
+    // A stop signal while stdin is still being waited for ends the run at once, sending nothing (2.4.5, #65910): the
+    // blocked read is left behind for the process exit to end.
+    let read = async {
+        if crate::term::stdin_is_tty() {
+            None
+        } else if argument.is_some() {
+            read_stdin_if_ready(PIPED_INPUT_GRACE).await
+        } else {
+            Some(read_stdin().await)
+        }
     };
+    let piped = tokio::select! {
+        biased;
+        _ = crate::signals::stopped() => return Ok(()),
+        piped = read => piped,
+    };
+    if crate::signals::received().is_some() {
+        return Ok(());
+    }
     let message = merge_input(argument, piped);
     let Some(message) = message.filter(|m| !m.trim().is_empty()) else { anyhow::bail!("You must provide a message") };
     let files = input.files.iter().map(|f| prepare_file(f, &root)).collect::<anyhow::Result<Vec<_>>>()?;
+    if crate::signals::received().is_some() {
+        return Ok(());
+    }
 
     let client = server.client();
     let explicit = input.model.as_deref().map(parse_model).transpose()?;
@@ -957,11 +972,17 @@ fn put(m: &mut Map<String, Value>, k: &str, v: Option<&Value>) {
     }
 }
 
+/// Whether `run` approves a permission request: only with `--auto`, and never one a policy marks `required`
+/// (2.4.5, #67687).
+fn approves(auto: bool, request: &Value) -> bool {
+    auto && request.pointer("/metadata/required") != Some(&Value::Bool(true))
+}
+
 /// `terminalOutcome(event)`
-/// After a cancel, whether every job still pending is one the API can't cancel (image, video and, 2.3.1, Code Mode
-/// jobs): waiting on them would only hold the exit.
+/// After a cancel, whether every job still pending is one the API can't cancel (image and video jobs): waiting on
+/// them would only hold the exit. Code Mode jobs are cancelled and waited for since 2.4.5 (#68198).
 fn only_uncancellable(jobs: &[Value]) -> bool {
-    !jobs.is_empty() && jobs.iter().all(|j| matches!(j.get("kind").and_then(Value::as_str), Some("image" | "video" | "codemode")))
+    !jobs.is_empty() && jobs.iter().all(|j| matches!(j.get("kind").and_then(Value::as_str), Some("image" | "video")))
 }
 
 fn terminal_outcome(event: &Value) -> Option<Outcome> {
@@ -1095,13 +1116,14 @@ impl Shared {
     async fn reply_permission(&self, request: &Value) {
         let action = request.get("action").and_then(Value::as_str).unwrap_or("");
         let resources: Vec<&str> = request.get("resources").and_then(Value::as_array).map(|a| a.iter().filter_map(Value::as_str).collect()).unwrap_or_default();
-        if !self.p.auto {
+        let approve = approves(self.p.auto, request);
+        if !approve {
             ui::println(&[
                 &format!("{}!", ui::TEXT_WARNING_BOLD),
                 &format!("{}permission requested: {action} ({}); auto-rejecting", ui::TEXT_NORMAL, resources.join(", ")),
             ]);
         }
-        let body = if self.p.auto { json!({"decision": "once"}) } else { json!({"decision": "reject", "message": PERMISSION_REJECTED_FEEDBACK}) };
+        let body = if approve { json!({"decision": "once"}) } else { json!({"decision": "reject", "message": PERMISSION_REJECTED_FEEDBACK}) };
         let _ = self
             .p
             .client
@@ -1476,6 +1498,11 @@ impl Shared {
                 Some("subagent") => {
                     let child = job.get("childSessionID").and_then(Value::as_str).unwrap_or("");
                     let _ = client.call("session.interrupt", Req::new().path("sessionID", child)).await;
+                }
+                // 2.4.5 (#68198): a Code Mode script is cancelled through the job API and waited for.
+                Some("codemode") => {
+                    let id = job.get("id").and_then(Value::as_str).unwrap_or("");
+                    let _ = client.call("experimental.job.cancel", Req::new().path("id", id)).await;
                 }
                 _ => {}
             }
@@ -1907,16 +1934,30 @@ impl Shared {
 mod tests {
     use super::*;
 
-    // noninteractive.ts (2.3.1, #64343): a cancelled run does not wait on image or Code Mode jobs.
+    // noninteractive.ts (2.3.1, #64343): a cancelled run does not wait on image jobs; since 2.4.5 (#68198) it waits
+    // for Code Mode jobs, which it cancels.
+    // noninteractive.test.ts (2.4.5): "--auto approves ordinary permission requests and rejects required ones".
     #[test]
-    fn cancel_does_not_wait_on_image_or_codemode_jobs() {
+    fn auto_approves_ordinary_permission_requests_and_rejects_required_ones() {
+        let normal = json!({"id": "per_normal", "sessionID": "ses_1", "action": "read", "resources": [".env"]});
+        let required = json!({"id": "per_req", "sessionID": "ses_1", "action": "shell", "resources": ["git push"], "metadata": {"required": true}});
+        assert!(approves(true, &normal));
+        assert!(!approves(true, &required));
+        assert!(approves(true, &json!({"metadata": {"required": false}})));
+        assert!(!approves(false, &normal));
+    }
+
+    #[test]
+    fn cancel_does_not_wait_on_image_or_video_jobs() {
         let job = |kind: &str| json!({"id": format!("job_{kind}"), "kind": kind});
         assert!(only_uncancellable(&[job("image")]));
-        assert!(only_uncancellable(&[job("codemode"), job("image")]));
+        assert!(!only_uncancellable(&[job("codemode"), job("image")]));
+        assert!(!only_uncancellable(&[job("codemode")]));
         assert!(!only_uncancellable(&[job("codemode"), job("shell")]));
         // 2.4.1 (#63666): nor on video jobs.
         assert!(only_uncancellable(&[job("video")]));
-        assert!(only_uncancellable(&[job("video"), job("image"), job("codemode")]));
+        assert!(only_uncancellable(&[job("video"), job("image")]));
+        assert!(!only_uncancellable(&[job("video"), job("image"), job("codemode")]));
         assert!(!only_uncancellable(&[job("video"), job("subagent")]));
         assert!(!only_uncancellable(&[job("subagent")]));
         assert!(!only_uncancellable(&[]));

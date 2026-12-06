@@ -32,6 +32,9 @@ pub struct SessionSearch {
     pub seq: u64,
     /// The latest result, kept while a newer search runs.
     pub latest: Option<SearchResult>,
+    /// `resetSelection`: typing put the cursor on the first row and it hasn't moved since, so new rows (a search
+    /// landing) select the first row again rather than keep the one selected.
+    pub reset_selection: bool,
 }
 
 /// `path.relative(from, to)` for absolute POSIX paths.
@@ -127,19 +130,23 @@ impl App {
         let all = self.session_list_all();
         let info = self.session_picker_info();
         let search = &self.session_search;
-        // `localSessions`: the scope, then a title match.
+        // `localSessions`: an exact session ID the store holds alone (2.4.5), else the scope, then a title or ID match.
         let needle = filter.to_lowercase();
-        let local: Vec<SessionInfo> = self
-            .store
-            .session_list()
-            .into_iter()
-            .filter(|s| !s.id.starts_with("dummy"))
-            // Archived sessions stay out of the list (2.2.7).
-            .filter(|s| s.time.archived.is_none())
-            .filter(|s| all || info.as_ref().is_some_and(|i| s.project_id == i.project.id && s.location.directory == i.directory))
-            .filter(|s| needle.is_empty() || (s.parent_id.is_none() && s.display_title().to_lowercase().contains(&needle)))
-            .cloned()
-            .collect();
+        let exact_id = crate::util::session_mention::parse_session_id(&filter);
+        let local: Vec<SessionInfo> = match exact_id.as_deref().and_then(|id| self.store.session(id)) {
+            Some(exact) => vec![exact.clone()],
+            None => self
+                .store
+                .session_list()
+                .into_iter()
+                .filter(|s| !s.id.starts_with("dummy"))
+                // Archived sessions stay out of the list (2.2.7).
+                .filter(|s| s.time.archived.is_none())
+                .filter(|s| all || info.as_ref().is_some_and(|i| s.project_id == i.project.id && s.location.directory == i.directory))
+                .filter(|s| needle.is_empty() || (s.parent_id.is_none() && (s.display_title().to_lowercase().contains(&needle) || s.id.to_lowercase().contains(&needle))))
+                .cloned()
+                .collect(),
+        };
         let latest = search.latest.as_ref().map(|r| r.sessions.clone());
         let sessions = if filter != search.query {
             latest.unwrap_or(local)
@@ -158,13 +165,14 @@ impl App {
         } else {
             (if filter.is_empty() { "No sessions available" } else { "No sessions found" }, false)
         };
-        let opts = self.session_options(&sessions, armed.as_deref());
+        let opts = self.session_options(&sessions, armed.as_deref(), exact_id.as_deref());
         let t = self.theme().dialog().clone();
         let name = self.session_project_name();
         let tabs = self.config.tabs_enabled();
         let slots = self.session_slots();
         let first = self.keybinds.shortcut("session.quick_switch.1");
         let last = self.keybinds.shortcut("session.quick_switch.9");
+        let reset = self.session_search.reset_selection;
         let Some(sel) = self.dialogs.iter_mut().rev().find(|d| d.purpose == "session").and_then(|d| d.sel()) else { return };
         let selected = sel.selected_value();
         sel.options = opts;
@@ -182,8 +190,10 @@ impl App {
             sel.hints.push(("switch".into(), range));
         }
         sel.hints_right = vec![((if all { "current directory" } else { "all projects" }).into(), "ctrl+a".into())];
-        match selected.and_then(|v| sel.visible().iter().position(|i| sel.options[*i].value == v)) {
+        let keep = if reset && !sel.filter.is_empty() { None } else { selected };
+        match keep.and_then(|v| sel.visible().iter().position(|i| sel.options[*i].value == v)) {
             Some(i) => sel.selected = i,
+            None if reset && !sel.filter.is_empty() => sel.selected = 0,
             None => {
                 sel.selected = 0;
                 sel.focus_current_option();
@@ -197,12 +207,13 @@ impl App {
         self.pins.pinned.iter().filter(|p| self.store.sessions.get(*p).is_some_and(|s| s.parent_id.is_none())).take(9).cloned().collect()
     }
 
-    fn session_options(&self, sessions: &[SessionInfo], armed: Option<&str>) -> Vec<Opt> {
+    /// The rows: root sessions, and the one an exact ID names even when it is a child (2.4.5).
+    fn session_options(&self, sessions: &[SessionInfo], armed: Option<&str>, exact_id: Option<&str>) -> Vec<Opt> {
         let t = self.theme().dialog().clone();
         let tabs = self.config.tabs_enabled();
         let today = locale::date_string(locale::now_ms());
         let info = self.session_picker_info();
-        let roots: Vec<&SessionInfo> = sessions.iter().filter(|s| s.parent_id.is_none()).collect();
+        let roots: Vec<&SessionInfo> = sessions.iter().filter(|s| s.parent_id.is_none() || Some(s.id.as_str()) == exact_id).collect();
         let pinned: Vec<String> = if tabs { vec![] } else { self.pins.pinned.iter().filter(|p| roots.iter().any(|s| &s.id == *p)).cloned().collect() };
         let slots = if tabs { vec![] } else { self.session_slots() };
         let key = self.keybinds.shortcut("session.delete");
@@ -252,6 +263,7 @@ impl App {
 
     /// Debounce a filter change; the search runs once the filter has stayed the same for 150 ms.
     pub(super) fn session_filter_changed(&mut self, filter: &str) {
+        self.session_search.reset_selection = !filter.is_empty();
         self.refresh_session_list();
         let q = filter.trim().to_string();
         self.spawn(
@@ -289,6 +301,15 @@ impl App {
                     Some(i) => i,
                     None => c.location_get(Some(&dir)).await?,
                 };
+                // An exact session ID is fetched beside the search and listed first, a child or another project's
+                // session too (2.4.5, #67779); a failed lookup leaves the search alone.
+                let exact_id = crate::util::session_mention::parse_session_id(&q);
+                let exact = async {
+                    match &exact_id {
+                        Some(id) => c.session_get(id).await.ok().filter(|s| &s.id == id),
+                        None => None,
+                    }
+                };
                 let mut params: Vec<(&str, String)> = Vec::new();
                 if !all {
                     if info.project.id == "global" {
@@ -305,7 +326,12 @@ impl App {
                 params.push(("order", "desc".into()));
                 params.push(("parentID", "null".into()));
                 params.push(("archived", "false".into()));
-                Ok(c.session_list(&params).await?.data)
+                let (listed, exact) = tokio::join!(c.session_list(&params), exact);
+                let listed = listed?.data;
+                Ok(match exact {
+                    Some(exact) => std::iter::once(exact.clone()).chain(listed.into_iter().filter(|s| s.id != exact.id)).collect(),
+                    None => listed,
+                })
             },
             move |app, r| {
                 if app.session_search.seq != seq {

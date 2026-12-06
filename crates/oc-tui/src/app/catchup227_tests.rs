@@ -264,7 +264,7 @@ async fn the_open_menu_lists_its_own_recents_and_finds_a_session_by_exact_id() {
     drive_until(&mut a, &mut rx, 3000, |a| a.open_sessions.matched.is_some()).await;
     assert!(log.calls().iter().any(|c| c == &format!("GET /api/session/{CHILD}")), "{:?}", log.calls());
     assert_eq!(titles(&mut a), ["Child task"]);
-    // So does an archived one; a partial ID looks nothing up.
+    // So does an archived one.
     a.on_key(Stroke::ctrl("u"));
     while a.dialogs.last_mut().and_then(|d| d.sel()).is_some_and(|s| !s.filter.is_empty()) {
         a.on_key(Stroke::key("backspace"));
@@ -274,8 +274,15 @@ async fn the_open_menu_lists_its_own_recents_and_finds_a_session_by_exact_id() {
     }
     drive_until(&mut a, &mut rx, 3000, |a| a.open_sessions.matched.as_ref().is_some_and(|m| m.id == ARCHIVED)).await;
     assert_eq!(titles(&mut a), ["Old archived"]);
+    // A short partial ID looks nothing up (2.4.5's `parseSessionID` takes any `ses_` word over 20 characters).
+    while a.dialogs.last_mut().and_then(|d| d.sel()).is_some_and(|s| !s.filter.is_empty()) {
+        a.on_key(Stroke::key("backspace"));
+    }
+    drive_until(&mut a, &mut rx, 300, |_| false).await;
     let gets = log.calls().iter().filter(|c| c.starts_with("GET /api/session/ses_")).count();
-    a.on_key(Stroke::key("backspace"));
+    for c in ARCHIVED[..12].chars() {
+        a.on_key(Stroke::key(&c.to_string()));
+    }
     drive_until(&mut a, &mut rx, 300, |_| false).await;
     assert_eq!(log.calls().iter().filter(|c| c.starts_with("GET /api/session/ses_")).count(), gets);
     assert!(a.open_sessions.matched.is_none());

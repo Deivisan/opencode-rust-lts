@@ -675,8 +675,7 @@ impl App {
                 if self.session().is_none_or(|x| x.revert.is_none()) {
                     return false;
                 }
-                let c = self.client.clone();
-                self.call(async move { c.revert_clear(&s).await }, |_, _| {});
+                self.redo(s);
             }
             "session.toggle.thinking" => {
                 let v = if self.config.thinking() == "show" { "hide" } else { "show" };
@@ -901,6 +900,7 @@ impl App {
                 self.stash.push(self.editor.info());
                 self.history.reset();
                 self.editor.clear();
+                self.composer_reset();
                 self.editor.shell = false;
             }
             "prompt.stash.pop" => match self.stash.pop() {
@@ -922,6 +922,7 @@ impl App {
                 }
                 self.history.reset();
                 self.editor.clear();
+                self.composer_reset();
                 self.autocomplete = None;
             }
             "prompt.submit" => {
@@ -1239,6 +1240,7 @@ impl App {
         s.threshold = 0.7;
         s.search_in_title = true;
         s.title_placeholder = Some("Search commands".into());
+        self.palette_session = Default::default();
         self.open_dialog(Dialog::select("palette", s, Size::Medium));
     }
 

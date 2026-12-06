@@ -473,6 +473,11 @@ pub struct PermissionRequest {
 }
 
 impl PermissionRequest {
+    /// `metadata.required === true` (2.4.5, #67687): a policy asks every time, so auto-accept leaves it to the user.
+    pub fn required(&self) -> bool {
+        self.metadata.as_ref().and_then(|m| m.get("required")).and_then(Value::as_bool) == Some(true)
+    }
+
     /// Tool call id this request belongs to, if any.
     pub fn tool_id(&self) -> Option<&str> {
         self.source.as_ref()?.get("id")?.as_str()

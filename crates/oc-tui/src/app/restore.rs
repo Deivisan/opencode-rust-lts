@@ -64,6 +64,85 @@ pub fn append_prompt(prompt: &PromptInfo, following: &PromptInfo) -> PromptInfo 
     }
 }
 
+/// `promptOffsetIndex`: the byte index of the last grapheme boundary of `text` whose composer offset is at most
+/// `offset`.
+pub fn offset_index(text: &str, offset: usize) -> usize {
+    let mut at = 0;
+    let mut cells = 0;
+    for g in crate::util::locale::graphemes(text) {
+        cells += if g == "\n" { 1 } else { crate::util::locale::width(g) };
+        if cells > offset {
+            break;
+        }
+        at += g.len();
+    }
+    at
+}
+
+/// `removePrompt` (2.4.5, #68098): take back a prompt an undo or revert appended at byte `at`, leaving anything typed
+/// after it. Only text still where `append_prompt` put it is removed, so an edited prompt is left alone. The blank
+/// line before it goes too (a blank line rejoins the text on both sides); chips and pasted text inside the removed
+/// range go with it, and later ranges shift left.
+pub fn remove_prompt(prompt: &PromptInfo, removed: &PromptInfo, at: usize) -> PromptInfo {
+    let end = at + removed.text.len();
+    if removed.text.is_empty() || prompt.text.get(at..end) != Some(removed.text.as_str()) {
+        return prompt.clone();
+    }
+    let start = if at >= 2 && prompt.text.get(at - 2..at) == Some("\n\n") { at - 2 } else { at };
+    let (prefix, suffix) = (&prompt.text[..start], &prompt.text[end..]);
+    let joiner = if !prefix.is_empty() && !suffix.is_empty() && !prefix.ends_with('\n') && !suffix.starts_with('\n') { "\n\n" } else { "" };
+    let text = format!("{prefix}{joiner}{suffix}");
+    let from = measure_edit_text(prefix);
+    let to = measure_edit_text(&prompt.text[..end]);
+    let moved = |offset: usize| {
+        let old = offset_index(&prompt.text, offset);
+        let index = (start + joiner.len() + old.saturating_sub(end)).min(text.len());
+        measure_edit_text(text.get(..index).unwrap_or(&text))
+    };
+    // A range that overlaps the removed prompt belongs to it; one after it moves by the same edit.
+    let shift = |s: usize, e: usize| -> Option<(usize, usize)> {
+        if s < to && e > from {
+            return None;
+        }
+        if s < from {
+            return Some((s, e));
+        }
+        Some((moved(s), moved(e)))
+    };
+    let mentions = |items: &[Value]| -> Vec<Value> {
+        items
+            .iter()
+            .filter_map(|item| {
+                let Some(m) = item.get("mention").filter(|m| m.is_object()) else { return Some(item.clone()) };
+                let n = |k: &str| m.get(k).and_then(Value::as_f64).unwrap_or(0.0) as usize;
+                let (old_s, old_e) = (n("start"), n("end"));
+                let (s, e) = shift(old_s, old_e)?;
+                let mut item = item.clone();
+                if (s, e) != (old_s, old_e) {
+                    item["mention"]["start"] = json!(s);
+                    item["mention"]["end"] = json!(e);
+                }
+                Some(item)
+            })
+            .collect()
+    };
+    let (files, agents, skills) = (mentions(&prompt.files), mentions(&prompt.agents), prompt.skills.as_deref().map(mentions));
+    let pasted = prompt
+            .pasted
+            .iter()
+            .filter_map(|p| {
+                let (s, e) = shift(p.source.start as usize, p.source.end as usize)?;
+                let mut p = p.clone();
+                if (s, e) != (p.source.start as usize, p.source.end as usize) {
+                    p.source.start = s as f64;
+                    p.source.end = e as f64;
+                }
+                Some(p)
+            })
+            .collect();
+    PromptInfo { text, files, agents, skills, pasted, mode: prompt.mode.clone() }
+}
+
 /// `usePromptRestore`: a sent prompt as the composer edits it (`projectedPromptInput`, pasted ranges dropped, mention
 /// ranges in cells).
 pub fn restored_prompt(m: &Message) -> PromptInfo {
@@ -105,22 +184,67 @@ pub fn mentions_to_cells(p: &mut PromptInfo) {
 
 impl App {
     /// `appendToSessionPrompt`: append to the session's composer when its view is the routed one (normal mode),
-    /// else to its stashed draft (the cursor at the end). Returns whether it wrote to the composer.
-    pub fn append_to_session_prompt(&mut self, sid: &str, prompt: &PromptInfo) -> bool {
-        if self.session_id() == Some(sid) {
-            let next = append_prompt(&self.editor.info(), prompt);
+    /// else to its stashed draft (the cursor at the end). Returns whether it wrote to the composer. Where it went is
+    /// recorded so a redo can take it back (2.4.5), unless `redoable` is false: a restore that commits its revert or
+    /// never staged one.
+    pub fn append_to_session_prompt(&mut self, sid: &str, prompt: &PromptInfo, redoable: bool) -> bool {
+        let routed = self.session_id() == Some(sid);
+        let before = if routed { Some(self.editor.info()) } else { self.drafts.remove(sid) };
+        let at = before.as_ref().map_or(0, |b| if b.text.is_empty() { 0 } else { b.text.len() + 2 });
+        let next = match &before {
+            Some(b) => append_prompt(b, prompt),
+            None => prompt.clone(),
+        };
+        if redoable {
+            self.restored_prompts.entry(sid.to_string()).or_default().push((prompt.clone(), at));
+        }
+        if routed {
             self.history.reset();
             self.editor.set(&next);
             self.editor.shell = false;
             self.dirty = true;
             return true;
         }
-        let next = match self.drafts.remove(sid) {
-            Some(draft) => append_prompt(&draft, prompt),
-            None => prompt.clone(),
-        };
         self.drafts.insert(sid.to_string(), next);
         false
+    }
+
+    /// `forgetRestoredSessionPrompt`: a submit or clear already took the restored text back.
+    pub fn forget_restored_prompt(&mut self, sid: Option<&str>) {
+        if let Some(sid) = sid {
+            self.restored_prompts.remove(sid);
+        }
+    }
+
+    /// `clearRestoredSessionPrompt`: a redo takes back the prompts the undo or revert restored, newest first,
+    /// leaving text typed after them, from the routed composer or else the session's stashed draft.
+    pub fn clear_restored_prompt(&mut self, sid: &str) {
+        let Some(entries) = self.restored_prompts.remove(sid) else { return };
+        let clear = |current: &PromptInfo| entries.iter().rev().fold(current.clone(), |p, (removed, at)| remove_prompt(&p, removed, *at));
+        if self.session_id() == Some(sid) {
+            let current = self.editor.info();
+            let next = clear(&current);
+            if next != current {
+                self.history.reset();
+                self.editor.set(&next);
+                self.dirty = true;
+            }
+            return;
+        }
+        if let Some(draft) = self.drafts.remove(sid) {
+            let next = clear(&draft);
+            self.drafts.insert(sid.to_string(), next);
+        }
+    }
+
+    /// `/redo` and the revert banner's redo: clear the revert, then take back the prompt the undo restored.
+    pub fn redo(&mut self, sid: String) {
+        let c = self.client.clone();
+        let s2 = sid.clone();
+        self.spawn(async move { c.revert_clear(&s2).await }, move |app, r| match r {
+            Ok(()) => app.clear_restored_prompt(&sid),
+            Err(e) => app.toast(Toast::new("error", crate::api::error_message(&e)).duration(5000)),
+        });
     }
 
     /// `undoPending`: cancel a pending inbox prompt and give it back. Single-flight per inbox item
@@ -163,7 +287,7 @@ impl App {
             app.pending_actions.remove(&inbox);
             match r {
                 Ok(()) => {
-                    let composer = app.append_to_session_prompt(&sid, &prompt);
+                    let composer = app.append_to_session_prompt(&sid, &prompt, false);
                     done(app, composer);
                 }
                 Err(e) => {
@@ -207,7 +331,7 @@ impl App {
                     },
                     move |app, r| match r {
                         Ok(_) => {
-                            app.append_to_session_prompt(&sid, &restored);
+                            app.append_to_session_prompt(&sid, &restored, true);
                         }
                         Err(e) => app.toast(Toast::new("error", crate::api::error_message(&e)).duration(5000)),
                     },
@@ -279,7 +403,7 @@ impl App {
                 },
                 move |app, r| match r {
                     Ok(()) => {
-                        app.append_to_session_prompt(&sid, &restored);
+                        app.append_to_session_prompt(&sid, &restored, false);
                     }
                     Err(e) => app.toast(Toast::new("error", crate::api::error_message(&e)).duration(5000)),
                 },
@@ -298,7 +422,7 @@ impl App {
             app.spawn(async move { c.revert_stage(&s2, &mid).await }, move |app, r| match r {
                 Ok(_) => {
                     if let Some(p) = restored {
-                        app.append_to_session_prompt(&sid, &p);
+                        app.append_to_session_prompt(&sid, &p, true);
                     }
                 }
                 Err(e) => app.toast(Toast::new("error", crate::api::error_message(&e)).duration(5000)),

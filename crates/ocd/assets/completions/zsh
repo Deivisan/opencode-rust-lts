@@ -47,7 +47,8 @@ _ocd() {
     '(--continue -c --no-continue)--no-continue[Disable continue]'
     '(--session -s)--session[Session ID to continue, or to create if it does not exist]:value:'
     '(--session -s)-s[Session ID to continue, or to create if it does not exist]:value:'
-    '(--prompt)--prompt[Prompt to use]:value:'
+    '(--prompt -p)--prompt[Prompt to use]:value:'
+    '(--prompt -p)-p[Prompt to use]:value:'
     -
     parent-arguments
     ':Directory to start OpenCode in:'
@@ -561,7 +562,8 @@ _ocd_mini() {
     '(--model -m)--model[Model to use in the format provider/model]:value:'
     '(--model -m)-m[Model to use in the format provider/model]:value:'
     '(--agent)--agent[Agent to use]:value:'
-    '(--prompt)--prompt[Prompt to use]:value:'
+    '(--prompt -p)--prompt[Prompt to use]:value:'
+    '(--prompt -p)-p[Prompt to use]:value:'
   )
   _arguments "${specs[@]}"
 }

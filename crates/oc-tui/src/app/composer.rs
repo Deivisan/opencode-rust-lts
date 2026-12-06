@@ -67,13 +67,13 @@ pub struct BusyCounts {
     pub shells: usize,
 }
 
-/// `busyTab`: the tab the picker opens on when nothing asks for one: the first that has something running, else
-/// Subagents.
+/// `busyTab`: the tab the picker opens on when nothing asks for one: Subagents while one runs, even under the Code
+/// Mode script that started it, then Scripts, then Shell, else Subagents (2.4.5, #68240).
 pub fn busy_tab(counts: BusyCounts) -> &'static str {
-    if counts.scripts > 0 {
-        "scripts"
-    } else if counts.subagents > 0 {
+    if counts.subagents > 0 {
         "subagents"
+    } else if counts.scripts > 0 {
+        "scripts"
     } else if counts.shells > 0 {
         "shell"
     } else {

@@ -352,8 +352,13 @@ pub fn format_machine_update_error(error: &Failure, name: Option<&str>) -> Strin
 }
 
 /// `isLoopback(hostname)` (`services/service-urls.ts`), on a WHATWG hostname (IPv6 in brackets).
+/// `isLoopback` (2.4.5, #67420): a trailing dot is ignored, bare `::1` counts, and `127.` only as an IPv4 address.
 pub fn is_loopback(hostname: &str) -> bool {
-    hostname == "localhost" || hostname.ends_with(".localhost") || hostname.starts_with("127.") || hostname == "[::1]"
+    let normalized = hostname.strip_suffix('.').unwrap_or(hostname);
+    if normalized == "localhost" || normalized.ends_with(".localhost") || normalized == "::1" || normalized == "[::1]" {
+        return true;
+    }
+    normalized.parse::<std::net::Ipv4Addr>().is_ok() && normalized.starts_with("127.")
 }
 
 /// `new URL(raw).hostname`
@@ -636,6 +641,23 @@ mod tests {
 
     fn reach_urls(reach: &[Value]) -> Vec<String> {
         reach.iter().map(|r| r["url"].as_str().unwrap().to_string()).collect()
+    }
+
+    // machine.test.ts (2.4.5): "classifies $hostname as loopback: $loopback"
+    #[test]
+    fn classifies_loopback_hostnames() {
+        for (hostname, loopback) in [
+            ("localhost", true),
+            ("localhost.", true),
+            ("api.localhost.", true),
+            ("127.0.0.1", true),
+            ("127.example.com", false),
+            ("::1", true),
+            ("[::1]", true),
+            ("example.com", false),
+        ] {
+            assert_eq!(is_loopback(hostname), loopback, "{hostname}");
+        }
     }
 
     #[test]

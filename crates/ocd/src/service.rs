@@ -498,9 +498,20 @@ fn keep_std_handles_from_children() {
 struct Contender {
     child: std::process::Child,
     stderr: Arc<Mutex<Vec<u8>>>,
+    /// The reader reached the end of stderr.
+    closed: Arc<std::sync::atomic::AtomicBool>,
+    /// When the process was seen to exit, and how, until its stderr closes or drains.
+    exited: Option<(Instant, std::process::ExitStatus)>,
     exit: Option<std::process::ExitStatus>,
     error: Option<String>,
 }
+
+/// Set by the AppImage runtime for Desktop itself; a tool that inherits them can mistake Desktop's AppImage for its
+/// own, so the service never gets them (2.4.5, #67594).
+const APPIMAGE_ENV: [&str; 4] = ["APPIMAGE", "APPDIR", "ARGV0", "OWD"];
+/// A process the server started can inherit its stderr and keep it open after the server exits, so stderr may never
+/// close: the last output is waited for this long after the exit (2.4.5, #68281).
+const STDERR_DRAIN: Duration = Duration::from_millis(100);
 
 impl Contender {
     fn spawn(command: &[String], env: &IndexMap<String, Option<String>>) -> Result<Contender, String> {
@@ -510,6 +521,9 @@ impl Contender {
             .stdin(std::process::Stdio::null())
             .stdout(std::process::Stdio::null())
             .stderr(std::process::Stdio::piped());
+        for k in APPIMAGE_ENV {
+            cmd.env_remove(k);
+        }
         for (k, v) in env {
             match v {
                 Some(v) => cmd.env(k, v),
@@ -538,8 +552,10 @@ impl Contender {
         }
         let mut child = cmd.spawn().map_err(|_| "Failed to start server".to_string())?;
         let stderr = Arc::new(Mutex::new(Vec::new()));
+        let closed = Arc::new(std::sync::atomic::AtomicBool::new(child.stderr.is_none()));
         if let Some(mut pipe) = child.stderr.take() {
             let buf = stderr.clone();
+            let closed = closed.clone();
             std::thread::spawn(move || {
                 let mut chunk = [0u8; 4096];
                 while let Ok(n) = pipe.read(&mut chunk) {
@@ -553,28 +569,34 @@ impl Contender {
                         b.drain(..cut);
                     }
                 }
+                closed.store(true, std::sync::atomic::Ordering::SeqCst);
             });
         }
-        Ok(Contender { child, stderr, exit: None, error: None })
+        Ok(Contender { child, stderr, closed, exited: None, exit: None, error: None })
     }
 
+    /// Whether the contender is done: it failed to start, or it exited and its stderr closed or had
+    /// [`STDERR_DRAIN`] to deliver its last output.
     fn finished(&mut self) -> bool {
         if self.error.is_some() || self.exit.is_some() {
             return true;
         }
-        match self.child.try_wait() {
-            Ok(Some(s)) => {
-                // let the reader thread drain the tail
-                std::thread::sleep(Duration::from_millis(5));
-                self.exit = Some(s);
-                true
-            }
-            Ok(None) => false,
-            Err(e) => {
-                self.error = Some(format!("Failed to start server: {e}"));
-                true
+        if self.exited.is_none() {
+            match self.child.try_wait() {
+                Ok(Some(s)) => self.exited = Some((Instant::now(), s)),
+                Ok(None) => return false,
+                Err(e) => {
+                    self.error = Some(format!("Failed to start server: {e}"));
+                    return true;
+                }
             }
         }
+        let Some((at, status)) = self.exited else { return false };
+        if self.closed.load(std::sync::atomic::Ordering::SeqCst) || at.elapsed() >= STDERR_DRAIN {
+            self.exit = Some(status);
+            return true;
+        }
+        false
     }
 
     fn stderr_text(&self) -> String {
@@ -973,6 +995,28 @@ pub async fn shutdown_persistent_pty(file: &Path) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    // 2.4.5 (#68281): a process the server started keeps its stderr open after the server exits; the failure is
+    // still reported, with the output written before the exit.
+    #[cfg(unix)]
+    #[test]
+    fn a_contender_whose_stderr_stays_open_finishes_after_it_exits() {
+        let command = ["sh", "-c", "sleep 60 & echo \"pid $!\" >&2; echo boom >&2; exit 17"].map(String::from);
+        let mut c = Contender::spawn(&command, &IndexMap::new()).unwrap();
+        let start = Instant::now();
+        while !c.finished() {
+            assert!(start.elapsed() < Duration::from_secs(30), "the contender never finished");
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        let text = c.stderr_text();
+        if let Some(pid) = text.lines().find_map(|l| l.strip_prefix("pid ")).and_then(|p| p.trim().parse::<i32>().ok()) {
+            unsafe { libc::kill(pid, libc::SIGKILL) };
+        }
+        assert!(start.elapsed() < Duration::from_secs(30));
+        assert_eq!(c.exit.and_then(|s| s.code()), Some(17));
+        let failure = c.failure().unwrap();
+        assert!(failure.contains("boom"), "{failure}");
+    }
 
     #[test]
     fn version_channel() {

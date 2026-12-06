@@ -1366,5 +1366,54 @@
   "stdout": "HANDLER run {\"message\":[\"say hello world\",\"it's \\\"quoted\\\"\"],\"continue\":false,\"session\":{\"_id\":\"Option\",\"_tag\":\"None\"},\"fork\":false,\"worktree\":{\"_id\":\"Option\",\"_tag\":\"None\"},\"model\":{\"_id\":\"Option\",\"_tag\":\"None\"},\"agent\":{\"_id\":\"Option\",\"_tag\":\"None\"},\"format\":\"default\",\"file\":[],\"title\":{\"_id\":\"Option\",\"_tag\":\"None\"},\"archived\":false,\"thinking\":false,\"auto\":false,\"yolo\":false,\"dangerouslySkipPermissions\":false} {\"server\":null,\"standalone\":false}\n",
   "stderr": "",
   "code": 0
+ },
+ {
+  "args": [
+   "-p",
+   "hi"
+  ],
+  "stdout": "HANDLER ocd {\"standalone\":false,\"server\":{\"_id\":\"Option\",\"_tag\":\"None\"},\"auto\":false,\"yolo\":false,\"dangerouslySkipPermissions\":false,\"directory\":{\"_id\":\"Option\",\"_tag\":\"None\"},\"continue\":false,\"session\":{\"_id\":\"Option\",\"_tag\":\"None\"},\"prompt\":{\"_id\":\"Option\",\"_tag\":\"Some\",\"value\":\"hi\"}} {\"server\":null,\"standalone\":null}\n",
+  "stderr": "",
+  "code": 0
+ },
+ {
+  "args": [
+   "mini",
+   "-c",
+   "--fork",
+   "--replay",
+   "--replay-limit",
+   "5",
+   "-m",
+   "a/b",
+   "--agent",
+   "plan",
+   "-p",
+   "p",
+   "--demo"
+  ],
+  "stdout": "HANDLER mini {\"continue\":true,\"session\":{\"_id\":\"Option\",\"_tag\":\"None\"},\"fork\":true,\"replay\":{\"_id\":\"Option\",\"_tag\":\"Some\",\"value\":true},\"replayLimit\":{\"_id\":\"Option\",\"_tag\":\"Some\",\"value\":5},\"model\":{\"_id\":\"Option\",\"_tag\":\"Some\",\"value\":\"a/b\"},\"agent\":{\"_id\":\"Option\",\"_tag\":\"Some\",\"value\":\"plan\"},\"prompt\":{\"_id\":\"Option\",\"_tag\":\"Some\",\"value\":\"p\"},\"demo\":true} {\"server\":null,\"standalone\":false}\n",
+  "stderr": "",
+  "code": 0
+ },
+ {
+  "args": [
+   "serve",
+   "--port",
+   "4096"
+  ],
+  "stdout": "HANDLER serve {\"hostname\":{\"_id\":\"Option\",\"_tag\":\"None\"},\"port\":{\"_id\":\"Option\",\"_tag\":\"Some\",\"value\":4096},\"cors\":[],\"service\":false,\"stdio\":false} {\"server\":null,\"standalone\":null}\n",
+  "stderr": "",
+  "code": 0
+ },
+ {
+  "args": [
+   "serve",
+   "--port",
+   "65535"
+  ],
+  "stdout": "HANDLER serve {\"hostname\":{\"_id\":\"Option\",\"_tag\":\"None\"},\"port\":{\"_id\":\"Option\",\"_tag\":\"Some\",\"value\":65535},\"cors\":[],\"service\":false,\"stdio\":false} {\"server\":null,\"standalone\":null}\n",
+  "stderr": "",
+  "code": 0
  }
 ]

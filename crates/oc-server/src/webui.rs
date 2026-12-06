@@ -268,7 +268,7 @@ fn accepts_brotli(headers: &HeaderMap) -> bool {
 fn csp(hash: &str) -> String {
     let script = if hash.is_empty() { String::new() } else { format!(" 'sha256-{hash}'") };
     format!(
-        "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'{script}; style-src 'self' 'unsafe-inline'; img-src 'self' data: https: blob:; font-src 'self' data:; media-src 'self' data:; connect-src * data: blob:; worker-src 'self' blob:; frame-src 'self' blob:; object-src 'self' blob:"
+        "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'{script}; style-src 'self' 'unsafe-inline'; img-src 'self' data: https: blob:; font-src 'self' data:; media-src 'self' data: blob:; connect-src * data: blob:; worker-src 'self' blob:; frame-src 'self' blob:; object-src 'self' blob:"
     )
 }
 
@@ -296,19 +296,19 @@ pub(crate) fn is_api_path(path: &str) -> bool {
     path == "/api" || path.starts_with("/api/") || path.starts_with("/auth/") || path == "/openapi.json"
 }
 
-/// `new URL(request.url, "http://localhost").pathname`: dot segments resolved, `\\` read as `/`.
-pub(crate) fn pathname(path_and_query: &str) -> String {
+/// `URL.parse(request.url, "http://localhost")?.pathname`: dot segments resolved, `\\` read as `/`; `None` when the
+/// target does not parse.
+pub(crate) fn pathname(path_and_query: &str) -> Option<String> {
     static BASE: LazyLock<url::Url> = LazyLock::new(|| url::Url::parse("http://localhost").expect("base url"));
-    BASE.join(path_and_query).map(|u| u.path().to_string()).unwrap_or_else(|_| path_and_query.to_string())
+    BASE.join(path_and_query).ok().map(|u| u.path().to_string())
 }
 
-/// Middleware: serve non-API paths from the web UI before auth/readiness.
+/// Middleware: serve non-API paths from the web UI before auth/readiness. A target that starts with `//` or does not
+/// parse goes to the API (2.4.5, #68360).
 pub(crate) async fn web_ui(State(app): State<Arc<App>>, req: Request, next: Next) -> Response {
     let Some(ui) = &app.web_ui else { return next.run(req).await };
-    let path = pathname(req.uri().path_and_query().map(|p| p.as_str()).unwrap_or("/"));
-    if is_api_path(&path) {
-        return next.run(req).await;
-    }
+    let target = req.uri().path_and_query().map(|p| p.as_str()).unwrap_or("/");
+    let Some(path) = pathname(target).filter(|p| !target.starts_with("//") && !is_api_path(p)) else { return next.run(req).await };
     ui.serve(req.method(), &path, req.headers())
 }
 
@@ -318,11 +318,13 @@ mod tests {
 
     #[test]
     fn pathname_like_whatwg_url() {
-        assert_eq!(pathname("/"), "/");
-        assert_eq!(pathname("/a/../_assets/x.js?v=1"), "/_assets/x.js");
-        assert_eq!(pathname("/x/%2e%2e/api/info"), "/api/info");
-        assert_eq!(pathname("/a b"), "/a%20b");
-        assert_eq!(pathname("/settings#frag"), "/settings");
+        let p = |s: &str| pathname(s).unwrap();
+        assert_eq!(p("/"), "/");
+        assert_eq!(p("/a/../_assets/x.js?v=1"), "/_assets/x.js");
+        assert_eq!(p("/x/%2e%2e/api/info"), "/api/info");
+        assert_eq!(p("/a b"), "/a%20b");
+        assert_eq!(p("/settings#frag"), "/settings");
+        assert_eq!(pathname("//a:b/api/info"), None);
     }
 
     #[test]

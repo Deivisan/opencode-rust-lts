@@ -210,6 +210,15 @@ retries against the unreachable Copilot host in both binaries and came close to 
 - opt-in features ported only partly: `fcm231_tools`, `fcm231_env_flag`, `fcm231_slow_script` and
   `session241_structured_order` (full Code Mode), `console_artifacts` and `console_watches` (the Console's fixes).
 
+**2.4.5 TUI, CLI and ACP (batch S7; debug build, 2026-12-06):** against the official 2.4.5 binary, `cli_help`
+differs only by the known renames, version and `upgrade` texts (the `-p` alias of `--prompt` shows the same on both
+sides); `cli_run`, `cli_run_last_step` and `run227_*` identical apart from the known `run227_signal` timing; the `acp`
+group 6 of 7 identical, `acp_243_catalog_and_skills` (like `cli_inventory`) differing only in the free models of the
+bundled catalog (S5/S17), and `acp_child_after_turn` identical in three of four runs (once, under load, the debug build
+had not woken the parent within the scenario's wait). Pty screens through `scripts/tui_capture.py`, side by side: a
+session ID typed into the command palette offers the same "Session · project" row, and `/undo` then the redo key
+put back the same prompt text and then clear it.
+
 **2.4.5 tools, policy and plugins (batch S3; debug build, 2026-12-06):** against the official 2.4.5 binary, the new
 `tools245` group is 4 of 4 identical. As regressions: `push243_events_and_sessions` identical, and `push243_devices`
 differs only by the random server key of the callback URLs 2.4.5 now accepts (both binaries accept and refuse the same

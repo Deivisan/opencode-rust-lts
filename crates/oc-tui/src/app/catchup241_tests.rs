@@ -91,7 +91,7 @@ fn the_picker_opens_on_the_first_busy_tab() {
     a.run_command("session.child.first", None);
     assert_eq!(a.composer.as_ref().map(|c| c.tab.as_str()), Some("subagents"));
     a.composer = None;
-    // Scripts first, but without the (opt-in) Scripts tab the picker opens on its first tab.
+    // Without the (opt-in) Scripts tab the picker opens on its first tab.
     a.store.jobs = vec![job("codemode", "job_1", &sid)];
     a.run_command("session.child.first", None);
     assert_eq!(a.composer.as_ref().map(|c| c.tab.as_str()), Some("subagents"));

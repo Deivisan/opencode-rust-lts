@@ -35,11 +35,38 @@ pub fn parse_session_mention(text: &str) -> Option<String> {
     session_mentions(text).into_iter().next().filter(|m| m.start == 0 && m.end == text.len()).map(|m| m.id)
 }
 
+/// `parseSessionID` (2.4.5, #67779): a session ID typed into a lookup, as a raw `ses_…` of more than 20 characters
+/// with no whitespace or as a whole `@session:` mention, surrounding whitespace ignored.
+pub fn parse_session_id(text: &str) -> Option<String> {
+    let trimmed = text.trim();
+    if trimmed.is_empty() {
+        return None;
+    }
+    if let Some(id) = parse_session_mention(trimmed) {
+        return Some(id);
+    }
+    // JavaScript's `length` counts UTF-16 units.
+    (trimmed.encode_utf16().count() > 20 && trimmed.starts_with("ses_") && !trimmed.chars().any(char::is_whitespace)).then(|| trimmed.to_string())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
     const ID: &str = "ses_0123456789abcdefghijklmnop";
+
+    // session-mention.test.ts (2.4.5): "parseSessionID accepts raw IDs, mentions, whitespace-padded IDs, and rejects
+    // non-IDs"
+    #[test]
+    fn parse_session_id_accepts_raw_ids_mentions_and_padded_ids() {
+        assert_eq!(parse_session_id(ID).as_deref(), Some(ID));
+        assert_eq!(parse_session_id(&format!("  {ID}  ")).as_deref(), Some(ID));
+        assert_eq!(parse_session_id(&format!("@session:{ID}")).as_deref(), Some(ID));
+        assert_eq!(parse_session_id("ses_12345678901234567").as_deref(), Some("ses_12345678901234567"));
+        assert_eq!(parse_session_id("ses_short"), None);
+        assert_eq!(parse_session_id("ses_with spaces in the middle"), None);
+        assert_eq!(parse_session_id("hello"), None);
+    }
 
     #[test]
     fn session_tokens_round_trip() {

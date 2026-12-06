@@ -117,17 +117,19 @@ impl App {
     pub(crate) fn open_filter_changed(&mut self, filter: &str) {
         let value = filter.trim().to_string();
         self.open_sessions.filter = value.clone();
-        if self.open_sessions.matched.as_ref().is_some_and(|m| m.id != value) {
+        if self.open_sessions.matched.as_ref().is_some_and(|m| Some(&m.id) != crate::util::session_mention::parse_session_id(&value).as_ref()) {
             self.open_sessions.matched = None;
         }
         self.refresh_open_menu();
-        if !is_session_id(&value) || self.open_sessions.matched.is_some() {
+        // `parseSessionID` (2.4.5): a raw ID of more than 20 characters or an `@session:` mention.
+        let Some(id) = crate::util::session_mention::parse_session_id(&value) else { return };
+        if self.open_sessions.matched.is_some() {
             return;
         }
         let c = self.client.clone();
-        self.spawn(async move { c.session_get(&value).await }, move |app, r| {
+        self.spawn(async move { c.session_get(&id).await }, move |app, r| {
             let Ok(session) = r else { return };
-            if session.id != app.open_sessions.filter || !app.dialogs.iter().any(|d| d.purpose == "open") {
+            if Some(&session.id) != crate::util::session_mention::parse_session_id(&app.open_sessions.filter).as_ref() || !app.dialogs.iter().any(|d| d.purpose == "open") {
                 return;
             }
             app.open_sessions.matched = Some(session);
@@ -225,6 +227,85 @@ impl App {
         if let Some(d) = self.dialogs.last_mut().filter(|d| d.purpose == "open") {
             d.data = json!(projects);
         }
+    }
+
+    /// The command palette's filter changed (`CommandPaletteDialog`, 2.4.5): a session ID (`parseSessionID`, or the
+    /// ID of a session the store holds) offers that session as a "Session" row, fetched with `session.get` when the
+    /// store has none ("Searching session…" meanwhile).
+    pub(crate) fn palette_filter_changed(&mut self, filter: &str) {
+        let trimmed = filter.trim();
+        let id = if trimmed.is_empty() {
+            None
+        } else {
+            crate::util::session_mention::parse_session_id(trimmed).or_else(|| self.store.session(trimmed).map(|_| trimmed.to_string()))
+        };
+        if self.palette_session.id != id {
+            self.palette_session = PaletteSession { id: id.clone(), ..Default::default() };
+            if let Some(id) = id.filter(|id| self.store.session(id).is_none()) {
+                self.palette_session.loading = true;
+                let c = self.client.clone();
+                let lookup = id.clone();
+                self.spawn(async move { c.session_get(&lookup).await }, move |app, r| {
+                    if app.palette_session.id.as_deref() != Some(id.as_str()) {
+                        return;
+                    }
+                    app.palette_session.loading = false;
+                    app.palette_session.remote = r.ok().filter(|s| s.id == id);
+                    app.refresh_palette_session();
+                });
+            }
+        }
+        self.refresh_palette_session();
+    }
+
+    /// The palette's "Session" row for the looked-up session, first, searched by the filter itself.
+    pub(crate) fn refresh_palette_session(&mut self) {
+        let session = self.palette_session.id.as_deref().and_then(|id| self.store.session(id).cloned().or_else(|| self.palette_session.remote.clone().filter(|s| s.id == id)));
+        let footer = session.as_ref().map(|s| {
+            let dir = &s.location.directory;
+            let base = basename(dir).to_string();
+            let canonical = self.store.locations.values().filter_map(|l| l.info.as_ref()).find(|i| i.project.id == s.project_id).map(|i| i.project.canonical.clone());
+            let known = canonical.is_some() || self.project_names.contains_key(&s.project_id);
+            // `projectName`: the project's name, else its canonical folder's name (none for `/`).
+            let name = known
+                .then(|| match self.project_names.get(&s.project_id).filter(|n| !n.is_empty()) {
+                    Some(n) => Some(n.clone()),
+                    None => canonical.as_deref().filter(|c| *c != "/").map(|c| basename(c).to_string()),
+                })
+                .flatten()
+                .filter(|n| !n.is_empty());
+            let label = match name {
+                Some(n) if canonical.as_deref() != Some(dir.as_str()) && n.to_lowercase() != base.to_lowercase() => format!("{n} · {base}"),
+                Some(n) => n,
+                None => base,
+            };
+            let kind = if s.time.archived.is_some() { "Archived session" } else { "Session" };
+            if label.is_empty() { kind.to_string() } else { format!("{kind} · {}", locale::truncate(&label, 30)) }
+        });
+        let loading = self.palette_session.id.is_some() && self.palette_session.loading;
+        let Some(sel) = self.dialogs.last_mut().filter(|d| d.purpose == "palette").and_then(|d| d.sel()) else { return };
+        let filter = sel.filter.trim().to_string();
+        sel.options.retain(|o| !o.value.starts_with("session:"));
+        if let (Some(s), Some(footer)) = (session, footer) {
+            let mut o = Opt::new(s.display_title(), format!("session:{}", s.id)).cat("Session");
+            o.search_text = Some(filter);
+            o.search_footer = Some(footer);
+            sel.options.insert(0, o);
+        }
+        sel.no_match = loading.then(|| "Searching session…".to_string());
+        self.dirty = true;
+    }
+
+    /// A "Session" row of the palette: the session (fetched by ID if the store had none) is remembered so its
+    /// location is known, then routed.
+    pub(crate) fn palette_open_session(&mut self, id: &str) {
+        if self.store.session(id).is_none()
+            && let Some(s) = self.palette_session.remote.clone().filter(|s| s.id == id)
+        {
+            self.store.remember(s);
+        }
+        self.dialogs.clear();
+        self.navigate(Route::Session(id.to_string()));
     }
 
     pub fn open_selected(&mut self, value: &str) {
@@ -651,6 +732,15 @@ mod tests {
     }
 }
 
+/// The command palette's session lookup: the ID the filter names, and the session `session.get` found for it when
+/// the store has none.
+#[derive(Default)]
+pub struct PaletteSession {
+    pub id: Option<String>,
+    pub remote: Option<crate::api::types::SessionInfo>,
+    pub loading: bool,
+}
+
 /// The Open dialog's session sources besides the store: its own `session.list` and an exact-ID match.
 #[derive(Default)]
 pub struct OpenSessions {
@@ -659,7 +749,3 @@ pub struct OpenSessions {
     pub filter: String,
 }
 
-/// `^ses_[0-9A-Za-z]{26}$`
-pub(crate) fn is_session_id(value: &str) -> bool {
-    value.strip_prefix("ses_").is_some_and(|rest| rest.len() == 26 && rest.bytes().all(|b| b.is_ascii_alphanumeric()))
-}

@@ -236,3 +236,24 @@ Filled in as batches land.
   Code Mode only); promise-plugin adapters for forms and push (S17); `run --auto` and the ACP filter (S7); the
   provider refresh loop (S5); a stream cut on the AI SDK route settles as interrupted instead of being retried, a gap
   S2 exposed in oc-ai (S5).
+- **S7** (done): TUI, CLI and ACP. An Esc armed during one run no longer interrupts the next: it clears when the run
+  stops and on submit, clear or stash. `/redo` and the revert banner's redo take back the prompt text an undo put into
+  the composer or a draft, keeping text typed after it. `#7` attaches one line (`#7-` to the end), a pasted `C:\…`
+  path maps to `/mnt/c/…` off Windows, the background picker opens on Subagents first, the command palette, the
+  session list and the Open dialog find a session by ID (`ses_…` over 20 characters or `@session:`; the palette shows
+  a "Session · project" row, fetching an unloaded session, and the list puts the exact match first, a child too), the
+  Connect dialog matches integration IDs (and Google AI Plan sorts third), and the prompt metadata no longer falls
+  back to the provider name's last word. Auto-accept leaves `metadata.required` requests to the user. The client store
+  ignores deltas for a part first seen mid-stream until it ends and clears a completed assistant's retry on the next
+  step. CLI: `-p` for `--prompt`, `serve --port` checked to 0–65535 while parsing, `ocd api` streams each chunk and stops
+  once stdout closes, a stop signal while `run` waits on stdin exits at once without sending anything, `run --auto`
+  rejects required requests, `run`'s cancel cancels Code Mode jobs through the job API and waits for them, and the
+  machine command's loopback check follows `isLoopback`. The web UI's CSP allows `blob:` media and a `//` or
+  unparseable target goes to the API. The service contender counts as finished 100 ms after it exits even when a
+  grandchild keeps stderr open, and the service never gets the AppImage variables. ACP offers "Always allow" only when
+  the request has `save` patterns. Upstream's interrupt, redo, draft-stash, parse, attachment, composer tab, palette
+  and session list, serve-port, api streaming, stdin abort and required-permission cases are ported; the golden CLI
+  fixtures carry `-p` and the port range from the 2.4.5 binary. Side by side: see docs/PARITY.md (S7). Left: the
+  server side of Code Mode job cancel (S9; jobs exist only with `full_codemode`); the IDE editor's file mention (ocd
+  has no IDE link); choosing a session from another location remembers it rather than switching the home location;
+  the Markdown and debug console pty spot checks of the OpenTUI row go with S16.

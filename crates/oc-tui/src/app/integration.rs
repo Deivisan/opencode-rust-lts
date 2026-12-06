@@ -15,8 +15,9 @@ use crate::ui::text::{SLine, Seg, Wrap, fg, seg, wrap};
 use crate::util::locale;
 use serde_json::{Map, Value, json};
 
-/// `INTEGRATION_PRIORITY`: the "Popular" integrations, in this order.
-const PRIORITY: [&str; 7] = ["opencode", "opencode-go", "openai", "anthropic", "claude-agent", "github-copilot", "google"];
+/// `INTEGRATION_PRIORITY`: the "Popular" integrations, in this order. `google-ai-plan` (2.4.5) comes from a local-only
+/// flag, so a release build never lists it.
+const PRIORITY: [&str; 8] = ["opencode", "opencode-go", "google-ai-plan", "openai", "anthropic", "claude-agent", "github-copilot", "google"];
 /// Device-flow codes such as "R283-GOUEO"; when present they are copied instead of the URL.
 const OAUTH_CODE: &str = r"[A-Z0-9]{4}-[A-Z0-9]{4,5}";
 const PURPOSE: &str = "integration";
@@ -405,7 +406,9 @@ impl App {
                 };
                 let connections = arr(&i, "connections");
                 let status = connections.first().and_then(status_of).is_some();
-                let mut o = Opt::new(s(&i, "name"), id).cat(category);
+                let mut o = Opt::new(s(&i, "name"), id.clone()).cat(category);
+                // Matches the ID too, so "google" finds the Google integration that shows as "Gemini API key" (2.4.5).
+                o.search_text = Some(id);
                 if methods.is_empty() {
                     o.description = Some("Environment only".into());
                 }

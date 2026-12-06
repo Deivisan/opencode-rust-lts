@@ -1,6 +1,7 @@
 //! `src/prompt/parse.ts`: the file line-range suffix of an `@` mention query, shared by the full TUI and mini.
 
-/// A `#start[-end]` suffix: `end` only when it is greater than `start`.
+/// A `#start[-end]` suffix: `#7` is the one line (`end` = 7), `#7-` runs to the end of the file (`end` = `None`)
+/// (2.4.5, #68332).
 pub type LineRange = (u64, Option<u64>);
 
 /// `parseFileLineRange` (2.2.5, #60336): the last `#` starts a range only when it is not the first character and
@@ -18,7 +19,11 @@ pub fn parse_file_line_range(input: &str) -> (String, Option<LineRange>) {
     }
     let number = |s: &str| s.parse::<u64>().unwrap_or(u64::MAX);
     let start = number(start);
-    let end = end.filter(|e| !e.is_empty()).map(number).filter(|e| start < *e);
+    // `#7` is one line; `#7-` runs to the end of the file; an end before the start reads as `#7-`.
+    let end = match end {
+        None => Some(start),
+        Some(e) => Some(e).filter(|e| !e.is_empty()).map(number).filter(|e| *e >= start),
+    };
     (input[..hash].to_string(), Some((start, end)))
 }
 
@@ -27,9 +32,14 @@ pub fn strip_file_line_range(input: &str) -> String {
     parse_file_line_range(input).0
 }
 
-/// `${path}#${start}${end ? `-${end}` : ""}`.
+/// The mention label: `a.ts#7` for one line, `a.ts#7-` to the end of the file, `a.ts#7-9` otherwise.
 pub fn with_line_range(path: &str, range: LineRange) -> String {
-    format!("{path}#{}{}", range.0, range.1.map(|e| format!("-{e}")).unwrap_or_default())
+    let end = match range.1 {
+        None => "-".to_string(),
+        Some(e) if e == range.0 => String::new(),
+        Some(e) => format!("-{e}"),
+    };
+    format!("{path}#{}{end}", range.0)
 }
 
 /// The `?start=…&end=…` search params `pathToFileURL` gets for a range.
@@ -53,21 +63,21 @@ mod tests {
         (s.to_string(), Some((start, end)))
     }
 
-    // parse.test.ts (2.2.5): "preserves file line-range parsing semantics"
+    // parse.test.ts (2.4.5): "preserves file line-range parsing semantics"
     #[test]
     fn preserves_file_line_range_parsing_semantics() {
-        assert_eq!(p("src/app.ts#7"), ranged("src/app.ts", 7, None));
+        assert_eq!(p("src/app.ts#7"), ranged("src/app.ts", 7, Some(7)));
         assert_eq!(p("src/app.ts#12-20"), ranged("src/app.ts", 12, Some(20)));
         assert_eq!(p("src/app.ts#12-"), ranged("src/app.ts", 12, None));
-        assert_eq!(p("src/app.ts#12-12"), ranged("src/app.ts", 12, None));
+        assert_eq!(p("src/app.ts#12-12"), ranged("src/app.ts", 12, Some(12)));
         assert_eq!(p("src/app.ts#bad"), base("src/app.ts#bad"));
         assert_eq!(p("src/app.ts#"), base("src/app.ts#"));
         assert_eq!(p("report#2026.md"), base("report#2026.md"));
         assert_eq!(p("#notes.md"), base("#notes.md"));
         assert_eq!(p("#3"), base("#3"));
-        assert_eq!(p("report#2026.md#3"), ranged("report#2026.md", 3, None));
+        assert_eq!(p("report#2026.md#3"), ranged("report#2026.md", 3, Some(3)));
         assert_eq!(p("report#2026.md#3-10"), ranged("report#2026.md", 3, Some(10)));
-        assert_eq!(p("#notes.md#3"), ranged("#notes.md", 3, None));
+        assert_eq!(p("#notes.md#3"), ranged("#notes.md", 3, Some(3)));
         assert_eq!(p("src/app.ts"), base("src/app.ts"));
         let stripped: Vec<String> = ["report#2026.md", "#notes.md", "report#2026.md#3", "src/app.ts#12-20"].iter().map(|s| strip_file_line_range(s)).collect();
         assert_eq!(stripped, ["report#2026.md", "#notes.md", "report#2026.md", "src/app.ts"]);
@@ -78,8 +88,18 @@ mod tests {
         assert_eq!(p("a.ts#1-2-3"), base("a.ts#1-2-3"));
         assert_eq!(p("a.ts#-3"), base("a.ts#-3"));
         assert_eq!(p("a.ts#1-x"), base("a.ts#1-x"));
-        assert_eq!(p("a.ts#007"), ranged("a.ts", 7, None));
+        assert_eq!(p("a.ts#007"), ranged("a.ts", 7, Some(7)));
+        assert_eq!(p("a.ts#9-3"), ranged("a.ts", 9, None));
         assert_eq!(with_line_range("a.ts", (3, Some(10))), "a.ts#3-10");
         assert_eq!(line_range_query((3, None)), "?start=3");
+    }
+
+    // #68332: one line is labelled `a.ts#7` and asks for `?start=7&end=7`; an open range keeps its dash.
+    #[test]
+    fn a_single_line_mention_attaches_only_that_line() {
+        assert_eq!(with_line_range("a.ts", (7, Some(7))), "a.ts#7");
+        assert_eq!(line_range_query((7, Some(7))), "?start=7&end=7");
+        assert_eq!(with_line_range("a.ts", (7, None)), "a.ts#7-");
+        assert_eq!(line_range_query((7, None)), "?start=7");
     }
 }

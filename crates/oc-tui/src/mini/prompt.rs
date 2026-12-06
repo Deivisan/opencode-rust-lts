@@ -259,8 +259,8 @@ impl Composer {
                 if let Some((start, end)) = range
                     && !directory
                 {
-                    filename = format!("{item}#{start}{}", end.map(|e| format!("-{e}")).unwrap_or_default());
-                    url = format!("{url}?start={start}{}", end.map(|e| format!("&end={e}")).unwrap_or_default());
+                    filename = crate::util::prompt_parse::with_line_range(item, (start, end));
+                    url = format!("{url}{}", crate::util::prompt_parse::line_range_query((start, end)));
                 }
                 let parts: Vec<&str> = filename.split('/').collect();
                 let take = if directory { parts.len().saturating_sub(1) } else { parts.len() };

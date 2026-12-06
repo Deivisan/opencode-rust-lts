@@ -291,10 +291,7 @@ impl App {
     }
 
     fn permission_tool(&self, sid: &str) -> Option<String> {
-        if self.autoaccept {
-            return None;
-        }
-        self.store.permissions.get(sid).and_then(|l| l.first()).and_then(|p| p.tool_id()).map(|s| s.to_string())
+        self.store.permissions.get(sid).and_then(|l| l.iter().find(|p| !self.autoaccept || p.required())).and_then(|p| p.tool_id()).map(|s| s.to_string())
     }
 
     fn pending_inputs(&self, sid: &str) -> HashMap<String, String> {

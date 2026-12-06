@@ -382,11 +382,10 @@ impl App {
             }
             parts.join(" ")
         };
-        let short_provider = provider.rsplit(" / ").next().unwrap_or(&provider).to_string();
+        // 2.4.5 (#68180): no candidate with only the last ` / ` segment of the provider name.
         let candidates = [
             (auto, model_name.clone(), provider.clone()),
             (false, model_name.clone(), provider.clone()),
-            (false, model_name.clone(), short_provider),
             (false, model_name.clone(), String::new()),
         ];
         let fit = candidates.iter().find(|(au, m, p)| sw(&text(&agent_label, *au, m, p, &variant)) <= width).cloned();

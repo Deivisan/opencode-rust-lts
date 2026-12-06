@@ -268,7 +268,7 @@ pub fn root() -> Cmd {
                 arg("directory", "directory", "Directory to start OpenCode in", ArgMode::Optional),
                 continue_flag(),
                 session_flag(),
-                string("prompt", "prompt").desc("Prompt to use").p(),
+                string("prompt", "prompt").alias("p").desc("Prompt to use").p(),
             ],
         ),
     );
@@ -518,7 +518,7 @@ pub fn root() -> Cmd {
                         .p(),
                     string("model", "model").alias("m").desc("Model to use in the format provider/model").p(),
                     string("agent", "agent").desc("Agent to use").p(),
-                    string("prompt", "prompt").desc("Prompt to use").p(),
+                    string("prompt", "prompt").alias("p").desc("Prompt to use").p(),
                     boolean("demo", "demo").hidden().p(),
                 ],
             ),
@@ -659,7 +659,7 @@ pub fn root() -> Cmd {
         ]),
         cmd("serve", "Start the v2 API and web server", vec![
             string("hostname", "hostname").p(),
-            flag("port", "port", Prim::Int(IntCheck::None), Arity::Optional).p(),
+            flag("port", "port", Prim::Int(IntCheck::Between(0, 65_535)), Arity::Optional).p(),
             flag("cors", "cors", Prim::NonEmpty, Arity::Many { max: None })
                 .desc("Additional allowed CORS origin (repeat for multiple origins)")
                 .p(),

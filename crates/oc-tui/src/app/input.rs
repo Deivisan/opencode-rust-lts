@@ -148,10 +148,6 @@ impl App {
     }
 
     pub fn active_permission(&self) -> Option<PermissionRequest> {
-        if self.autoaccept {
-            self.shown_permission.borrow_mut().take();
-            return None;
-        }
         let sid = self.session_id()?;
         // `permissions`: the session's own requests, then (for a root only) its descendants'. A subagent session
         // lists only its own (2.3.1, #64343; 2.3.0 listed none there).
@@ -159,7 +155,8 @@ impl App {
         if !self.session().is_some_and(|s| s.parent_id.is_some()) {
             ids.extend(self.store.family_of(sid).into_iter().filter(|id| id != sid));
         }
-        let requests: Vec<&PermissionRequest> = ids.iter().flat_map(|id| self.store.permissions.get(id).into_iter().flatten()).collect();
+        // Auto-accept still prompts for the requests a policy marks `required` (2.4.5).
+        let requests: Vec<&PermissionRequest> = ids.iter().flat_map(|id| self.store.permissions.get(id).into_iter().flatten()).filter(|r| !self.autoaccept || r.required()).collect();
         // The shown request stays until it is answered, so a newer one can't take its place (2.4.3).
         let mut shown = self.shown_permission.borrow_mut();
         let pick = requests.iter().find(|r| shown.as_deref() == Some(r.id.as_str())).or(requests.first()).map(|r| (*r).clone());
@@ -548,6 +545,22 @@ impl App {
         }
     }
 
+    /// What `resetComposer` clears besides the text (submit, stash, clear): the redo record of a restored prompt
+    /// (2.4.5, #68098) and an armed interrupt (#68085).
+    pub fn composer_reset(&mut self) {
+        let sid = self.session_id().map(str::to_string);
+        self.forget_restored_prompt(sid.as_deref());
+        self.disarm_interrupt();
+    }
+
+    pub fn disarm_interrupt(&mut self) {
+        if self.interrupt != 0 || self.interrupt_at.is_some() {
+            self.interrupt = 0;
+            self.interrupt_at = None;
+            self.dirty = true;
+        }
+    }
+
     pub fn interrupt_key(&mut self) -> bool {
         if !self.running() || self.autocomplete.is_some() || !self.prompt_active() {
             return false;
@@ -749,8 +762,7 @@ impl App {
             return false;
         }
         let candidates: Vec<String> = {
-            let single = trimmed.trim_matches(|c| c == '\'' || c == '"').to_string();
-            let single = single.strip_prefix("file://").map(|s| s.to_string()).unwrap_or(single).replace("\\ ", " ");
+            let single = normalize_pasted_filepath(trimmed, cfg!(windows));
             if std::path::Path::new(&single).is_file() {
                 vec![single]
             } else {
@@ -1185,6 +1197,7 @@ impl App {
                 }
                 self.history.reset();
                 self.editor.clear();
+                self.composer_reset();
                 self.run_command(&c.id, Some(args.unwrap_or_default()));
                 return;
             }
@@ -1219,6 +1232,7 @@ impl App {
         let files = crate::util::paths::prompt_files_for_server(files, self.opts.local_server);
         self.history.append(entry);
         self.editor = crate::ui::prompt::Editor::new();
+        self.composer_reset();
         self.autocomplete = None;
         // `session.submit_scroll: "keep"` (2.2.7) leaves the transcript where it is.
         if let Some(s) = sid.clone()
@@ -1400,6 +1414,9 @@ impl App {
                 if purpose == "open" {
                     self.open_filter_changed(&f);
                 }
+                if purpose == "palette" {
+                    self.palette_filter_changed(&f);
+                }
                 if purpose == "palette"
                     && let Some(sel) = self.dialogs.last_mut().and_then(|d| d.sel())
                 {
@@ -1480,6 +1497,7 @@ impl App {
                     self.reset_confirm();
                 }
                 if purpose == "session" {
+                    self.session_search.reset_selection = false;
                     self.refresh_session_list();
                 }
                 if purpose == "plugins" {
@@ -1596,6 +1614,10 @@ impl App {
             super::usage::PURPOSE => self.open_usage_model(v),
             "plugins" => self.plugins_select(v),
             "palette" => {
+                if let Some(id) = v.strip_prefix("session:") {
+                    let id = id.to_string();
+                    return self.palette_open_session(&id);
+                }
                 self.dialogs.clear();
                 if let Some(path) = v.strip_prefix("setting:") {
                     let p = path.to_string();
@@ -1651,6 +1673,13 @@ impl App {
             }
             "settings" => self.change_setting(v, 1),
             "session" | "navigate" => {
+                // A session the search found (an exact ID, 2.4.5) is remembered, so its location is known.
+                if purpose == "session"
+                    && self.store.session(v).is_none()
+                    && let Some(found) = self.session_search.latest.as_ref().and_then(|r| r.sessions.iter().find(|s| s.id == v)).cloned()
+                {
+                    self.store.remember(found);
+                }
                 self.dialogs.clear();
                 self.navigate(Route::Session(v.to_string()));
             }
@@ -2610,10 +2639,7 @@ impl App {
             }
             Click::Navigate(id) => self.navigate(Route::Session(id)),
             Click::Execute(message, tool) => self.open_execute(&message, &tool),
-            Click::RevertClear => {
-                let c = self.client.clone();
-                self.call(async move { c.revert_clear(&sid).await }, |_, _| {});
-            }
+            Click::RevertClear => self.redo(sid),
             Click::JumpBottom => self.view(&sid).scroll_from_bottom = 0,
             Click::QueuedDialog => {
                 self.run_command("session.queued_prompts", None);
@@ -2710,5 +2736,36 @@ impl Wheel {
         let avg = self.intervals.iter().sum::<f64>() / self.intervals.len() as f64;
         let velocity = 100.0 / avg;
         (1.0 + A * ((velocity / TAU).exp() - 1.0)).min(MAX)
+    }
+}
+
+/// `normalizePastedFilepath`: a pasted path without its quotes and `file://` prefix. Off Windows a Windows drive
+/// path (`C:\…`, `D:/…`) maps to its WSL mount, `/mnt/<drive>/…` (2.4.5, #68005), and an escaped space is a space.
+pub fn normalize_pasted_filepath(value: &str, windows: bool) -> String {
+    let raw = value.trim_matches(|c| c == '\'' || c == '"');
+    if let Some(path) = raw.strip_prefix("file://") {
+        return path.to_string();
+    }
+    if windows {
+        return raw.to_string();
+    }
+    let b = raw.as_bytes();
+    if b.len() >= 3 && b[0].is_ascii_alphabetic() && b[1] == b':' && matches!(b[2], b'\\' | b'/') {
+        return format!("/mnt/{}/{}", (b[0] as char).to_ascii_lowercase(), raw[3..].replace('\\', "/"));
+    }
+    raw.replace("\\ ", " ")
+}
+
+#[cfg(test)]
+mod paste_path_tests {
+    use super::normalize_pasted_filepath;
+
+    // local-attachment.test.ts (2.4.5): "maps pasted Windows drive paths to their WSL mount outside Windows"
+    #[test]
+    fn maps_pasted_windows_drive_paths_to_their_wsl_mount_outside_windows() {
+        assert_eq!(normalize_pasted_filepath("C:\\Users\\me\\ScreenClip\\{GUID}.png", false), "/mnt/c/Users/me/ScreenClip/{GUID}.png");
+        assert_eq!(normalize_pasted_filepath("\"D:/shots/one image.png\"", false), "/mnt/d/shots/one image.png");
+        assert_eq!(normalize_pasted_filepath("C:\\Users\\me\\a.png", true), "C:\\Users\\me\\a.png");
+        assert_eq!(normalize_pasted_filepath("'/tmp/one\\ image.png'", false), "/tmp/one image.png");
     }
 }

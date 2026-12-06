@@ -37,7 +37,7 @@ $global:_ocd_Completions[''] = @{
     @{ name = 'auto'; forms = @('--auto'); takesValue = $false; negation = '--no-auto'; values = @(); pathType = $null; description = 'Auto-approve permissions that are not explicitly denied' }
     @{ name = 'continue'; forms = @('--continue', '-c'); takesValue = $false; negation = '--no-continue'; values = @(); pathType = $null; description = 'Continue the last session' }
     @{ name = 'session'; forms = @('--session', '-s'); takesValue = $true; values = @(); pathType = $null; description = 'Session ID to continue, or to create if it does not exist' }
-    @{ name = 'prompt'; forms = @('--prompt'); takesValue = $true; values = @(); pathType = $null; description = 'Prompt to use' }
+    @{ name = 'prompt'; forms = @('--prompt', '-p'); takesValue = $true; values = @(); pathType = $null; description = 'Prompt to use' }
   )
   arguments = @(
     @{ name = 'directory'; variadic = $false; values = @(); pathType = $null; description = 'Directory to start OpenCode in' }
@@ -301,7 +301,7 @@ $global:_ocd_Completions['mini'] = @{
     @{ name = 'replay-limit'; forms = @('--replay-limit'); takesValue = $true; values = @(); pathType = $null; description = 'Limit replay to the newest N messages (default: 200)' }
     @{ name = 'model'; forms = @('--model', '-m'); takesValue = $true; values = @(); pathType = $null; description = 'Model to use in the format provider/model' }
     @{ name = 'agent'; forms = @('--agent'); takesValue = $true; values = @(); pathType = $null; description = 'Agent to use' }
-    @{ name = 'prompt'; forms = @('--prompt'); takesValue = $true; values = @(); pathType = $null; description = 'Prompt to use' }
+    @{ name = 'prompt'; forms = @('--prompt', '-p'); takesValue = $true; values = @(); pathType = $null; description = 'Prompt to use' }
   )
   arguments = @()
 }

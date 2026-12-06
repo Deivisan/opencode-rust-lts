@@ -291,6 +291,9 @@ pub struct App {
     pub closed_tabs: Vec<String>,
     pub shell_output: HashMap<String, String>,
     pub drafts: HashMap<String, crate::state::PromptInfo>,
+    /// Prompts an undo or revert appended to a session's composer or draft, oldest first, with the byte offset they
+    /// went to, so a redo can take them back (`draft-stash.ts` `restored`, 2.4.5 #68098).
+    pub restored_prompts: HashMap<String, Vec<(crate::state::PromptInfo, usize)>>,
     /// The cursor the last frame showed: its DECSCUSR style and color (`None`: no text input owns it).
     pub cursor_look: Option<(u8, crate::theme::Rgba)>,
     /// Tab motion (`session-tabs.tsx`): per-tab pulses and tweens of the rail and the strip, and the last step.
@@ -395,6 +398,8 @@ pub struct App {
     pub session_search: session_list::SessionSearch,
     /// The Open dialog's own session list (`session.list` on open) and the session its filter names by exact ID.
     pub open_sessions: workspace::OpenSessions,
+    /// The command palette's session lookup by ID (2.4.5, #67779).
+    pub palette_session: workspace::PaletteSession,
     /// Project names by ID (`data.project`), from project listings.
     pub project_names: HashMap<String, String>,
     /// The plugin manager dialog's state.
@@ -478,6 +483,7 @@ impl App {
             closed_tabs: Vec::new(),
             shell_output: HashMap::new(),
             drafts: HashMap::new(),
+            restored_prompts: HashMap::new(),
             pending_actions: Default::default(),
             media: Default::default(),
             gfx: crate::graphics::Graphics::new(crate::graphics::Caps::from_env(&|k| std::env::var(k).ok())),
@@ -550,6 +556,7 @@ impl App {
             location: Default::default(),
             session_search: Default::default(),
             open_sessions: Default::default(),
+            palette_session: Default::default(),
             project_names: HashMap::new(),
             plugins: Default::default(),
             disabled_builtins: HashSet::new(),
@@ -1325,6 +1332,11 @@ impl App {
         let fx = self.store.apply(&ev);
         self.run_effects(fx);
         self.turn_event(&ev);
+        // A single escape arms the interrupt for the run it was pressed in: once that run stops, the next one
+        // starts unarmed (2.4.5, #68085).
+        if !self.running() {
+            self.disarm_interrupt();
+        }
         self.dirty = true;
         if was_connected {
             self.on_connected();
@@ -1373,7 +1385,9 @@ impl App {
                 }
             }
             "permission.asked" => {
-                if self.autoaccept {
+                // A request a policy marks `required` is never auto-accepted (2.4.5, #67687).
+                let required = ev.data.pointer("/metadata/required").and_then(|r| r.as_bool()) == Some(true);
+                if self.autoaccept && !required {
                     let sid = ev.session_id().unwrap_or("").to_string();
                     let rid = ev.str("id").unwrap_or("").to_string();
                     let c = self.client.clone();
@@ -1602,6 +1616,9 @@ impl App {
             self.pending_deadline = None;
             self.dirty = true;
         }
+        if self.interrupt_at.is_some() && !self.running() {
+            self.disarm_interrupt();
+        }
         if let Some(at) = self.interrupt_at
             && at.elapsed() >= Duration::from_millis(5000)
         {
@@ -1755,6 +1772,8 @@ mod images_tests;
 mod catchup241_tests;
 #[cfg(test)]
 mod catchup243_tests;
+#[cfg(test)]
+mod catchup245_tests;
 #[cfg(test)]
 mod opentui094_tests;
 #[cfg(test)]
