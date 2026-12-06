@@ -1,0 +1,98 @@
+# Catching up with opencode 2.4.5
+
+[← Compatibility](COMPATIBILITY.md)
+
+Status: planned (2026-12-05). ocd tracks opencode 2.4.3 ([UPGRADE-2.4.3.md](UPGRADE-2.4.3.md)) until this is done.
+Upstream released 2.4.4 (commit `5b84793`) on Dec 2 and 2.4.5 (commit `891bb1b`) on Dec 4.
+
+How it was planned: six read-only reviews of the tree diff `v2.4.3..v2.4.5` (436 commits), one each for core, Code
+Mode and automations, providers and MCP, the TUI and CLI, machines and the rest, and the Code Mode language
+(psychoscript 0.3.0 → 0.11.0, read from the npm packages). Items two reviews both found are counted once. This time
+the opt-in features are ported in the same catch-up: the ones 2.4.1 and 2.4.3 left, and the new ones. Upstream's
+own Rust client (`packages/cli-rs`) is still not shipped in a release (it has its own `cli-rs-v*` prerelease
+workflow and no tags), so it stays out of scope. Anything that opens a non-HTTP path (iroh, QUIC, peer links) or
+posts to a real push relay is excluded whatever the flag.
+
+## What changes upstream
+
+- **Database**: 5 migrations (65 → 70): a `blob_v2` catalog that adopts, SHA-256s and hard-links the existing blob
+  files, `session_inbox.wake_on_restart`, and a `(parent_id, time_updated)` index.
+- **API**: 195 → 205 operations and 561 → 579 schemas, none removed. Blob routes rebuilt (`list`, `create`,
+  `content` with ranges and ETags, `update`, `remove`; `get` now returns JSON), `automation.run`, 4 machine routes
+  (403 in a release build), one new durable event `session.tool.durable`.
+- **Flags**: `recommended_api` removed (its behaviour is now the default: 29 Gemini models move to the
+  `interactions` API); `google_ai_plan` added as local-only, so never on in a release build. No new Code Mode flags.
+- **Code Mode language**: psychoscript 0.11.0. Failures read like Node's uncaught errors (`Type: msg` with
+  `at name (<program>:L:C)` frames), real `ArrayBuffer` and `DataView`, number arrays sort by value, value depth 256,
+  function source text from `toString`, and about ten smaller changes.
+- **Code Mode and automations**: the catalog lists only namespaces and pinned tools (every Code Mode prompt with
+  unpinned tools changes), `// @input:` blocks in every mode, exact search matches, `automation.run`, automations
+  confined to the local environment. The suspend/resume work is behind `full_codemode` and never resumes anything
+  in a release build (only tests write snapshots), so ocd needs no interpreter snapshot codec.
+- **Session and tools**: blob store v2, parent wakes that survive a restart, a failing tool stopping its siblings,
+  live streamed text in message reads, the newest session's model as the default, shell output that keeps both ends
+  (`fullOutputPath`, `(no output, exit code 0)`), ripgrep 16.0.0, policy actions `experimental.tool.auto` and
+  `experimental.permission.save`, `.opencode` inside the global config folder, plugin session forms, `http.request`
+  hooks that answer a request, plugin push hooks, server auth hardening; 2.4.3's unarchive-on-prompt is reverted.
+- **Providers and MCP**: MCP resilience on by default (saved tool lists for 30 days, reconnect with backoff, "may
+  already have run" for lost replies), thinking blocks replayed exactly as streamed with a `requireSignature` retry,
+  new route labels and content-filter text, the ChatGPT and OpenRouter account model lists, sign-in revokes. Most of
+  the `packages/ai` rewrite is a TypeScript reshuffle with the same wire bytes and needs no port.
+- **TUI and CLI**: Markdown math rendered by a built-in `opencode.latex` plugin, finding sessions by ID, redo after
+  undo, client store fixes, `-p` for `--prompt`, `run` waiting for Code Mode jobs, `opencode api` streaming,
+  approval policies honouring `metadata.required`, OpenTUI 0.9.13 (nothing ocd draws changes).
+- **Machines** (flag `machines`, off in release): file routes with signed ticket URLs, `/api/shell` on a machine,
+  copy/move through the server, a worker update call. Still no worker in the repo; the wire protocol is still 3.
+
+## Batches
+
+On by default:
+
+| # | Batch | Days |
+|---|---|---|
+| S0 | Foundation: flags, OpenAPI 205/579, the 5 migrations, plugin ids (`opencode.tool.cancel`, `google-ai-plan`), the agent rule removal, the unarchive revert, 409s, `agents.title.model`, the 4 machine routes answering as release, server auth hardening, download headers | 3.5 |
+| S1 | Blob store v2 | 2 |
+| S2 | Session correctness (11 fixes) | 4 |
+| S3 | Tools, policy and plugins: shell output, ripgrep 16, policy actions, config folders, Windows path case, worktrees, plugin session forms, `http.request` responses, plugin push hooks, `/api/shell` 503 | 6.5 |
+| S4 | Code Mode surface and automations: catalog, input blocks, search, value depth, `automation.run`, confinement, PTY handoff cache, durable event schema; a re-recorded corpus | 5.5 |
+| S5 | Providers: AI wire (recommended API, thinking signatures, labels, content filter, baseURL rule), catalog and auth (account model lists, revokes), `contextTokens`; re-recorded Gemini scenarios | 9 |
+| S6 | MCP: resilience, lost replies, the small OAuth/session fixes | 8.75 |
+| S7 | TUI, CLI and ACP | 4.75 |
+| S8 | Code Mode language (psychoscript 0.11.0) and its corpora | 15 |
+
+Opt-in (ported now; each stays off unless its flag is on, as in a release build):
+
+| # | Batch | Days |
+|---|---|---|
+| S9 | `full_codemode`: execute as jobs with `timeout`/`background`, the `Bun` global, durable execute and durable direct tool calls (without snapshots), restart cleanup, the snapshot sweep, the `cancel` tool, `run` waiting, automation shell timeouts, 2.4.1's leftovers | 18 |
+| S10 | `codemode_agents`: `agent()`, `agent.start()` workers, `llm()`, JSON Schema structured output (after S9) | 11.5 |
+| S11 | Core: `sqlite_fts`, `home_memory`, `project_overlay`, `compaction_jobs`, Console watches and artifacts | 10 |
+| S12 | `mcp_skills` and `model_speeds` (after S6) | 8.75 |
+| S13 | TUI: find in session, TUI tools | 5 |
+| S14 | `browser_stream_tunnel` | 4.5 |
+| S15 | Machines, the HTTP parts only (`machines`): identity, joins and invites, the WebSocket link with its Noise XX handshake, the machines service, the driver, an environment layer so the file and shell tools can act on a machine, the `cd` tool and machine instructions, file routes with signed tickets, `/api/shell` on a machine, copy/move between this server and a machine; tested against a stand-in worker on loopback, since upstream ships none | 31 |
+
+TUI rendering (decided 2026-12-05):
+
+| # | Batch | Days |
+|---|---|---|
+| S16 | Markdown math (upstream's built-in `opencode.latex`, on by default) and Mermaid diagrams fitted to the Markdown width (a gap since before 2.4) | 22.5 |
+
+Last: S17, the release batch: version 2.4.5, the web UI and plugin helper rebuilt from v2.4.5, side-by-side checks,
+docs. 4.5 days.
+
+About 63 days on by default, 22.5 for TUI rendering, 58 opt-in and 31 for machines: about 175 in all. S15, S16, S8
+and S9 are half of it.
+
+Order: S0; then S1, S2 and S5 side by side, with S8 started alongside (it stays inside the interpreter); then S3,
+S4 and S6 (S4 re-records the Code Mode corpus before S8 records 0.11's); then S7; then the opt-in batches, S9 before
+S10 and S6 before S12, and S9 before S15 (machines reuse the run and job plumbing); S16 alongside any of them (it
+stays in the TUI); S8's corpus last among the language work; then S17.
+
+Excluded: iroh (QUIC/UDP) and peer links (copy/move between two machines, port forwards), worker pull mode, real push relays,
+the worker's self-update, `google_ai_plan` (local-only), interpreter suspend/resume (unreachable in 2.4.5; 30–45
+days if upstream wires it up).
+
+## Checks
+
+Filled in as batches land.
