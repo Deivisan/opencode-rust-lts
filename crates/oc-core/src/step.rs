@@ -113,6 +113,9 @@ pub struct Input<'a> {
     /// Whether this server is handing its work to the next one (`handingOff`, 2.4.5, #68329): with `full_codemode`, a
     /// planned Code Mode handoff is in flight. An interrupted step then ends unsettled, as a crash would.
     pub handing_off: Option<Arc<dyn Fn() -> bool + Send + Sync>>,
+    /// A tool whose successful call ends this turn without another model step (`endsTurnTool`, 2.4.5): Code Mode
+    /// agents' `structured_output` in a child that must answer with a schema.
+    pub ends_turn_tool: Option<String>,
 }
 
 fn aborted(m: &str) -> SessionError {
@@ -245,6 +248,7 @@ pub async fn attempt(input: Input<'_>) -> Result<Outcome, StepError> {
         },
     );
     let mut runs: Vec<Run> = Vec::new();
+    let ends_turn = Arc::new(std::sync::atomic::AtomicBool::new(false));
     let mut overflow: Option<LLMEvent> = None;
     let stream_cancel = input.cancel.child_token();
 
@@ -298,6 +302,7 @@ pub async fn attempt(input: Input<'_>) -> Result<Outcome, StepError> {
                 let st = stop.clone();
                 let none = input.tool_choice_none;
                 let p = publisher.clone();
+                let ends_turn = (input.ends_turn_tool.as_deref() == Some(name.as_str())).then(|| ends_turn.clone());
                 // Each tool publishes its terminal event as soon as it settles, concurrently with the stream.
                 let task = async move {
                     let run = if none {
@@ -310,7 +315,12 @@ pub async fn attempt(input: Input<'_>) -> Result<Outcome, StepError> {
                     };
                     match run {
                         ToolRun::Ok { content, metadata } => match p.tool_execution(&call.id, &call.name, content, metadata) {
-                            Ok(()) => ToolRun::Ok { content: vec![], metadata: None },
+                            Ok(()) => {
+                                if let Some(ends_turn) = ends_turn {
+                                    ends_turn.store(true, std::sync::atomic::Ordering::SeqCst);
+                                }
+                                ToolRun::Ok { content: vec![], metadata: None }
+                            }
                             Err(e) => ToolRun::Defect(e.to_string()),
                         },
                         ToolRun::Failed { error, metadata } => match p.fail_tool(&call.id, error, metadata) {
@@ -631,7 +641,8 @@ pub async fn attempt(input: Input<'_>) -> Result<Outcome, StepError> {
     if stream_interrupted {
         return Err(StepError::Interrupted);
     }
-    let needs_continuation = !input.tool_choice_none && record.needs_continuation;
+    let ends_turn = ends_turn.load(std::sync::atomic::Ordering::SeqCst);
+    let needs_continuation = !ends_turn && !input.tool_choice_none && record.needs_continuation;
     if record.finish.as_ref().is_some_and(|f| f.finish == oc_schema::types::FinishReason::Length) {
         return Ok(Outcome::OutputLimit { needs_continuation });
     }

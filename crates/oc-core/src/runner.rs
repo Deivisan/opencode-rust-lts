@@ -711,6 +711,9 @@ impl Engine {
         let mut snapshot = registry.snapshot(&permissions);
         // `mode.full`: the flag, and Code Mode available to this agent.
         snapshot.full = full_codemode(&location.entries) && snapshot.execute_enabled;
+        // `mode.agents`: the `codemode_agents` flag, and the plugin that runs agent() and llm().
+        snapshot.agents = crate::codemode_agents::enabled(&self.app, &location.entries, &location.key);
+        crate::codemode_agents::shape(&self.app, &mut snapshot, &session);
         // `modelTools` (`tool/model-policy.ts`): the tools the session's model doesn't get leave the snapshot before
         // the catalog is built, so they are neither offered, listed, counted nor run. The policy reads the model the
         // session selected, before a hook routes it (Copilot Auto keeps `edit` and `write` whatever model it picks). An
@@ -729,6 +732,13 @@ impl Engine {
         sources.insert(1, crate::reference::source(&references));
         // CodeMode catalog is the most shared source.
         sources.insert(0, crate::codemode::instruction_source(&snapshot));
+        sources.insert(
+            1,
+            crate::codemode_agents::instruction_source(
+                snapshot.agents && snapshot.execute_enabled,
+                !oc_tools::policy::is_action_denied("subagent", &permissions),
+            ),
+        );
         // Last: it changes whenever the user switches agents, so the sources above stay cached.
         sources.push(instructions::agent_source(&agent));
         Ok(Selected {
@@ -865,6 +875,12 @@ impl Engine {
             && self.app.plugins.enabled(key).is_none_or(|enabled| enabled.iter().any(|e| e == crate::session_search::tools::PLUGIN_ID))
         {
             crate::plugins::insert_tools(&mut registry, crate::session_search::tools::PLUGIN_ID, crate::session_search::tools::tools(&self.app.db));
+        }
+        // `opencode.tool.codemode-agents` adds `structured_output` only with `codemode_agents` (2.4.5). Each request
+        // shows it only to a child that must answer with a schema (`select`).
+        if crate::codemode_agents::enabled(&self.app, &location.entries, key) {
+            let tool = crate::codemode_agents::StructuredOutputTool::shared(&self.app);
+            crate::plugins::insert_tools(&mut registry, crate::codemode_agents::PLUGIN_ID, vec![tool]);
         }
         // `opencode.tools.mcp-events` always adds `list_mcp_events`.
         if self.app.plugins.enabled(key).is_none_or(|enabled| enabled.iter().any(|e| e == crate::mcp_events::PLUGIN_ID)) {
@@ -1553,6 +1569,12 @@ impl Engine {
                     let handing_off: Arc<dyn Fn() -> bool + Send + Sync> = Arc::new(move || app.server_handoff.active());
                     handing_off
                 }),
+                // `codemode_agents`: a child that must answer with a schema ends its turn once `structured_output`
+                // accepts the result.
+                ends_turn_tool: (oc_config::flag::enabled(&loaded.sel.location.entries, "codemode_agents")
+                    && crate::codemode_agents::session_marker(&loaded.sel.session.id, loaded.sel.session.metadata.as_ref())
+                        .is_some_and(|m| m.structured))
+                .then(|| crate::codemode_agents::OUTPUT_TOOL.to_string()),
             })
             .await;
             match outcome {
@@ -1833,6 +1855,8 @@ impl Engine {
             registered: env.registry.list(),
             // Automation code runs with full Code Mode's globals when the flag is on (2.4.5).
             full: full_codemode(&env.location.entries),
+            // Automation code gets no agent() or llm(): its checks run without a session turn.
+            agents: false,
         };
         let host: Arc<dyn oc_tools::ToolHost> = Arc::new(crate::host::CoreHost {
             app: self.app.clone(),
@@ -2010,7 +2034,12 @@ impl ToolRunner for LocalTools {
                         let durable = |job: Option<String>| {
                             self.full_codemode.then(|| crate::codemode_runs::Durable { app: self.engine.app.clone(), job })
                         };
-                        let mut tool = crate::codemode::ExecuteTool(self.snapshot.clone(), hooks.clone(), self.full_codemode, durable(None));
+                        let agents = self.snapshot.agents.then(|| crate::codemode_agents::Setup {
+                            app: self.engine.app.clone(),
+                            engine: Arc::downgrade(&self.engine),
+                        });
+                        let mut tool =
+                            crate::codemode::ExecuteTool(self.snapshot.clone(), hooks.clone(), self.full_codemode, durable(None), agents);
                         // Decoded as the tool will and prepared before a job starts, so bad code or invalid input fails
                         // on this call and starts no job (2.4.5).
                         let prepared = || {
@@ -2230,7 +2259,7 @@ impl CoreHooks {
             return Some(crate::plugins::tool_json(name, tool.as_ref()));
         }
         if name == oc_codemode::execute_tool::NAME {
-            let tool = crate::codemode::ExecuteTool(self.snapshot.clone(), Arc::new(oc_tools::registry::NoHooks), false, None);
+            let tool = crate::codemode::ExecuteTool(self.snapshot.clone(), Arc::new(oc_tools::registry::NoHooks), false, None, None);
             return Some(crate::plugins::tool_json(name, &tool));
         }
         let tool = self.snapshot.direct_tool(name)?;

@@ -378,6 +378,16 @@ impl ToolHost for CoreHost {
         Ok(())
     }
 
+    fn open_worker(&self, session_id: &str) -> bool {
+        crate::codemode_agents::is_open_worker(session_id)
+    }
+
+    async fn notices_dropped(&self, session_id: &str, worker: bool) -> bool {
+        crate::codemode_agents::is_stopping(session_id)
+            || (worker && !crate::codemode_agents::is_open_worker(session_id))
+            || self.app.sessions.get(session_id).is_ok_and(|s| crate::codemode_agents::is_closed_worker(&s.id, s.metadata.as_ref()))
+    }
+
     async fn job_complete_background(&self, notification_id: &str) -> Result<(), String> {
         self.app.jobs.complete_background(notification_id);
         Ok(())

@@ -60,6 +60,27 @@ fn session_row(c: &Connection, id: &str) -> rusqlite::Result<Option<Row>> {
     .optional()
 }
 
+/// `hasInactiveWorkerAncestor` on the commit's connection: the session, or a session above it, is a Code Mode worker
+/// that is closed or being torn down, so nothing it settles reports or wakes anyone.
+fn inactive_worker_ancestor(c: &Connection, id: &str) -> rusqlite::Result<bool> {
+    let mut seen = std::collections::HashSet::new();
+    let mut current = Some(id.to_string());
+    while let Some(id) = current.filter(|id| seen.insert(id.clone())) {
+        if crate::codemode_agents::is_stopping(&id) {
+            return Ok(true);
+        }
+        let row = c
+            .query_row(&format!("SELECT {} FROM session_v2 WHERE id = ?", oc_storage::session::SESSION_COLUMNS), [&id], oc_storage::session::session_from_row)
+            .optional()?;
+        let Some(session) = row else { return Ok(false) };
+        if crate::codemode_agents::is_closed_worker(&session.id, session.metadata.as_ref()) {
+            return Ok(true);
+        }
+        current = session.parent_id;
+    }
+    Ok(false)
+}
+
 /// `SessionStore.lastAssistantAfter`: the newest completed, error-free assistant message above the sequence bound,
 /// read newest first in pages of 20.
 pub fn last_assistant_after(c: &Connection, session: &str, after_seq: Option<i64>) -> anyhow::Result<Option<Message>> {
@@ -115,9 +136,12 @@ impl SubagentReport {
     pub fn prepare(&self, app: &App, session: &str, outcome: Outcome) -> Settlement {
         let period = self.periods.lock().remove(session);
         let job = app.jobs.prepare_subagent_report(session, period.and_then(|p| p.bound_generation));
-        let parent = app.db.session_get(session).ok().flatten().and_then(|s| s.parent_id);
-        // An automation run's child finishes quietly; only a follow-up the parent sent through a Job reports back.
-        let reports = (parent.is_some() && !crate::automation::is_run_session(session)) || job != SubagentReportState::None;
+        let initial = app.db.session_get(session).ok().flatten();
+        let parent = initial.as_ref().and_then(|s| s.parent_id.clone());
+        // An automation run's child or a Code Mode agent() child finishes quietly; only a follow-up the parent sent
+        // through a Job reports back.
+        let marked = initial.as_ref().is_some_and(|s| crate::codemode_agents::session_marker(&s.id, s.metadata.as_ref()).is_some());
+        let reports = (parent.is_some() && !crate::automation::is_run_session(session) && !marked) || job != SubagentReportState::None;
         let running = match (&parent, app.coordinator.get()) {
             (Some(_), Some(c)) => crate::job::outstanding(app, session, &c.draining()),
             (Some(_), None) => crate::job::outstanding(app, session, &[]),
@@ -149,7 +173,12 @@ impl Settlement {
             Some(p) => session_row(c, p)?,
             None => None,
         };
-        let (Some(child), Some(parent_id), Some(_)) = (child, parent_id, parent) else {
+        // A child being torn down, or under a closed or stopping worker, reports to nobody.
+        let inactive = match &parent_id {
+            Some(p) if parent.is_some() => crate::codemode_agents::is_stopping(&self.session_id) || inactive_worker_ancestor(c, p)?,
+            _ => false,
+        };
+        let (Some(child), Some(parent_id), Some(_), false) = (child, parent_id, parent, inactive) else {
             if let SubagentReportState::Background { notification_id, .. } = &self.job {
                 Jobs::delete_background_row(c, notification_id)?;
                 *self.post.lock() = PostCommit::Cleanup(notification_id.clone());
@@ -224,7 +253,10 @@ impl Settlement {
 
 async fn deliver_report(app: &Arc<App>, report: SubagentOutboxReport) -> anyhow::Result<()> {
     let JobRecovery::Subagent { parent_session_id, child_session_id, .. } = &report.recovery else { return Ok(()) };
-    if app.sessions.get(parent_session_id).is_err() {
+    if app.sessions.get(parent_session_id).is_err()
+        || crate::codemode_agents::is_stopping(child_session_id)
+        || crate::codemode_agents::inactive_worker_ancestor(app, parent_session_id)
+    {
         app.jobs.complete_background(&report.notification_id);
         return Ok(());
     }
@@ -257,12 +289,12 @@ async fn deliver_report(app: &Arc<App>, report: SubagentOutboxReport) -> anyhow:
             return Err(e.into());
         }
     }
-    if let Ok(parent) = app.sessions.get(parent_session_id) {
-        if parent.revert.is_none() {
-            if let Some(c) = app.coordinator.get() {
-                c.wake(parent_session_id, crate::inbox::Scope::Input);
-            }
-        }
+    if let Ok(parent) = app.sessions.get(parent_session_id)
+        && parent.revert.is_none()
+        && !crate::codemode_agents::inactive_worker_ancestor(app, parent_session_id)
+        && let Some(c) = app.coordinator.get()
+    {
+        c.wake(parent_session_id, crate::inbox::Scope::Input);
     }
     Ok(())
 }

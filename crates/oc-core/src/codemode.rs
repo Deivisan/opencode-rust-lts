@@ -166,6 +166,7 @@ fn runtime(
     checks: Option<FetchChecks>,
     path: Option<String>,
     bun: Option<&Arc<crate::codemode_bun::BunHost>>,
+    agents: Option<Arc<dyn oc_codemode::host::Extension>>,
 ) -> CodeMode {
     let (authorize, redirect, api) = match checks {
         Some((authorize, redirect, api)) => (Some(authorize), Some(redirect), Some(api)),
@@ -180,6 +181,8 @@ fn runtime(
     extensions.extend(path.map(oc_codemode::path::extension));
     // `codemode/bun.ts` (2.4.5): with `full_codemode`, Bun's file APIs over the session's files.
     extensions.extend(bun.map(crate::codemode_bun::extension));
+    // `codemode/agents.ts` (2.4.5): with `codemode_agents`, `agent` (with `agent.start`) and `llm`.
+    extensions.extend(agents);
     CodeMode::new(entries(snapshot), host, extensions, ExecutionLimits::default())
         .expect("CodeMode tool names are validated at registration")
 }
@@ -295,7 +298,7 @@ pub fn catalog_inventory(snapshot: &Snapshot) -> Vec<catalog::CatalogEntry> {
         .collect();
     let namespaces: Vec<(String, Option<String>)> =
         snapshot.namespaces.iter().map(|n| (n.name.clone(), Some(n.description.clone()))).collect();
-    let descriptions = runtime(snapshot, Arc::new(CatalogOnly), None, None, None).catalog();
+    let descriptions = runtime(snapshot, Arc::new(CatalogOnly), None, None, None, None).catalog();
     catalog::inventory(&descriptions, &namespaces, &pinned)
 }
 
@@ -559,6 +562,13 @@ impl Host for ExecuteHost {
             }
             return Box::pin(async { Ok(()) });
         }
+        // `agent`, `agent.start` and `llm` show which global ran, and with what (2.4.5).
+        if call.extension == "agents" {
+            let input = crate::codemode_agents::display(&call.name, &call.args);
+            self.rows.extension_row(call.id, call.name.clone(), input);
+            self.record(true);
+            return Box::pin(async { Ok(()) });
+        }
         self.record(self.rows.extension_started(call).is_some());
         Box::pin(async { Ok(()) })
     }
@@ -609,6 +619,22 @@ pub async fn execute_in(
     hooks: Arc<dyn ExecuteHooks>,
     path: Option<String>,
 ) -> Result<ToolResult, ToolError> {
+    execute_run(snapshot, input, ctx, hooks, path, None).await
+}
+
+/// What a run's `agent()`, `agent.start()` and `llm()` act through, with `codemode_agents`, and the durable run's ID
+/// their children are marked with.
+pub type Agents = (crate::codemode_agents::Setup, Option<String>);
+
+/// [`execute_in`], with Code Mode agents when `agents` is given and the snapshot has them.
+pub async fn execute_run(
+    snapshot: &Snapshot,
+    input: Value,
+    ctx: ToolContext,
+    hooks: Arc<dyn ExecuteHooks>,
+    path: Option<String>,
+    agents: Option<Agents>,
+) -> Result<ToolResult, ToolError> {
     let Some(code) = input.get("code").and_then(|c| c.as_str()).map(String::from) else {
         return Err(ToolError::new(
             "The execute tool was called with invalid arguments: expected { code: string }.".to_string(),
@@ -658,7 +684,12 @@ pub async fn execute_in(
         fetch_redirect_check(ctx.clone()),
         opencode_authorize(ctx.clone(), stop.clone()),
     );
-    let runtime = runtime(snapshot, host.clone(), Some(checks), path, bun.as_ref());
+    // The script's agents: a decline while one starts ends the execution like a declined tool call.
+    let agents = agents.filter(|_| snapshot.agents).map(|(setup, run_id)| {
+        let decline = stop.clone();
+        crate::codemode_agents::Run::new(setup, ctx.clone(), run_id, Arc::new(move |error| decline.stop(error)))
+    });
+    let runtime = runtime(snapshot, host.clone(), Some(checks), path, bun.as_ref(), agents.as_ref().map(|run| run.extension()));
     let cancel = ctx.cancel.clone();
     // The program's calls stop showing on this call's row once it ends, however it ends.
     struct Unnest(Arc<ExecuteHost>);
@@ -676,7 +707,12 @@ pub async fn execute_in(
                 Some(inputs) => runtime.with_bindings(vec![("inputs".into(), inputs)]),
                 None => runtime,
             };
-            run_prepared(&runtime, &prepared.code, &cancel, &stop, &host).await?
+            let result = run_prepared(&runtime, &prepared.code, &cancel, &stop, &host).await;
+            // However the script ends, its workers close and the agents it still waited on stop.
+            if let Some(run) = &agents {
+                run.finish().await;
+            }
+            result?
         }
     };
     if let Some(defect) = stop.defect.lock().unwrap().take() {
@@ -855,7 +891,14 @@ pub async fn check(
 /// The flag is `full_codemode`, which gives programs the `path` global for the call's directory.
 /// The execute tool: the request's snapshot, the hooks its calls run through, whether `full_codemode` is on, and
 /// with it, for a call the model made, what its durable run needs.
-pub struct ExecuteTool(pub Snapshot, pub Arc<dyn ExecuteHooks>, pub bool, pub Option<crate::codemode_runs::Durable>);
+pub struct ExecuteTool(
+    pub Snapshot,
+    pub Arc<dyn ExecuteHooks>,
+    pub bool,
+    pub Option<crate::codemode_runs::Durable>,
+    /// With `codemode_agents`, what the script's `agent()` and `llm()` act through.
+    pub Option<crate::codemode_agents::Setup>,
+);
 
 #[async_trait::async_trait]
 impl Tool for ExecuteTool {
@@ -871,7 +914,8 @@ impl Tool for ExecuteTool {
         let path = self.2.then(|| ctx.directory.to_string_lossy().into_owned());
         // A direct call runs durably (`runDurable`); nested and Code Mode calls run the execute itself.
         let Some(durable) = self.3.as_ref().filter(|_| !ctx.codemode && ctx.parent_call_id.is_none()) else {
-            return execute_in(&self.0, input, ctx, self.1.clone(), path).await;
+            let agents = self.4.clone().map(|setup| (setup, None));
+            return execute_run(&self.0, input, ctx, self.1.clone(), path, agents).await;
         };
         // start: the run is registered under its ID, which the running part saves.
         let run_id = crate::codemode_runs::run_id(durable.job.as_deref());
@@ -884,7 +928,8 @@ impl Tool for ExecuteTool {
         }
         // wait: the run settles here. One that ends without a result is cancelled, unless a planned handoff
         // interrupted it: then its saved run is left for the next server.
-        let result = execute_in(&self.0, input, ctx, self.1.clone(), path).await;
+        let agents = self.4.clone().map(|setup| (setup, Some(run_id.clone())));
+        let result = execute_run(&self.0, input, ctx, self.1.clone(), path, agents).await;
         if let Err(error) = &result
             && !(error.kind == oc_tools::tool::ToolErrorKind::Interrupted && durable.handing_off(&session_id))
         {

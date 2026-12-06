@@ -1545,6 +1545,10 @@ impl Plugins {
                 crate::skills::add(&mut builtin, skill);
             }
         }
+        // `opencode.tool.codemode-agents` (with `codemode_agents`) adds the "Code Mode agents" skill.
+        if oc_config::flag::enabled(&location.entries, "codemode_agents") && self.builtin_enabled(&location.key, crate::codemode_agents::PLUGIN_ID) {
+            crate::skills::add(&mut builtin, crate::codemode_agents::skill());
+        }
         let builtin = if self.host.get().is_some() {
             // The files travel with the snapshot: a plugin's `add` (which takes no files) or `remove` drops a skill's
             // files, `update` keeps them (`Skill` editor).

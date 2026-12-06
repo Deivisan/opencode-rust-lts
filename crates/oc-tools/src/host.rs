@@ -587,6 +587,17 @@ pub trait ToolHost: Send + Sync {
         Ok(())
     }
 
+    /// Whether the session is an open Code Mode worker (`CodeModeAgents.isOpenWorker`, 2.4.5).
+    fn open_worker(&self, _session_id: &str) -> bool {
+        false
+    }
+
+    /// Whether a background command's notice in this session goes nowhere (2.4.5): the session is being torn down,
+    /// it was an open worker when the command started (`worker`) and no longer is, or it is a closed worker.
+    async fn notices_dropped(&self, _session_id: &str, _worker: bool) -> bool {
+        false
+    }
+
     /// `SubagentJob.start(recovery)`.
     async fn subagent_job_start(&self, _recovery: JobRecovery) -> Result<(), String> {
         Ok(())

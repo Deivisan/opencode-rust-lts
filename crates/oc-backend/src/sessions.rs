@@ -25,6 +25,8 @@ pub fn session_error(e: SessionError) -> ApiError {
             format!("Prompt message ID conflicts with an existing durable record: {id}"),
             Some(id),
         ),
+        // `Session.ClosedError` → `409 ConflictError` naming the session (2.4.5).
+        SessionError::Closed(id) => ApiError::conflict(format!("Session is closed and read-only: {id}"), Some(id)),
         SessionError::Other(e) => defect_chain(e),
     }
 }
@@ -414,6 +416,7 @@ impl Engine {
 
     pub async fn prompt(&self, id: &str, body: api::SessionPromptBody) -> Result<api::SessionInboxUser, ApiError> {
         let (_, loc) = self.session_scope(id).await?;
+        self.require_open(id)?;
         // `SessionPrompt.prepare`: `Plugin.awaitActivation`, then the `session.prompt` hook before
         // attachments are materialised.
         self.app.plugins.await_activation(&loc.key).await;
@@ -505,6 +508,7 @@ impl Engine {
     pub async fn compact(&self, id: &str, body: api::SessionCompactBody) -> Result<api::SessionInboxCompaction, ApiError> {
         // 2.2.7 (#60801): admitted without booting the session's location.
         let session = self.session(id)?;
+        oc_core::session::Sessions::require_open(&session).map_err(session_error)?;
         self.app.sessions.commit_revert(&session).map_err(defect)?;
         let input_id = body.id.unwrap_or_else(oc_schema::id::message);
         let conflict = || {
@@ -930,6 +934,7 @@ impl Engine {
 
     pub async fn activate_skill(&self, id: &str, skill_id: &str, resume: Option<bool>) -> Result<(), ApiError> {
         let (_, loc) = self.session_scope(id).await?;
+        self.require_open(id)?;
         let skills = self.skills(&loc).await;
         let Some(skill) = skills.into_iter().find(|s| s.id == skill_id) else {
             return Err(ApiError::skill_not_found(skill_id));

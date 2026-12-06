@@ -65,7 +65,8 @@ struct Input {
 pub struct SubagentTool;
 
 impl SubagentTool {
-    pub(crate) async fn resolve_model(&self, ctx: &ToolContext, input: &str) -> Result<ModelRef, ToolError> {
+    #[allow(clippy::result_large_err)]
+    pub async fn resolve_model(&self, ctx: &ToolContext, input: &str) -> Result<ModelRef, ToolError> {
         let reference = parse_model(input).ok_or_else(|| {
             ToolError::new(format!("Invalid model \"{input}\". Use \"providerID/modelID\" or \"providerID/modelID#variant\"."))
         })?;

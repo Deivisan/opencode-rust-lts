@@ -237,6 +237,7 @@ impl Backend for Engine {
 
     async fn session_shell(&self, _ctx: &RequestContext, req: SessionShellRequest) -> Result<(), ApiError> {
         self.session_scope(&req.session_id).await?;
+        self.require_open(&req.session_id)?;
         let Some(runner) = &self.runner else {
             return Err(ApiError::defect("session shell requires the session runner"));
         };

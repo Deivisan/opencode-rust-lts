@@ -403,9 +403,17 @@ pub fn job_notice(shell_id: &str, job: &crate::host::JobInfo, command: &str, set
 fn spawn_notifier(ctx: &ToolContext, job_id: String, shell_id: String, command: String, settled: tokio::sync::watch::Receiver<Option<ShellOutput>>) {
     let host = ctx.host.clone();
     let session_id = ctx.session_id.clone();
+    let worker = host.open_worker(&session_id);
     tokio::spawn(async move {
         let Ok(Some(info)) = host.job_wait(&job_id).await else { return };
         if info.status == JobStatus::Running {
+            return;
+        }
+        // A Code Mode worker being torn down or closed gets no notice; its row is acknowledged (2.4.5).
+        if host.notices_dropped(&session_id, worker).await {
+            if let Some(id) = &info.notification_id {
+                let _ = host.job_complete_background(id).await;
+            }
             return;
         }
         let output = if info.status == JobStatus::Completed {

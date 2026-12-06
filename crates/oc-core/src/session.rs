@@ -18,6 +18,9 @@ pub enum SessionError {
     NotFound(String),
     #[error("Prompt message ID conflicts with an existing durable record: {0}")]
     PromptConflict(String),
+    /// `Session.ClosedError` (2.4.5): a closed Code Mode worker, or one being torn down, takes no new input.
+    #[error("Session is closed and read-only: {0}")]
+    Closed(String),
     #[error("{0}")]
     Other(#[from] anyhow::Error),
 }
@@ -193,10 +196,20 @@ impl Sessions {
         Ok(())
     }
 
+    /// `requireOpen`: a closed Code Mode worker, or one being torn down, refuses prompts, skills, shell commands,
+    /// compaction and resumes.
+    pub fn require_open(session: &SessionInfo) -> Result<(), SessionError> {
+        if crate::codemode_agents::closed(session) {
+            return Err(SessionError::Closed(session.id.clone()));
+        }
+        Ok(())
+    }
+
     /// Admit a prepared user prompt; returns the inbox `User` record JSON.
     /// Attachment/skill preparation happens before this call.
     pub async fn prompt(&self, session_id: &str, input: PromptInput) -> Result<Value, SessionError> {
         let session = self.get(session_id)?;
+        Self::require_open(&session)?;
         let id = input.id.clone().unwrap_or_else(oc_schema::id::message);
         if let Some(existing) = self.reconcile(session_id, &id, "user")? {
             return Ok(existing);
@@ -249,6 +262,7 @@ impl Sessions {
 
     pub async fn compact(&self, session_id: &str, delivery: Option<Delivery>) -> Result<Value, SessionError> {
         let session = self.get(session_id)?;
+        Self::require_open(&session)?;
         self.commit_revert(&session)?;
         let id = oc_schema::id::message();
         inbox::admit(&self.bus, &self.locks, session_id, &id, "compaction", json!({}), delivery.unwrap_or(Delivery::Steer)).await?;

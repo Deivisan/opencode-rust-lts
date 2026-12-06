@@ -50,41 +50,57 @@ impl<'a> ModelIdentity<'a> {
 /// System parts for primary/compaction/generate requests:
 /// `[base (agent.system || system.txt, then model-family hooks), identity, baseline]`.
 pub fn system_parts(agent_system: Option<&str>, tools: &[&str], model: &ModelIdentity, baseline: &str) -> Vec<String> {
-    let mut base = match agent_system {
+    let base = match agent_system {
         Some(s) => s.to_string(),
-        None => render(SYSTEM, tools),
+        None => family(render(SYSTEM, tools), tools, model),
     };
-    if agent_system.is_none() {
-        let id = model.id.to_lowercase();
-        // Derived from Codex's prompts, where GPT-6.2 Sol and Astra share the same core instructions.
-        let gpt_6_2 = GPT_6_2_IDS.iter().any(|prefix| id.contains(prefix));
-        let gpt = if gpt_6_2 {
-            GPT_6_2
-        } else if id.contains("astra") {
-            ASTRA
-        } else {
-            GPT
-        };
-        let hooks: [(bool, Option<String>, bool); 4] = [
-            (gpt_6_2 || id.contains("gpt"), Some(gpt.to_string()), false),
-            (id.contains("claude"), Some(ANTHROPIC.to_string()), true),
-            (id.contains("trinity"), Some(TRINITY.to_string()), false),
-            (id.contains("muse"), Some(META.to_string()), true),
-        ];
-        for (matched, template, append) in hooks {
-            if !matched {
-                continue;
-            }
-            let rendered = render(&template.unwrap(), tools);
-            base = if append { format!("{base}\n\n{rendered}") } else { rendered };
-        }
-    }
-    let identity = format!(
-        "# Your Model\n- Name: {}\n- Provider ID: {}\n- Model ID: {}",
-        model.name, model.provider_id, model.id
-    );
     let guidance = oc_tools::tools::opencode::system_hint(tools).unwrap_or_default().to_string();
-    [base, identity, baseline.to_string(), guidance].into_iter().filter(|p| !p.is_empty()).collect()
+    [base, identity(model), baseline.to_string(), guidance].into_iter().filter(|p| !p.is_empty()).collect()
+}
+
+/// The system parts of a request without history (Code Mode's `llm()`, `SessionGenerate` with `history: false`):
+/// the caller's `system` text, which the model-family hooks rewrite when the agent has no system prompt of its own
+/// (`OptimizePlugin` changes `event.system[0]` only when there is one), then the identity inserted at index 1.
+pub fn stateless_parts(system: Option<&str>, agent_system: bool, tools: &[&str], model: &ModelIdentity) -> Vec<String> {
+    let mut parts: Vec<String> = system.map(|s| s.to_string()).into_iter().collect();
+    if !agent_system && let Some(first) = parts.first_mut() {
+        *first = family(std::mem::take(first), tools, model);
+    }
+    parts.insert(parts.len().min(1), identity(model));
+    parts
+}
+
+/// `IdentityPlugin.identity`.
+fn identity(model: &ModelIdentity) -> String {
+    format!("# Your Model\n- Name: {}\n- Provider ID: {}\n- Model ID: {}", model.name, model.provider_id, model.id)
+}
+
+/// The model-family hooks (`OptimizePlugin`): each matching family's template overrides or is appended to `base`.
+fn family(mut base: String, tools: &[&str], model: &ModelIdentity) -> String {
+    let id = model.id.to_lowercase();
+    // Derived from Codex's prompts, where GPT-6.2 Sol and Astra share the same core instructions.
+    let gpt_6_2 = GPT_6_2_IDS.iter().any(|prefix| id.contains(prefix));
+    let gpt = if gpt_6_2 {
+        GPT_6_2
+    } else if id.contains("astra") {
+        ASTRA
+    } else {
+        GPT
+    };
+    let hooks: [(bool, &str, bool); 4] = [
+        (gpt_6_2 || id.contains("gpt"), gpt, false),
+        (id.contains("claude"), ANTHROPIC, true),
+        (id.contains("trinity"), TRINITY, false),
+        (id.contains("muse"), META, true),
+    ];
+    for (matched, template, append) in hooks {
+        if !matched {
+            continue;
+        }
+        let rendered = render(template, tools);
+        base = if append { format!("{base}\n\n{rendered}") } else { rendered };
+    }
+    base
 }
 
 /// The request's system parts: the instruction baseline carries its sources as
@@ -404,6 +420,21 @@ mod tests {
         let direct = system_parts(None, &["opencode_session_move", "shell"], &m, "");
         assert_eq!(direct[2], oc_tools::tools::opencode::SYSTEM_HINT_DIRECT);
         assert_eq!(system_parts(None, &["shell", "edit"], &m, "").len(), 2);
+    }
+
+    /// `generate` hooks on a request without history (`llm()`): the identity goes second, or alone, and the
+    /// family prompt rewrites the caller's system text only when the agent has none.
+    #[test]
+    fn stateless_system() {
+        let mock = ModelIdentity { id: "m1", name: "Mock One", provider_id: "mock" };
+        let identity = "# Your Model\n- Name: Mock One\n- Provider ID: mock\n- Model ID: m1";
+        assert_eq!(stateless_parts(Some("Be brief."), false, &["respond"], &mock), ["Be brief.", identity]);
+        assert_eq!(stateless_parts(None, false, &[], &mock), [identity]);
+        let claude = ModelIdentity { id: "claude-sonnet", name: "Claude", provider_id: "anthropic" };
+        let parts = stateless_parts(Some("Be brief."), false, &[], &claude);
+        assert_eq!(parts[0], format!("Be brief.\n\n{}", render(ANTHROPIC, &[])));
+        assert_eq!(stateless_parts(Some("Be brief."), true, &[], &claude)[0], "Be brief.");
+        assert_eq!(stateless_parts(None, false, &[], &claude).len(), 1);
     }
 
     /// optimize.test.ts "selects model-lab prompts through session context hooks" and "appends the Meta prompt for

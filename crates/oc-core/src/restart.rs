@@ -619,7 +619,49 @@ impl Engine {
     pub async fn resume_suspended(self: &Arc<Self>) -> anyhow::Result<usize> {
         let coordinator = self.app.coordinator();
         let active: HashSet<String> = coordinator.active().into_iter().collect();
-        let pending: Vec<Background> = self.app.jobs.pending_background().iter().filter_map(background).collect();
+        let all_pending: Vec<Background> = self.app.jobs.pending_background().iter().filter_map(background).collect();
+        // Dead Code Mode workers (closed, or unclosed with no script left to drive them) and their descendants: their
+        // jobs are dropped, the commands they left running stopped, their claims released, and orphaned workers
+        // marked closed (2.4.5). No script survives a restart here, so an agent() child is dead like a worker.
+        let mut dead = DeadWorkers::default();
+        let mut pending = Vec::new();
+        let mut dead_pending = Vec::new();
+        for bg in all_pending {
+            let (owner, child) = match &bg.recovery {
+                JobRecovery::Subagent { parent_session_id, child_session_id, .. } => (parent_session_id.clone(), Some(child_session_id.clone())),
+                other => (recovery_session(other).unwrap_or_default(), None),
+            };
+            let is_dead = dead.check(&self.app, &active, &owner) || child.is_some_and(|c| dead.check(&self.app, &active, &c));
+            if is_dead { dead_pending.push(bg) } else { pending.push(bg) }
+        }
+        // Suspended sessions in a dead worker's tree: their unsettled calls are settled below like any other, but
+        // they are never resumed.
+        let mut dead_sessions = HashSet::new();
+        for id in self.list_suspended()? {
+            if !active.contains(&id) && dead.check(&self.app, &active, &id) {
+                dead_sessions.insert(id);
+            }
+        }
+        for bg in &dead_pending {
+            match &bg.recovery {
+                JobRecovery::Shell { shell_id, .. } if bg.status == JobStatus::Running => {
+                    let _ = self.shell.stop(shell_id, oc_schema::message::ShellStatus::Killed);
+                }
+                JobRecovery::Subagent { child_session_id, .. } if !active.contains(child_session_id) => {
+                    self.app.db.with(|c| crate::session::Sessions::release(c, child_session_id))?;
+                }
+                _ => {}
+            }
+            self.app.jobs.complete_background(&bg.notification_id);
+        }
+        for session in std::mem::take(&mut dead.orphaned) {
+            let mut metadata = session.metadata.clone().unwrap_or_default();
+            metadata.insert(
+                crate::codemode_agents::METADATA_KEY.into(),
+                json!({ "childID": session.id, "structured": false, "closed": true }),
+            );
+            let _ = self.app.sessions.set_metadata(&session.id, metadata);
+        }
         let children: HashSet<String> = pending
             .iter()
             .filter_map(|b| match &b.recovery {
@@ -648,7 +690,7 @@ impl Engine {
             .filter(|id| !suspended.contains(id))
             .collect();
         let notices = Notices { suspended: Mutex::new(suspended), wakes: Mutex::new(marked) };
-        let result = self.sweep(&pending, &children, &notices).await;
+        let result = self.sweep(&pending, &children, &dead_sessions, &notices).await;
         // Deferred wakes go out even when the sweep failed part way.
         let wakes = std::mem::take(&mut *notices.wakes.lock());
         for id in wakes {
@@ -657,7 +699,13 @@ impl Engine {
         result
     }
 
-    async fn sweep(self: &Arc<Self>, pending: &[Background], children: &HashSet<String>, notices: &Notices) -> anyhow::Result<usize> {
+    async fn sweep(
+        self: &Arc<Self>,
+        pending: &[Background],
+        children: &HashSet<String>,
+        dead: &HashSet<String>,
+        notices: &Notices,
+    ) -> anyhow::Result<usize> {
         let coordinator = self.app.coordinator();
         let recoverable = |bg: &Background| !self.app.jobs.get(&bg.id).is_some_and(|j| j.status == JobStatus::Running);
         // Shell and tool outcomes first, then calls a killed server left unsettled, and only then recovered children,
@@ -719,6 +767,19 @@ impl Engine {
             if resumed.contains(&id) || children.contains(&id) {
                 continue;
             }
+            // A Code Mode child is never resumed here: nobody awaits a worker or an agent() child after a restart, nor
+            // anything under a dead one.
+            let marked = || {
+                self.app.sessions.get(&id).is_ok_and(|session| {
+                    crate::codemode_agents::session_marker(&session.id, session.metadata.as_ref()).is_some()
+                        && !crate::codemode_agents::is_open_worker(&session.id)
+                })
+            };
+            if dead.contains(&id) || marked() {
+                notices.suspended.lock().remove(&id);
+                self.app.db.with(|c| crate::session::Sessions::release(c, &id))?;
+                continue;
+            }
             if self.prepare_resume(&id).await? {
                 direct.push(id);
             }
@@ -762,6 +823,57 @@ impl Engine {
         })?;
         Ok(())
     }
+}
+
+/// `isDeadWorkerTree`: whether a session is, or sits under, a closed Code Mode worker or one no live script drives.
+/// Unclosed ones found that way are collected to be marked closed.
+#[derive(Default)]
+struct DeadWorkers {
+    cache: std::collections::HashMap<String, bool>,
+    orphaned: Vec<oc_schema::types::SessionInfo>,
+}
+
+impl DeadWorkers {
+    fn check(&mut self, app: &crate::app::App, active: &HashSet<String>, id: &str) -> bool {
+        let mut path = Vec::new();
+        let mut seen = HashSet::new();
+        let mut current = Some(id.to_string());
+        let mut dead = false;
+        while let Some(id) = current.take() {
+            if let Some(cached) = self.cache.get(&id) {
+                dead = *cached;
+                break;
+            }
+            if !seen.insert(id.clone()) {
+                break;
+            }
+            path.push(id.clone());
+            let Ok(Some(session)) = app.db.session_get(&id) else { break };
+            if let Some(marker) = crate::codemode_agents::session_marker(&session.id, session.metadata.as_ref()) {
+                if marker.closed == Some(true) {
+                    dead = true;
+                    break;
+                }
+                if !active.contains(&session.id) && !crate::codemode_agents::is_open_worker(&session.id) {
+                    if !self.orphaned.iter().any(|s| s.id == session.id) {
+                        self.orphaned.push(session);
+                    }
+                    dead = true;
+                    break;
+                }
+            }
+            current = session.parent_id;
+        }
+        for id in path {
+            self.cache.insert(id, dead);
+        }
+        dead
+    }
+}
+
+/// The session a non-subagent job belongs to.
+fn recovery_session(recovery: &JobRecovery) -> Option<String> {
+    serde_json::to_value(recovery).ok()?.get("sessionID")?.as_str().map(String::from)
 }
 
 /// Restart notices admitted without waking; a wake is held until every suspended session counted its restart

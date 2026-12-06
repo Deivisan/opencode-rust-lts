@@ -300,6 +300,7 @@ async fn user_stop_lets_tools_settle_their_own_calls() {
             recover_overflow: Box::new(|| Box::pin(async { false })),
             recover_signature: Box::new(|| false),
             handing_off: None,
+            ends_turn_tool: None,
         });
         let interrupt = async {
             tools.listening.notified().await;
@@ -400,6 +401,7 @@ async fn user_stop_lets_tools_settle_their_own_calls() {
             recover_overflow: Box::new(|| Box::pin(async { false })),
             recover_signature: Box::new(|| false),
             handing_off: None,
+            ends_turn_tool: None,
         })
         .await;
         let label = if declines { "declines" } else { "dies" };

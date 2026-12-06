@@ -330,6 +330,13 @@ impl Engine {
     }
 
     /// `Session.get` → 404 `SessionNotFoundError`.
+    /// `requireOpen` (2.4.5): a closed Code Mode worker, or one being torn down, refuses prompts, skills, shell
+    /// commands and compaction with a `409 ConflictError`.
+    pub fn require_open(&self, id: &str) -> Result<(), ApiError> {
+        let session = self.session(id)?;
+        oc_core::session::Sessions::require_open(&session).map_err(crate::sessions::session_error)
+    }
+
     pub fn session(&self, id: &str) -> Result<SessionInfo, ApiError> {
         match self.app.db.session_get(id) {
             Ok(Some(s)) => Ok(s),

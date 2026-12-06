@@ -196,6 +196,7 @@ impl Registry {
             execute_enabled,
             registered: self.tools.clone(),
             full: false,
+            agents: false,
         }
     }
 }
@@ -230,6 +231,9 @@ pub struct Snapshot {
     /// Full Code Mode applies (`mode.full`: the `full_codemode` flag, and `execute` available): `execute` gets its
     /// `timeout` and `background` inputs and the full description (2.4.5).
     pub full: bool,
+    /// Code Mode agents apply (`mode.agents`: the `codemode_agents` flag, and the built-in plugin that runs them):
+    /// programs get `agent()`, `agent.start()` and `llm()` (2.4.5).
+    pub agents: bool,
 }
 
 impl Snapshot {

@@ -66,8 +66,10 @@ async fn stop_subagent(app: &App, caller: &str, id: &str) -> Outcome {
     if child.parent_id.as_deref() != Some(caller) {
         return Outcome::Missing;
     }
-    // An automation's run belongs to its automation.
-    if crate::automation::is_run_session(&child.id) {
+    // An agent() worker belongs to its script, and an automation's run to its automation.
+    if crate::automation::is_run_session(&child.id)
+        || crate::codemode_agents::session_marker(&child.id, child.metadata.as_ref()).is_some()
+    {
         return Outcome::Missing;
     }
     let active: Vec<String> = app.coordinator.get().map(|c| c.active()).unwrap_or_default();
@@ -76,51 +78,8 @@ async fn stop_subagent(app: &App, caller: &str, id: &str) -> Outcome {
     if !busy {
         return if reported(app, caller, &child.id) { Outcome::Finished } else { Outcome::Missing };
     }
-    stop_tree(app, &child.id).await;
+    crate::codemode_agents::stop_tree(app, &child.id).await;
     if reported(app, caller, &child.id) { Outcome::Finished } else { Outcome::Cancelled }
-}
-
-fn children(app: &App, session: &str) -> Vec<String> {
-    app.db
-        .with(|c| {
-            let mut s = c.prepare("SELECT id FROM session_v2 WHERE parent_id = ?")?;
-            let r = s.query_map([session], |r| r.get(0))?.collect();
-            r
-        })
-        .unwrap_or_default()
-}
-
-async fn cancel_pending_inbox(app: &App, session: &str) {
-    for item in crate::inbox::list(&app.bus, session).unwrap_or_default() {
-        let _ = crate::inbox::cancel(&app.bus, &app.sessions.locks, session, &item.id).await;
-    }
-}
-
-/// `SessionStopTree.stopTree`: stops and joins everything a session owns: queued inbox items, background jobs (quietly,
-/// so nothing reports), its execution, and its descendants, until nothing is left running.
-fn stop_tree<'a>(app: &'a App, session: &'a str) -> futures::future::BoxFuture<'a, ()> {
-    Box::pin(async move {
-        let mut stopped: HashSet<String> = HashSet::new();
-        loop {
-            cancel_pending_inbox(app, session).await;
-            app.jobs.cancel_session_quiet(session);
-            app.stop_execution(session, crate::coordinator::Reason::User).await;
-            if let Some(coordinator) = app.coordinator.get() {
-                coordinator.await_idle(session).await;
-            }
-            app.jobs.cancel_session_quiet(session);
-            for child in children(app, session) {
-                stopped.insert(child.clone());
-                stop_tree(app, &child).await;
-            }
-            let inbox = crate::inbox::list(&app.bus, session).unwrap_or_default();
-            let active = app.coordinator.get().is_some_and(|c| c.active().iter().any(|id| id == session));
-            let new_child = children(app, session).iter().any(|child| !stopped.contains(child));
-            if inbox.is_empty() && !active && !new_child {
-                return;
-            }
-        }
-    })
 }
 
 #[async_trait]

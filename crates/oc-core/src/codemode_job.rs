@@ -170,6 +170,8 @@ impl Drop for CancelOnDrop {
 /// tools use, whose waits name `id` as their blocking parent.
 pub async fn run(app: Arc<App>, id: String, ctx: ToolContext, output: Output, options: Options, execute: Execute) -> Exit {
     let session_id = ctx.session_id.clone();
+    // A Code Mode worker's script reports nothing once the worker closes (2.4.5).
+    let worker = crate::codemode_agents::is_open_worker(&session_id);
     let (result_tx, mut result_rx) = tokio::sync::watch::channel::<Option<Exit>>(None);
     let attached = Arc::new(Attached::default());
     let job_ctx = {
@@ -253,7 +255,7 @@ pub async fn run(app: Arc<App>, id: String, ctx: ToolContext, output: Output, op
     let Some(notification_id) = job.and_then(|job| job.notification_id) else { return Err(ToolError::interrupted()) };
     // The last progress update is out before the tool row becomes terminal.
     *attached.detached.lock() = true;
-    tokio::spawn(report(app, id.clone(), session_id, notification_id, result_rx, output));
+    tokio::spawn(report(app, id.clone(), session_id, notification_id, result_rx, output, worker));
     Ok(receipt(&id, options))
 }
 
@@ -265,10 +267,15 @@ async fn report(
     notification_id: String,
     mut result: tokio::sync::watch::Receiver<Option<Exit>>,
     output: Output,
+    worker: bool,
 ) {
     let Some(info) = app.jobs.wait(&id).await else { return };
-    // Session removal cancels the job and removes its outbox row.
+    // Session removal or worker teardown cancels the job and removes its outbox row.
     if info.status == JobStatus::Cancelled {
+        return;
+    }
+    if crate::codemode_agents::is_stopping(&session_id) || (worker && !crate::codemode_agents::is_open_worker(&session_id)) {
+        app.jobs.complete_background(&notification_id);
         return;
     }
     // Synthetic messages carry text: the script's file results are saved instead of put in its inbox as base64.
