@@ -1,10 +1,11 @@
 //! Streaming `fetch` responses (2.3.0, #63436) against a local HTTP server: every program of
-//! `tests/fixtures/fetch-2.4.3.json` must give the `execute` output upstream core 2.4.3 gave against the same routes
+//! `tests/fixtures/fetch-2.4.5.json` must give the `execute` output upstream core 2.4.5 gave against the same routes
 //! (`tests/recorder/fetch-cases.ts` regenerates it), and the server must see the same bodies cancelled: a body still
 //! open when the program ends, a cancelled reader, a `break` out of `for await`, and a redirect's body. Since 2.3.1
 //! `fetch`'s arguments cross as JSON would carry them (#64513), and a program that only logs has no `null` line
 //! (#64344). Since 2.4.3 (psychoscript 0.3.0) a response has `type` and `clone()`, a reader has `closed`, and
-//! `blob()`, `formData()` and the body's `tee`, `pipeTo` and `pipeThrough` are refused.
+//! `blob()`, `formData()` and the body's `tee`, `pipeTo` and `pipeThrough` are refused. Since 2.4.5 (psychoscript
+//! 0.11.0) a Uint8Array's `buffer` is an ArrayBuffer, which a body sends as its bytes.
 
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -233,22 +234,10 @@ async fn interrupting_execute_aborts_a_pending_request() {
     until(&closed, "hang").await;
 }
 
-/// The programs whose output changed in 2.4.5 (the recorder run against 2.4.5's core gives these, and the rest as
-/// 2.4.3 did): a Uint8Array's `buffer` is an ArrayBuffer since psychoscript 0.11.0, and it crosses as its bytes.
-fn since_2_4_5(code: &str) -> Option<Value> {
-    code.contains("body: new TextEncoder().encode(\"hi\").buffer }").then(|| {
-        serde_json::json!({
-            "output": "POST  hi",
-            "toolCalls": [{ "tool": "fetch", "status": "completed", "input": { "method": "POST", "url": "http://BASE/echo" } }],
-            "files": [],
-        })
-    })
-}
-
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn streaming_fetch_matches_upstream() {
     let (base, closed) = server().await;
-    let path = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/fetch-2.4.3.json");
+    let path = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/fetch-2.4.5.json");
     let fixture: Value = serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
     let mut failures = Vec::new();
     for case in fixture["cases"].as_array().unwrap() {
@@ -265,8 +254,8 @@ async fn streaming_fetch_matches_upstream() {
         let result = runtime.execute(&format!("const BASE = {}; {code}", serde_json::to_string(&base).unwrap())).await;
         let ours = serde_json::to_string(&output(&result, host.rows.rows(), Vec::new())).unwrap();
         let ours: Value = serde_json::from_str(&normalize(&ours, &base)).unwrap();
-        let expected = since_2_4_5(code).unwrap_or_else(|| case["output"].clone());
-        if ours != expected {
+        let expected = &case["output"];
+        if &ours != expected {
             failures.push(format!("{code}\n  expected {expected}\n  got      {ours}"));
         }
     }

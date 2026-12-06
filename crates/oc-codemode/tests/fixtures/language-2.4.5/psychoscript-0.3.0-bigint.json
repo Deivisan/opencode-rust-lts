@@ -1,0 +1,6725 @@
+[
+ {
+  "code": "return [typeof 1n, typeof 0n, typeof -1n, typeof 0x1fn, typeof BigInt, typeof BigInt.prototype]",
+  "result": {
+   "ok": true,
+   "value": [
+    "bigint",
+    "bigint",
+    "bigint",
+    "bigint",
+    "function",
+    "object"
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return [String(0x1fn), String(0X1Fn), String(0o17n), String(0b101n), String(1_000_000n), String(0n), String(123456789012345678901234567890n)]",
+  "result": {
+   "ok": true,
+   "value": [
+    "31",
+    "31",
+    "15",
+    "5",
+    "1000000",
+    "0",
+    "123456789012345678901234567890"
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return [String(0xffffffffffffffffffffffffn), String(-0b1111n), String(0o777777777777777777777n)]",
+  "result": {
+   "ok": true,
+   "value": [
+    "79228162514264337593543950335",
+    "-15",
+    "9223372036854775807"
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return [!!0n, !!1n, !!-1n, 0n ? 'a' : 'b', 1n && 'c', 0n || 'd', 0n ?? 'e', !0n].map(String)",
+  "result": {
+   "ok": true,
+   "value": [
+    "false",
+    "true",
+    "true",
+    "b",
+    "c",
+    "d",
+    "0",
+    "true"
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return [-0n === 0n, Object.is(0n, -0n), Object.is(1n, 1n), 1n === 1n, 1n === 1, 1n !== 1n, 2n === 2n * 1n]",
+  "result": {
+   "ok": true,
+   "value": [
+    true,
+    true,
+    true,
+    true,
+    false,
+    false,
+    true
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return 1n",
+  "result": {
+   "ok": false,
+   "error": {
+    "kind": "InvalidDataValue",
+    "message": "TypeError: A BigInt cannot cross to the host; pass text instead, e.g. `String(n)`."
+   },
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return [1n]",
+  "result": {
+   "ok": false,
+   "error": {
+    "kind": "InvalidDataValue",
+    "message": "TypeError: A BigInt cannot cross to the host; pass text instead, e.g. `String(n)`."
+   },
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return { a: { b: 2n } }",
+  "result": {
+   "ok": false,
+   "error": {
+    "kind": "InvalidDataValue",
+    "message": "TypeError: A BigInt cannot cross to the host; pass text instead, e.g. `String(n)`."
+   },
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return Promise.resolve(3n)",
+  "result": {
+   "ok": false,
+   "error": {
+    "kind": "InvalidDataValue",
+    "message": "TypeError: A BigInt cannot cross to the host; pass text instead, e.g. `String(n)`."
+   },
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return 1n.toString()",
+  "result": {
+   "ok": true,
+   "value": "1",
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return 10n.toString(16)",
+  "result": {
+   "ok": true,
+   "value": "a",
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return Object.keys({ 1n: 'a', 0x10n: 'b', 2n: 'c' })",
+  "result": {
+   "ok": true,
+   "value": [
+    "1",
+    "2",
+    "16"
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "const o = {}; o[2n] = 'x'; o[-3n] = 'y'; return [Object.keys(o), o['2'], o[2n]]",
+  "result": {
+   "ok": true,
+   "value": [
+    [
+     "2",
+     "-3"
+    ],
+    "x",
+    "x"
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return [[10, 20, 30][1n], 'abc'[2n], [10, 20][5n]]",
+  "result": {
+   "ok": true,
+   "value": [
+    20,
+    "c",
+    null
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return [`${10n}`, 'x' + 10n, 10n + 'x', '' + -5n, String(-5n), `${2n ** 70n}`]",
+  "result": {
+   "ok": true,
+   "value": [
+    "10",
+    "x10",
+    "10x",
+    "-5",
+    "-5",
+    "1180591620717411303424"
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return [1n + 2n, 5n - 7n, 6n * 7n, 7n / 2n, -7n / 2n, 7n / -2n, 7n % 3n, -7n % 3n, 7n % -3n, -7n % -3n].map(String)",
+  "result": {
+   "ok": true,
+   "value": [
+    "3",
+    "-2",
+    "42",
+    "3",
+    "-3",
+    "-3",
+    "1",
+    "-1",
+    "1",
+    "-1"
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return [2n ** 10n, (-2n) ** 3n, 0n ** 0n, 0n ** 5n, 1n ** 1000000000000n, (-1n) ** 1000000000001n, (-1n) ** 1000000000000n, 5n ** 1n, 5n ** 0n, 2n ** 64n].map(String)",
+  "result": {
+   "ok": true,
+   "value": [
+    "1024",
+    "-8",
+    "1",
+    "0",
+    "1",
+    "-1",
+    "1",
+    "5",
+    "1",
+    "18446744073709551616"
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return [5n & 3n, 5n | 3n, 5n ^ 3n, -5n & 3n, -5n | 3n, -5n ^ 3n, -5n & -3n, 12345678901234567890n & 0xffffn].map(String)",
+  "result": {
+   "ok": true,
+   "value": [
+    "1",
+    "7",
+    "6",
+    "3",
+    "-5",
+    "-8",
+    "-7",
+    "2770"
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return [1n << 10n, -1n << 3n, 1024n >> 3n, -9n >> 1n, -1n >> 100n, 5n << -1n, 5n >> -2n, 0n << 5000000n, 7n >> 5000000n, -7n >> 5000000n, 1n << 0n].map(String)",
+  "result": {
+   "ok": true,
+   "value": [
+    "1024",
+    "-8",
+    "128",
+    "-5",
+    "-1",
+    "2",
+    "20",
+    "0",
+    "0",
+    "-1",
+    "1"
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return [~5n, ~-1n, ~0n, -(5n), -(-0n), -(2n ** 65n)].map(String)",
+  "result": {
+   "ok": true,
+   "value": [
+    "-6",
+    "0",
+    "-1",
+    "-5",
+    "0",
+    "-36893488147419103232"
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return 1n + 1",
+  "result": {
+   "ok": false,
+   "error": {
+    "kind": "ExecutionFailure",
+    "message": "TypeError: Cannot mix BigInt and other types, use explicit conversions.\n    at <program>:1:8",
+    "location": {
+     "line": 1,
+     "column": 8
+    }
+   },
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return 1 * 1n",
+  "result": {
+   "ok": false,
+   "error": {
+    "kind": "ExecutionFailure",
+    "message": "TypeError: Cannot mix BigInt and other types, use explicit conversions.\n    at <program>:1:8",
+    "location": {
+     "line": 1,
+     "column": 8
+    }
+   },
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return 1n - true",
+  "result": {
+   "ok": false,
+   "error": {
+    "kind": "ExecutionFailure",
+    "message": "TypeError: Cannot mix BigInt and other types, use explicit conversions.\n    at <program>:1:8",
+    "location": {
+     "line": 1,
+     "column": 8
+    }
+   },
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return 1n + undefined",
+  "result": {
+   "ok": false,
+   "error": {
+    "kind": "ExecutionFailure",
+    "message": "TypeError: Cannot mix BigInt and other types, use explicit conversions.\n    at <program>:1:8",
+    "location": {
+     "line": 1,
+     "column": 8
+    }
+   },
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return 1n * null",
+  "result": {
+   "ok": false,
+   "error": {
+    "kind": "ExecutionFailure",
+    "message": "TypeError: Cannot mix BigInt and other types, use explicit conversions.\n    at <program>:1:8",
+    "location": {
+     "line": 1,
+     "column": 8
+    }
+   },
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return 2n ** 2",
+  "result": {
+   "ok": false,
+   "error": {
+    "kind": "ExecutionFailure",
+    "message": "TypeError: Cannot mix BigInt and other types, use explicit conversions.\n    at <program>:1:8",
+    "location": {
+     "line": 1,
+     "column": 8
+    }
+   },
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return 2 ** 2n",
+  "result": {
+   "ok": false,
+   "error": {
+    "kind": "ExecutionFailure",
+    "message": "TypeError: Cannot mix BigInt and other types, use explicit conversions.\n    at <program>:1:8",
+    "location": {
+     "line": 1,
+     "column": 8
+    }
+   },
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return 1n & 1",
+  "result": {
+   "ok": false,
+   "error": {
+    "kind": "ExecutionFailure",
+    "message": "TypeError: Cannot mix BigInt and other types, use explicit conversions.\n    at <program>:1:8",
+    "location": {
+     "line": 1,
+     "column": 8
+    }
+   },
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return 1n << 1",
+  "result": {
+   "ok": false,
+   "error": {
+    "kind": "ExecutionFailure",
+    "message": "TypeError: Cannot mix BigInt and other types, use explicit conversions.\n    at <program>:1:8",
+    "location": {
+     "line": 1,
+     "column": 8
+    }
+   },
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return 1n >>> 0n",
+  "result": {
+   "ok": false,
+   "error": {
+    "kind": "ExecutionFailure",
+    "message": "TypeError: BigInts have no unsigned right shift, use >> instead.\n    at <program>:1:8",
+    "location": {
+     "line": 1,
+     "column": 8
+    }
+   },
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return 1n >>> 1",
+  "result": {
+   "ok": false,
+   "error": {
+    "kind": "ExecutionFailure",
+    "message": "TypeError: Cannot mix BigInt and other types, use explicit conversions.\n    at <program>:1:8",
+    "location": {
+     "line": 1,
+     "column": 8
+    }
+   },
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return 1 >>> 1n",
+  "result": {
+   "ok": false,
+   "error": {
+    "kind": "ExecutionFailure",
+    "message": "TypeError: Cannot mix BigInt and other types, use explicit conversions.\n    at <program>:1:8",
+    "location": {
+     "line": 1,
+     "column": 8
+    }
+   },
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return 1n / 0n",
+  "result": {
+   "ok": false,
+   "error": {
+    "kind": "ExecutionFailure",
+    "message": "RangeError: Division by zero\n    at <program>:1:8",
+    "location": {
+     "line": 1,
+     "column": 8
+    }
+   },
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return 0n % 0n",
+  "result": {
+   "ok": false,
+   "error": {
+    "kind": "ExecutionFailure",
+    "message": "RangeError: Division by zero\n    at <program>:1:8",
+    "location": {
+     "line": 1,
+     "column": 8
+    }
+   },
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return 2n ** -1n",
+  "result": {
+   "ok": false,
+   "error": {
+    "kind": "ExecutionFailure",
+    "message": "RangeError: Exponent must be non-negative\n    at <program>:1:8",
+    "location": {
+     "line": 1,
+     "column": 8
+    }
+   },
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return 0n ** -1n",
+  "result": {
+   "ok": false,
+   "error": {
+    "kind": "ExecutionFailure",
+    "message": "RangeError: Exponent must be non-negative\n    at <program>:1:8",
+    "location": {
+     "line": 1,
+     "column": 8
+    }
+   },
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return 1n ** -1n",
+  "result": {
+   "ok": false,
+   "error": {
+    "kind": "ExecutionFailure",
+    "message": "RangeError: Exponent must be non-negative\n    at <program>:1:8",
+    "location": {
+     "line": 1,
+     "column": 8
+    }
+   },
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String(1n + {}) } catch (e) { return [e.name, e.message, e instanceof TypeError, e instanceof RangeError, e instanceof SyntaxError] }",
+  "result": {
+   "ok": true,
+   "value": "1[object Object]",
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String(1n + [2n]) } catch (e) { return [e.name, e.message, e instanceof TypeError, e instanceof RangeError, e instanceof SyntaxError] }",
+  "result": {
+   "ok": true,
+   "value": "12",
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String(1n * [2n]) } catch (e) { return [e.name, e.message, e instanceof TypeError, e instanceof RangeError, e instanceof SyntaxError] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "TypeError",
+    "Cannot mix BigInt and other types, use explicit conversions.",
+    true,
+    false,
+    false
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String(1n + { valueOf() { return 2n } }) } catch (e) { return [e.name, e.message, e instanceof TypeError, e instanceof RangeError, e instanceof SyntaxError] }",
+  "result": {
+   "ok": true,
+   "value": "3",
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String(({ valueOf() { return 2n } }) * 3n) } catch (e) { return [e.name, e.message, e instanceof TypeError, e instanceof RangeError, e instanceof SyntaxError] }",
+  "result": {
+   "ok": true,
+   "value": "6",
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String(({ [Symbol.toPrimitive](hint) { return hint === 'number' ? 4n : 'str' } }) * 3n) } catch (e) { return [e.name, e.message, e instanceof TypeError, e instanceof RangeError, e instanceof SyntaxError] }",
+  "result": {
+   "ok": true,
+   "value": "12",
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String(({ [Symbol.toPrimitive](hint) { return hint === 'number' ? 4n : 'str' } }) + 3n) } catch (e) { return [e.name, e.message, e instanceof TypeError, e instanceof RangeError, e instanceof SyntaxError] }",
+  "result": {
+   "ok": true,
+   "value": "str3",
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String(1n + { valueOf() { return 1 } }) } catch (e) { return [e.name, e.message, e instanceof TypeError, e instanceof RangeError, e instanceof SyntaxError] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "TypeError",
+    "Cannot mix BigInt and other types, use explicit conversions.",
+    true,
+    false,
+    false
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String(1n + Symbol.iterator) } catch (e) { return [e.name, e.message, e instanceof TypeError, e instanceof RangeError, e instanceof SyntaxError] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "TypeError",
+    "Cannot mix BigInt and other types, use explicit conversions.",
+    true,
+    false,
+    false
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String(-Symbol.iterator) } catch (e) { return [e.name, e.message, e instanceof TypeError, e instanceof RangeError, e instanceof SyntaxError] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "TypeError",
+    "Cannot convert a symbol to a number.",
+    true,
+    false,
+    false
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String(1n < Symbol.iterator) } catch (e) { return [e.name, e.message, e instanceof TypeError, e instanceof RangeError, e instanceof SyntaxError] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "TypeError",
+    "Cannot convert a symbol to a number",
+    true,
+    false,
+    false
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String(1n == Symbol.iterator) } catch (e) { return [e.name, e.message, e instanceof TypeError, e instanceof RangeError, e instanceof SyntaxError] }",
+  "result": {
+   "ok": true,
+   "value": "false",
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return +1n",
+  "result": {
+   "ok": false,
+   "error": {
+    "kind": "ExecutionFailure",
+    "message": "TypeError: Cannot convert a BigInt value to a number.\n    at <program>:1:8",
+    "location": {
+     "line": 1,
+     "column": 8
+    }
+   },
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return +(-5n)",
+  "result": {
+   "ok": false,
+   "error": {
+    "kind": "ExecutionFailure",
+    "message": "TypeError: Cannot convert a BigInt value to a number.\n    at <program>:1:8",
+    "location": {
+     "line": 1,
+     "column": 8
+    }
+   },
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "const x = { valueOf() { return 5n } }; return +x",
+  "result": {
+   "ok": false,
+   "error": {
+    "kind": "ExecutionFailure",
+    "message": "TypeError: Cannot convert a BigInt value to a number.\n    at <program>:1:47",
+    "location": {
+     "line": 1,
+     "column": 47
+    }
+   },
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return -{ valueOf() { return 5n } } === -5n",
+  "result": {
+   "ok": true,
+   "value": true,
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return String(~{ valueOf() { return 5n } })",
+  "result": {
+   "ok": true,
+   "value": "-6",
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "let a = 1n; a++; ++a; const b = a--; --a; return [String(a), String(b), typeof a]",
+  "result": {
+   "ok": true,
+   "value": [
+    "1",
+    "3",
+    "bigint"
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "let a = 1n; const r = [String(a++), String(++a), String(a--), String(--a)]; return r",
+  "result": {
+   "ok": true,
+   "value": [
+    "1",
+    "3",
+    "3",
+    "1"
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "const o = { a: 1n }; o.a++; ++o.a; o['a']--; return String(o.a)",
+  "result": {
+   "ok": true,
+   "value": "2",
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "const o = { valueOf() { return 9n } }; let x = o; x++; return [typeof x, String(x)]",
+  "result": {
+   "ok": true,
+   "value": [
+    "bigint",
+    "10"
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "let a = 5n; a += 2n; a *= 3n; a -= 1n; a **= 2n; a <<= 1n; a >>= 2n; a /= 3n; a %= 7n; a |= 8n; a &= 12n; a ^= 3n; return String(a)",
+  "result": {
+   "ok": true,
+   "value": "11",
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "let a = 5n; a += 1; return a",
+  "result": {
+   "ok": false,
+   "error": {
+    "kind": "ExecutionFailure",
+    "message": "TypeError: Cannot mix BigInt and other types, use explicit conversions.\n    at <program>:1:13",
+    "location": {
+     "line": 1,
+     "column": 13
+    }
+   },
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "let a = 5n; a >>>= 1n; return a",
+  "result": {
+   "ok": false,
+   "error": {
+    "kind": "ExecutionFailure",
+    "message": "TypeError: BigInts have no unsigned right shift, use >> instead.\n    at <program>:1:13",
+    "location": {
+     "line": 1,
+     "column": 13
+    }
+   },
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "const o = { n: 5n }; o.n += 1; return 1",
+  "result": {
+   "ok": false,
+   "error": {
+    "kind": "ExecutionFailure",
+    "message": "TypeError: Cannot mix BigInt and other types, use explicit conversions.\n    at <program>:1:22",
+    "location": {
+     "line": 1,
+     "column": 22
+    }
+   },
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "let a = 5n; a += 'x'; return a",
+  "result": {
+   "ok": true,
+   "value": "5x",
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return [1n < 2, 2n > 1.5, 1n < 1.5, 2n <= 2, 2n >= 2.000001, 1n < NaN, 1n > NaN, 1n <= NaN, 1n < Infinity, -1n > -Infinity, 10n ** 400n < Infinity, -(10n ** 400n) > -Infinity, 10n ** 400n > Number.MAX_VALUE]",
+  "result": {
+   "ok": true,
+   "value": [
+    true,
+    true,
+    true,
+    true,
+    false,
+    false,
+    false,
+    false,
+    true,
+    true,
+    true,
+    true,
+    true
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return [9007199254740993n == 9007199254740992, 9007199254740993n > 9007199254740992, 9007199254740992n == 9007199254740992, 1n == 1.0, 0n == -0, 1n == 1.5, 2n > 1.9999999999999998]",
+  "result": {
+   "ok": true,
+   "value": [
+    false,
+    true,
+    true,
+    true,
+    true,
+    false,
+    true
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return [1n == 1, 1n == '1', 1n == ' 1 ', 1n == '1.5', 16n == '0x10', 1n == '1n', 0n == '', 0n == '  ', 1n == true, 0n == false, 2n == true, 1n == null, 1n == undefined, 1n != 2, 1n != '1']",
+  "result": {
+   "ok": true,
+   "value": [
+    true,
+    true,
+    true,
+    false,
+    true,
+    false,
+    true,
+    true,
+    true,
+    true,
+    false,
+    false,
+    false,
+    true,
+    false
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return [-1n == '-1', -1n == '+1', 1n == '+1', -16n == '-0x10', 5n == '0b101', 5n == '0o5', 5n == '0B101', 1n == '1e0', 10n == '1_0']",
+  "result": {
+   "ok": true,
+   "value": [
+    true,
+    false,
+    true,
+    false,
+    true,
+    true,
+    true,
+    false,
+    false
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return [[1n] == 1n, [1n] == '1', ({ valueOf() { return 1n } }) == 1, ({ toString() { return '7' } }) == 7n, 1n == [1n], 1n == {}]",
+  "result": {
+   "ok": true,
+   "value": [
+    true,
+    true,
+    true,
+    true,
+    true,
+    false
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return [10n > '9', '10' > 9n, 'x' < 1n, 'x' > 1n, 1n < '2', '1.5' < 2n, '1.5' > 2n, 1n < '0x2', 3n > '0b10', '' < 1n, 1n > '', '' >= 0n]",
+  "result": {
+   "ok": true,
+   "value": [
+    true,
+    true,
+    false,
+    false,
+    true,
+    false,
+    false,
+    true,
+    true,
+    true,
+    true,
+    true
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return [1n < true, 0n < true, 1n > null, 0n >= null, 1n < undefined, 1n > undefined, 2n > false]",
+  "result": {
+   "ok": true,
+   "value": [
+    false,
+    true,
+    true,
+    true,
+    false,
+    false,
+    true
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return [1n < 2n, 2n < 1n, -1n < 0n, 2n <= 2n, 3n >= 4n, 10n ** 30n > 10n ** 29n]",
+  "result": {
+   "ok": true,
+   "value": [
+    true,
+    false,
+    true,
+    true,
+    false,
+    true
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "const long = '1' + '0'.repeat(2000); return [10n ** 1999n == long, 10n ** 2000n == long, 10n ** 2000n > long, 10n ** 1999n < long, long > 5n]",
+  "result": {
+   "ok": true,
+   "value": [
+    false,
+    true,
+    false,
+    true,
+    true
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "const huge = '9'.repeat(400000); return [1n < huge, 1n > huge, 1n == huge, -1n > '-' + huge, 1n == ' x'.repeat(600), 1n < ' x'.repeat(600), 1n < '0x' + 'f'.repeat(300000), 1n < '  0x' + '0'.repeat(2000) + '2  ']",
+  "result": {
+   "ok": true,
+   "value": [
+    true,
+    false,
+    false,
+    true,
+    false,
+    false,
+    true,
+    true
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "const t = ' 7 '.repeat(1) + ' '.repeat(2000); return [7n == t, 7n < t, 6n < t]",
+  "result": {
+   "ok": true,
+   "value": [
+    true,
+    false,
+    true
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "switch (2n) { case 2: return 'number'; case '2': return 'string'; case 2n: return 'bigint' } return 'none'",
+  "result": {
+   "ok": true,
+   "value": "bigint",
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return [[1n, 2n].indexOf(2n), [1n, 2n].includes(2n), [0n].includes(-0n), [1].includes(1n), [1n].indexOf(1), [NaN, 1n].lastIndexOf(1n)]",
+  "result": {
+   "ok": true,
+   "value": [
+    1,
+    true,
+    true,
+    false,
+    -1,
+    1
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "const m = new Map([[1n, 'a'], [1, 'b']]); const s = new Set([1n, 1n, 2n, 2]); return [m.get(1n), m.get(1), m.size, s.size, s.has(2n), m.has(10n ** 20n / 10n ** 19n * 0n + 1n)]",
+  "result": {
+   "ok": true,
+   "value": [
+    "a",
+    "b",
+    2,
+    3,
+    true,
+    true
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return [Object.is(10n ** 20n, 10n ** 20n), 10n ** 20n === 10n ** 20n, [10n ** 20n].includes(10n ** 20n)]",
+  "result": {
+   "ok": true,
+   "value": [
+    true,
+    true,
+    true
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return [BigInt(10), BigInt(-0), BigInt(1e21), BigInt(2 ** 53 + 2), BigInt(-(2 ** 60)), BigInt(Number.MAX_VALUE) > 0n, BigInt(true), BigInt(false), BigInt(10n)].map(String)",
+  "result": {
+   "ok": true,
+   "value": [
+    "10",
+    "0",
+    "1000000000000000000000",
+    "9007199254740994",
+    "-1152921504606846976",
+    "true",
+    "1",
+    "0",
+    "10"
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return [BigInt('123'), BigInt(' 0x1F '), BigInt(''), BigInt('  \\n '), BigInt('-12'), BigInt('+12'), BigInt('0b11'), BigInt('0o17'), BigInt('00012'), BigInt('-0')].map(String)",
+  "result": {
+   "ok": true,
+   "value": [
+    "123",
+    "31",
+    "0",
+    "0",
+    "-12",
+    "12",
+    "3",
+    "15",
+    "12",
+    "0"
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String(BigInt(1.5)) } catch (e) { return [e.name, e.message, e instanceof TypeError, e instanceof RangeError, e instanceof SyntaxError] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "RangeError",
+    "The number 1.5 cannot be converted to a BigInt because it is not an integer.",
+    false,
+    true,
+    false
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String(BigInt(-0.5)) } catch (e) { return [e.name, e.message, e instanceof TypeError, e instanceof RangeError, e instanceof SyntaxError] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "RangeError",
+    "The number -0.5 cannot be converted to a BigInt because it is not an integer.",
+    false,
+    true,
+    false
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String(BigInt(NaN)) } catch (e) { return [e.name, e.message, e instanceof TypeError, e instanceof RangeError, e instanceof SyntaxError] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "RangeError",
+    "The number NaN cannot be converted to a BigInt because it is not an integer.",
+    false,
+    true,
+    false
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String(BigInt(Infinity)) } catch (e) { return [e.name, e.message, e instanceof TypeError, e instanceof RangeError, e instanceof SyntaxError] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "RangeError",
+    "The number Infinity cannot be converted to a BigInt because it is not an integer.",
+    false,
+    true,
+    false
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String(BigInt(-Infinity)) } catch (e) { return [e.name, e.message, e instanceof TypeError, e instanceof RangeError, e instanceof SyntaxError] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "RangeError",
+    "The number -Infinity cannot be converted to a BigInt because it is not an integer.",
+    false,
+    true,
+    false
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String(BigInt(1e-7)) } catch (e) { return [e.name, e.message, e instanceof TypeError, e instanceof RangeError, e instanceof SyntaxError] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "RangeError",
+    "The number 1e-7 cannot be converted to a BigInt because it is not an integer.",
+    false,
+    true,
+    false
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String(BigInt('-0x1')) } catch (e) { return [e.name, e.message, e instanceof TypeError, e instanceof RangeError, e instanceof SyntaxError] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "SyntaxError",
+    "Cannot convert \"-0x1\" to a BigInt.",
+    false,
+    false,
+    true
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String(BigInt('1.5')) } catch (e) { return [e.name, e.message, e instanceof TypeError, e instanceof RangeError, e instanceof SyntaxError] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "SyntaxError",
+    "Cannot convert \"1.5\" to a BigInt.",
+    false,
+    false,
+    true
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String(BigInt('1n')) } catch (e) { return [e.name, e.message, e instanceof TypeError, e instanceof RangeError, e instanceof SyntaxError] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "SyntaxError",
+    "Cannot convert \"1n\" to a BigInt.",
+    false,
+    false,
+    true
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String(BigInt('1e3')) } catch (e) { return [e.name, e.message, e instanceof TypeError, e instanceof RangeError, e instanceof SyntaxError] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "SyntaxError",
+    "Cannot convert \"1e3\" to a BigInt.",
+    false,
+    false,
+    true
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String(BigInt('1_000')) } catch (e) { return [e.name, e.message, e instanceof TypeError, e instanceof RangeError, e instanceof SyntaxError] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "SyntaxError",
+    "Cannot convert \"1_000\" to a BigInt.",
+    false,
+    false,
+    true
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String(BigInt('x'.repeat(100))) } catch (e) { return [e.name, e.message, e instanceof TypeError, e instanceof RangeError, e instanceof SyntaxError] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "SyntaxError",
+    "Cannot convert \"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\" to a BigInt.",
+    false,
+    false,
+    true
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String(BigInt('\"quoted\"')) } catch (e) { return [e.name, e.message, e instanceof TypeError, e instanceof RangeError, e instanceof SyntaxError] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "SyntaxError",
+    "Cannot convert \"\\\"quoted\\\"\" to a BigInt.",
+    false,
+    false,
+    true
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String(BigInt(undefined)) } catch (e) { return [e.name, e.message, e instanceof TypeError, e instanceof RangeError, e instanceof SyntaxError] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "TypeError",
+    "Cannot convert undefined to a BigInt.",
+    true,
+    false,
+    false
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String(BigInt()) } catch (e) { return [e.name, e.message, e instanceof TypeError, e instanceof RangeError, e instanceof SyntaxError] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "TypeError",
+    "Cannot convert undefined to a BigInt.",
+    true,
+    false,
+    false
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String(BigInt(null)) } catch (e) { return [e.name, e.message, e instanceof TypeError, e instanceof RangeError, e instanceof SyntaxError] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "TypeError",
+    "Cannot convert null to a BigInt.",
+    true,
+    false,
+    false
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String(BigInt(Symbol.iterator)) } catch (e) { return [e.name, e.message, e instanceof TypeError, e instanceof RangeError, e instanceof SyntaxError] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "TypeError",
+    "Cannot convert a symbol to a BigInt.",
+    true,
+    false,
+    false
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String(BigInt({})) } catch (e) { return [e.name, e.message, e instanceof TypeError, e instanceof RangeError, e instanceof SyntaxError] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "SyntaxError",
+    "Cannot convert \"[object Object]\" to a BigInt.",
+    false,
+    false,
+    true
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String(BigInt([])) } catch (e) { return [e.name, e.message, e instanceof TypeError, e instanceof RangeError, e instanceof SyntaxError] }",
+  "result": {
+   "ok": true,
+   "value": "0",
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String(BigInt([7])) } catch (e) { return [e.name, e.message, e instanceof TypeError, e instanceof RangeError, e instanceof SyntaxError] }",
+  "result": {
+   "ok": true,
+   "value": "7",
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String(BigInt({ valueOf() { return 5 } })) } catch (e) { return [e.name, e.message, e instanceof TypeError, e instanceof RangeError, e instanceof SyntaxError] }",
+  "result": {
+   "ok": true,
+   "value": "5",
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String(BigInt({ valueOf() { return 5.5 } })) } catch (e) { return [e.name, e.message, e instanceof TypeError, e instanceof RangeError, e instanceof SyntaxError] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "RangeError",
+    "The number 5.5 cannot be converted to a BigInt because it is not an integer.",
+    false,
+    true,
+    false
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String(BigInt({ toString() { return '0x10' } })) } catch (e) { return [e.name, e.message, e instanceof TypeError, e instanceof RangeError, e instanceof SyntaxError] }",
+  "result": {
+   "ok": true,
+   "value": "16",
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String(BigInt('9'.repeat(400000))) } catch (e) { return [e.name, e.message, e instanceof TypeError, e instanceof RangeError, e instanceof SyntaxError] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "RangeError",
+    "Maximum BigInt size exceeded",
+    false,
+    true,
+    false
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String(BigInt('9'.repeat(315653)) > 0n) } catch (e) { return [e.name, e.message, e instanceof TypeError, e instanceof RangeError, e instanceof SyntaxError] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "RangeError",
+    "Maximum BigInt size exceeded",
+    false,
+    true,
+    false
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String(BigInt('9'.repeat(315654)) > 0n) } catch (e) { return [e.name, e.message, e instanceof TypeError, e instanceof RangeError, e instanceof SyntaxError] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "RangeError",
+    "Maximum BigInt size exceeded",
+    false,
+    true,
+    false
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String(BigInt('9'.repeat(315655)) > 0n) } catch (e) { return [e.name, e.message, e instanceof TypeError, e instanceof RangeError, e instanceof SyntaxError] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "RangeError",
+    "Maximum BigInt size exceeded",
+    false,
+    true,
+    false
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String(BigInt('0x1' + '0'.repeat(262144))) } catch (e) { return [e.name, e.message, e instanceof TypeError, e instanceof RangeError, e instanceof SyntaxError] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "RangeError",
+    "Maximum BigInt size exceeded",
+    false,
+    true,
+    false
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String(BigInt('0x' + 'f'.repeat(262144)) > 0n) } catch (e) { return [e.name, e.message, e instanceof TypeError, e instanceof RangeError, e instanceof SyntaxError] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "RangeError",
+    "Maximum BigInt size exceeded",
+    false,
+    true,
+    false
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String(BigInt('0b1' + '0'.repeat(1048576))) } catch (e) { return [e.name, e.message, e instanceof TypeError, e instanceof RangeError, e instanceof SyntaxError] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "RangeError",
+    "Maximum BigInt size exceeded",
+    false,
+    true,
+    false
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String(BigInt('0b1' + '0'.repeat(1048575)) > 0n) } catch (e) { return [e.name, e.message, e instanceof TypeError, e instanceof RangeError, e instanceof SyntaxError] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "RangeError",
+    "Maximum BigInt size exceeded",
+    false,
+    true,
+    false
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String(BigInt('0x' + '0'.repeat(1048580) + '1')) } catch (e) { return [e.name, e.message, e instanceof TypeError, e instanceof RangeError, e instanceof SyntaxError] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "RangeError",
+    "Maximum BigInt size exceeded",
+    false,
+    true,
+    false
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String(BigInt(' ' + '0'.repeat(400000) + '5 ')) } catch (e) { return [e.name, e.message, e instanceof TypeError, e instanceof RangeError, e instanceof SyntaxError] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "RangeError",
+    "Maximum BigInt size exceeded",
+    false,
+    true,
+    false
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return new BigInt(1)",
+  "result": {
+   "ok": false,
+   "error": {
+    "kind": "ExecutionFailure",
+    "message": "TypeError: new BigInt(...) is not supported; call BigInt(...) without new instead.\n    at <program>:1:8",
+    "location": {
+     "line": 1,
+     "column": 8
+    }
+   },
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return [BigInt.length, BigInt.name, BigInt.asIntN.length, BigInt.asUintN.length, BigInt.prototype.toString.length, BigInt.prototype.toLocaleString.length, BigInt.prototype.valueOf.length, BigInt.prototype.constructor === BigInt, (5n).constructor === BigInt, 5n instanceof BigInt]",
+  "result": {
+   "ok": true,
+   "value": [
+    1,
+    "BigInt",
+    2,
+    2,
+    0,
+    0,
+    0,
+    true,
+    true,
+    false
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return [Object.getOwnPropertyNames(BigInt).sort(), Object.getOwnPropertyNames(BigInt.prototype).sort(), Object.getOwnPropertySymbols(BigInt.prototype).map(String)]",
+  "result": {
+   "ok": true,
+   "value": [
+    [
+     "asIntN",
+     "asUintN",
+     "length",
+     "name",
+     "prototype"
+    ],
+    [
+     "constructor",
+     "toLocaleString",
+     "toString",
+     "valueOf"
+    ],
+    []
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return [String(BigInt), Object.prototype.toString.call(BigInt), Object.prototype.toString.call(BigInt.prototype), Object.getPrototypeOf(BigInt.prototype) === Object.prototype, Object.getPrototypeOf(BigInt) === Function.prototype]",
+  "result": {
+   "ok": true,
+   "value": [
+    "[object Function]",
+    "[object Function]",
+    "[object Object]",
+    true,
+    true
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return [Object.prototype.toString.call(1n), Object.prototype.toString.call(0n), String(Object.prototype.toString.call(-(2n ** 70n)))]",
+  "result": {
+   "ok": true,
+   "value": [
+    "[object BigInt]",
+    "[object BigInt]",
+    "[object BigInt]"
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return [Object.getPrototypeOf(1n) === BigInt.prototype, Object.keys(1n), Object.entries(5n), Object.assign({}, 1n), { ...1n }, Object.getOwnPropertyNames(1n)]",
+  "result": {
+   "ok": true,
+   "value": [
+    true,
+    [],
+    [],
+    {},
+    {},
+    []
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "const out = []; for (const k in 5n) out.push(k); return out",
+  "result": {
+   "ok": true,
+   "value": [],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return [...1n]",
+  "result": {
+   "ok": false,
+   "error": {
+    "kind": "ExecutionFailure",
+    "message": "TypeError: Spread requires a synchronous iterable.\n    at <program>:1:9",
+    "location": {
+     "line": 1,
+     "column": 9
+    }
+   },
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "for (const x of 1n) {} return 1",
+  "result": {
+   "ok": false,
+   "error": {
+    "kind": "InvalidDataValue",
+    "message": "TypeError: for...of requires an iterable value, received a bigint.\n    at <program>:1:1",
+    "location": {
+     "line": 1,
+     "column": 1
+    }
+   },
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return Array.from(1n)",
+  "result": {
+   "ok": false,
+   "error": {
+    "kind": "InvalidDataValue",
+    "message": "TypeError: Array.from expects an iterable or array-like value, received a bigint.\n    at <program>:1:8",
+    "location": {
+     "line": 1,
+     "column": 8
+    }
+   },
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return [typeof Object(1n), Object(1n) === 1n]",
+  "result": {
+   "ok": false,
+   "error": {
+    "kind": "ExecutionFailure",
+    "message": "TypeError: Object(bigint) wrapper objects are not supported; use the primitive value directly.\n    at <program>:1:16",
+    "location": {
+     "line": 1,
+     "column": 16
+    }
+   },
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return [5n.foo, 5n.toString === BigInt.prototype.toString, 'toString' in BigInt.prototype, 5n.hasOwnProperty('x'), (5n).propertyIsEnumerable('x')]",
+  "result": {
+   "ok": true,
+   "value": [
+    null,
+    true,
+    true,
+    false,
+    false
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "5n.foo = 1; return 1",
+  "result": {
+   "ok": false,
+   "error": {
+    "kind": "ExecutionFailure",
+    "message": "TypeError: Cannot create property 'foo' on bigint '5'.\n    at <program>:1:1",
+    "location": {
+     "line": 1,
+     "column": 1
+    }
+   },
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "const n = 5n; n.foo = 1; return 1",
+  "result": {
+   "ok": false,
+   "error": {
+    "kind": "ExecutionFailure",
+    "message": "TypeError: Cannot create property 'foo' on bigint '5'.\n    at <program>:1:15",
+    "location": {
+     "line": 1,
+     "column": 15
+    }
+   },
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "BigInt.prototype.double = function () { return this * 2n }; return [String(5n.double()), typeof (5n).double]",
+  "result": {
+   "ok": true,
+   "value": [
+    "10",
+    "function"
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "BigInt.prototype.self = function () { return typeof this }; return 5n.self()",
+  "result": {
+   "ok": true,
+   "value": "bigint",
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "Object.defineProperty(BigInt.prototype, 'hex', { get() { return this.toString(16) } }); return 255n.hex",
+  "result": {
+   "ok": true,
+   "value": "ff",
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return [BigInt.asIntN(8, 255n), BigInt.asIntN(8, 127n), BigInt.asIntN(8, 128n), BigInt.asUintN(8, -1n), BigInt.asUintN(8, 256n), BigInt.asIntN(64, 2n ** 63n), BigInt.asUintN(64, -1n), BigInt.asUintN(0, 5n), BigInt.asIntN(0, 5n), BigInt.asIntN(1, 1n), BigInt.asIntN(1, -1n), BigInt.asUintN(1, -1n)].map(String)",
+  "result": {
+   "ok": true,
+   "value": [
+    "-1",
+    "127",
+    "-128",
+    "255",
+    "0",
+    "-9223372036854775808",
+    "18446744073709551615",
+    "0",
+    "0",
+    "-1",
+    "-1",
+    "1"
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return [BigInt.asIntN('8', 255n), BigInt.asIntN(8.9, 255n), BigInt.asIntN(undefined, 5n), BigInt.asIntN(null, 5n), BigInt.asIntN(8, '255'), BigInt.asIntN(8, true), BigInt.asUintN(200, -1n), BigInt.asIntN(200, 2n ** 199n), BigInt.asIntN(NaN, 3n), BigInt.asUintN(2 ** 20 + 1, 5n)].map(String)",
+  "result": {
+   "ok": true,
+   "value": [
+    "-1",
+    "-1",
+    "0",
+    "0",
+    "-1",
+    "1",
+    "1606938044258990275541962092341162602522202993782792835301375",
+    "-803469022129495137770981046170581301261101496891396417650688",
+    "0",
+    "5"
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String(BigInt.asIntN(-1, 1n)) } catch (e) { return [e.name, e.message, e instanceof TypeError, e instanceof RangeError, e instanceof SyntaxError] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "RangeError",
+    "Invalid value: not (convertible to) a safe integer.",
+    false,
+    true,
+    false
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String(BigInt.asIntN(2 ** 53, 5n)) } catch (e) { return [e.name, e.message, e instanceof TypeError, e instanceof RangeError, e instanceof SyntaxError] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "RangeError",
+    "Invalid value: not (convertible to) a safe integer.",
+    false,
+    true,
+    false
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String(BigInt.asIntN(Infinity, 5n)) } catch (e) { return [e.name, e.message, e instanceof TypeError, e instanceof RangeError, e instanceof SyntaxError] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "RangeError",
+    "Invalid value: not (convertible to) a safe integer.",
+    false,
+    true,
+    false
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String(BigInt.asIntN(8, 1)) } catch (e) { return [e.name, e.message, e instanceof TypeError, e instanceof RangeError, e instanceof SyntaxError] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "TypeError",
+    "Cannot convert a number to a BigInt.",
+    true,
+    false,
+    false
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String(BigInt.asIntN(8, 1.5)) } catch (e) { return [e.name, e.message, e instanceof TypeError, e instanceof RangeError, e instanceof SyntaxError] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "TypeError",
+    "Cannot convert a number to a BigInt.",
+    true,
+    false,
+    false
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String(BigInt.asIntN(8)) } catch (e) { return [e.name, e.message, e instanceof TypeError, e instanceof RangeError, e instanceof SyntaxError] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "TypeError",
+    "Cannot convert undefined to a BigInt.",
+    true,
+    false,
+    false
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String(BigInt.asIntN(8, null)) } catch (e) { return [e.name, e.message, e instanceof TypeError, e instanceof RangeError, e instanceof SyntaxError] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "TypeError",
+    "Cannot convert null to a BigInt.",
+    true,
+    false,
+    false
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String(BigInt.asIntN(8, '1.5')) } catch (e) { return [e.name, e.message, e instanceof TypeError, e instanceof RangeError, e instanceof SyntaxError] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "SyntaxError",
+    "Cannot convert \"1.5\" to a BigInt.",
+    false,
+    false,
+    true
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String(BigInt.asIntN(8, Symbol.iterator)) } catch (e) { return [e.name, e.message, e instanceof TypeError, e instanceof RangeError, e instanceof SyntaxError] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "TypeError",
+    "Cannot convert a symbol to a BigInt.",
+    true,
+    false,
+    false
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String(BigInt.asIntN(1n, 1n)) } catch (e) { return [e.name, e.message, e instanceof TypeError, e instanceof RangeError, e instanceof SyntaxError] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "TypeError",
+    "Cannot convert a BigInt value to a number.",
+    true,
+    false,
+    false
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String(BigInt.asIntN(8, { valueOf() { return 300n } })) } catch (e) { return [e.name, e.message, e instanceof TypeError, e instanceof RangeError, e instanceof SyntaxError] }",
+  "result": {
+   "ok": true,
+   "value": "44",
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String(BigInt.asIntN(2 ** 20 + 1, -5n)) } catch (e) { return [e.name, e.message, e instanceof TypeError, e instanceof RangeError, e instanceof SyntaxError] }",
+  "result": {
+   "ok": true,
+   "value": "-5",
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String(BigInt.asUintN(2 ** 20 + 1, -5n)) } catch (e) { return [e.name, e.message, e instanceof TypeError, e instanceof RangeError, e instanceof SyntaxError] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "RangeError",
+    "Maximum BigInt size exceeded",
+    false,
+    true,
+    false
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String(BigInt.asUintN(2 ** 53 - 1, -5n)) } catch (e) { return [e.name, e.message, e instanceof TypeError, e instanceof RangeError, e instanceof SyntaxError] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "RangeError",
+    "Maximum BigInt size exceeded",
+    false,
+    true,
+    false
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String(BigInt.asUintN(2 ** 53 - 1, 5n)) } catch (e) { return [e.name, e.message, e instanceof TypeError, e instanceof RangeError, e instanceof SyntaxError] }",
+  "result": {
+   "ok": true,
+   "value": "5",
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String(BigInt.asUintN(2 ** 20, -1n) > 0n) } catch (e) { return [e.name, e.message, e instanceof TypeError, e instanceof RangeError, e instanceof SyntaxError] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "RangeError",
+    "Maximum BigInt size exceeded",
+    false,
+    true,
+    false
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String(BigInt.asUintN(2 ** 20, -1n) === (1n << 1048576n) - 1n) } catch (e) { return [e.name, e.message, e instanceof TypeError, e instanceof RangeError, e instanceof SyntaxError] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "RangeError",
+    "Maximum BigInt size exceeded",
+    false,
+    true,
+    false
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String(BigInt.asIntN(2 ** 20, -(1n << 1048575n)) === -(1n << 1048575n)) } catch (e) { return [e.name, e.message, e instanceof TypeError, e instanceof RangeError, e instanceof SyntaxError] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "RangeError",
+    "Maximum BigInt size exceeded",
+    false,
+    true,
+    false
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String(BigInt.asIntN(2 ** 20, (1n << 1048575n) - 1n) > 0n) } catch (e) { return [e.name, e.message, e instanceof TypeError, e instanceof RangeError, e instanceof SyntaxError] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "RangeError",
+    "Maximum BigInt size exceeded",
+    false,
+    true,
+    false
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return [255n.toString(16), 255n.toString(2), (-255n).toString(36), 10n.toString(undefined), 10n.toString('16'), 10n.toString(16.9), 0n.toString(2), (2n ** 100n).toString(36), 35n.toString(36), 10n.toString(10)]",
+  "result": {
+   "ok": true,
+   "value": [
+    "ff",
+    "11111111",
+    "-73",
+    "10",
+    "a",
+    "a",
+    "0",
+    "3ewfdnca0n6ld1ggvfgg",
+    "z",
+    "10"
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String(10n.toString(1)) } catch (e) { return [e.name, e.message, e instanceof TypeError, e instanceof RangeError, e instanceof SyntaxError] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "RangeError",
+    "toString() radix must be between 2 and 36.",
+    false,
+    true,
+    false
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String(10n.toString(37)) } catch (e) { return [e.name, e.message, e instanceof TypeError, e instanceof RangeError, e instanceof SyntaxError] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "RangeError",
+    "toString() radix must be between 2 and 36.",
+    false,
+    true,
+    false
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String(10n.toString(NaN)) } catch (e) { return [e.name, e.message, e instanceof TypeError, e instanceof RangeError, e instanceof SyntaxError] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "RangeError",
+    "toString() radix must be between 2 and 36.",
+    false,
+    true,
+    false
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String(10n.toString(1n)) } catch (e) { return [e.name, e.message, e instanceof TypeError, e instanceof RangeError, e instanceof SyntaxError] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "TypeError",
+    "Cannot convert a BigInt value to a number.",
+    true,
+    false,
+    false
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String(10n.toString(null)) } catch (e) { return [e.name, e.message, e instanceof TypeError, e instanceof RangeError, e instanceof SyntaxError] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "RangeError",
+    "toString() radix must be between 2 and 36.",
+    false,
+    true,
+    false
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String(10n.toString({ valueOf() { return 8 } })) } catch (e) { return [e.name, e.message, e instanceof TypeError, e instanceof RangeError, e instanceof SyntaxError] }",
+  "result": {
+   "ok": true,
+   "value": "12",
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String(BigInt.prototype.toString.call(1)) } catch (e) { return [e.name, e.message, e instanceof TypeError, e instanceof RangeError, e instanceof SyntaxError] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "TypeError",
+    "BigInt.prototype.toString requires that 'this' be a BigInt.",
+    true,
+    false,
+    false
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String(BigInt.prototype.toString.call('1')) } catch (e) { return [e.name, e.message, e instanceof TypeError, e instanceof RangeError, e instanceof SyntaxError] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "TypeError",
+    "BigInt.prototype.toString requires that 'this' be a BigInt.",
+    true,
+    false,
+    false
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String(BigInt.prototype.toString.call({})) } catch (e) { return [e.name, e.message, e instanceof TypeError, e instanceof RangeError, e instanceof SyntaxError] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "TypeError",
+    "BigInt.prototype.toString requires that 'this' be a BigInt.",
+    true,
+    false,
+    false
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String(BigInt.prototype.toString.call(Object(1n))) } catch (e) { return [e.name, e.message, e instanceof TypeError, e instanceof RangeError, e instanceof SyntaxError] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "TypeError",
+    "Object(bigint) wrapper objects are not supported; use the primitive value directly.",
+    true,
+    false,
+    false
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String(BigInt.prototype.valueOf.call(1)) } catch (e) { return [e.name, e.message, e instanceof TypeError, e instanceof RangeError, e instanceof SyntaxError] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "TypeError",
+    "BigInt.prototype.valueOf requires that 'this' be a BigInt.",
+    true,
+    false,
+    false
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String(BigInt.prototype.valueOf.call(undefined)) } catch (e) { return [e.name, e.message, e instanceof TypeError, e instanceof RangeError, e instanceof SyntaxError] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "TypeError",
+    "BigInt.prototype.valueOf requires that 'this' be a BigInt.",
+    true,
+    false,
+    false
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String(BigInt.prototype.toLocaleString.call(1)) } catch (e) { return [e.name, e.message, e instanceof TypeError, e instanceof RangeError, e instanceof SyntaxError] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "TypeError",
+    "BigInt.prototype.toLocaleString requires that 'this' be a BigInt.",
+    true,
+    false,
+    false
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return [typeof 5n.valueOf(), 5n.valueOf() === 5n, String(5n.valueOf())]",
+  "result": {
+   "ok": true,
+   "value": [
+    "bigint",
+    true,
+    "5"
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return [1234567n.toLocaleString(), (-1234567890123456789n).toLocaleString(), 0n.toLocaleString(), 999n.toLocaleString(), 1000n.toLocaleString(), (2n ** 80n).toLocaleString()]",
+  "result": {
+   "ok": true,
+   "value": [
+    "1,234,567",
+    "-1,234,567,890,123,456,789",
+    "0",
+    "999",
+    "1,000",
+    "1,208,925,819,614,629,174,706,176"
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return [[1n, 1234n].toLocaleString(), [1n, 2n].join(), [1n, 2n].join('-'), String([1n, -2n]), [1n, 2n].toString()]",
+  "result": {
+   "ok": true,
+   "value": [
+    "1,1,234",
+    "1,2",
+    "1-2",
+    "1,-2",
+    "1,2"
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return [Number(10n), Number(-5n), Number(0n), Number(2n ** 64n), Number(9007199254740993n), Number(9007199254740995n), Number(2n ** 1024n), Number(-(2n ** 1024n)), Number(2n ** 1023n * 2n - 2n ** 970n), Number(2n ** 1023n * 2n - 2n ** 971n)]",
+  "result": {
+   "ok": true,
+   "value": [
+    10,
+    -5,
+    0,
+    18446744073709552000,
+    9007199254740992,
+    9007199254740996,
+    null,
+    null,
+    null,
+    1.7976931348623157e+308
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return [Number(18014398509481987n), Number(18014398509481985n), Number(-18014398509481987n), Number(2n ** 80n + 1n), Number((2n ** 53n + 1n) * 2n ** 100n + 1n)]",
+  "result": {
+   "ok": true,
+   "value": [
+    18014398509481988,
+    18014398509481984,
+    -18014398509481988,
+    1.2089258196146292e+24,
+    1.1417981541647682e+46
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return [Number({ valueOf() { return 7n } }), Number([3n]), parseInt(10n), parseFloat(10n), parseInt(255n, 16), Number.parseFloat(-3n), String(10n), Boolean(0n), Boolean(5n)]",
+  "result": {
+   "ok": true,
+   "value": [
+    7,
+    3,
+    10,
+    10,
+    597,
+    -3,
+    "10",
+    false,
+    true
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String(isNaN(1n)) } catch (e) { return [e.name, e.message, e instanceof TypeError, e instanceof RangeError, e instanceof SyntaxError] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "TypeError",
+    "Cannot convert a BigInt value to a number.",
+    true,
+    false,
+    false
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String(isFinite(1n)) } catch (e) { return [e.name, e.message, e instanceof TypeError, e instanceof RangeError, e instanceof SyntaxError] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "TypeError",
+    "Cannot convert a BigInt value to a number.",
+    true,
+    false,
+    false
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return [Number.isNaN(1n), Number.isFinite(1n), Number.isInteger(1n), Number.isSafeInteger(1n)]",
+  "result": {
+   "ok": true,
+   "value": [
+    false,
+    false,
+    false,
+    false
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String(Math.abs(-1n)) } catch (e) { return [e.name, e.message, e instanceof TypeError, e instanceof RangeError, e instanceof SyntaxError] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "TypeError",
+    "Cannot convert a BigInt value to a number.",
+    true,
+    false,
+    false
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String(Math.max(1n, 2n)) } catch (e) { return [e.name, e.message, e instanceof TypeError, e instanceof RangeError, e instanceof SyntaxError] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "TypeError",
+    "Cannot convert a BigInt value to a number.",
+    true,
+    false,
+    false
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String(Math.floor(1n)) } catch (e) { return [e.name, e.message, e instanceof TypeError, e instanceof RangeError, e instanceof SyntaxError] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "TypeError",
+    "Cannot convert a BigInt value to a number.",
+    true,
+    false,
+    false
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String(Math.sign(-1n)) } catch (e) { return [e.name, e.message, e instanceof TypeError, e instanceof RangeError, e instanceof SyntaxError] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "TypeError",
+    "Cannot convert a BigInt value to a number.",
+    true,
+    false,
+    false
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String([1, 2, 3].slice(1n)) } catch (e) { return [e.name, e.message, e instanceof TypeError, e instanceof RangeError, e instanceof SyntaxError] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "TypeError",
+    "Cannot convert a BigInt value to a number.",
+    true,
+    false,
+    false
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String([1, 2, 3].at(1n)) } catch (e) { return [e.name, e.message, e instanceof TypeError, e instanceof RangeError, e instanceof SyntaxError] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "TypeError",
+    "Cannot convert a BigInt value to a number.",
+    true,
+    false,
+    false
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String('abc'.charAt(1n)) } catch (e) { return [e.name, e.message, e instanceof TypeError, e instanceof RangeError, e instanceof SyntaxError] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "TypeError",
+    "Cannot convert a BigInt value to a number.",
+    true,
+    false,
+    false
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String('abc'.repeat(2n)) } catch (e) { return [e.name, e.message, e instanceof TypeError, e instanceof RangeError, e instanceof SyntaxError] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "TypeError",
+    "Cannot convert a BigInt value to a number.",
+    true,
+    false,
+    false
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String('abc'.padStart(5n)) } catch (e) { return [e.name, e.message, e instanceof TypeError, e instanceof RangeError, e instanceof SyntaxError] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "TypeError",
+    "Cannot convert a BigInt value to a number.",
+    true,
+    false,
+    false
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String('abc'.slice(1n)) } catch (e) { return [e.name, e.message, e instanceof TypeError, e instanceof RangeError, e instanceof SyntaxError] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "TypeError",
+    "Cannot convert a BigInt value to a number.",
+    true,
+    false,
+    false
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String(new Array(2n).length) } catch (e) { return [e.name, e.message, e instanceof TypeError, e instanceof RangeError, e instanceof SyntaxError] }",
+  "result": {
+   "ok": true,
+   "value": "1",
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String(Array(2n).length) } catch (e) { return [e.name, e.message, e instanceof TypeError, e instanceof RangeError, e instanceof SyntaxError] }",
+  "result": {
+   "ok": true,
+   "value": "1",
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String(new Date(1n)) } catch (e) { return [e.name, e.message, e instanceof TypeError, e instanceof RangeError, e instanceof SyntaxError] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "TypeError",
+    "Cannot convert a BigInt value to a number.",
+    true,
+    false,
+    false
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String(new Date(2020, 1n)) } catch (e) { return [e.name, e.message, e instanceof TypeError, e instanceof RangeError, e instanceof SyntaxError] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "TypeError",
+    "Cannot convert a BigInt value to a number.",
+    true,
+    false,
+    false
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String(new Uint8Array(2n)) } catch (e) { return [e.name, e.message, e instanceof TypeError, e instanceof RangeError, e instanceof SyntaxError] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "TypeError",
+    "Cannot convert a BigInt value to a number.",
+    true,
+    false,
+    false
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String(Uint8Array.from([1n])) } catch (e) { return [e.name, e.message, e instanceof TypeError, e instanceof RangeError, e instanceof SyntaxError] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "TypeError",
+    "Cannot convert a BigInt value to a number.",
+    true,
+    false,
+    false
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "const u = new Uint8Array(2); try { u[0] = 1n } catch (e) { return String(e) } return [...u]",
+  "result": {
+   "ok": true,
+   "value": "TypeError: Cannot convert a BigInt value to a number.",
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String((1.5).toFixed(1n)) } catch (e) { return [e.name, e.message, e instanceof TypeError, e instanceof RangeError, e instanceof SyntaxError] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "TypeError",
+    "Cannot convert a BigInt value to a number.",
+    true,
+    false,
+    false
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String(Number.prototype.toFixed.call(1n)) } catch (e) { return [e.name, e.message, e instanceof TypeError, e instanceof RangeError, e instanceof SyntaxError] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "TypeError",
+    "Number.prototype.toFixed requires that 'this' be a Number.",
+    true,
+    false,
+    false
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String(Number.prototype.toString.call(1n)) } catch (e) { return [e.name, e.message, e instanceof TypeError, e instanceof RangeError, e instanceof SyntaxError] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "TypeError",
+    "Number.prototype.toString requires that 'this' be a Number.",
+    true,
+    false,
+    false
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String(new Date(0).setFullYear(2000n)) } catch (e) { return [e.name, e.message, e instanceof TypeError, e instanceof RangeError, e instanceof SyntaxError] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "TypeError",
+    "Cannot convert a BigInt value to a number.",
+    true,
+    false,
+    false
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String([1, 2].fill(0, 1n)) } catch (e) { return [e.name, e.message, e instanceof TypeError, e instanceof RangeError, e instanceof SyntaxError] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "TypeError",
+    "Cannot convert a BigInt value to a number.",
+    true,
+    false,
+    false
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String('abc'.codePointAt(0n)) } catch (e) { return [e.name, e.message, e instanceof TypeError, e instanceof RangeError, e instanceof SyntaxError] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "TypeError",
+    "Cannot convert a BigInt value to a number.",
+    true,
+    false,
+    false
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String(String.fromCharCode(65n)) } catch (e) { return [e.name, e.message, e instanceof TypeError, e instanceof RangeError, e instanceof SyntaxError] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "TypeError",
+    "Cannot convert a BigInt value to a number.",
+    true,
+    false,
+    false
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String([3n, 1n, 2n].sort((a, b) => a - b)) } catch (e) { return [e.name, e.message, e instanceof TypeError, e instanceof RangeError, e instanceof SyntaxError] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "TypeError",
+    "Cannot convert a BigInt value to a number.",
+    true,
+    false,
+    false
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return [10n, 9n, 1n, 2n, -1n].sort().map(String)",
+  "result": {
+   "ok": true,
+   "value": [
+    "-1",
+    "1",
+    "2",
+    "9",
+    "10"
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return [10n, 9n, 1n, 2n, -1n].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0)).map(String)",
+  "result": {
+   "ok": true,
+   "value": [
+    "-1",
+    "1",
+    "2",
+    "9",
+    "10"
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return [3, 1n, 2, 0n].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0)).map(String)",
+  "result": {
+   "ok": true,
+   "value": [
+    "0",
+    "1",
+    "2",
+    "3"
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String(Math.min(...[1n])) } catch (e) { return [e.name, e.message, e instanceof TypeError, e instanceof RangeError, e instanceof SyntaxError] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "TypeError",
+    "Cannot convert a BigInt value to a number.",
+    true,
+    false,
+    false
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String(new Date().setTime(5n)) } catch (e) { return [e.name, e.message, e instanceof TypeError, e instanceof RangeError, e instanceof SyntaxError] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "TypeError",
+    "Cannot convert a BigInt value to a number.",
+    true,
+    false,
+    false
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String(JSON.stringify([1, 2], null, 2n)) } catch (e) { return [e.name, e.message, e instanceof TypeError, e instanceof RangeError, e instanceof SyntaxError] }",
+  "result": {
+   "ok": true,
+   "value": "[1,2]",
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String('a,b'.split(',', 1n)) } catch (e) { return [e.name, e.message, e instanceof TypeError, e instanceof RangeError, e instanceof SyntaxError] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "TypeError",
+    "Cannot convert a BigInt value to a number.",
+    true,
+    false,
+    false
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String(new Set([1]).has(1n)) } catch (e) { return [e.name, e.message, e instanceof TypeError, e instanceof RangeError, e instanceof SyntaxError] }",
+  "result": {
+   "ok": true,
+   "value": "false",
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return JSON.stringify(1n)",
+  "result": {
+   "ok": false,
+   "error": {
+    "kind": "ExecutionFailure",
+    "message": "TypeError: Do not know how to serialize a BigInt; convert it first, e.g. `String(n)`.\n    at <program>:1:8",
+    "location": {
+     "line": 1,
+     "column": 8
+    }
+   },
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String(JSON.stringify(1n)) } catch (e) { return [e.name, e.message, e instanceof TypeError, e instanceof RangeError, e instanceof SyntaxError] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "TypeError",
+    "Do not know how to serialize a BigInt; convert it first, e.g. `String(n)`.",
+    true,
+    false,
+    false
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String(JSON.stringify({ a: 1n })) } catch (e) { return [e.name, e.message, e instanceof TypeError, e instanceof RangeError, e instanceof SyntaxError] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "TypeError",
+    "Do not know how to serialize a BigInt; convert it first, e.g. `String(n)`.",
+    true,
+    false,
+    false
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String(JSON.stringify([1, [2n]])) } catch (e) { return [e.name, e.message, e instanceof TypeError, e instanceof RangeError, e instanceof SyntaxError] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "TypeError",
+    "Do not know how to serialize a BigInt; convert it first, e.g. `String(n)`.",
+    true,
+    false,
+    false
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String(JSON.stringify(new Map([[1n, 1]]))) } catch (e) { return [e.name, e.message, e instanceof TypeError, e instanceof RangeError, e instanceof SyntaxError] }",
+  "result": {
+   "ok": true,
+   "value": "{}",
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String(JSON.stringify({ a: 1n }, ['b'])) } catch (e) { return [e.name, e.message, e instanceof TypeError, e instanceof RangeError, e instanceof SyntaxError] }",
+  "result": {
+   "ok": true,
+   "value": "{}",
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String(JSON.stringify({ a: 1n }, (k, v) => (typeof v === 'bigint' ? String(v) + 'n' : v))) } catch (e) { return [e.name, e.message, e instanceof TypeError, e instanceof RangeError, e instanceof SyntaxError] }",
+  "result": {
+   "ok": true,
+   "value": "{\"a\":\"1n\"}",
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String(JSON.stringify({ a: { toJSON() { return 5n } } })) } catch (e) { return [e.name, e.message, e instanceof TypeError, e instanceof RangeError, e instanceof SyntaxError] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "TypeError",
+    "Do not know how to serialize a BigInt; convert it first, e.g. `String(n)`.",
+    true,
+    false,
+    false
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String(JSON.stringify({ a: { toJSON() { return 5n } } }, (k, v) => (typeof v === 'bigint' ? 'B' : v))) } catch (e) { return [e.name, e.message, e instanceof TypeError, e instanceof RangeError, e instanceof SyntaxError] }",
+  "result": {
+   "ok": true,
+   "value": "{\"a\":\"B\"}",
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "BigInt.prototype.toJSON = function () { return String(this) }; return [JSON.stringify(1n), JSON.stringify({ a: 1n, b: [2n, -3n] }), JSON.stringify(10n ** 30n)]",
+  "result": {
+   "ok": true,
+   "value": [
+    "\"1\"",
+    "{\"a\":\"1\",\"b\":[\"2\",\"-3\"]}",
+    "\"1000000000000000000000000000000\""
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "BigInt.prototype.toJSON = function () { return this.toString() + 'n' }; return { a: 1n, b: [2n] }",
+  "result": {
+   "ok": true,
+   "value": {
+    "a": "1n",
+    "b": [
+     "2n"
+    ]
+   },
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "BigInt.prototype.toJSON = function () { return String(this) }; return 5n",
+  "result": {
+   "ok": true,
+   "value": "5",
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "BigInt.prototype.toJSON = function () { return Number(this) }; return [1n, 2n]",
+  "result": {
+   "ok": true,
+   "value": [
+    1,
+    2
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "BigInt.prototype.toJSON = function () { return this }; return JSON.stringify(1n)",
+  "result": {
+   "ok": false,
+   "error": {
+    "kind": "ExecutionFailure",
+    "message": "TypeError: Do not know how to serialize a BigInt; convert it first, e.g. `String(n)`.\n    at <program>:1:63",
+    "location": {
+     "line": 1,
+     "column": 63
+    }
+   },
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "BigInt.prototype.toJSON = function () { return this }; return 1n",
+  "result": {
+   "ok": false,
+   "error": {
+    "kind": "InvalidDataValue",
+    "message": "TypeError: A BigInt cannot cross to the host; pass text instead, e.g. `String(n)`."
+   },
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "BigInt.prototype.toJSON = 5; return JSON.stringify({ a: 1n })",
+  "result": {
+   "ok": false,
+   "error": {
+    "kind": "ExecutionFailure",
+    "message": "TypeError: Do not know how to serialize a BigInt; convert it first, e.g. `String(n)`.\n    at <program>:1:37",
+    "location": {
+     "line": 1,
+     "column": 37
+    }
+   },
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "BigInt.prototype.toJSON = 5; return { a: 1n }",
+  "result": {
+   "ok": false,
+   "error": {
+    "kind": "InvalidDataValue",
+    "message": "TypeError: A BigInt cannot cross to the host; pass text instead, e.g. `String(n)`."
+   },
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "BigInt.prototype.toJSON = undefined; return JSON.stringify({ a: 1n })",
+  "result": {
+   "ok": false,
+   "error": {
+    "kind": "ExecutionFailure",
+    "message": "TypeError: Do not know how to serialize a BigInt; convert it first, e.g. `String(n)`.\n    at <program>:1:45",
+    "location": {
+     "line": 1,
+     "column": 45
+    }
+   },
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "BigInt.prototype.toJSON = function (key) { return 'k:' + key }; return JSON.stringify({ a: 1n, b: [2n] })",
+  "result": {
+   "ok": true,
+   "value": "{\"a\":\"k:a\",\"b\":[\"k:0\"]}",
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "BigInt.prototype.toJSON = function () { return String(this) }; return await tools.echo({ a: 1n })",
+  "result": {
+   "ok": false,
+   "error": {
+    "kind": "ExecutionFailure",
+    "message": "TypeError: Argument 1 to tools.echo contains a bigint, which cannot be passed to the host.\n    at <program>:1:77",
+    "location": {
+     "line": 1,
+     "column": 77
+    }
+   },
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "BigInt.prototype.toJSON = function () { return String(this) }; return echo({ a: 1n })",
+  "result": {
+   "ok": false,
+   "error": {
+    "kind": "ExecutionFailure",
+    "message": "TypeError: Argument 1 to echo contains a bigint, which cannot be passed to the host.\n    at <program>:1:71",
+    "location": {
+     "line": 1,
+     "column": 71
+    }
+   },
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "Object.defineProperty(BigInt.prototype, 'toJSON', { get() { return () => 'got' } }); return JSON.stringify([1n])",
+  "result": {
+   "ok": true,
+   "value": "[\"got\"]",
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return JSON.parse('12345678901234567890')",
+  "result": {
+   "ok": true,
+   "value": 12345678901234567000,
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return JSON.parse('[1]', (k, v) => (typeof v === 'number' ? typeof BigInt(v) : v))",
+  "result": {
+   "ok": true,
+   "value": [
+    "bigint"
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return [1n].map(String)",
+  "result": {
+   "ok": true,
+   "value": [
+    "1"
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return { a: 1n }",
+  "result": {
+   "ok": false,
+   "error": {
+    "kind": "InvalidDataValue",
+    "message": "TypeError: A BigInt cannot cross to the host; pass text instead, e.g. `String(n)`."
+   },
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return [[[1n]]]",
+  "result": {
+   "ok": false,
+   "error": {
+    "kind": "InvalidDataValue",
+    "message": "TypeError: A BigInt cannot cross to the host; pass text instead, e.g. `String(n)`."
+   },
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return new Map([[1, 2n]])",
+  "result": {
+   "ok": true,
+   "value": {},
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return new Set([1n])",
+  "result": {
+   "ok": false,
+   "error": {
+    "kind": "InvalidDataValue",
+    "message": "TypeError: A BigInt cannot cross to the host; pass text instead, e.g. `String(n)`."
+   },
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "const e = new Error('x'); e.n = 1n; return e",
+  "result": {
+   "ok": false,
+   "error": {
+    "kind": "InvalidDataValue",
+    "message": "TypeError: A BigInt cannot cross to the host; pass text instead, e.g. `String(n)`."
+   },
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return await tools.echo(1n)",
+  "result": {
+   "ok": false,
+   "error": {
+    "kind": "ExecutionFailure",
+    "message": "TypeError: Argument 1 to tools.echo contains a bigint, which cannot be passed to the host.\n    at <program>:1:14",
+    "location": {
+     "line": 1,
+     "column": 14
+    }
+   },
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return await tools.echo([1n])",
+  "result": {
+   "ok": false,
+   "error": {
+    "kind": "ExecutionFailure",
+    "message": "TypeError: Argument 1 to tools.echo contains a bigint, which cannot be passed to the host.\n    at <program>:1:14",
+    "location": {
+     "line": 1,
+     "column": 14
+    }
+   },
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return await tools.echo({ a: { b: 1n } })",
+  "result": {
+   "ok": false,
+   "error": {
+    "kind": "ExecutionFailure",
+    "message": "TypeError: Argument 1 to tools.echo contains a bigint, which cannot be passed to the host.\n    at <program>:1:14",
+    "location": {
+     "line": 1,
+     "column": 14
+    }
+   },
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return await tools.shop.show({ a: 1n })",
+  "result": {
+   "ok": false,
+   "error": {
+    "kind": "ExecutionFailure",
+    "message": "TypeError: Argument 1 to tools.shop.show contains a bigint, which cannot be passed to the host.\n    at <program>:1:14",
+    "location": {
+     "line": 1,
+     "column": 14
+    }
+   },
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return echo(1n)",
+  "result": {
+   "ok": false,
+   "error": {
+    "kind": "ExecutionFailure",
+    "message": "TypeError: Argument 1 to echo contains a bigint, which cannot be passed to the host.\n    at <program>:1:8",
+    "location": {
+     "line": 1,
+     "column": 8
+    }
+   },
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return echo({ a: [1n] })",
+  "result": {
+   "ok": false,
+   "error": {
+    "kind": "ExecutionFailure",
+    "message": "TypeError: Argument 1 to echo contains a bigint, which cannot be passed to the host.\n    at <program>:1:8",
+    "location": {
+     "line": 1,
+     "column": 8
+    }
+   },
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return await echoAsync(1n)",
+  "result": {
+   "ok": false,
+   "error": {
+    "kind": "ExecutionFailure",
+    "message": "TypeError: Argument 1 to echoAsync contains a bigint, which cannot be passed to the host.\n    at <program>:1:14",
+    "location": {
+     "line": 1,
+     "column": 14
+    }
+   },
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return await echoAsync({ a: 2n })",
+  "result": {
+   "ok": false,
+   "error": {
+    "kind": "ExecutionFailure",
+    "message": "TypeError: Argument 1 to echoAsync contains a bigint, which cannot be passed to the host.\n    at <program>:1:14",
+    "location": {
+     "line": 1,
+     "column": 14
+    }
+   },
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "throw 1n",
+  "result": {
+   "ok": false,
+   "error": {
+    "kind": "ExecutionFailure",
+    "message": "Uncaught 1n\n    at <program>:1:1",
+    "location": {
+     "line": 1,
+     "column": 1
+    }
+   },
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "throw new Error('x', { cause: 1n })",
+  "result": {
+   "ok": false,
+   "error": {
+    "kind": "ExecutionFailure",
+    "message": "Error: x\n    at <program>:1:7",
+    "location": {
+     "line": 1,
+     "column": 7
+    }
+   },
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "throw { n: 1n }",
+  "result": {
+   "ok": false,
+   "error": {
+    "kind": "ExecutionFailure",
+    "message": "Uncaught {\"n\":1n}\n    at <program>:1:1",
+    "location": {
+     "line": 1,
+     "column": 1
+    }
+   },
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { throw 5n } catch (e) { return [typeof e, String(e)] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "bigint",
+    "5"
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return Promise.reject(1n)",
+  "result": {
+   "ok": false,
+   "error": {
+    "kind": "ExecutionFailure",
+    "message": "Uncaught 1n\n    at <program>:1:8",
+    "location": {
+     "line": 1,
+     "column": 8
+    }
+   },
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return await Promise.all([1n, 2n].map(async (x) => String(x * 2n)))",
+  "result": {
+   "ok": true,
+   "value": [
+    "2",
+    "4"
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return [await Promise.resolve(3n)].map(String)",
+  "result": {
+   "ok": true,
+   "value": [
+    "3"
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return String(await 4n)",
+  "result": {
+   "ok": true,
+   "value": "4",
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "async function f() { return 7n } return String(await f())",
+  "result": {
+   "ok": true,
+   "value": "7",
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return structuredClone(1n)",
+  "result": {
+   "ok": false,
+   "error": {
+    "kind": "InvalidDataValue",
+    "message": "TypeError: A BigInt cannot cross to the host; pass text instead, e.g. `String(n)`."
+   },
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String(structuredClone(1n)) } catch (e) { return [e.name, e.message, e instanceof TypeError, e instanceof RangeError, e instanceof SyntaxError] }",
+  "result": {
+   "ok": true,
+   "value": "1",
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String(structuredClone({ a: 1n })) } catch (e) { return [e.name, e.message, e instanceof TypeError, e instanceof RangeError, e instanceof SyntaxError] }",
+  "result": {
+   "ok": true,
+   "value": "[object Object]",
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "console.log(1n, -2n, 0n); return 0",
+  "result": {
+   "ok": true,
+   "value": 0,
+   "logs": [
+    "1n -2n 0n"
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "console.log([1n, -2n], { a: 3n, b: [4n] }); return 0",
+  "result": {
+   "ok": true,
+   "value": 0,
+   "logs": [
+    "[1n,-2n] {\"a\":3n,\"b\":[4n]}"
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "console.log(new Map([[1n, 2n]]), new Set([3n])); return 0",
+  "result": {
+   "ok": true,
+   "value": 0,
+   "logs": [
+    "Map(1) [[1n,2n]] Set(1) [3n]"
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "console.error(1n); console.warn(2n); console.info(3n); console.debug(4n); return 0",
+  "result": {
+   "ok": true,
+   "value": 0,
+   "logs": [
+    "[error] 1n",
+    "[warn] 2n",
+    "3n",
+    "[debug] 4n"
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "console.log(String(5n), `${6n}`, 2n ** 70n); return 0",
+  "result": {
+   "ok": true,
+   "value": 0,
+   "logs": [
+    "5 6 1180591620717411303424n"
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "console.log('n=' + 5n, 5n + ''); return 0",
+  "result": {
+   "ok": true,
+   "value": 0,
+   "logs": [
+    "n=5 5"
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "console.table([{ a: 1n, b: 'x' }, { a: 2n }]); return 0",
+  "result": {
+   "ok": true,
+   "value": 0,
+   "logs": [
+    "(index)\ta\tb\n0\t1n\tx\n1\t2n\t"
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "console.table([1n, 2n]); return 0",
+  "result": {
+   "ok": true,
+   "value": 0,
+   "logs": [
+    "(index)\tValue\n0\t1n\n1\t2n"
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "console.assert(false, 1n); console.count(1n); console.count(1n); return 0",
+  "result": {
+   "ok": true,
+   "value": 0,
+   "logs": [
+    "[error] Assertion failed 1n",
+    "1: 1",
+    "1: 2"
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "console.group(1n); console.log(2n); console.groupEnd(); return 0",
+  "result": {
+   "ok": true,
+   "value": 0,
+   "logs": [
+    "1n",
+    "  2n"
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "console.log(Object(1n)); return 0",
+  "result": {
+   "ok": false,
+   "error": {
+    "kind": "ExecutionFailure",
+    "message": "TypeError: Object(bigint) wrapper objects are not supported; use the primitive value directly.\n    at <program>:1:13",
+    "location": {
+     "line": 1,
+     "column": 13
+    }
+   },
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "const e = new Error('x'); e.n = 1n; console.log(e); console.log({ e }); return 0",
+  "result": {
+   "ok": true,
+   "value": 0,
+   "logs": [
+    "Error: x",
+    "{\"e\":Error: x}"
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "console.log({ a: { b: { c: { d: { e: 1n } } } } }); return 0",
+  "result": {
+   "ok": true,
+   "value": 0,
+   "logs": [
+    "{\"a\":{\"b\":{\"c\":{\"d\":{\"e\":1n}}}}}"
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "console.log([undefined, null, 1n, 'x', 1]); return 0",
+  "result": {
+   "ok": true,
+   "value": 0,
+   "logs": [
+    "[undefined,null,1n,\"x\",1]"
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "const b = Buffer.alloc(8); const r = b.writeBigInt64LE(-2n); return [r, b.toString('hex'), String(b.readBigInt64LE()), String(b.readBigUInt64LE()), String(b.readBigUint64LE()), String(b.readBigInt64BE()), String(b.readBigUInt64BE()), String(b.readBigUint64BE())]",
+  "result": {
+   "ok": true,
+   "value": [
+    8,
+    "feffffffffffffff",
+    "-2",
+    "18446744073709551614",
+    "18446744073709551614",
+    "-72057594037927937",
+    "18374686479671623679",
+    "18374686479671623679"
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "const b = Buffer.alloc(16); return [b.writeBigInt64BE(-2n, 8), b.writeBigUInt64LE(2n ** 64n - 1n), b.toString('hex')]",
+  "result": {
+   "ok": true,
+   "value": [
+    16,
+    8,
+    "fffffffffffffffffffffffffffffffe"
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "const b = Buffer.alloc(16); return [b.writeBigUint64LE(5n, 1), b.writeBigUInt64BE(258n, 8), b.writeBigUint64BE(1n), b.toString('hex'), String(b.readBigInt64LE(1)), String(b.readBigUInt64BE(8))]",
+  "result": {
+   "ok": true,
+   "value": [
+    9,
+    16,
+    8,
+    "00000000000000010000000000000102",
+    "281474976710656",
+    "258"
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "const b = Buffer.alloc(8); b.writeBigInt64LE(2n ** 63n - 1n); const x = b.readBigInt64LE(); b.writeBigInt64LE(-(2n ** 63n)); return [String(x), String(b.readBigInt64LE()), b.toString('hex')]",
+  "result": {
+   "ok": true,
+   "value": [
+    "9223372036854775807",
+    "-9223372036854775808",
+    "0000000000000080"
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String(Buffer.alloc(8).writeBigUInt64BE(2n ** 64n)) } catch (e) { return [e.name, e.message, e instanceof TypeError, e instanceof RangeError, e instanceof SyntaxError] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "RangeError",
+    "The value of \"value\" is out of range. It must be >= 0n and < 2n ** 64n. Received 18_446_744_073_709_551_616n",
+    false,
+    true,
+    false
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String(Buffer.alloc(8).writeBigUInt64LE(-1n)) } catch (e) { return [e.name, e.message, e instanceof TypeError, e instanceof RangeError, e instanceof SyntaxError] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "RangeError",
+    "The value of \"value\" is out of range. It must be >= 0n and < 2n ** 64n. Received -1n",
+    false,
+    true,
+    false
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String(Buffer.alloc(8).writeBigInt64LE(2n ** 63n)) } catch (e) { return [e.name, e.message, e instanceof TypeError, e instanceof RangeError, e instanceof SyntaxError] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "RangeError",
+    "The value of \"value\" is out of range. It must be >= -(2n ** 63n) and < 2n ** 63n. Received 9_223_372_036_854_775_808n",
+    false,
+    true,
+    false
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String(Buffer.alloc(8).writeBigInt64BE(-(2n ** 63n) - 1n)) } catch (e) { return [e.name, e.message, e instanceof TypeError, e instanceof RangeError, e instanceof SyntaxError] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "RangeError",
+    "The value of \"value\" is out of range. It must be >= -(2n ** 63n) and < 2n ** 63n. Received -9_223_372_036_854_775_809n",
+    false,
+    true,
+    false
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String(Buffer.alloc(8).writeBigUint64BE(2n ** 100n)) } catch (e) { return [e.name, e.message, e instanceof TypeError, e instanceof RangeError, e instanceof SyntaxError] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "RangeError",
+    "The value of \"value\" is out of range. It must be >= 0n and < 2n ** 64n. Received 1_267_650_600_228_229_401_496_703_205_376n",
+    false,
+    true,
+    false
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String(Buffer.alloc(8).writeBigInt64LE(1)) } catch (e) { return [e.name, e.message, e instanceof TypeError, e instanceof RangeError, e instanceof SyntaxError] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "TypeError",
+    "The \"value\" argument must be of type bigint. Received type number (1)",
+    true,
+    false,
+    false
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String(Buffer.alloc(8).writeBigInt64LE('1')) } catch (e) { return [e.name, e.message, e instanceof TypeError, e instanceof RangeError, e instanceof SyntaxError] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "TypeError",
+    "The \"value\" argument must be of type bigint. Received type string ('1')",
+    true,
+    false,
+    false
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String(Buffer.alloc(8).writeBigInt64LE()) } catch (e) { return [e.name, e.message, e instanceof TypeError, e instanceof RangeError, e instanceof SyntaxError] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "TypeError",
+    "The \"value\" argument must be of type bigint. Received undefined",
+    true,
+    false,
+    false
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String(Buffer.alloc(8).writeBigUInt64LE(1.5)) } catch (e) { return [e.name, e.message, e instanceof TypeError, e instanceof RangeError, e instanceof SyntaxError] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "TypeError",
+    "The \"value\" argument must be of type bigint. Received type number (1.5)",
+    true,
+    false,
+    false
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String(Buffer.alloc(8).readBigInt64LE(1)) } catch (e) { return [e.name, e.message, e instanceof TypeError, e instanceof RangeError, e instanceof SyntaxError] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "RangeError",
+    "The value of \"offset\" is out of range. It must be >= 0 and <= 0. Received 1",
+    false,
+    true,
+    false
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String(Buffer.alloc(8).readBigInt64LE(-1)) } catch (e) { return [e.name, e.message, e instanceof TypeError, e instanceof RangeError, e instanceof SyntaxError] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "RangeError",
+    "The value of \"offset\" is out of range. It must be >= 0 and <= 0. Received -1",
+    false,
+    true,
+    false
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String(Buffer.alloc(8).readBigInt64LE(1n)) } catch (e) { return [e.name, e.message, e instanceof TypeError, e instanceof RangeError, e instanceof SyntaxError] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "TypeError",
+    "The \"offset\" argument must be of type number. Received type bigint (1n)",
+    true,
+    false,
+    false
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String(Buffer.alloc(8).readBigInt64LE('0')) } catch (e) { return [e.name, e.message, e instanceof TypeError, e instanceof RangeError, e instanceof SyntaxError] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "TypeError",
+    "The \"offset\" argument must be of type number. Received type string ('0')",
+    true,
+    false,
+    false
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String(Buffer.alloc(8).readBigInt64LE(0.5)) } catch (e) { return [e.name, e.message, e instanceof TypeError, e instanceof RangeError, e instanceof SyntaxError] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "RangeError",
+    "The value of \"offset\" is out of range. It must be an integer. Received 0.5",
+    false,
+    true,
+    false
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String(Buffer.alloc(4).readBigUInt64LE()) } catch (e) { return [e.name, e.message, e instanceof TypeError, e instanceof RangeError, e instanceof SyntaxError] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "RangeError",
+    "Attempt to access memory outside buffer bounds",
+    false,
+    true,
+    false
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String(Buffer.alloc(8).writeBigInt64LE(1n, 1)) } catch (e) { return [e.name, e.message, e instanceof TypeError, e instanceof RangeError, e instanceof SyntaxError] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "RangeError",
+    "The value of \"offset\" is out of range. It must be >= 0 and <= 0. Received 1",
+    false,
+    true,
+    false
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String(Buffer.alloc(8).writeBigInt64LE(1n, 1n)) } catch (e) { return [e.name, e.message, e instanceof TypeError, e instanceof RangeError, e instanceof SyntaxError] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "TypeError",
+    "The \"offset\" argument must be of type number. Received type bigint (1n)",
+    true,
+    false,
+    false
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String(Buffer.alloc(8).writeInt32LE(1n)) } catch (e) { return [e.name, e.message, e instanceof TypeError, e instanceof RangeError, e instanceof SyntaxError] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "TypeError",
+    "Conversion from 'BigInt' to 'number' is not allowed.",
+    true,
+    false,
+    false
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String(Buffer.alloc(8).writeUInt8(1n)) } catch (e) { return [e.name, e.message, e instanceof TypeError, e instanceof RangeError, e instanceof SyntaxError] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "TypeError",
+    "Conversion from 'BigInt' to 'number' is not allowed.",
+    true,
+    false,
+    false
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String(Buffer.alloc(8).writeDoubleLE(1n)) } catch (e) { return [e.name, e.message, e instanceof TypeError, e instanceof RangeError, e instanceof SyntaxError] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "TypeError",
+    "Conversion from 'BigInt' to 'number' is not allowed.",
+    true,
+    false,
+    false
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String(Buffer.alloc(8).readInt8(0n)) } catch (e) { return [e.name, e.message, e instanceof TypeError, e instanceof RangeError, e instanceof SyntaxError] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "TypeError",
+    "The \"offset\" argument must be of type number. Received type bigint (0n)",
+    true,
+    false,
+    false
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String(Buffer.alloc(8).fill(1n)) } catch (e) { return [e.name, e.message, e instanceof TypeError, e instanceof RangeError, e instanceof SyntaxError] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "TypeError",
+    "Conversion from 'BigInt' to 'number' is not allowed.",
+    true,
+    false,
+    false
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String(Buffer.alloc(8).fill(0).writeIntLE(1n, 0, 2)) } catch (e) { return [e.name, e.message, e instanceof TypeError, e instanceof RangeError, e instanceof SyntaxError] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "TypeError",
+    "Conversion from 'BigInt' to 'number' is not allowed.",
+    true,
+    false,
+    false
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String(Buffer.alloc(8).includes(0n)) } catch (e) { return [e.name, e.message, e instanceof TypeError, e instanceof RangeError, e instanceof SyntaxError] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "TypeError",
+    "The \"value\" argument must be one of type number or string or an instance of Buffer or Uint8Array. Received type bigint (0n)",
+    true,
+    false,
+    false
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String(Buffer.alloc(8).indexOf(0n)) } catch (e) { return [e.name, e.message, e instanceof TypeError, e instanceof RangeError, e instanceof SyntaxError] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "TypeError",
+    "The \"value\" argument must be one of type number or string or an instance of Buffer or Uint8Array. Received type bigint (0n)",
+    true,
+    false,
+    false
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String(Buffer.alloc(2n)) } catch (e) { return [e.name, e.message, e instanceof TypeError, e instanceof RangeError, e instanceof SyntaxError] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "TypeError",
+    "Cannot convert a BigInt value to a number.",
+    true,
+    false,
+    false
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String(Buffer.from([1n])) } catch (e) { return [e.name, e.message, e instanceof TypeError, e instanceof RangeError, e instanceof SyntaxError] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "TypeError",
+    "Cannot convert a BigInt value to a number.",
+    true,
+    false,
+    false
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return [BigInt.prototype.isPrototypeOf(1n), Object.prototype.isPrototypeOf.call(BigInt.prototype, 1n)]",
+  "result": {
+   "ok": true,
+   "value": [
+    false,
+    false
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return [typeof Buffer.prototype.readBigInt64LE, Buffer.prototype.readBigInt64LE.length, Buffer.prototype.writeBigInt64LE.length, Buffer.prototype.readBigUint64BE.name, Buffer.prototype.writeBigUint64LE.name]",
+  "result": {
+   "ok": true,
+   "value": [
+    "function",
+    2,
+    2,
+    "readBigUint64BE",
+    "writeBigUint64LE"
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String((1n << 1048575n) > 0n) } catch (e) { return [e.name, e.message, e instanceof TypeError, e instanceof RangeError, e instanceof SyntaxError] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "RangeError",
+    "Maximum BigInt size exceeded",
+    false,
+    true,
+    false
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String(1n << 1048576n) } catch (e) { return [e.name, e.message, e instanceof TypeError, e instanceof RangeError, e instanceof SyntaxError] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "RangeError",
+    "Maximum BigInt size exceeded",
+    false,
+    true,
+    false
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String((1n << 1048575n) * 2n) } catch (e) { return [e.name, e.message, e instanceof TypeError, e instanceof RangeError, e instanceof SyntaxError] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "RangeError",
+    "Maximum BigInt size exceeded",
+    false,
+    true,
+    false
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String((1n << 1048575n) + (1n << 1048575n)) } catch (e) { return [e.name, e.message, e instanceof TypeError, e instanceof RangeError, e instanceof SyntaxError] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "RangeError",
+    "Maximum BigInt size exceeded",
+    false,
+    true,
+    false
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String((1n << 1048575n) << 1n) } catch (e) { return [e.name, e.message, e instanceof TypeError, e instanceof RangeError, e instanceof SyntaxError] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "RangeError",
+    "Maximum BigInt size exceeded",
+    false,
+    true,
+    false
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String(-(1n << 1048575n) - (1n << 1048575n)) } catch (e) { return [e.name, e.message, e instanceof TypeError, e instanceof RangeError, e instanceof SyntaxError] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "RangeError",
+    "Maximum BigInt size exceeded",
+    false,
+    true,
+    false
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String(((1n << 1048575n) - 1n + (1n << 1048575n)) > 0n) } catch (e) { return [e.name, e.message, e instanceof TypeError, e instanceof RangeError, e instanceof SyntaxError] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "RangeError",
+    "Maximum BigInt size exceeded",
+    false,
+    true,
+    false
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String(~((1n << 1048575n) - 1n + (1n << 1048575n))) } catch (e) { return [e.name, e.message, e instanceof TypeError, e instanceof RangeError, e instanceof SyntaxError] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "RangeError",
+    "Maximum BigInt size exceeded",
+    false,
+    true,
+    false
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String(-((1n << 1048575n) - 1n + (1n << 1048575n)) < 0n) } catch (e) { return [e.name, e.message, e instanceof TypeError, e instanceof RangeError, e instanceof SyntaxError] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "RangeError",
+    "Maximum BigInt size exceeded",
+    false,
+    true,
+    false
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String(~(-((1n << 1048575n) - 1n + (1n << 1048575n))) > 0n) } catch (e) { return [e.name, e.message, e instanceof TypeError, e instanceof RangeError, e instanceof SyntaxError] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "RangeError",
+    "Maximum BigInt size exceeded",
+    false,
+    true,
+    false
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "let y = (1n << 1048575n) - 1n + (1n << 1048575n); try { y++ } catch (e) { return [String(e), y > 0n] } return 'no'",
+  "result": {
+   "ok": false,
+   "error": {
+    "kind": "ExecutionFailure",
+    "message": "RangeError: Maximum BigInt size exceeded\n    at <program>:1:10",
+    "location": {
+     "line": 1,
+     "column": 10
+    }
+   },
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "let y = -((1n << 1048575n) - 1n + (1n << 1048575n)); try { y-- } catch (e) { return [String(e), y < 0n] } return 'no'",
+  "result": {
+   "ok": false,
+   "error": {
+    "kind": "ExecutionFailure",
+    "message": "RangeError: Maximum BigInt size exceeded\n    at <program>:1:12",
+    "location": {
+     "line": 1,
+     "column": 12
+    }
+   },
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String(2n ** 1048576n) } catch (e) { return [e.name, e.message, e instanceof TypeError, e instanceof RangeError, e instanceof SyntaxError] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "RangeError",
+    "Maximum BigInt size exceeded",
+    false,
+    true,
+    false
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String(4n ** 524288n) } catch (e) { return [e.name, e.message, e instanceof TypeError, e instanceof RangeError, e instanceof SyntaxError] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "RangeError",
+    "Maximum BigInt size exceeded",
+    false,
+    true,
+    false
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String(2n ** 1048575n > 0n) } catch (e) { return [e.name, e.message, e instanceof TypeError, e instanceof RangeError, e instanceof SyntaxError] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "RangeError",
+    "Maximum BigInt size exceeded",
+    false,
+    true,
+    false
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String(3n ** 10000000000n) } catch (e) { return [e.name, e.message, e instanceof TypeError, e instanceof RangeError, e instanceof SyntaxError] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "RangeError",
+    "Maximum BigInt size exceeded",
+    false,
+    true,
+    false
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String(10n ** 10n ** 10n) } catch (e) { return [e.name, e.message, e instanceof TypeError, e instanceof RangeError, e instanceof SyntaxError] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "RangeError",
+    "Maximum BigInt size exceeded",
+    false,
+    true,
+    false
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String((2n ** 1048575n) - 1n > 0n) } catch (e) { return [e.name, e.message, e instanceof TypeError, e instanceof RangeError, e instanceof SyntaxError] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "RangeError",
+    "Maximum BigInt size exceeded",
+    false,
+    true,
+    false
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String(1n << 10000000000000000000000n) } catch (e) { return [e.name, e.message, e instanceof TypeError, e instanceof RangeError, e instanceof SyntaxError] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "RangeError",
+    "Maximum BigInt size exceeded",
+    false,
+    true,
+    false
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String(1n >> -1048576n) } catch (e) { return [e.name, e.message, e instanceof TypeError, e instanceof RangeError, e instanceof SyntaxError] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "RangeError",
+    "Maximum BigInt size exceeded",
+    false,
+    true,
+    false
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String(1n >> -1048575n > 0n) } catch (e) { return [e.name, e.message, e instanceof TypeError, e instanceof RangeError, e instanceof SyntaxError] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "RangeError",
+    "Maximum BigInt size exceeded",
+    false,
+    true,
+    false
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String(0n << 10000000000000000000000n) } catch (e) { return [e.name, e.message, e instanceof TypeError, e instanceof RangeError, e instanceof SyntaxError] }",
+  "result": {
+   "ok": true,
+   "value": "0",
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String(5n >> 10000000000000000000000n) } catch (e) { return [e.name, e.message, e instanceof TypeError, e instanceof RangeError, e instanceof SyntaxError] }",
+  "result": {
+   "ok": true,
+   "value": "0",
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String(-5n >> 10000000000000000000000n) } catch (e) { return [e.name, e.message, e instanceof TypeError, e instanceof RangeError, e instanceof SyntaxError] }",
+  "result": {
+   "ok": true,
+   "value": "-1",
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String((1n << 600000n) * (1n << 600000n)) } catch (e) { return [e.name, e.message, e instanceof TypeError, e instanceof RangeError, e instanceof SyntaxError] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "RangeError",
+    "Maximum BigInt size exceeded",
+    false,
+    true,
+    false
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String((1n << 600000n) * (1n << 400000n) > 0n) } catch (e) { return [e.name, e.message, e instanceof TypeError, e instanceof RangeError, e instanceof SyntaxError] }",
+  "result": {
+   "ok": true,
+   "value": "true",
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String((1n << 1048575n | 1n) % 4n) } catch (e) { return [e.name, e.message, e instanceof TypeError, e instanceof RangeError, e instanceof SyntaxError] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "RangeError",
+    "Maximum BigInt size exceeded",
+    false,
+    true,
+    false
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String((1n << 1048575n) / 3n > 0n) } catch (e) { return [e.name, e.message, e instanceof TypeError, e instanceof RangeError, e instanceof SyntaxError] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "RangeError",
+    "Maximum BigInt size exceeded",
+    false,
+    true,
+    false
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String(BigInt(Number.MAX_VALUE) * BigInt(Number.MAX_VALUE) > 0n) } catch (e) { return [e.name, e.message, e instanceof TypeError, e instanceof RangeError, e instanceof SyntaxError] }",
+  "result": {
+   "ok": true,
+   "value": "true",
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String(String(10n ** 1000n).length) } catch (e) { return [e.name, e.message, e instanceof TypeError, e instanceof RangeError, e instanceof SyntaxError] }",
+  "result": {
+   "ok": true,
+   "value": "1001",
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String(String(BigInt.asUintN(5000, -1n)).length) } catch (e) { return [e.name, e.message, e instanceof TypeError, e instanceof RangeError, e instanceof SyntaxError] }",
+  "result": {
+   "ok": true,
+   "value": "1506",
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "let x = 1n; let i = 0; try { while (true) { x = x * x + 1n; i++ } } catch (e) { return [String(e), i] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "RangeError: Maximum BigInt size exceeded",
+    20
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "let x = 2n; let i = 0; try { while (true) { x = x ** 2n; i++ } } catch (e) { return [String(e), i] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "RangeError: Maximum BigInt size exceeded",
+    19
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "let x = 1n; try { for (let i = 0; i < 100; i++) x <<= 20000n } catch (e) { return [String(e)] } return 'done'",
+  "result": {
+   "ok": true,
+   "value": [
+    "RangeError: Maximum BigInt size exceeded"
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return (1n << 1048575n) + 1n",
+  "result": {
+   "ok": false,
+   "error": {
+    "kind": "ExecutionFailure",
+    "message": "RangeError: Maximum BigInt size exceeded\n    at <program>:1:9",
+    "location": {
+     "line": 1,
+     "column": 9
+    }
+   },
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return 1n << 1048576n",
+  "result": {
+   "ok": false,
+   "error": {
+    "kind": "ExecutionFailure",
+    "message": "RangeError: Maximum BigInt size exceeded\n    at <program>:1:8",
+    "location": {
+     "line": 1,
+     "column": 8
+    }
+   },
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "const a = 1n;\nconst b = 2;\nreturn a +\n  b",
+  "result": {
+   "ok": false,
+   "error": {
+    "kind": "ExecutionFailure",
+    "message": "TypeError: Cannot mix BigInt and other types, use explicit conversions.\n    at <program>:3:8",
+    "location": {
+     "line": 3,
+     "column": 8
+    }
+   },
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "const a = 1n;\nreturn a / 0n",
+  "result": {
+   "ok": false,
+   "error": {
+    "kind": "ExecutionFailure",
+    "message": "RangeError: Division by zero\n    at <program>:2:8",
+    "location": {
+     "line": 2,
+     "column": 8
+    }
+   },
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "const a = 2n;\nreturn a ** -2n",
+  "result": {
+   "ok": false,
+   "error": {
+    "kind": "ExecutionFailure",
+    "message": "RangeError: Exponent must be non-negative\n    at <program>:2:8",
+    "location": {
+     "line": 2,
+     "column": 8
+    }
+   },
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "const a = 2n;\nreturn a >>> 1n",
+  "result": {
+   "ok": false,
+   "error": {
+    "kind": "ExecutionFailure",
+    "message": "TypeError: BigInts have no unsigned right shift, use >> instead.\n    at <program>:2:8",
+    "location": {
+     "line": 2,
+     "column": 8
+    }
+   },
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "const a = 2n;\nreturn +a",
+  "result": {
+   "ok": false,
+   "error": {
+    "kind": "ExecutionFailure",
+    "message": "TypeError: Cannot convert a BigInt value to a number.\n    at <program>:2:8",
+    "location": {
+     "line": 2,
+     "column": 8
+    }
+   },
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "const a = 2n;\nreturn 1n << 1048576n",
+  "result": {
+   "ok": false,
+   "error": {
+    "kind": "ExecutionFailure",
+    "message": "RangeError: Maximum BigInt size exceeded\n    at <program>:2:8",
+    "location": {
+     "line": 2,
+     "column": 8
+    }
+   },
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "const a = 2n;\nreturn BigInt(1.5)",
+  "result": {
+   "ok": false,
+   "error": {
+    "kind": "ExecutionFailure",
+    "message": "RangeError: The number 1.5 cannot be converted to a BigInt because it is not an integer.\n    at <program>:2:8",
+    "location": {
+     "line": 2,
+     "column": 8
+    }
+   },
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "const a = 2n;\nreturn BigInt('z')",
+  "result": {
+   "ok": false,
+   "error": {
+    "kind": "ExecutionFailure",
+    "message": "SyntaxError: Cannot convert \"z\" to a BigInt.\n    at <program>:2:8",
+    "location": {
+     "line": 2,
+     "column": 8
+    }
+   },
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "const a = 2n;\nreturn a.toString(99)",
+  "result": {
+   "ok": false,
+   "error": {
+    "kind": "ExecutionFailure",
+    "message": "RangeError: toString() radix must be between 2 and 36.\n    at <program>:2:8",
+    "location": {
+     "line": 2,
+     "column": 8
+    }
+   },
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "const a = 2n;\nreturn JSON.stringify(a)",
+  "result": {
+   "ok": false,
+   "error": {
+    "kind": "ExecutionFailure",
+    "message": "TypeError: Do not know how to serialize a BigInt; convert it first, e.g. `String(n)`.\n    at <program>:2:8",
+    "location": {
+     "line": 2,
+     "column": 8
+    }
+   },
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "const a = 2n;\nreturn Math.abs(a)",
+  "result": {
+   "ok": false,
+   "error": {
+    "kind": "ExecutionFailure",
+    "message": "TypeError: Cannot convert a BigInt value to a number.\n    at <program>:2:8",
+    "location": {
+     "line": 2,
+     "column": 8
+    }
+   },
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "const a = 2n;\nreturn [a].map(x => x + 1)",
+  "result": {
+   "ok": false,
+   "error": {
+    "kind": "ExecutionFailure",
+    "message": "TypeError: Cannot mix BigInt and other types, use explicit conversions.\n    at <anonymous> (<program>:2:21)\n    at <program>:2:8",
+    "location": {
+     "line": 2,
+     "column": 21
+    }
+   },
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "const a = 2n;\nlet b = a;\nb++;\nreturn b",
+  "result": {
+   "ok": false,
+   "error": {
+    "kind": "InvalidDataValue",
+    "message": "TypeError: A BigInt cannot cross to the host; pass text instead, e.g. `String(n)`."
+   },
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "let b = 1n << 1048575n;\nb += b;\nreturn 1",
+  "result": {
+   "ok": false,
+   "error": {
+    "kind": "ExecutionFailure",
+    "message": "RangeError: Maximum BigInt size exceeded\n    at <program>:1:9",
+    "location": {
+     "line": 1,
+     "column": 9
+    }
+   },
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "const fib = (n) => { let a = 0n, b = 1n; for (let i = 0; i < n; i++) [a, b] = [b, a + b]; return a }; return String(fib(300))",
+  "result": {
+   "ok": true,
+   "value": "222232244629420445529739893461909967206666939096499764990979600",
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "let f = 1n; for (let i = 1n; i <= 50n; i++) f *= i; return f.toString()",
+  "result": {
+   "ok": true,
+   "value": "30414093201713378043612608166064768844377641568960512000000000000",
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "const gcd = (a, b) => (b === 0n ? a : gcd(b, a % b)); return String(gcd(2n ** 100n, 6n ** 40n))",
+  "result": {
+   "ok": true,
+   "value": "1099511627776",
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return [10n ** 18n, BigInt(Date.UTC(2020, 0, 1)) * 1000000n].map(String)",
+  "result": {
+   "ok": true,
+   "value": [
+    "1000000000000000000",
+    "1577836800000000000"
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "const parts = []; for (let n = 1234567890123456789012345678901234567890n; n > 0n; n /= 1000n) parts.unshift(String(n % 1000n)); return parts",
+  "result": {
+   "ok": true,
+   "value": [
+    "1",
+    "234",
+    "567",
+    "890",
+    "123",
+    "456",
+    "789",
+    "12",
+    "345",
+    "678",
+    "901",
+    "234",
+    "567",
+    "890"
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "const big = 0xdeadbeefcafebaben; return [big.toString(16), (big >> 32n).toString(16), (big & 0xffffffffn).toString(16), BigInt.asUintN(32, big).toString(16)]",
+  "result": {
+   "ok": true,
+   "value": [
+    "deadbeefcafebabe",
+    "deadbeef",
+    "cafebabe",
+    "cafebabe"
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return [typeof (1n, 2n), [1n, 2n, 3n].reduce((a, b) => a + b).toString(), [1n, 2n].map((x) => x * x).map(String), Math.max(...[1n, 5n, 3n].map(Number))]",
+  "result": {
+   "ok": true,
+   "value": [
+    "bigint",
+    "6",
+    [
+     "1",
+     "4"
+    ],
+    5
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "const o = { [5n]: 'five', [10n ** 20n]: 'big' }; return Object.keys(o)",
+  "result": {
+   "ok": true,
+   "value": [
+    "5",
+    "100000000000000000000"
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return [5n in { 5: 1 }, '5' in { [5n]: 1 }]",
+  "result": {
+   "ok": true,
+   "value": [
+    true,
+    true
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return [5n?.toString(), 5n?.foo, (null)?.[5n]]",
+  "result": {
+   "ok": true,
+   "value": [
+    "5",
+    null,
+    null
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "const { length } = 5n; return length",
+  "result": {
+   "ok": true,
+   "value": null,
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "const [a, b] = [1n, 2n]; return String(a + b)",
+  "result": {
+   "ok": true,
+   "value": "3",
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "function f(x = 5n) { return x * 2n } return String(f())",
+  "result": {
+   "ok": true,
+   "value": "10",
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "class A { static x = 3n; y = 4n } return String(A.x * new A().y)",
+  "result": {
+   "ok": true,
+   "value": "12",
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return typeof 1n === 'bigint' ? 'yes' : 'no'",
+  "result": {
+   "ok": true,
+   "value": "yes",
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "const label = (v) => typeof v; return [1n, 1, '1', true, null, undefined, {}, [], () => 1].map(label)",
+  "result": {
+   "ok": true,
+   "value": [
+    "bigint",
+    "number",
+    "string",
+    "boolean",
+    "object",
+    "undefined",
+    "object",
+    "object",
+    "function"
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return [1n].toString() + [2n]",
+  "result": {
+   "ok": true,
+   "value": "12",
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return Object.entries({ a: 1n }).map(([k, v]) => k + '=' + v)",
+  "result": {
+   "ok": true,
+   "value": [
+    "a=1"
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return Object.fromEntries([['a', 1n]]).a.toString()",
+  "result": {
+   "ok": true,
+   "value": "1",
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "const m = new Map(); m.set(10n ** 20n, 'x'); return m.get(100000000000000000000n)",
+  "result": {
+   "ok": true,
+   "value": "x",
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "const s = new Set([10n ** 20n, 100000000000000000000n, 10n ** 20n + 0n]); return s.size",
+  "result": {
+   "ok": true,
+   "value": 1,
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "const ws = new WeakSet(); try { ws.add(1n) } catch (e) { return String(e) } return 'ok'",
+  "result": {
+   "ok": true,
+   "value": "TypeError: Invalid value used in weak set: a bigint cannot be held weakly.",
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "const wm = new WeakMap(); try { wm.set(1n, 1) } catch (e) { return String(e) } return 'ok'",
+  "result": {
+   "ok": true,
+   "value": "TypeError: Invalid value used as weak map key: a bigint cannot be held weakly.",
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return [Array.isArray(1n), Number.parseInt('12n'), String(BigInt(Number.parseInt('12n')))]",
+  "result": {
+   "ok": true,
+   "value": [
+    false,
+    12,
+    "12"
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return [1n].concat(2n).map(String)",
+  "result": {
+   "ok": true,
+   "value": [
+    "1",
+    "2"
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return [1n, 2n].flatMap((x) => [x, x]).length",
+  "result": {
+   "ok": true,
+   "value": 4,
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return Array.of(1n, 2n).map(String)",
+  "result": {
+   "ok": true,
+   "value": [
+    "1",
+    "2"
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return new Array(3).fill(7n).map(String)",
+  "result": {
+   "ok": true,
+   "value": [
+    "7",
+    "7",
+    "7"
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return [...new Map([[1n, 2n]]).keys()].map(String)",
+  "result": {
+   "ok": true,
+   "value": [
+    "1"
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return 'x'.concat(5n)",
+  "result": {
+   "ok": true,
+   "value": "x5",
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return 'a1b'.replace('1', 5n)",
+  "result": {
+   "ok": true,
+   "value": "a5b",
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return ['x', 'y'].join(5n)",
+  "result": {
+   "ok": true,
+   "value": "x5y",
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return 'abc'.split('b', undefined).concat(String(3n))",
+  "result": {
+   "ok": true,
+   "value": [
+    "a",
+    "c",
+    "3"
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return encodeURIComponent(5n)",
+  "result": {
+   "ok": true,
+   "value": "5",
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return btoa(5n)",
+  "result": {
+   "ok": true,
+   "value": "NQ==",
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return new URLSearchParams({ a: 1n }).toString()",
+  "result": {
+   "ok": true,
+   "value": "a=1",
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return new URL('http://x/' + 5n).pathname",
+  "result": {
+   "ok": true,
+   "value": "/5",
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return new TextEncoder().encode(5n).length",
+  "result": {
+   "ok": true,
+   "value": 1,
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return String.raw`a${1n}b`",
+  "result": {
+   "ok": true,
+   "value": "a1b",
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return [1n].at(0) === 1n",
+  "result": {
+   "ok": true,
+   "value": true,
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return Symbol.iterator in Object(5n)",
+  "result": {
+   "ok": false,
+   "error": {
+    "kind": "ExecutionFailure",
+    "message": "TypeError: Object(bigint) wrapper objects are not supported; use the primitive value directly.\n    at <program>:1:27",
+    "location": {
+     "line": 1,
+     "column": 27
+    }
+   },
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return typeof Object.getOwnPropertyDescriptor(BigInt.prototype, 'toString').value",
+  "result": {
+   "ok": true,
+   "value": "function",
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return Object.getOwnPropertyDescriptor(BigInt, 'prototype')",
+  "result": {
+   "ok": true,
+   "value": {
+    "value": {},
+    "writable": false,
+    "enumerable": false,
+    "configurable": false
+   },
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "BigInt.foo = 1; return BigInt.foo",
+  "result": {
+   "ok": true,
+   "value": 1,
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "BigInt.prototype = {}; return 1",
+  "result": {
+   "ok": false,
+   "error": {
+    "kind": "ExecutionFailure",
+    "message": "TypeError: Cannot assign to read only property 'prototype'.\n    at <program>:1:1",
+    "location": {
+     "line": 1,
+     "column": 1
+    }
+   },
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return Function.prototype.call.call(BigInt.prototype.toString, 255n, 16)",
+  "result": {
+   "ok": true,
+   "value": "ff",
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return BigInt.prototype.toString.apply(255n, [2])",
+  "result": {
+   "ok": true,
+   "value": "11111111",
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return BigInt.prototype.toString.bind(255n)(8)",
+  "result": {
+   "ok": true,
+   "value": "377",
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return [10n].map(BigInt.prototype.toString.call.bind(BigInt.prototype.toString))",
+  "result": {
+   "ok": false,
+   "error": {
+    "kind": "ExecutionFailure",
+    "message": "RangeError: toString() radix must be between 2 and 36.\n    at <program>:1:8",
+    "location": {
+     "line": 1,
+     "column": 8
+    }
+   },
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return ['1', '2', '0x3'].map(BigInt).map(String)",
+  "result": {
+   "ok": true,
+   "value": [
+    "1",
+    "2",
+    "3"
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return [1, 2].map(BigInt.asIntN.bind(null, 8)).length",
+  "result": {
+   "ok": false,
+   "error": {
+    "kind": "ExecutionFailure",
+    "message": "TypeError: Cannot convert a number to a BigInt.\n    at <program>:1:8",
+    "location": {
+     "line": 1,
+     "column": 8
+    }
+   },
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return [1.5].map(BigInt)",
+  "result": {
+   "ok": false,
+   "error": {
+    "kind": "ExecutionFailure",
+    "message": "RangeError: The number 1.5 cannot be converted to a BigInt because it is not an integer.\n    at <program>:1:8",
+    "location": {
+     "line": 1,
+     "column": 8
+    }
+   },
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return Array.from({ length: 3 }, (_, i) => BigInt(i) ** 2n).map(String)",
+  "result": {
+   "ok": true,
+   "value": [
+    "0",
+    "1",
+    "4"
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return [5n].filter(Boolean).length + [0n].filter(Boolean).length",
+  "result": {
+   "ok": true,
+   "value": 1,
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return [0n, 1n, 2n].findIndex((x) => x === 2n)",
+  "result": {
+   "ok": true,
+   "value": 2,
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return { n: typeof 1n }",
+  "result": {
+   "ok": true,
+   "value": {
+    "n": "bigint"
+   },
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String(Buffer.alloc(8).writeBigInt64LE(1, 1n)) } catch (e) { return [e.name, e.message, e.code] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "TypeError",
+    "The \"value\" argument must be of type bigint. Received type number (1)",
+    "ERR_INVALID_ARG_TYPE"
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String(Buffer.alloc(8).writeBigInt64LE(2n ** 64n, 1n)) } catch (e) { return [e.name, e.message, e.code] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "RangeError",
+    "The value of \"value\" is out of range. It must be >= -(2n ** 63n) and < 2n ** 63n. Received 18_446_744_073_709_551_616n",
+    "ERR_OUT_OF_RANGE"
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String(Buffer.alloc(8).writeBigInt64LE(2n ** 64n, 5)) } catch (e) { return [e.name, e.message, e.code] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "RangeError",
+    "The value of \"value\" is out of range. It must be >= -(2n ** 63n) and < 2n ** 63n. Received 18_446_744_073_709_551_616n",
+    "ERR_OUT_OF_RANGE"
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String(Buffer.alloc(8).writeBigInt64LE(1n, 0.5)) } catch (e) { return [e.name, e.message, e.code] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "RangeError",
+    "The value of \"offset\" is out of range. It must be an integer. Received 0.5",
+    "ERR_OUT_OF_RANGE"
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String(Buffer.alloc(8).writeBigInt64LE(1n, NaN)) } catch (e) { return [e.name, e.message, e.code] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "RangeError",
+    "The value of \"offset\" is out of range. It must be an integer. Received NaN",
+    "ERR_OUT_OF_RANGE"
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String(Buffer.alloc(8).writeBigInt64LE(1n, '0')) } catch (e) { return [e.name, e.message, e.code] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "TypeError",
+    "The \"offset\" argument must be of type number. Received type string ('0')",
+    "ERR_INVALID_ARG_TYPE"
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String(Buffer.alloc(8).writeBigInt64LE(1n, undefined)) } catch (e) { return [e.name, e.message, e.code] }",
+  "result": {
+   "ok": true,
+   "value": "8",
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String(Buffer.alloc(8).writeBigInt64LE(1n, -1)) } catch (e) { return [e.name, e.message, e.code] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "RangeError",
+    "The value of \"offset\" is out of range. It must be >= 0 and <= 0. Received -1",
+    "ERR_OUT_OF_RANGE"
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String(Buffer.alloc(4).writeBigInt64LE(1n)) } catch (e) { return [e.name, e.message, e.code] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "RangeError",
+    "Attempt to access memory outside buffer bounds",
+    "ERR_BUFFER_OUT_OF_BOUNDS"
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String(Buffer.alloc(8).writeBigUInt64LE(2n ** 32n + 1n)) } catch (e) { return [e.name, e.message, e.code] }",
+  "result": {
+   "ok": true,
+   "value": "8",
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String(Buffer.alloc(8).writeBigUInt64LE(-(2n ** 32n) - 1n)) } catch (e) { return [e.name, e.message, e.code] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "RangeError",
+    "The value of \"value\" is out of range. It must be >= 0n and < 2n ** 64n. Received -4_294_967_297n",
+    "ERR_OUT_OF_RANGE"
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String(Buffer.alloc(8).writeBigUInt64LE(-(2n ** 32n))) } catch (e) { return [e.name, e.message, e.code] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "RangeError",
+    "The value of \"value\" is out of range. It must be >= 0n and < 2n ** 64n. Received -4294967296n",
+    "ERR_OUT_OF_RANGE"
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String(Buffer.alloc(8).writeBigUInt64LE(-100000n)) } catch (e) { return [e.name, e.message, e.code] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "RangeError",
+    "The value of \"value\" is out of range. It must be >= 0n and < 2n ** 64n. Received -100000n",
+    "ERR_OUT_OF_RANGE"
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String(Buffer.alloc(8).writeBigInt64LE(true)) } catch (e) { return [e.name, e.message, e.code] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "TypeError",
+    "The \"value\" argument must be of type bigint. Received type boolean (true)",
+    "ERR_INVALID_ARG_TYPE"
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String(Buffer.alloc(8).writeBigInt64LE(null)) } catch (e) { return [e.name, e.message, e.code] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "TypeError",
+    "The \"value\" argument must be of type bigint. Received null",
+    "ERR_INVALID_ARG_TYPE"
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String(Buffer.alloc(8).writeBigInt64LE({})) } catch (e) { return [e.name, e.message, e.code] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "TypeError",
+    "The \"value\" argument must be of type bigint. Received type number (NaN)",
+    "ERR_INVALID_ARG_TYPE"
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String(Buffer.alloc(8).writeBigInt64LE(Symbol.iterator)) } catch (e) { return [e.name, e.message, e.code] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "TypeError",
+    "The \"value\" argument must be of type bigint. Received type symbol (Symbol(Symbol.iterator))",
+    "ERR_INVALID_ARG_TYPE"
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String(Buffer.alloc(8).writeBigInt64LE('x'.repeat(40))) } catch (e) { return [e.name, e.message, e.code] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "TypeError",
+    "The \"value\" argument must be of type bigint. Received type string ('xxxxxxxxxxxxxxxxxxxxxxxxx...')",
+    "ERR_INVALID_ARG_TYPE"
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String(Buffer.alloc(8).readBigInt64LE(undefined)) } catch (e) { return [e.name, e.message, e.code] }",
+  "result": {
+   "ok": true,
+   "value": "0",
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String(Buffer.alloc(8).readBigInt64LE(null)) } catch (e) { return [e.name, e.message, e.code] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "TypeError",
+    "The \"offset\" argument must be of type number. Received null",
+    "ERR_INVALID_ARG_TYPE"
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String(Buffer.alloc(8).readBigInt64LE(NaN)) } catch (e) { return [e.name, e.message, e.code] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "RangeError",
+    "The value of \"offset\" is out of range. It must be an integer. Received NaN",
+    "ERR_OUT_OF_RANGE"
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String(Buffer.alloc(8).readBigInt64LE(Infinity)) } catch (e) { return [e.name, e.message, e.code] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "RangeError",
+    "The value of \"offset\" is out of range. It must be >= 0 and <= 0. Received Infinity",
+    "ERR_OUT_OF_RANGE"
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String(Buffer.alloc(9).readBigInt64BE(1)) } catch (e) { return [e.name, e.message, e.code] }",
+  "result": {
+   "ok": true,
+   "value": "0",
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String(Buffer.alloc(8).writeInt8(1n)) } catch (e) { return [e.name, e.message, e.code] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "TypeError",
+    "Conversion from 'BigInt' to 'number' is not allowed.",
+    null
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String(Buffer.alloc(8).writeInt8(1n, 1n)) } catch (e) { return [e.name, e.message, e.code] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "TypeError",
+    "Conversion from 'BigInt' to 'number' is not allowed.",
+    null
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String(Buffer.alloc(8).writeInt8(500, 1n)) } catch (e) { return [e.name, e.message, e.code] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "TypeError",
+    "The \"offset\" argument must be of type number. Received type bigint (1n)",
+    "ERR_INVALID_ARG_TYPE"
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String(Buffer.alloc(8).writeUInt32BE(1n, 100)) } catch (e) { return [e.name, e.message, e.code] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "TypeError",
+    "Conversion from 'BigInt' to 'number' is not allowed.",
+    null
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String(Buffer.alloc(8).writeFloatBE(1n)) } catch (e) { return [e.name, e.message, e.code] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "TypeError",
+    "Conversion from 'BigInt' to 'number' is not allowed.",
+    null
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String(Buffer.alloc(8).writeUIntBE(1n, 0, 2)) } catch (e) { return [e.name, e.message, e.code] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "TypeError",
+    "Conversion from 'BigInt' to 'number' is not allowed.",
+    null
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String(Buffer.alloc(8).fill(1n, 0, 2)) } catch (e) { return [e.name, e.message, e.code] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "TypeError",
+    "Conversion from 'BigInt' to 'number' is not allowed.",
+    null
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String(Buffer.alloc(8).fill('a', 1n)) } catch (e) { return [e.name, e.message, e.code] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "TypeError",
+    "The \"offset\" argument must be of type number. Received type bigint (1n)",
+    "ERR_INVALID_ARG_TYPE"
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String(Buffer.alloc(8).fill(0, 0, 1n)) } catch (e) { return [e.name, e.message, e.code] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "TypeError",
+    "The \"end\" argument must be of type number. Received type bigint (1n)",
+    "ERR_INVALID_ARG_TYPE"
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String(Buffer.alloc(8).lastIndexOf(0n)) } catch (e) { return [e.name, e.message, e.code] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "TypeError",
+    "The \"value\" argument must be one of type number or string or an instance of Buffer or Uint8Array. Received type bigint (0n)",
+    "ERR_INVALID_ARG_TYPE"
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String(Buffer.alloc(8).indexOf(0, 1n)) } catch (e) { return [e.name, e.message, e.code] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "TypeError",
+    "Conversion from 'BigInt' to 'number' is not allowed.",
+    null
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String(Buffer.alloc(8).includes(true)) } catch (e) { return [e.name, e.message, e.code] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "TypeError",
+    "The \"value\" argument must be one of type number or string or an instance of Buffer or Uint8Array. Received type boolean (true)",
+    "ERR_INVALID_ARG_TYPE"
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String(Buffer.alloc(8).write('a', 1n)) } catch (e) { return [e.name, e.message, e.code] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "TypeError",
+    "The \"offset\" argument must be of type number. Received type bigint (1n)",
+    "ERR_INVALID_ARG_TYPE"
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String(Buffer.alloc(8).write('a', 0, 1n)) } catch (e) { return [e.name, e.message, e.code] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "TypeError",
+    "The \"length\" argument must be of type number. Received type bigint (1n)",
+    "ERR_INVALID_ARG_TYPE"
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String(Buffer.alloc(8).toString('hex', 1n)) } catch (e) { return [e.name, e.message, e.code] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "TypeError",
+    "Cannot convert a BigInt value to a number.",
+    null
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String(Buffer.alloc(8).slice(1n)) } catch (e) { return [e.name, e.message, e.code] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "TypeError",
+    "Cannot convert a BigInt value to a number.",
+    null
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String(Buffer.alloc(8).subarray(0, 1n).length) } catch (e) { return [e.name, e.message, e.code] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "TypeError",
+    "Cannot convert a BigInt value to a number.",
+    null
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String(Buffer.alloc(8).copy(Buffer.alloc(8), 1n)) } catch (e) { return [e.name, e.message, e.code] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "TypeError",
+    "Conversion from 'BigInt' to 'number' is not allowed.",
+    null
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String(Buffer.alloc(8).compare(Buffer.alloc(8), 1n)) } catch (e) { return [e.name, e.message, e.code] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "TypeError",
+    "The \"targetStart\" argument must be of type number. Received type bigint (1n)",
+    "ERR_INVALID_ARG_TYPE"
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String(Buffer.alloc(8).swap16(1n)) } catch (e) { return [e.name, e.message, e.code] }",
+  "result": {
+   "ok": true,
+   "value": "\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000",
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String(Buffer.from('ab').equals(1n)) } catch (e) { return [e.name, e.message, e.code] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "TypeError",
+    "The \"otherBuffer\" argument must be an instance of Buffer or Uint8Array. Received a bigint",
+    null
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String(Buffer.from(1n)) } catch (e) { return [e.name, e.message, e.code] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "TypeError",
+    "The first argument must be of type string or an instance of Buffer, Uint8Array, or Array or an Array-like Object. Received a bigint",
+    "ERR_INVALID_ARG_TYPE"
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String(Buffer.from([1, 2], 1n)) } catch (e) { return [e.name, e.message, e.code] }",
+  "result": {
+   "ok": true,
+   "value": "\u0001\u0002",
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String(Buffer.alloc(1n)) } catch (e) { return [e.name, e.message, e.code] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "TypeError",
+    "Cannot convert a BigInt value to a number.",
+    null
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String(Buffer.alloc(2, 1n)) } catch (e) { return [e.name, e.message, e.code] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "TypeError",
+    "Conversion from 'BigInt' to 'number' is not allowed.",
+    null
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String(Buffer.allocUnsafe(2n)) } catch (e) { return [e.name, e.message, e.code] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "TypeError",
+    "Cannot convert a BigInt value to a number.",
+    null
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String(Buffer.byteLength(1n)) } catch (e) { return [e.name, e.message, e.code] }",
+  "result": {
+   "ok": true,
+   "value": "1",
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String(Buffer.concat([Buffer.alloc(1)], 1n)) } catch (e) { return [e.name, e.message, e.code] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "TypeError",
+    "Cannot convert a BigInt value to a number.",
+    null
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String(Buffer.isBuffer(1n)) } catch (e) { return [e.name, e.message, e.code] }",
+  "result": {
+   "ok": true,
+   "value": "false",
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String(Buffer.isEncoding(1n)) } catch (e) { return [e.name, e.message, e.code] }",
+  "result": {
+   "ok": true,
+   "value": "false",
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String(Buffer.of(1n)) } catch (e) { return [e.name, e.message, e.code] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "TypeError",
+    "Cannot convert a BigInt value to a number.",
+    null
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String(Buffer.copyBytesFrom(new Uint8Array(2), 1n)) } catch (e) { return [e.name, e.message, e.code] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "TypeError",
+    "The \"offset\" argument must be of type number. Received type bigint (1n)",
+    "ERR_INVALID_ARG_TYPE"
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "const b = Buffer.alloc(8); b.writeBigInt64BE(-1n); return [b.readUInt8(0), String(b.readBigUInt64LE()), b.writeBigInt64LE(258n), b.readInt16LE()]",
+  "result": {
+   "ok": true,
+   "value": [
+    255,
+    "18446744073709551615",
+    8,
+    258
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "const b = Buffer.alloc(8); return [b.writeBigInt64LE(5n, undefined), b.writeBigUInt64BE(6n, -0)]",
+  "result": {
+   "ok": true,
+   "value": [
+    8,
+    8
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "const b = Buffer.alloc(10); return [b.writeBigInt64LE(5n, 2), b.writeBigUInt64BE(6n, 1), String(b.readBigInt64LE(2)), String(b.readBigUint64BE(1)), b.toString('hex')]",
+  "result": {
+   "ok": true,
+   "value": [
+    10,
+    9,
+    "1688849860263936",
+    "6",
+    "00000000000000000600"
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return [Buffer.prototype.readBigInt64LE.name, Buffer.prototype.readBigUInt64LE.name, Buffer.prototype.readBigUInt64LE === Buffer.prototype.readBigUint64LE]",
+  "result": {
+   "ok": true,
+   "value": [
+    "readBigInt64LE",
+    "readBigUInt64LE",
+    false
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "console.log(Buffer.from([1, 2]).readBigInt64LE.length); return 0",
+  "result": {
+   "ok": true,
+   "value": 0,
+   "logs": [
+    "2"
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String((() => { const a = [1, 2, 3]; a.length = 2n; return a.length })()) } catch (e) { return [e.name, e.message] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "TypeError",
+    "Cannot convert a BigInt value to a number."
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String((() => { const a = [1, 2, 3]; Object.defineProperty(a, 'length', { value: 1n }); return a.length })()) } catch (e) { return [e.name, e.message] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "TypeError",
+    "Cannot convert a BigInt value to a number."
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String([1, 2, 3].values().take(1n).toArray()) } catch (e) { return [e.name, e.message] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "TypeError",
+    "Cannot convert a BigInt value to a number."
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String([1, 2, 3].values().drop(1n).toArray()) } catch (e) { return [e.name, e.message] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "TypeError",
+    "Cannot convert a BigInt value to a number."
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String(Array.from({ length: 2n })) } catch (e) { return [e.name, e.message] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "TypeError",
+    "Cannot convert a BigInt value to a number."
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String('abc'.at(1n)) } catch (e) { return [e.name, e.message] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "TypeError",
+    "Cannot convert a BigInt value to a number."
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String([1, 2, 3].splice(1n)) } catch (e) { return [e.name, e.message] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "TypeError",
+    "Cannot convert a BigInt value to a number."
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String((() => { const r = /a/g; r.lastIndex = 1n; return r.lastIndex })()) } catch (e) { return [e.name, e.message] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "TypeError",
+    "Cannot convert a BigInt value to a number."
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String(Date.UTC(2020n)) } catch (e) { return [e.name, e.message] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "TypeError",
+    "Cannot convert a BigInt value to a number."
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String(new Date(2020, 0).setMonth(1n)) } catch (e) { return [e.name, e.message] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "TypeError",
+    "Cannot convert a BigInt value to a number."
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String(JSON.stringify(JSON.parse('[1]', (k, v) => (typeof v === 'number' ? BigInt(v) : v)))) } catch (e) { return [e.name, e.message] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "TypeError",
+    "Do not know how to serialize a BigInt; convert it first, e.g. `String(n)`."
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String(Array.prototype.join.call({ length: 1n })) } catch (e) { return [e.name, e.message] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "TypeError",
+    "Array.prototype.join called on incompatible receiver a data object."
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String(String.raw({ raw: ['a', 'b'] }, 1n)) } catch (e) { return [e.name, e.message] }",
+  "result": {
+   "ok": true,
+   "value": "a1b",
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String(({ 1: 2 }).hasOwnProperty(1n)) } catch (e) { return [e.name, e.message] }",
+  "result": {
+   "ok": true,
+   "value": "true",
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String(JSON.stringify(Object.getOwnPropertyDescriptor({ 1: 2 }, 1n))) } catch (e) { return [e.name, e.message] }",
+  "result": {
+   "ok": true,
+   "value": "{\"value\":2,\"writable\":true,\"enumerable\":true,\"configurable\":true}",
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String(1n in [5, 6]) } catch (e) { return [e.name, e.message] }",
+  "result": {
+   "ok": true,
+   "value": "true",
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String((() => { const o = { 1: 2 }; delete o[1n]; return Object.keys(o).length })()) } catch (e) { return [e.name, e.message] }",
+  "result": {
+   "ok": true,
+   "value": "0",
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String(1n instanceof Object) } catch (e) { return [e.name, e.message] }",
+  "result": {
+   "ok": true,
+   "value": "false",
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String(Object.groupBy([1n, 2n, 3n], (x) => (x % 2n === 0n ? 'even' : 'odd')).odd.length) } catch (e) { return [e.name, e.message] }",
+  "result": {
+   "ok": true,
+   "value": "2",
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String(Map.groupBy([1n, 2n, 1n], (x) => x).get(1n).length) } catch (e) { return [e.name, e.message] }",
+  "result": {
+   "ok": true,
+   "value": "2",
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String([0n, 1n].map((x) => !x)) } catch (e) { return [e.name, e.message] }",
+  "result": {
+   "ok": true,
+   "value": "true,false",
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String([1n, 2n].some((x) => x > 1)) } catch (e) { return [e.name, e.message] }",
+  "result": {
+   "ok": true,
+   "value": "true",
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String(new Array(5).fill(0).map((_, i) => BigInt(i)).reduce((a, b) => a + b, 0n)) } catch (e) { return [e.name, e.message] }",
+  "result": {
+   "ok": true,
+   "value": "10",
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String(isFinite('1n')) } catch (e) { return [e.name, e.message] }",
+  "result": {
+   "ok": true,
+   "value": "false",
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String(Math.round(Number(7n) / 2)) } catch (e) { return [e.name, e.message] }",
+  "result": {
+   "ok": true,
+   "value": "4",
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String(Number.parseFloat('1e3n')) } catch (e) { return [e.name, e.message] }",
+  "result": {
+   "ok": true,
+   "value": "1000",
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String((5n).toString(2).padStart(8, '0')) } catch (e) { return [e.name, e.message] }",
+  "result": {
+   "ok": true,
+   "value": "00000101",
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String((255n).toString(16).toUpperCase()) } catch (e) { return [e.name, e.message] }",
+  "result": {
+   "ok": true,
+   "value": "FF",
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String(BigInt.asUintN(64, -5n).toString(16)) } catch (e) { return [e.name, e.message] }",
+  "result": {
+   "ok": true,
+   "value": "fffffffffffffffb",
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String(BigInt('0x' + 'ff'.repeat(8)) === 2n ** 64n - 1n) } catch (e) { return [e.name, e.message] }",
+  "result": {
+   "ok": true,
+   "value": "true",
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String([1n, 2n].entries().next().value[1] === 1n) } catch (e) { return [e.name, e.message] }",
+  "result": {
+   "ok": true,
+   "value": "true",
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String(new Uint8Array([1, 2]).at(1n)) } catch (e) { return [e.name, e.message] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "TypeError",
+    "Cannot convert a BigInt value to a number."
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String(new Uint8Array([1, 2]).fill(1n)) } catch (e) { return [e.name, e.message] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "TypeError",
+    "Cannot convert a BigInt value to a number."
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String(new Uint8Array([1, 2]).includes(1n)) } catch (e) { return [e.name, e.message] }",
+  "result": {
+   "ok": true,
+   "value": "false",
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String(new Uint8Array([1, 2]).indexOf(2, 1n)) } catch (e) { return [e.name, e.message] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "TypeError",
+    "Cannot convert a BigInt value to a number."
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String(new Uint8Array([1, 2]).subarray(1n).length) } catch (e) { return [e.name, e.message] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "TypeError",
+    "Cannot convert a BigInt value to a number."
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String(Uint8Array.of(1n)) } catch (e) { return [e.name, e.message] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "TypeError",
+    "Cannot convert a BigInt value to a number."
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String(new TextDecoder().decode(new Uint8Array([65]), 1n)) } catch (e) { return [e.name, e.message] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "TypeError",
+    "TextDecoder.decode expects an options object."
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String(atob(1n)) } catch (e) { return [e.name, e.message] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "TypeError",
+    "The string contains invalid characters."
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String(encodeURI(12n)) } catch (e) { return [e.name, e.message] }",
+  "result": {
+   "ok": true,
+   "value": "12",
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String(new URL('http://a/?x=' + 1n).searchParams.get('x')) } catch (e) { return [e.name, e.message] }",
+  "result": {
+   "ok": true,
+   "value": "1",
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String(new Headers({ a: 1n }).get('a')) } catch (e) { return [e.name, e.message] }",
+  "result": {
+   "ok": true,
+   "value": "1",
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String(new URLSearchParams([['a', 1n]]).get('a')) } catch (e) { return [e.name, e.message] }",
+  "result": {
+   "ok": true,
+   "value": "1",
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String(crypto.getRandomValues(new Uint8Array(1n)).length) } catch (e) { return [e.name, e.message] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "TypeError",
+    "Cannot convert a BigInt value to a number."
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String(Promise.resolve(5n).then(String)) } catch (e) { return [e.name, e.message] }",
+  "result": {
+   "ok": true,
+   "value": "[object Promise]",
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String(Symbol.iterator.description + 1n) } catch (e) { return [e.name, e.message] }",
+  "result": {
+   "ok": true,
+   "value": "Symbol.iterator1",
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String([1n, 'a', 2].join('')) } catch (e) { return [e.name, e.message] }",
+  "result": {
+   "ok": true,
+   "value": "1a2",
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String(Array.from(new Set([1n, 2n])).map(String)) } catch (e) { return [e.name, e.message] }",
+  "result": {
+   "ok": true,
+   "value": "1,2",
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String(Object.entries({ a: 1n }).flat().length) } catch (e) { return [e.name, e.message] }",
+  "result": {
+   "ok": true,
+   "value": "2",
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String(structuredClone(new Map([[1n, 2n]])).get(1n) === 2n) } catch (e) { return [e.name, e.message] }",
+  "result": {
+   "ok": true,
+   "value": "true",
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String(Math.hypot(3n, 4n)) } catch (e) { return [e.name, e.message] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "TypeError",
+    "Cannot convert a BigInt value to a number."
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String(Number.isInteger(Number(5n))) } catch (e) { return [e.name, e.message] }",
+  "result": {
+   "ok": true,
+   "value": "true",
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String([3n, 2n, 1n].toSorted()) } catch (e) { return [e.name, e.message] }",
+  "result": {
+   "ok": true,
+   "value": "1,2,3",
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String([5n, 1n, 10n].toSorted((a, b) => Number(a - b)).map(String)) } catch (e) { return [e.name, e.message] }",
+  "result": {
+   "ok": true,
+   "value": "1,5,10",
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String(Array.prototype.indexOf.call([1, 2], 2, 1n)) } catch (e) { return [e.name, e.message] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "TypeError",
+    "Cannot convert a BigInt value to a number."
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String((1).toString(2n)) } catch (e) { return [e.name, e.message] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "TypeError",
+    "Cannot convert a BigInt value to a number."
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String((1).toPrecision(2n)) } catch (e) { return [e.name, e.message] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "TypeError",
+    "Cannot convert a BigInt value to a number."
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String((1.234).toExponential(1n)) } catch (e) { return [e.name, e.message] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "TypeError",
+    "Cannot convert a BigInt value to a number."
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String('a'.localeCompare(1n)) } catch (e) { return [e.name, e.message] }",
+  "result": {
+   "ok": true,
+   "value": "1",
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String('abc'.substring(1n)) } catch (e) { return [e.name, e.message] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "TypeError",
+    "Cannot convert a BigInt value to a number."
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String('abc'.substr(1n)) } catch (e) { return [e.name, e.message] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "TypeError",
+    "Cannot convert a BigInt value to a number."
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String('abc'.indexOf('b', 1n)) } catch (e) { return [e.name, e.message] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "TypeError",
+    "Cannot convert a BigInt value to a number."
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String('abc'.startsWith('b', 1n)) } catch (e) { return [e.name, e.message] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "TypeError",
+    "Cannot convert a BigInt value to a number."
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String('a-b'.split('-', 1n)) } catch (e) { return [e.name, e.message] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "TypeError",
+    "Cannot convert a BigInt value to a number."
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String(new Array(3).keys().take(2n).toArray()) } catch (e) { return [e.name, e.message] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "TypeError",
+    "Cannot convert a BigInt value to a number."
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String(Array.from([1, 2], (x) => BigInt(x) * 2n).map(String)) } catch (e) { return [e.name, e.message] }",
+  "result": {
+   "ok": true,
+   "value": "2,4",
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "console.log('%d', 5n); return 0",
+  "result": {
+   "ok": true,
+   "value": 0,
+   "logs": [
+    "%d 5n"
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "console.log(-0n, [-0n]); return 0",
+  "result": {
+   "ok": true,
+   "value": 0,
+   "logs": [
+    "0n [0n]"
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "console.log(Symbol.iterator, 1n); return 0",
+  "result": {
+   "ok": true,
+   "value": 0,
+   "logs": [
+    "Symbol(Symbol.iterator) 1n"
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "const x = 2n ** 64n; return `${x}`.length",
+  "result": {
+   "ok": true,
+   "value": 20,
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "label: for (const x of [1n, 2n]) { if (x === 2n) break label } return 1",
+  "result": {
+   "ok": true,
+   "value": 1,
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "let s = ''; for (let i = 0n; i < 3n; i++) s += i; return s",
+  "result": {
+   "ok": true,
+   "value": "012",
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "const o = {}; o[1n] = 1; o[1] += 1; return o['1']",
+  "result": {
+   "ok": true,
+   "value": 2,
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return [1n, 2n, 3n].filter((x) => x % 2n).map(String)",
+  "result": {
+   "ok": true,
+   "value": [
+    "1",
+    "3"
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return typeof (async () => 1n)().then",
+  "result": {
+   "ok": true,
+   "value": "function",
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return await Promise.all([1n].map(async (x) => typeof x))",
+  "result": {
+   "ok": true,
+   "value": [
+    "bigint"
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "function* g() { yield 1n } return [...g()].map(String)",
+  "result": {
+   "ok": true,
+   "value": [
+    "1"
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return String([...[1n, 2n].keys()])",
+  "result": {
+   "ok": true,
+   "value": "0,1",
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return Object.prototype.toString.call(BigInt.prototype.valueOf)",
+  "result": {
+   "ok": true,
+   "value": "[object Function]",
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return [typeof BigInt.prototype.toJSON, 'toJSON' in BigInt.prototype]",
+  "result": {
+   "ok": true,
+   "value": [
+    "undefined",
+    false
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return String(BigInt.asIntN(64, 2n ** 64n + 5n))",
+  "result": {
+   "ok": true,
+   "value": "5",
+   "toolCalls": []
+  }
+ }
+]

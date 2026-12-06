@@ -9,7 +9,7 @@
 //! psychoscript 0.11.0 ships no tests, so `tests/fixtures/psychoscript-0.11.0.json` (and `-binary.json` and
 //! `-limits.json` for the second half: ArrayBuffer and DataView, and the string limit) holds programs written for it,
 //! with the results 2.4.5's Code Mode gives (`tests/recorder/cases-2.4.5.ts` regenerates them, run against 2.4.5's
-//! `packages/codemode`), in the runtime of `language::runtime_2_4_5`. Every result must be identical, except the
+//! `packages/codemode`), in the runtime of `language::runtime`. Every result must be identical, except the
 //! cases with a `gap` note, which must still differ.
 
 mod common;
@@ -18,14 +18,14 @@ mod language;
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn results_match_psychoscript_0_11_0() {
-    language::check_in("psychoscript-0.11.0.json", language::runtime_2_4_5()).await;
+    language::check("psychoscript-0.11.0.json").await;
 }
 
 /// `ArrayBuffer` and `DataView`, Uint8Array and Buffer views over an ArrayBuffer, a view's `buffer`, and how they
 /// decode, clone, cross to the host and show in the console (psychoscript 0.11.0's `stdlib/typed-array.js`).
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn binary_data_matches_psychoscript_0_11_0() {
-    language::check_in("psychoscript-0.11.0-binary.json", language::runtime_2_4_5()).await;
+    language::check("psychoscript-0.11.0-binary.json").await;
 }
 
 /// The string limit (`Invalid string length`) checked as text is built: an array's `join` and `toString` over shared
@@ -33,14 +33,14 @@ async fn binary_data_matches_psychoscript_0_11_0() {
 /// `console.table`'s cells.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn string_limits_match_psychoscript_0_11_0() {
-    language::check_in("psychoscript-0.11.0-limits.json", language::runtime_2_4_5()).await;
+    language::check("psychoscript-0.11.0-limits.json").await;
 }
 
 /// Console output just under the string limit is still shown, whole. The logs are too long to keep in the recording,
 /// so they are built here; the results are 2.4.5's.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn console_output_under_the_string_limit_is_shown() {
-    let runtime = language::runtime_2_4_5();
+    let runtime = language::runtime();
     let s = "x".repeat(5_000_000);
     let header: Vec<String> = std::iter::once("(index)".to_string()).chain((0..4000).map(|i| format!("c{i}"))).collect();
     let table: Vec<String> =
@@ -72,7 +72,7 @@ async fn console_output_under_the_string_limit_is_shown() {
 /// they are built here; the results are 2.4.5's.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn bigint_literals_past_the_size_limit_fail_the_program() {
-    let runtime = language::runtime_2_4_5();
+    let runtime = language::runtime();
     let exceeded = |column: u32| {
         serde_json::json!({
             "ok": false,

@@ -109,11 +109,21 @@ upstream 2.2.2 (legacy interpreter) and upstream 2.3.0, where the bytecode VM is
 1 843 recorded programs and 3 339 of the 3 340 sampled test262 files give the identical `Result`; the rest are the
 two permanent divergences of the 2.2 corpus (`crates/oc-codemode/tests/fixtures/replay-skips-2.3.0.txt`). 2.3.0's
 BM25 `search` ranking and namespace-call suggestions are also checked on a generated 400-tool catalog
-(`crates/oc-codemode/tests/search_ranking.rs`, 272 programs). Streaming `fetch` responses are checked against upstream core 2.4.3's `execute` outputs on 103 programs read from a local server (26 of them on request bodies: what is sent, and the object bodies refused) (`crates/oc-codemode/tests/fetch_stream.rs`). No recorded program differs because of the engine change. 2.4.3's language package, psychoscript 0.3.0, ships no tests, so 429 programs written for it are recorded through 2.4.3's Code Mode (`crates/oc-codemode/tests/psychoscript_0_3_0.rs`); the older recordings whose result 0.3.0 changed are listed in the skip lists or carry a `gap` note.
+(`crates/oc-codemode/tests/search_ranking.rs`, 272 programs). Streaming `fetch` responses are checked against upstream core 2.4.5's `execute` outputs on 103 programs read from a local server (26 of them on request bodies: what is sent, and the object bodies refused) (`crates/oc-codemode/tests/fetch_stream.rs`). No recorded program differs because of the engine change.
 Probing past upstream's tests (the `tests/stdlib_*.rs` cases and targeted programs, run through 2.2.7 and 2.3.0) did
 find VM differences: the VM's standard library is partly program code, so some error texts, coercions and nested
-imports changed. ocd follows them (`crates/oc-codemode/tests/upstream_2_3_0.rs`) except the VM's lazy check of an
-iterator's `next`.
+imports changed. ocd follows them (`crates/oc-codemode/tests/language_2_4_5.rs`, `vm-2.3.0.json`) except the VM's
+lazy check of an iterator's `next`.
+
+The language corpora are recorded through 2.4.5's Code Mode (psychoscript 0.11.0), which ships no tests of its own:
+`crates/oc-codemode/tests/fixtures/language-2.4.5/` holds the 4 926 programs first recorded for 2.2.7 to 2.4.3 (the
+2.3.1 and 2.4.1 cases, the 2.3.0 VM programs, psychoscript's former language tests, the 0.3.0 programs with BigInt and
+number formatting, the module programs), and `psychoscript-0.11.0*.json` 559 programs written for 0.11.0. All are
+identical but 14 gap cases: 9 where upstream reads an iterator's `next` lazily, and 5 number formats in a locale ocd
+has no data for (`es-AR`, `es-419`, `ar-EG`, `hi-IN`, `tr-TR`). The search, `path`, `scanTools` and fetch recordings
+are also 2.4.5's. The replay corpora above stay as recorded (2.2.2, 2.3.0, 2.3.1); 2.4.5's failure text is mapped back
+to theirs, and the records whose result a later version changed are in the skip lists, most of them naming the
+2.4.5 recording that holds the new result.
 
 ## Scenarios (341)
 

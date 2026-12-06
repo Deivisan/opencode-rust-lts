@@ -1,0 +1,4152 @@
+[
+ {
+  "code": "import x from \"./a\"",
+  "result": {
+   "ok": false,
+   "error": {
+    "kind": "ExecutionFailure",
+    "message": "Error: Cannot import \"./a\": local files can't be imported.\n    at <program>:1:8",
+    "location": {
+     "line": 1,
+     "column": 8
+    }
+   },
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "import x from \"../a/b.js\"",
+  "result": {
+   "ok": false,
+   "error": {
+    "kind": "ExecutionFailure",
+    "message": "Error: Cannot import \"../a/b.js\": local files can't be imported.\n    at <program>:1:8",
+    "location": {
+     "line": 1,
+     "column": 8
+    }
+   },
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "import x from \"/abs/path\"",
+  "result": {
+   "ok": false,
+   "error": {
+    "kind": "ExecutionFailure",
+    "message": "Error: Cannot import \"/abs/path\": local files can't be imported.\n    at <program>:1:8",
+    "location": {
+     "line": 1,
+     "column": 8
+    }
+   },
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "import x from \"file:///x.js\"",
+  "result": {
+   "ok": false,
+   "error": {
+    "kind": "ExecutionFailure",
+    "message": "Error: Cannot import \"file:///x.js\": local files can't be imported.\n    at <program>:1:8",
+    "location": {
+     "line": 1,
+     "column": 8
+    }
+   },
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "import x from \"node:sqlite\"",
+  "result": {
+   "ok": false,
+   "error": {
+    "kind": "ExecutionFailure",
+    "message": "Error: Cannot import \"node:sqlite\": this runtime doesn't provide it.\n    at <program>:1:8",
+    "location": {
+     "line": 1,
+     "column": 8
+    }
+   },
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "import x from \"child_process\"",
+  "result": {
+   "ok": false,
+   "error": {
+    "kind": "ExecutionFailure",
+    "message": "Error: Cannot import \"child_process\": this runtime doesn't provide it.\n    at <program>:1:8",
+    "location": {
+     "line": 1,
+     "column": 8
+    }
+   },
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "import x from \"fs/promises/extra\"",
+  "result": {
+   "ok": false,
+   "error": {
+    "kind": "ExecutionFailure",
+    "message": "Error: Cannot import \"fs/promises/extra\": this runtime doesn't provide it.\n    at <program>:1:8",
+    "location": {
+     "line": 1,
+     "column": 8
+    }
+   },
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "import x from \"bun\"",
+  "result": {
+   "ok": false,
+   "error": {
+    "kind": "ExecutionFailure",
+    "message": "Error: Cannot import \"bun\": this runtime doesn't provide it.\n    at <program>:1:8",
+    "location": {
+     "line": 1,
+     "column": 8
+    }
+   },
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "import x from \"bun:sqlite\"",
+  "result": {
+   "ok": false,
+   "error": {
+    "kind": "ExecutionFailure",
+    "message": "Error: Cannot import \"bun:sqlite\": this runtime doesn't provide it.\n    at <program>:1:8",
+    "location": {
+     "line": 1,
+     "column": 8
+    }
+   },
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "import x from \"lodash\"",
+  "result": {
+   "ok": false,
+   "error": {
+    "kind": "ExecutionFailure",
+    "message": "Error: Cannot import \"lodash\": packages can't be installed here.\n    at <program>:1:8",
+    "location": {
+     "line": 1,
+     "column": 8
+    }
+   },
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "import x from \"@scope/pkg\"",
+  "result": {
+   "ok": false,
+   "error": {
+    "kind": "ExecutionFailure",
+    "message": "Error: Cannot import \"@scope/pkg\": packages can't be installed here.\n    at <program>:1:8",
+    "location": {
+     "line": 1,
+     "column": 8
+    }
+   },
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "const m = await import(\"zod\"); return m",
+  "result": {
+   "ok": false,
+   "error": {
+    "kind": "ExecutionFailure",
+    "message": "Error: Cannot import \"zod\": packages can't be installed here.\n    at <program>:1:17",
+    "location": {
+     "line": 1,
+     "column": 17
+    }
+   },
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { require(\"os\") } catch (e) { return e.message }",
+  "result": {
+   "ok": true,
+   "value": "Cannot import \"os\": this runtime doesn't provide it.",
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { require(\"left-pad\") } catch (e) { return e.message }",
+  "result": {
+   "ok": true,
+   "value": "Cannot import \"left-pad\": packages can't be installed here.",
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return [Uint8Array.BYTES_PER_ELEMENT, Buffer.BYTES_PER_ELEMENT, new Uint8Array(2).BYTES_PER_ELEMENT, Buffer.from(\"a\").BYTES_PER_ELEMENT]",
+  "result": {
+   "ok": true,
+   "value": [
+    1,
+    1,
+    1,
+    1
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "const d = Object.getOwnPropertyDescriptor ? 1 : 0; Uint8Array.BYTES_PER_ELEMENT = 4; return Uint8Array.BYTES_PER_ELEMENT",
+  "result": {
+   "ok": false,
+   "error": {
+    "kind": "ExecutionFailure",
+    "message": "TypeError: Cannot assign to read only property 'BYTES_PER_ELEMENT'.\n    at <program>:1:52",
+    "location": {
+     "line": 1,
+     "column": 52
+    }
+   },
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "const b = Buffer.from(\"abc\")\nconst made = [b.map((x) => x + 1), b.filter((x) => x > 97), Uint8Array.prototype.slice.call(b, 1), Uint8Array.prototype.subarray.call(b, 2)]\nreturn [...made.map((x) => [Buffer.isBuffer(x), x.toString()]), Buffer.isBuffer(new Uint8Array(1).map((x) => x)), String(new Uint8Array([1, 2]).slice(1))]",
+  "result": {
+   "ok": true,
+   "value": [
+    [
+     true,
+     "bcd"
+    ],
+    [
+     true,
+     "bc"
+    ],
+    [
+     true,
+     "bc"
+    ],
+    [
+     true,
+     "c"
+    ],
+    false,
+    "2"
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "const b = Buffer.from(\"hello\"); const s = b.subarray(1, 3); s[0] = 65; return [b.toString(), Buffer.isBuffer(s), s instanceof Buffer, Buffer.isBuffer(b.slice(0, 2))]",
+  "result": {
+   "ok": true,
+   "value": [
+    "hAllo",
+    true,
+    true,
+    true
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "const b = Buffer.from(\"xyz\"); console.log(b.map((x) => x - 32)); return b.filter(() => false).length",
+  "result": {
+   "ok": true,
+   "value": 0,
+   "logs": [
+    "<Buffer 58 59 5a>"
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return [new Uint8Array([251, 255]).toBase64(), new Uint8Array([251, 255]).toBase64({ alphabet: \"base64url\" }), new Uint8Array([1]).toBase64({ omitPadding: true }), new Uint8Array([251,1]).toBase64({ alphabet: \"base64url\", omitPadding: 1 })]",
+  "result": {
+   "ok": true,
+   "value": [
+    "+/8=",
+    "-_8=",
+    "AQ",
+    "-wE"
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { new Uint8Array(1).toBase64({ alphabet: \"hex\" }) } catch (e) { return [e.name, e.message] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "TypeError",
+    "Uint8Array.prototype.toBase64 requires that alphabet be \"base64\" or \"base64url\"."
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { new Uint8Array(1).toBase64(1) } catch (e) { return [e.name, e.message] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "TypeError",
+    "Uint8Array.prototype.toBase64 requires that options be an object."
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { new Uint8Array(1).toBase64(null) } catch (e) { return [e.name, e.message] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "TypeError",
+    "Uint8Array.prototype.toBase64 requires that options be an object."
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return Array.from(Uint8Array.fromBase64(\"-_8\", { alphabet: \"base64url\" }))",
+  "result": {
+   "ok": true,
+   "value": [
+    251,
+    255
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { Uint8Array.fromBase64(\"-_8\", { alphabet: \"base64\" }) } catch (e) { return [e.name, e.message] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "SyntaxError",
+    "Uint8Array.fromBase64: the string is not valid base64."
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { Uint8Array.fromBase64(\"+/8\", { alphabet: \"base64url\" }) } catch (e) { return [e.name, e.message] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "SyntaxError",
+    "Uint8Array.fromBase64: the string is not valid base64."
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return Array.from(Uint8Array.fromBase64(\"aGVsbG8\", { lastChunkHandling: \"loose\" }))",
+  "result": {
+   "ok": true,
+   "value": [
+    104,
+    101,
+    108,
+    108,
+    111
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { Uint8Array.fromBase64(\"aGVsbG8\", { lastChunkHandling: \"strict\" }) } catch (e) { return [e.name, e.message] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "SyntaxError",
+    "Uint8Array.fromBase64: the string is not valid base64."
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return Array.from(Uint8Array.fromBase64(\"aGVsbG8\", { lastChunkHandling: \"stop-before-partial\" }))",
+  "result": {
+   "ok": true,
+   "value": [
+    104,
+    101,
+    108
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return Array.from(Uint8Array.fromBase64(\"aGVsbG8=\", { lastChunkHandling: \"strict\" }))",
+  "result": {
+   "ok": true,
+   "value": [
+    104,
+    101,
+    108,
+    108,
+    111
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { Uint8Array.fromBase64(\"aGVsbG9=\", { lastChunkHandling: \"strict\" }) } catch (e) { return [e.name, e.message] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "SyntaxError",
+    "Uint8Array.fromBase64: the string is not valid base64."
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return Array.from(Uint8Array.fromBase64(\"aGVsbG9=\", { lastChunkHandling: \"loose\" }))",
+  "result": {
+   "ok": true,
+   "value": [
+    104,
+    101,
+    108,
+    108,
+    111
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return Array.from(Uint8Array.fromBase64(\"aGVsbA=\", { lastChunkHandling: \"stop-before-partial\" }))",
+  "result": {
+   "ok": true,
+   "value": [
+    104,
+    101,
+    108
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { Uint8Array.fromBase64(\"aGVsbA=\", { lastChunkHandling: \"loose\" }) } catch (e) { return [e.name, e.message] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "SyntaxError",
+    "Uint8Array.fromBase64: the string is not valid base64."
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { Uint8Array.fromBase64(\"abcd\", { lastChunkHandling: \"lax\" }) } catch (e) { return [e.name, e.message] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "TypeError",
+    "Uint8Array.fromBase64 requires that lastChunkHandling be \"loose\" or \"strict\" or \"stop-before-partial\"."
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { Uint8Array.fromBase64(5, { alphabet: \"nope\" }) } catch (e) { return [e.name, e.message] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "TypeError",
+    "Uint8Array.fromBase64 expects a string."
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { Uint8Array.fromBase64(\"abcd\", \"x\") } catch (e) { return [e.name, e.message] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "TypeError",
+    "Uint8Array.fromBase64 requires that options be an object."
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return Array.from(Uint8Array.fromBase64(\" aG Vs\\nbG8 = \", {}))",
+  "result": {
+   "ok": true,
+   "value": [
+    104,
+    101,
+    108,
+    108,
+    111
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return Array.from(Uint8Array.fromBase64(\"a\", { lastChunkHandling: \"stop-before-partial\" }))",
+  "result": {
+   "ok": true,
+   "value": [],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { Uint8Array.fromBase64(\"a\") } catch (e) { return [e.name, e.message] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "SyntaxError",
+    "Uint8Array.fromBase64: the string is not valid base64."
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return Array.from(Uint8Array.fromBase64(\"YQ\", { lastChunkHandling: \"loose\" }))",
+  "result": {
+   "ok": true,
+   "value": [
+    97
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { Uint8Array.fromBase64(\"YR\", { lastChunkHandling: \"strict\" }) } catch (e) { return [e.name, e.message] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "SyntaxError",
+    "Uint8Array.fromBase64: the string is not valid base64."
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { Uint8Array.fromBase64(\"YR==\", { lastChunkHandling: \"strict\" }) } catch (e) { return [e.name, e.message] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "SyntaxError",
+    "Uint8Array.fromBase64: the string is not valid base64."
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return Array.from(Uint8Array.fromBase64(\"YR==\", { lastChunkHandling: \"loose\" }))",
+  "result": {
+   "ok": true,
+   "value": [
+    97
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return String(Symbol.iterator) + \" \" + String(Symbol.asyncIterator)",
+  "result": {
+   "ok": true,
+   "value": "Symbol(Symbol.iterator) Symbol(Symbol.asyncIterator)",
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "with (a) {}",
+  "result": {
+   "ok": false,
+   "error": {
+    "kind": "UnsupportedSyntax",
+    "message": "SyntaxError: Syntax 'WithStatement' is not supported. This is a restricted JavaScript-like language. Supported: plain and async functions, data literals, destructuring, standard control flow, await and Promise, and built-ins such as Array, Object, Math, JSON, Date, RegExp, Map, Set, and URL. Unsupported: private class members and custom Symbols.\n    at <program>:1:1",
+    "location": {
+     "line": 1,
+     "column": 1
+    },
+    "suggestions": [
+     "This is a restricted JavaScript-like language. Supported: plain and async functions, data literals, destructuring, standard control flow, await and Promise, and built-ins such as Array, Object, Math, JSON, Date, RegExp, Map, Set, and URL. Unsupported: private class members and custom Symbols."
+    ]
+   },
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "debugger",
+  "result": {
+   "ok": false,
+   "error": {
+    "kind": "UnsupportedSyntax",
+    "message": "SyntaxError: Syntax 'DebuggerStatement' is not supported. This is a restricted JavaScript-like language. Supported: plain and async functions, data literals, destructuring, standard control flow, await and Promise, and built-ins such as Array, Object, Math, JSON, Date, RegExp, Map, Set, and URL. Unsupported: private class members and custom Symbols.\n    at <program>:1:1",
+    "location": {
+     "line": 1,
+     "column": 1
+    },
+    "suggestions": [
+     "This is a restricted JavaScript-like language. Supported: plain and async functions, data literals, destructuring, standard control flow, await and Promise, and built-ins such as Array, Object, Math, JSON, Date, RegExp, Map, Set, and URL. Unsupported: private class members and custom Symbols."
+    ]
+   },
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "function inner() { return new Error(\"boom\") }\nconst outer = () => inner()\nreturn outer().stack.split(\"\\n\")",
+  "result": {
+   "ok": true,
+   "value": [
+    "Error: boom",
+    "    at inner (<program>:1:27)",
+    "    at outer (<program>:2:21)",
+    "    at <program>:3:8"
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { null.x } catch (e) { return [e.stack, new RangeError().stack] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "TypeError: Cannot read properties of null (reading 'x').\n    at <program>:1:7",
+    "RangeError\n    at <program>:1:45"
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "const e = new Error(\"x\"); e.code = 1\nreturn [JSON.stringify(e), Object.keys(e), \"stack\" in e, e.propertyIsEnumerable(\"stack\")]",
+  "result": {
+   "ok": true,
+   "value": [
+    "{\"name\":\"Error\",\"message\":\"x\",\"code\":1}",
+    [
+     "code"
+    ],
+    true,
+    false
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "const late = new Error(\"y\"); late.name = \"Late\"; late.message = \"z\"\nconst first = late.stack\nlate.name = \"After\"\nconst unnamed = new Error(\"q\"); unnamed.name = \"\"\nconst empty = new Error(\"\"); empty.name = \"N\"\nreturn [first, late.stack, unnamed.stack, empty.stack]",
+  "result": {
+   "ok": true,
+   "value": [
+    "Late: z\n    at <program>:1:14",
+    "Late: z\n    at <program>:1:14",
+    "q\n    at <program>:4:17",
+    "N\n    at <program>:5:15"
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "const a = new Error(\"a\"); a.stack = \"custom\"\nconst b = new Error(\"b\"); b.stack; b.stack = 1\nreturn [a.stack, b.stack]",
+  "result": {
+   "ok": true,
+   "value": [
+    "custom",
+    1
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "function f(n) { return n === 0 ? new Error(\"deep\") : f(n - 1) }\nreturn f(20).stack.split(\"\\n\")",
+  "result": {
+   "ok": true,
+   "value": [
+    "Error: deep",
+    "    at f (<program>:1:34)",
+    "    at f (<program>:1:54)",
+    "    at f (<program>:1:54)",
+    "    at f (<program>:1:54)",
+    "    at f (<program>:1:54)",
+    "    at f (<program>:1:54)",
+    "    at f (<program>:1:54)",
+    "    at f (<program>:1:54)",
+    "    at f (<program>:1:54)",
+    "    at f (<program>:1:54)"
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "const o = {f() { return new Error(\"x\").stack }}; return   o.f()",
+  "result": {
+   "ok": true,
+   "value": "Error: x\n    at f (<program>:1:25)\n    at <program>:1:59",
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return [1].map(() => new Error(\"m\").stack)[0]",
+  "result": {
+   "ok": true,
+   "value": "Error: m\n    at <anonymous> (<program>:1:22)\n    at <program>:1:8",
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "async function g() { await 1; return new Error(\"a\").stack } async function h() { return await g() } return await h()",
+  "result": {
+   "ok": true,
+   "value": "Error: a\n    at g (<program>:1:38)\n    at async h (<program>:1:89)\n    at async <program>:1:108",
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "async function g() { return new Error(\"a\").stack } function h() { return g() } return await h()",
+  "result": {
+   "ok": true,
+   "value": "Error: a\n    at g (<program>:1:29)\n    at h (<program>:1:74)\n    at <program>:1:93",
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "function* gen() { yield new Error(\"g\").stack } function run() { return gen().next().value } return run()",
+  "result": {
+   "ok": true,
+   "value": "Error: g\n    at gen (<program>:1:25)\n    at run (<program>:1:72)\n    at <program>:1:100",
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { undefinedVar } catch (e) { return e.stack }",
+  "result": {
+   "ok": true,
+   "value": "ReferenceError: Unknown identifier 'undefinedVar'.\n    at <program>:1:7",
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { [].reduce((a,b)=>a) } catch (e) { return e.stack }",
+  "result": {
+   "ok": true,
+   "value": "TypeError: Array.reduce of an empty array with no initial value.\n    at <program>:1:7",
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { await tools.nope() } catch (e) { return e.stack }",
+  "result": {
+   "ok": true,
+   "value": "Error: Unknown tool 'nope'.\n    at <program>:1:13",
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { await tools.echo(() => 1, Symbol.iterator) } catch (e) { return e.stack }",
+  "result": {
+   "ok": true,
+   "value": "TypeError: Argument 2 to tools.echo contains a symbol, which cannot be passed to the host.\n    at <program>:1:13",
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "const f = function () { return new Error().stack }; return f()",
+  "result": {
+   "ok": true,
+   "value": "Error\n    at f (<program>:1:32)\n    at <program>:1:60",
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "const f = () => new TypeError(\"t\", { cause: 1 }); const e = f(); return [e.stack, JSON.stringify(e), String(e)]",
+  "result": {
+   "ok": true,
+   "value": [
+    "TypeError: t\n    at f (<program>:1:17)\n    at <program>:1:61",
+    "{\"name\":\"TypeError\",\"message\":\"t\"}",
+    "TypeError: t"
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { await Promise.reject(new Error(\"r\")) } catch (e) { return e.stack }",
+  "result": {
+   "ok": true,
+   "value": "Error: r\n    at <program>:1:28",
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "const e = new Error(\"x\"); delete e.stack; return [e.stack, \"stack\" in e]",
+  "result": {
+   "ok": true,
+   "value": [
+    null,
+    false
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "let caught; try { JSON.parse(\"{\") } catch (e) { caught = e } return caught.stack",
+  "result": {
+   "ok": true,
+   "value": "SyntaxError: JSON.parse received invalid JSON: JSON Parse error: Expected '}'\n    at <program>:1:19",
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return new AggregateError([1], \"agg\").stack",
+  "result": {
+   "ok": true,
+   "value": "AggregateError: agg\n    at <program>:1:8",
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return Error(\"no new\").stack",
+  "result": {
+   "ok": true,
+   "value": "Error: no new\n    at <program>:1:8",
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "const e = structuredClone(new Error(\"c\")); return [e.stack, Object.keys(e)]",
+  "result": {
+   "ok": true,
+   "value": [
+    "Error: c\n    at <program>:1:27",
+    []
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "async function f() { throw new Error(\"in async\") } try { await f() } catch (e) { return e.stack }",
+  "result": {
+   "ok": true,
+   "value": "Error: in async\n    at f (<program>:1:28)\n    at <program>:1:64",
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "async function f() { null.y } try { await f() } catch (e) { return e.stack }",
+  "result": {
+   "ok": true,
+   "value": "TypeError: Cannot read properties of null (reading 'y').\n    at f (<program>:1:22)\n    at <program>:1:43",
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "const p = Promise.reject(new TypeError(\"p\")); try { await p } catch (e) { return e.stack }",
+  "result": {
+   "ok": true,
+   "value": "TypeError: p\n    at <program>:1:26",
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "function thrower() { [].reduce((a) => a) } function mid() { thrower() } try { mid() } catch (e) { return e.stack }",
+  "result": {
+   "ok": true,
+   "value": "TypeError: Array.reduce of an empty array with no initial value.\n    at thrower (<program>:1:22)\n    at mid (<program>:1:61)\n    at <program>:1:79",
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "const r = await Promise.allSettled([tools.nope()]); return r[0].reason.stack",
+  "result": {
+   "ok": true,
+   "value": "Error: Unknown tool 'nope'.\n    at <program>:1:37",
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { search(5) } catch (e) { return e.stack }",
+  "result": {
+   "ok": true,
+   "value": "Error: Invalid input for tool 'search': SchemaError(Expected object)\n    at <program>:1:7",
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "const e = new Error(\"x\"); e.name = { toString() { return \"obj\" } }; return e.stack",
+  "result": {
+   "ok": true,
+   "value": "[object Object]: x\n    at <program>:1:11",
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "const e = new Error(\"x\"); Object.defineProperty(e, \"stack\", { value: \"def\" }); return e.stack",
+  "result": {
+   "ok": true,
+   "value": "def",
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "function named() { return new Error(\"n\") } const e = named(); console.log(e.stack); return 1",
+  "result": {
+   "ok": true,
+   "value": 1,
+   "logs": [
+    "Error: n\n    at named (<program>:1:27)\n    at <program>:1:54"
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "const fns = { [\"comp\" + \"uted\"]: () => new Error(\"c\").stack }; return fns.computed()",
+  "result": {
+   "ok": true,
+   "value": "Error: c\n    at computed (<program>:1:40)\n    at <program>:1:71",
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "const g = function* () { const e = new Error(\"y\"); yield e.stack }; const it = g(); return it.next().value",
+  "result": {
+   "ok": true,
+   "value": "Error: y\n    at g (<program>:1:36)\n    at <program>:1:92",
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { echo(new Promise(() => {})) } catch (e) { return e.stack }",
+  "result": {
+   "ok": false,
+   "error": {
+    "kind": "ExecutionFailure",
+    "message": "Error: The program is waiting on a promise that can never settle: nothing else is running, so nothing can resolve it. There are no timers or sleep, so don't wait or poll inside a program."
+   },
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "const e = new Error(\"x\"); return Object.getOwnPropertyNames ? Object.getOwnPropertyNames(e) : Object.keys(e)",
+  "result": {
+   "ok": true,
+   "value": [
+    "message",
+    "stack"
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return [Buffer.isBuffer(Buffer.from(\"a\")), Buffer.isBuffer(new Uint8Array(1)), Buffer.isBuffer(\"a\"), Buffer.isBuffer(), Buffer.isBuffer(Buffer.from(\"ab\").subarray(1)), Buffer.isBuffer(Buffer.from(\"ab\").slice(1)), Buffer.isBuffer(Buffer.from(\"ab\").map((x) => x))]",
+  "result": {
+   "ok": true,
+   "value": [
+    true,
+    false,
+    false,
+    false,
+    true,
+    true,
+    true
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "const b = Buffer.from(\"abc\"); return [b.map((x) => x + 1), Buffer.isBuffer(b.map((x) => x)), b.filter((x) => x > 97), [...b], b.length, b.at(-1), b.join(\"-\"), Array.from(b), [...b.entries()], b.reverse() === b, [...b]]",
+  "result": {
+   "ok": true,
+   "value": [
+    {
+     "type": "Buffer",
+     "data": [
+      98,
+      99,
+      100
+     ]
+    },
+    true,
+    {
+     "type": "Buffer",
+     "data": [
+      98,
+      99
+     ]
+    },
+    [
+     97,
+     98,
+     99
+    ],
+    3,
+    99,
+    "97-98-99",
+    [
+     97,
+     98,
+     99
+    ],
+    [
+     [
+      0,
+      97
+     ],
+     [
+      1,
+      98
+     ],
+     [
+      2,
+      99
+     ]
+    ],
+    true,
+    [
+     99,
+     98,
+     97
+    ]
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "const b = Buffer.from(\"abc\"); return [b.map((x) => x + 1) instanceof Buffer, [...b.map((x) => x + 1)], [...b.filter((x) => x > 97)], b.at(-1), b.join(\"-\"), Array.from(b), [...b.entries()]]",
+  "result": {
+   "ok": true,
+   "value": [
+    true,
+    [
+     98,
+     99,
+     100
+    ],
+    [
+     98,
+     99
+    ],
+    99,
+    "97-98-99",
+    [
+     97,
+     98,
+     99
+    ],
+    [
+     [
+      0,
+      97
+     ],
+     [
+      1,
+      98
+     ],
+     [
+      2,
+      99
+     ]
+    ]
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return Buffer.byteLength(Symbol.iterator) } catch (e) { return [e.name, e.message] }",
+  "result": {
+   "ok": true,
+   "value": 23,
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { open() } catch (e) {\n  const c = e.cause\n  return [e.message, Object.keys(e), c instanceof Error, c.code, c.errno, c.path, c.detail, Object.keys(c), \"stack\" in c, c.stack, e.stack]\n}",
+  "result": {
+   "ok": true,
+   "value": [
+    "open failed",
+    [],
+    true,
+    "ENOENT",
+    -2,
+    "x",
+    {
+     "retried": true
+    },
+    [
+     "code",
+     "errno",
+     "path",
+     "detail"
+    ],
+    true,
+    "Error: ENOENT: no such file or directory, open 'x'",
+    "Error: open failed\n    at <program>:1:7"
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "let n = 0\nconst o = { a: 1, get b() { n++; return { c: [n] } }, set d(v) {}, get e() { n++ } }\nconst r = echo(o, [o.b])\nreturn [n, r, Object.keys(r[0])]",
+  "result": {
+   "ok": true,
+   "value": [
+    3,
+    [
+     {
+      "a": 1,
+      "b": {
+       "c": [
+        2
+       ]
+      }
+     },
+     [
+      {
+       "c": [
+        1
+       ]
+      }
+     ]
+    ],
+    [
+     "a",
+     "b",
+     "e"
+    ]
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "let n = 0\nconst o = { a: 1, get b() { n++; return { c: [n] } }, set d(v) {}, get e() { n++ } }\nconst r = await tools.echo({ o, list: [o.b] })\nreturn [n, r]",
+  "result": {
+   "ok": true,
+   "value": [
+    3,
+    {
+     "o": {
+      "a": 1,
+      "b": {
+       "c": [
+        2
+       ]
+      }
+     },
+     "list": [
+      {
+       "c": [
+        1
+       ]
+      }
+     ]
+    }
+   ],
+   "toolCalls": [
+    {
+     "name": "echo"
+    }
+   ]
+  }
+ },
+ {
+  "code": "let n = 0\nconst o = { a: 1, get b() { n++; return [n] } }\nconst r = await echoAsync(o)\nreturn [n, r]",
+  "result": {
+   "ok": true,
+   "value": [
+    1,
+    [
+     {
+      "a": 1,
+      "b": [
+       1
+      ]
+     }
+    ]
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "const o = { get boom() { throw new Error(\"getter failed\") } }\ntry { echo(o) } catch (e) { return [e.message, e.stack] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "getter failed",
+    "Error: getter failed\n    at get boom (<program>:1:32)\n    at <program>:2:7"
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "const o = { get boom() { throw new Error(\"getter failed\") } }\ntry { await echoAsync(o) } catch (e) { return e.message }",
+  "result": {
+   "ok": true,
+   "value": "getter failed",
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "const o = { get boom() { throw new Error(\"getter failed\") } }\ntry { await tools.echo(o) } catch (e) { return e.message }",
+  "result": {
+   "ok": true,
+   "value": "getter failed",
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "const o = { get self() { return o } }\ntry { echo(o) } catch (e) { return [e.name, e.message] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "TypeError",
+    "Argument 1 to echo contains a circular value."
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "const o = { get f() { return () => 1 }, x: 1 }\nreturn echo(o)",
+  "result": {
+   "ok": true,
+   "value": [
+    {
+     "x": 1
+    }
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "const o = { get p() { return Promise.resolve(5) }, x: 1 }\nreturn echo(o)",
+  "result": {
+   "ok": true,
+   "value": [
+    {
+     "p": 5,
+     "x": 1
+    }
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "let n = 0\nconst o = { a: 1, get b() { return ++n }, set c(v) {}, get d() { return { e: 2 } } }\nreturn [JSON.stringify(o), JSON.stringify([o]), n]",
+  "result": {
+   "ok": true,
+   "value": [
+    "{\"a\":1,\"b\":1,\"d\":{\"e\":2}}",
+    "[{\"a\":1,\"b\":2,\"d\":{\"e\":2}}]",
+    2
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "let n = 0\nconst o = { a: 1, get b() { return ++n }, set c(v) {} }\nconst c = structuredClone(o)\nreturn [c, Object.keys(c), n, Object.getOwnPropertyDescriptor(c, \"b\")]",
+  "result": {
+   "ok": true,
+   "value": [
+    {
+     "a": 1,
+     "b": 1
+    },
+    [
+     "a",
+     "b",
+     "c"
+    ],
+    1,
+    {
+     "value": 1,
+     "writable": true,
+     "enumerable": true,
+     "configurable": true
+    }
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "let n = 0\nreturn { a: 1, get b() { return ++n }, set c(v) {}, get d() { return n } }",
+  "result": {
+   "ok": true,
+   "value": {
+    "a": 1,
+    "b": 1,
+    "d": 1
+   },
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "const log = []\nconst o = { get a() { log.push(\"a\"); delete this.b; return 1 }, b: 2, get c() { log.push(\"c\"); return 3 } }\nreturn [Object.entries(o), Object.values({ ...o }), log]",
+  "result": {
+   "ok": true,
+   "value": [
+    [
+     [
+      "a",
+      1
+     ],
+     [
+      "c",
+      3
+     ]
+    ],
+    [
+     1,
+     3
+    ],
+    [
+     "a",
+     "c",
+     "a",
+     "c"
+    ]
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "const o = { get a() { Object.defineProperty(this, \"b\", { enumerable: false }); return 1 }, b: 2, c: 3 }\nreturn [Object.entries(o), { ...o }]",
+  "result": {
+   "ok": true,
+   "value": [
+    [
+     [
+      "a",
+      1
+     ],
+     [
+      "c",
+      3
+     ]
+    ],
+    {
+     "a": 1,
+     "c": 3
+    }
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "const t = { set x(v) { this.seen = v } }\nObject.assign(t, { x: 5 }, { get y() { return 6 } })\nreturn [t.seen, t.y, Object.keys(t)]",
+  "result": {
+   "ok": true,
+   "value": [
+    5,
+    6,
+    [
+     "x",
+     "seen",
+     "y"
+    ]
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "const t = { get x() { return 1 } }\ntry { Object.assign(t, { x: 2 }) } catch (e) { return [e.name, e.message] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "TypeError",
+    "Cannot set property 'x' of a data object which has only a getter."
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "const o = { get x() { return 1 } }\ntry { o.x = 2 } catch (e) { return [e.name, e.message] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "TypeError",
+    "Cannot set property 'x' of a data object which has only a getter."
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "const o = Object.freeze({ a: 1 })\ntry { o.a = 2 } catch (e) { return [e.name, e.message] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "TypeError",
+    "Cannot assign to read only property 'a'."
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "const p = { get x() { return 1 } }; const c = Object.create(p)\ntry { c.x = 2 } catch (e) { return [e.name, e.message] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "TypeError",
+    "Cannot set property 'x' of a data object which has only a getter."
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "let seen; const p = { set x(v) { seen = [this === c, v] } }; const c = Object.create(p)\nc.x = 2\nreturn [seen, Object.keys(c)]",
+  "result": {
+   "ok": true,
+   "value": [
+    [
+     true,
+     2
+    ],
+    []
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "const o = { _v: 1, get v() { return this._v }, set v(x) { this._v = x } }\no.v += 2; o.v++; ++o.v; o.v ||= 9; o.v &&= o.v * 2; o.v ??= 0\nreturn [o.v, o._v]",
+  "result": {
+   "ok": true,
+   "value": [
+    10,
+    10
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "const o = { get a() { return 1 }, get b() { return [2, 3] } }\nconst { a, b: [x, y], ...rest } = o\nconst [p = o.a] = []\nreturn [a, x, y, rest, p]",
+  "result": {
+   "ok": true,
+   "value": [
+    1,
+    2,
+    3,
+    {},
+    1
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "const it = { i: 0, get next() { return () => ({ get done() { return it.i > 2 }, get value() { return it.i++ } }) } }\nconst iterable = { get [Symbol.iterator]() { return () => it } }\nreturn [...iterable]",
+  "result": {
+   "ok": true,
+   "value": [
+    0,
+    1,
+    2
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "let reads = 0\nconst thenable = { get then() { reads++; return (resolve) => resolve(42) } }\nconst v = await thenable\nreturn [v, reads]",
+  "result": {
+   "ok": true,
+   "value": [
+    42,
+    1
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "const order = []\nconst thenable = { get then() { order.push(\"then read\"); return (resolve) => { order.push(\"then called\"); resolve(1) } } }\nPromise.resolve().then(() => order.push(\"tick 1\")).then(() => order.push(\"tick 2\")).then(() => order.push(\"tick 3\"))\nconst p = Promise.resolve(thenable)\nawait p\norder.push(\"awaited\")\nreturn order",
+  "result": {
+   "ok": true,
+   "value": [
+    "tick 1",
+    "then read",
+    "then called",
+    "tick 2",
+    "awaited"
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "const order = []\nconst thenable = { then(resolve) { order.push(\"then called\"); resolve(1) } }\nPromise.resolve().then(() => order.push(\"tick 1\")).then(() => order.push(\"tick 2\")).then(() => order.push(\"tick 3\"))\nawait Promise.resolve(thenable)\norder.push(\"awaited\")\nreturn order",
+  "result": {
+   "ok": true,
+   "value": [
+    "tick 1",
+    "then called",
+    "tick 2",
+    "awaited"
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "function F() {} \nconst proto = {}\nconst fake = { get prototype() { return proto } }\nconst o = Object.create(proto)\nreturn o instanceof F",
+  "result": {
+   "ok": false,
+   "error": {
+    "kind": "ExecutionFailure",
+    "message": "TypeError: The right-hand side of 'instanceof' has no 'prototype' object.\n    at <program>:5:8",
+    "location": {
+     "line": 5,
+     "column": 8
+    }
+   },
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "const o = { a: 1 }; Object.defineProperty(o, \"b\", { get() { return 2 }, enumerable: true })\nconst names = Object.getOwnPropertyNames(o); const ds = Object.getOwnPropertyDescriptors(o)\nreturn [names, Object.keys(ds), ds.a, typeof ds.b.get, ds.b.set, ds.b.enumerable, ds.b.configurable]",
+  "result": {
+   "ok": true,
+   "value": [
+    [
+     "a",
+     "b"
+    ],
+    [
+     "a",
+     "b"
+    ],
+    {
+     "value": 1,
+     "writable": true,
+     "enumerable": true,
+     "configurable": true
+    },
+    "function",
+    null,
+    true,
+    false
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { Object.defineProperty(1, \"a\", {}) } catch (e) { return [e.name, e.message] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "TypeError",
+    "Object.defineProperty called on non-object"
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { Object.defineProperty({}, \"a\", 1) } catch (e) { return [e.name, e.message] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "TypeError",
+    "Property description must be an object: a number"
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { Object.defineProperty({}, \"a\", { get: 1 }) } catch (e) { return [e.name, e.message] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "TypeError",
+    "Getter must be a function: a number"
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { Object.defineProperty({}, \"a\", { set: {} }) } catch (e) { return [e.name, e.message] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "TypeError",
+    "Setter must be a function: a data object"
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { Object.defineProperty({}, \"a\", { get() {}, value: 1 }) } catch (e) { return [e.name, e.message] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "TypeError",
+    "Invalid property descriptor. Cannot both specify accessors and a value or writable attribute."
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "const o = Object.defineProperty({}, \"a\", { value: 1 })\ntry { Object.defineProperty(o, \"a\", { value: 2 }) } catch (e) { return [e.name, e.message, Object.getOwnPropertyDescriptor(o, \"a\")] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "TypeError",
+    "Cannot redefine property: a",
+    {
+     "value": 1,
+     "writable": false,
+     "enumerable": false,
+     "configurable": false
+    }
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "const o = Object.preventExtensions({})\ntry { Object.defineProperty(o, \"a\", { value: 2 }) } catch (e) { return [e.name, e.message] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "TypeError",
+    "Cannot define property a, object is not extensible"
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { Object.defineProperty([], 0, { get() {} }) } catch (e) { return [e.name, e.message] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "TypeError",
+    "Accessor properties are not supported on array elements; store the value or use a plain object."
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { Object.defineProperty([1], 0, { value: 2, writable: false }) } catch (e) { return [e.name, e.message] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "TypeError",
+    "Array elements share their attributes; only writable, enumerable and configurable equal to the array's are supported."
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "const a = [1, 2]; Object.defineProperty(a, 0, { value: 5 }); Object.defineProperty(a, \"length\", { value: 1 }); return a",
+  "result": {
+   "ok": true,
+   "value": [
+    5
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { Object.defineProperty([1], \"length\", { writable: false }) } catch (e) { return [e.name, e.message] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "TypeError",
+    "Making an array's length read-only is not supported; use Object.freeze."
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { Object.getOwnPropertyDescriptor(null, \"a\") } catch (e) { return [e.name, e.message] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "TypeError",
+    "Object.getOwnPropertyDescriptor cannot convert null to an object."
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { Object.getOwnPropertyNames(undefined) } catch (e) { return [e.name, e.message] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "TypeError",
+    "Object.getOwnPropertyNames cannot convert undefined to an object."
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return [Object.getOwnPropertyNames(\"ab\"), Object.getOwnPropertyDescriptor(\"ab\", 1), Object.getOwnPropertyDescriptor(\"ab\", \"length\"), Object.getOwnPropertyDescriptor(5, \"x\")]",
+  "result": {
+   "ok": true,
+   "value": [
+    [
+     "0",
+     "1",
+     "length"
+    ],
+    {
+     "value": "b",
+     "writable": false,
+     "enumerable": true,
+     "configurable": false
+    },
+    {
+     "value": 2,
+     "writable": false,
+     "enumerable": false,
+     "configurable": false
+    },
+    null
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return Object.getOwnPropertyNames(tools)",
+  "result": {
+   "ok": true,
+   "value": [
+    "echo",
+    "shop",
+    "fail"
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { Object.getOwnPropertyDescriptor(tools, \"echo\") } catch (e) { return [e.name, e.message] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "TypeError",
+    "Object.getOwnPropertyDescriptor cannot read tools: it is a namespace of host functions, not an object."
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "const o = Object.create({ inherited: 1 }, { a: { value: 1, enumerable: true }, b: { get() { return 2 } } })\nreturn [o.a, o.b, Object.keys(o), o.inherited]",
+  "result": {
+   "ok": true,
+   "value": [
+    1,
+    2,
+    [
+     "a"
+    ],
+    1
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { Object.create({}, null) } catch (e) { return [e.name, e.message] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "TypeError",
+    "Cannot convert null to object"
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { Object.defineProperties({}, { a: { value: 1 }, b: 5 }) } catch (e) { return [e.name, e.message] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "TypeError",
+    "Property description must be an object: a number"
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "const d = Object.getOwnPropertyDescriptor(URL.prototype, \"href\"); return [d.get.name, d.set.name, d.get.length, d.set.length, typeof d.set]",
+  "result": {
+   "ok": true,
+   "value": [
+    "get href",
+    "set href",
+    0,
+    1,
+    "function"
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "const o = {}; Object.defineProperty(o, \"size\", Object.getOwnPropertyDescriptor(Map.prototype, \"size\")); try { return o.size } catch (e) { return e.message }",
+  "result": {
+   "ok": true,
+   "value": "Map.prototype.size called on incompatible receiver a data object.",
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "const m = new Map([[1, 2]]); Object.defineProperty(Map.prototype, \"size\", { get() { return 99 }, configurable: true }); const r = m.size; return r",
+  "result": {
+   "ok": true,
+   "value": 99,
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "const d = Object.getOwnPropertyDescriptor(Map.prototype, \"size\"); Object.defineProperty(Map.prototype, \"size\", { set(v) {} }); const d2 = Object.getOwnPropertyDescriptor(Map.prototype, \"size\"); return [d2.get === d.get, typeof d2.set, new Map([[1,1]]).size]",
+  "result": {
+   "ok": true,
+   "value": [
+    true,
+    "function",
+    1
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { (function () {}).caller } catch (e) { return [e.name, e.message] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "TypeError",
+    "'caller' and 'arguments' are restricted function properties and cannot be accessed in this context."
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { (function () {}).arguments = 1 } catch (e) { return [e.name, e.message] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "TypeError",
+    "'caller' and 'arguments' are restricted function properties and cannot be accessed in this context."
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return [\"caller\" in Function.prototype, Object.getOwnPropertyNames(Function.prototype)]",
+  "result": {
+   "ok": true,
+   "value": [
+    true,
+    [
+     "length",
+     "name",
+     "toString",
+     "call",
+     "apply",
+     "bind",
+     "caller",
+     "arguments",
+     "constructor"
+    ]
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "const f = function named(a, b, c) {}; const b = f.bind(null, 1); return [b.name, b.length]",
+  "result": {
+   "ok": true,
+   "value": [
+    "bound named",
+    2
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "const f = Object.defineProperty(function (a, b) {}, \"name\", { get() { return 5 } }); return f.bind(null).name",
+  "result": {
+   "ok": true,
+   "value": "bound ",
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "const o = { m() { return \"m\" } }; console.log({ get a() { return 1 }, b: o }); return 1",
+  "result": {
+   "ok": true,
+   "value": 1,
+   "logs": [
+    "{\"a\":[Getter],\"b\":{\"m\":[opaque reference]}}"
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "console.table({ r: { get a() { return 1 }, b: 2 } }); return 0",
+  "result": {
+   "ok": true,
+   "value": 0,
+   "logs": [
+    "(index)\ta\tb\nr\t[Getter]\t2"
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "const o = Object.create({ get x() { return 1 } }); console.table([o], [\"x\"]); return 0",
+  "result": {
+   "ok": true,
+   "value": 0,
+   "logs": [
+    "(index)\tx\n0\t[Getter]"
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "let n = 0; const o = { get x() { n++; return 1 } }; const s = String(o); const k = Object.keys(o); const h = \"x\" in o; for (const p in o) {}; return [n, k, h]",
+  "result": {
+   "ok": true,
+   "value": [
+    0,
+    [
+     "x"
+    ],
+    true
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "const o = { get length() { return 2 }, 0: \"a\", get 1() { return \"b\" } }; return Array.from(o)",
+  "result": {
+   "ok": true,
+   "value": [
+    "a",
+    "b"
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "const o = { get x() { return this.x } }; try { return o.x } catch (e) { return [e.name, e.message] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "RangeError",
+    "Maximum call stack size exceeded"
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "const o = {}; Object.defineProperty(o, \"x\", { get() { return new Error(\"in getter\").stack } }); return o.x",
+  "result": {
+   "ok": true,
+   "value": "Error: in getter\n    at get (<program>:1:62)\n    at <program>:1:104",
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "let calls = []; const o = { get a() { calls.push(\"a\"); return 1 }, set a(v) { calls.push(\"set \" + v) } }; const { a, ...rest } = o; o.a = a + 1; return [calls, rest]",
+  "result": {
+   "ok": true,
+   "value": [
+    [
+     "a",
+     "set 2"
+    ],
+    {}
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "const p = Object.defineProperty(Object.create(null), \"v\", { get() { return 1 }, enumerable: true }); return [p.v, Object.keys(p), JSON.stringify(p)]",
+  "result": {
+   "ok": true,
+   "value": [
+    1,
+    [
+     "v"
+    ],
+    "{\"v\":1}"
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "const sym = { get [Symbol.iterator]() { return function* () { yield 1; yield 2 } } }; return Array.from(sym)",
+  "result": {
+   "ok": true,
+   "value": [
+    1,
+    2
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return Object.getOwnPropertyNames(Buffer.prototype).sort()",
+  "result": {
+   "ok": true,
+   "value": [
+    "compare",
+    "constructor",
+    "copy",
+    "equals",
+    "fill",
+    "includes",
+    "indexOf",
+    "lastIndexOf",
+    "readBigInt64BE",
+    "readBigInt64LE",
+    "readBigUInt64BE",
+    "readBigUInt64LE",
+    "readBigUint64BE",
+    "readBigUint64LE",
+    "readDoubleBE",
+    "readDoubleLE",
+    "readFloatBE",
+    "readFloatLE",
+    "readInt16BE",
+    "readInt16LE",
+    "readInt32BE",
+    "readInt32LE",
+    "readInt8",
+    "readIntBE",
+    "readIntLE",
+    "readUInt16BE",
+    "readUInt16LE",
+    "readUInt32BE",
+    "readUInt32LE",
+    "readUInt8",
+    "readUIntBE",
+    "readUIntLE",
+    "readUint16BE",
+    "readUint16LE",
+    "readUint32BE",
+    "readUint32LE",
+    "readUint8",
+    "readUintBE",
+    "readUintLE",
+    "slice",
+    "subarray",
+    "swap16",
+    "swap32",
+    "swap64",
+    "toJSON",
+    "toString",
+    "write",
+    "writeBigInt64BE",
+    "writeBigInt64LE",
+    "writeBigUInt64BE",
+    "writeBigUInt64LE",
+    "writeBigUint64BE",
+    "writeBigUint64LE",
+    "writeDoubleBE",
+    "writeDoubleLE",
+    "writeFloatBE",
+    "writeFloatLE",
+    "writeInt16BE",
+    "writeInt16LE",
+    "writeInt32BE",
+    "writeInt32LE",
+    "writeInt8",
+    "writeIntBE",
+    "writeIntLE",
+    "writeUInt16BE",
+    "writeUInt16LE",
+    "writeUInt32BE",
+    "writeUInt32LE",
+    "writeUInt8",
+    "writeUIntBE",
+    "writeUIntLE",
+    "writeUint16BE",
+    "writeUint16LE",
+    "writeUint32BE",
+    "writeUint32LE",
+    "writeUint8",
+    "writeUintBE",
+    "writeUintLE"
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return Object.getOwnPropertyNames(Buffer).sort()",
+  "result": {
+   "ok": true,
+   "value": [
+    "alloc",
+    "allocUnsafe",
+    "allocUnsafeSlow",
+    "byteLength",
+    "compare",
+    "concat",
+    "copyBytesFrom",
+    "from",
+    "isBuffer",
+    "isEncoding",
+    "length",
+    "name",
+    "of",
+    "poolSize",
+    "prototype"
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "const order = []\nconst like = { get size() { order.push(\"size\"); return 1 }, get has() { order.push(\"has\"); return () => true }, get keys() { order.push(\"keys\"); return () => [5].values() } }\nconst s = new Set([1, 2])\nreturn [[...s.union(like)], order, [...s.intersection(like)], s.isSubsetOf(like), s.isSupersetOf(like), s.isDisjointFrom(like)]",
+  "result": {
+   "ok": true,
+   "value": [
+    [
+     1,
+     2,
+     5
+    ],
+    [
+     "size",
+     "has",
+     "keys",
+     "size",
+     "has",
+     "keys",
+     "size",
+     "has",
+     "keys",
+     "size",
+     "has",
+     "keys",
+     "size",
+     "has",
+     "keys"
+    ],
+    [],
+    false,
+    false,
+    true
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "Object.create(null, { a: { value: 1 } })",
+  "result": {
+   "ok": true,
+   "value": {},
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "class A { x = 1 } class B extends A { m() {} } console.log(A, B, new B(), class {}, [A], { A }); return [String(A).slice(0, 5), typeof B]",
+  "result": {
+   "ok": true,
+   "value": [
+    "[obje",
+    "function"
+   ],
+   "logs": [
+    "[class A] [class B extends A] B {\"x\":1} [class (anonymous)] [[class A]] {\"A\":[class A]}"
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "function f() { return new.target } return f()",
+  "result": {
+   "ok": false,
+   "error": {
+    "kind": "UnsupportedSyntax",
+    "message": "SyntaxError: new.target is not supported.\n    at f (<program>:1:23)\n    at <program>:1:43",
+    "location": {
+     "line": 1,
+     "column": 23
+    },
+    "suggestions": [
+     "This is a restricted JavaScript-like language. Supported: plain and async functions, data literals, destructuring, standard control flow, await and Promise, and built-ins such as Array, Object, Math, JSON, Date, RegExp, Map, Set, and URL. Unsupported: private class members and custom Symbols."
+    ]
+   },
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "class A {} class B extends A { m() { delete super.x } } new B().m()",
+  "result": {
+   "ok": false,
+   "error": {
+    "kind": "ExecutionFailure",
+    "message": "ReferenceError: Unsupported reference to 'super'.\n    at m (<program>:1:45)\n    at <program>:1:57",
+    "location": {
+     "line": 1,
+     "column": 45
+    }
+   },
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "class A { f = () => 1; g = function () {}; static s = () => 2; [\"c\" + 1] = () => 3 } const a = new A(); return [a.f.name, a.g.name, A.s.name, a.c1.name]",
+  "result": {
+   "ok": true,
+   "value": [
+    "f",
+    "g",
+    "s",
+    "c1"
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "class A {} A()",
+  "result": {
+   "ok": false,
+   "error": {
+    "kind": "ExecutionFailure",
+    "message": "TypeError: Class constructor A cannot be invoked without 'new'\n    at <program>:1:12",
+    "location": {
+     "line": 1,
+     "column": 12
+    }
+   },
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "class A {} const r = [1].map((x) => { try { return A() } catch (e) { return e.message } }); return r",
+  "result": {
+   "ok": true,
+   "value": [
+    "Class constructor A cannot be invoked without 'new'"
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "class A { constructor() { this.x = 1 } } class B extends A { constructor() { const f = () => super(); f() } } new B()",
+  "result": {
+   "ok": false,
+   "error": {
+    "kind": "UnsupportedSyntax",
+    "message": "SyntaxError: super() inside an arrow function is not supported. Call super() directly in the constructor.\n    at f (<program>:1:94)\n    at B (<program>:1:103)\n    at <program>:1:111",
+    "location": {
+     "line": 1,
+     "column": 94
+    },
+    "suggestions": [
+     "This is a restricted JavaScript-like language. Supported: plain and async functions, data literals, destructuring, standard control flow, await and Promise, and built-ins such as Array, Object, Math, JSON, Date, RegExp, Map, Set, and URL. Unsupported: private class members and custom Symbols."
+    ]
+   },
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "const o = { m() { return super.x } }; return o.m()",
+  "result": {
+   "ok": true,
+   "value": null,
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "class A { m() { return super.x } } return new A().m()",
+  "result": {
+   "ok": true,
+   "value": null,
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "class A { static #p = 1 }",
+  "result": {
+   "ok": false,
+   "error": {
+    "kind": "UnsupportedSyntax",
+    "message": "SyntaxError: Private class members (#name) are not supported. Use a regular property instead.\n    at <program>:1:11",
+    "location": {
+     "line": 1,
+     "column": 11
+    },
+    "suggestions": [
+     "This is a restricted JavaScript-like language. Supported: plain and async functions, data literals, destructuring, standard control flow, await and Promise, and built-ins such as Array, Object, Math, JSON, Date, RegExp, Map, Set, and URL. Unsupported: private class members and custom Symbols."
+    ]
+   },
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "class A { static { } }",
+  "result": {
+   "ok": false,
+   "error": {
+    "kind": "UnsupportedSyntax",
+    "message": "SyntaxError: Class static blocks are not supported. Assign static fields instead.\n    at <program>:1:11",
+    "location": {
+     "line": 1,
+     "column": 11
+    },
+    "suggestions": [
+     "This is a restricted JavaScript-like language. Supported: plain and async functions, data literals, destructuring, standard control flow, await and Promise, and built-ins such as Array, Object, Math, JSON, Date, RegExp, Map, Set, and URL. Unsupported: private class members and custom Symbols."
+    ]
+   },
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "class A { m() { return this.#y } }",
+  "result": {
+   "ok": false,
+   "error": {
+    "kind": "ParseError",
+    "message": "SyntaxError: Private class members (#name) are not supported. Use a regular property instead.\n    at <program>:1:29",
+    "location": {
+     "line": 1,
+     "column": 29
+    }
+   },
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "class A { a = 1; static b = 2; get c() { return 3 } } return [Object.keys(new A()), Object.getOwnPropertyNames(A), Object.getOwnPropertyNames(A.prototype), JSON.stringify(Object.getOwnPropertyDescriptor(A.prototype, \"c\"))]",
+  "result": {
+   "ok": true,
+   "value": [
+    [
+     "a"
+    ],
+    [
+     "length",
+     "name",
+     "prototype",
+     "b"
+    ],
+    [
+     "constructor",
+     "c"
+    ],
+    "{\"enumerable\":false,\"configurable\":true}"
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "class A { constructor(a, b = 1, ...c) {} } return [A.length, A.name, (class {}).name, (class { static name = \"x\" }).name]",
+  "result": {
+   "ok": true,
+   "value": [
+    1,
+    "A",
+    "",
+    "x"
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "class A { m() { return new Error(\"e\").stack } } return new A().m()",
+  "result": {
+   "ok": true,
+   "value": "Error: e\n    at m (<program>:1:24)\n    at <program>:1:56",
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "class A { x = new Error(\"f\").stack } return new A().x",
+  "result": {
+   "ok": true,
+   "value": "Error: f\n    at <instance_members_initializer> (<program>:1:15)\n    at <program>:1:45",
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "class A { constructor() { this.s = new Error(\"c\").stack } } return new A().s",
+  "result": {
+   "ok": true,
+   "value": "Error: c\n    at A (<program>:1:36)\n    at <program>:1:68",
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "class A {} class B extends A { constructor() { super(); this.s = new Error(\"c\").stack } } return new B().s",
+  "result": {
+   "ok": true,
+   "value": "Error: c\n    at B (<program>:1:66)\n    at <program>:1:98",
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "let C = class { static s = new Error(\"st\").stack }; return C.s",
+  "result": {
+   "ok": true,
+   "value": "Error: st\n    at <static_initializer> (<program>:1:28)\n    at <program>:1:9",
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "class A { [\"constructor\"]() { return 1 } } return [new A().constructor === A, typeof A.prototype.constructor]",
+  "result": {
+   "ok": true,
+   "value": [
+    false,
+    "function"
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "class A { static m() { return super.toString === Function.prototype.toString } } return A.m()",
+  "result": {
+   "ok": true,
+   "value": true,
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "class A extends Object {}",
+  "result": {
+   "ok": false,
+   "error": {
+    "kind": "ExecutionFailure",
+    "message": "TypeError: Extending the built-in Object is not supported. Only classes and Error types can be extended.\n    at <program>:1:17",
+    "location": {
+     "line": 1,
+     "column": 17
+    }
+   },
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "class A extends Promise {}",
+  "result": {
+   "ok": false,
+   "error": {
+    "kind": "ExecutionFailure",
+    "message": "TypeError: Extending the built-in Promise is not supported. Only classes and Error types can be extended.\n    at <program>:1:17",
+    "location": {
+     "line": 1,
+     "column": 17
+    }
+   },
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "class A extends Date {}",
+  "result": {
+   "ok": false,
+   "error": {
+    "kind": "ExecutionFailure",
+    "message": "TypeError: Extending the built-in Date is not supported. Only classes and Error types can be extended.\n    at <program>:1:17",
+    "location": {
+     "line": 1,
+     "column": 17
+    }
+   },
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "const B = A.bind(null); class A {}",
+  "result": {
+   "ok": false,
+   "error": {
+    "kind": "ExecutionFailure",
+    "message": "ReferenceError: Cannot access 'A' before initialization.\n    at <program>:1:11",
+    "location": {
+     "line": 1,
+     "column": 11
+    }
+   },
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "class A { constructor() { console.log(typeof this) } } const B = A.bind(null); try { new B() } catch (e) { return e.message }",
+  "result": {
+   "ok": true,
+   "value": "new B(...) is not supported; call B(...) without new instead.",
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "class A {} try { new (A.prototype.constructor)(); return \"ok\" } catch (e) { return e.message }",
+  "result": {
+   "ok": true,
+   "value": "ok",
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "class A { m() {} } try { new (new A().m)() } catch (e) { return e.message }",
+  "result": {
+   "ok": true,
+   "value": "The called value is not a constructor: only classes can be constructed with new. Use a class, or call it as a function that returns an object.",
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "class A { *g() { yield 1 } async a() { return 2 } static async *sg() { yield 3 } } const a = new A(); return [[...a.g()], await a.a(), (await A.sg().next()).value]",
+  "result": {
+   "ok": true,
+   "value": [
+    [
+     1
+    ],
+    2,
+    3
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "class A { toString() { return \"custom\" } } return [String(new A()), `${new A()}`, new A() + \"\"]",
+  "result": {
+   "ok": true,
+   "value": [
+    "custom",
+    "custom",
+    "custom"
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "class Point { constructor(x) { this.x = x } } return echo(new Point(1), Point)",
+  "result": {
+   "ok": true,
+   "value": [
+    {
+     "x": 1
+    },
+    null
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "class Point { constructor(x) { this.x = x } get double() { return this.x * 2 } } return await tools.echo(new Point(2))",
+  "result": {
+   "ok": true,
+   "value": {
+    "x": 2
+   },
+   "toolCalls": [
+    {
+     "name": "echo"
+    }
+   ]
+  }
+ },
+ {
+  "code": "const log = []\nconst k = (n) => { log.push(n); return n }\nclass A { [k(\"a\")]() {} static [k(\"b\")] = k(\"bv\"); [k(\"c\")] = k(\"cv\"); get [k(\"d\")]() { return 1 } }\nlog.push(\"defined\")\nnew A()\nreturn log",
+  "result": {
+   "ok": true,
+   "value": [
+    "a",
+    "b",
+    "c",
+    "d",
+    "bv",
+    "defined",
+    "cv"
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "class A { static x = 1; static y = A.x + 1; static z = this.y + 1 } return [A.x, A.y, A.z]",
+  "result": {
+   "ok": true,
+   "value": [
+    1,
+    2,
+    3
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "class A { a = 1; b = this.a + 1; c = () => this.b } const o = new A(); return [o.a, o.b, o.c(), Object.keys(o)]",
+  "result": {
+   "ok": true,
+   "value": [
+    1,
+    2,
+    2,
+    [
+     "a",
+     "b",
+     "c"
+    ]
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "class A { static #x }",
+  "result": {
+   "ok": false,
+   "error": {
+    "kind": "UnsupportedSyntax",
+    "message": "SyntaxError: Private class members (#name) are not supported. Use a regular property instead.\n    at <program>:1:11",
+    "location": {
+     "line": 1,
+     "column": 11
+    },
+    "suggestions": [
+     "This is a restricted JavaScript-like language. Supported: plain and async functions, data literals, destructuring, standard control flow, await and Promise, and built-ins such as Array, Object, Math, JSON, Date, RegExp, Map, Set, and URL. Unsupported: private class members and custom Symbols."
+    ]
+   },
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "class A { m() { return arguments.length } static s(...a) { return a } } return [new A().m(1, 2), A.s(3, 4)]",
+  "result": {
+   "ok": true,
+   "value": [
+    2,
+    [
+     3,
+     4
+    ]
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "class A { m(a, b) {} static s(a = 1) {} get g() { return 1 } set g(v) {} } const d = Object.getOwnPropertyDescriptor(A.prototype, \"g\"); return [A.prototype.m.length, A.s.length, d.get.name, d.set.name, d.get.length, d.set.length]",
+  "result": {
+   "ok": true,
+   "value": [
+    2,
+    0,
+    "get g",
+    "set g",
+    0,
+    1
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "class A { constructor() { new.target } } new A()",
+  "result": {
+   "ok": false,
+   "error": {
+    "kind": "UnsupportedSyntax",
+    "message": "SyntaxError: new.target is not supported.\n    at A (<program>:1:27)\n    at <program>:1:42",
+    "location": {
+     "line": 1,
+     "column": 27
+    },
+    "suggestions": [
+     "This is a restricted JavaScript-like language. Supported: plain and async functions, data literals, destructuring, standard control flow, await and Promise, and built-ins such as Array, Object, Math, JSON, Date, RegExp, Map, Set, and URL. Unsupported: private class members and custom Symbols."
+    ]
+   },
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "const classes = []; for (let i = 0; i < 3; i++) classes.push(class { v() { return i } }); return classes.map((C) => new C().v())",
+  "result": {
+   "ok": true,
+   "value": [
+    0,
+    1,
+    2
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "class A { async m() { await null; return super.toString === Object.prototype.toString } } return await new A().m()",
+  "result": {
+   "ok": true,
+   "value": true,
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "class A { static async *g() { yield super.constructor === Function.prototype.constructor } } const it = A.g(); return (await it.next()).value",
+  "result": {
+   "ok": true,
+   "value": true,
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "class A { get x() { return \"A\" } } class B extends A { get x() { return () => super.x } } return new B().x()",
+  "result": {
+   "ok": true,
+   "value": "A",
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "class Base { greet() { return \"hi \" + this.name } } class P extends Base { constructor(name) { super(); this.name = name } greet() { return super.greet() + \"!\" } } const p = new P(\"ann\"); return [p.greet(), p instanceof Base, Object.keys(p)]",
+  "result": {
+   "ok": true,
+   "value": [
+    "hi ann!",
+    true,
+    [
+     "name"
+    ]
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "class E extends Error { constructor(m) { super(m); this.name = \"E\" } } try { throw new E(\"boom\") } catch (e) { return [e.name, e.message, String(e), e instanceof E, e instanceof Error, e.stack] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "E",
+    "boom",
+    "E: boom",
+    true,
+    true,
+    "E: boom\n    at E (<program>:1:42)\n    at <program>:1:84"
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "class E extends RangeError {} const e = new E(\"r\"); return [e.name, e instanceof RangeError, Object.prototype.toString.call(e), JSON.stringify(e)]",
+  "result": {
+   "ok": true,
+   "value": [
+    "RangeError",
+    true,
+    "[object Error]",
+    "{\"name\":\"RangeError\",\"message\":\"r\"}"
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "class E extends Error {} throw new E(\"uncaught\")",
+  "result": {
+   "ok": false,
+   "error": {
+    "kind": "ExecutionFailure",
+    "message": "Error: uncaught\n    at <program>:1:32",
+    "location": {
+     "line": 1,
+     "column": 32
+    }
+   },
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "class E extends Error { name = \"Custom\" } throw new E(\"uncaught\")",
+  "result": {
+   "ok": false,
+   "error": {
+    "kind": "ExecutionFailure",
+    "message": "Custom: uncaught\n    at <program>:1:49",
+    "location": {
+     "line": 1,
+     "column": 49
+    }
+   },
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "class A { x = 1 } return await tools.echo({ a: new A() })",
+  "result": {
+   "ok": true,
+   "value": {
+    "a": {
+     "x": 1
+    }
+   },
+   "toolCalls": [
+    {
+     "name": "echo"
+    }
+   ]
+  }
+ },
+ {
+  "code": "class A { x = 1 } return new A()",
+  "result": {
+   "ok": true,
+   "value": {
+    "x": 1
+   },
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "class A {} return A",
+  "result": {
+   "ok": true,
+   "value": null,
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "class A {} return [A]",
+  "result": {
+   "ok": true,
+   "value": [
+    null
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "class A {} return { A }",
+  "result": {
+   "ok": true,
+   "value": {},
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "class A { x = 1 } return JSON.stringify([new A(), A])",
+  "result": {
+   "ok": true,
+   "value": "[{\"x\":1},null]",
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "class A { m() {} } const a = new A(); return [typeof a.m, a.m === A.prototype.m, Object.getOwnPropertyNames(A.prototype)]",
+  "result": {
+   "ok": true,
+   "value": [
+    "function",
+    true,
+    [
+     "constructor",
+     "m"
+    ]
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "const C = class Named { static who() { return Named.name } }; return [C.who(), typeof Named]",
+  "result": {
+   "ok": true,
+   "value": [
+    "Named",
+    "undefined"
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "class A { static name = \"override\" } return A.name",
+  "result": {
+   "ok": true,
+   "value": "override",
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "class A { constructor() { this.v = 1 } } const B = class extends A {}; const b = new B(); return [b.v, B.name, Object.getPrototypeOf(B) === A]",
+  "result": {
+   "ok": true,
+   "value": [
+    1,
+    "B",
+    true
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "class A { constructor(x) { this.x = x } } class B extends A { constructor() { super(...[1, 2]) } } return new B().x",
+  "result": {
+   "ok": true,
+   "value": 1,
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "class A {} class B extends A { constructor() { super(); super.x = 5; return [this.x, Object.keys(this)] } } try { new B() } catch (e) { return [e.name, e.message] }",
+  "result": {
+   "ok": true,
+   "value": null,
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "class A { set x(v) { this._x = v * 2 } } class B extends A { m() { super.x = 3; return this._x } } return new B().m()",
+  "result": {
+   "ok": true,
+   "value": 6,
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "class A { get x() { return 1 } } class B extends A { m() { try { super.x = 3 } catch (e) { return [e.name, e.message] } } } return new B().m()",
+  "result": {
+   "ok": true,
+   "value": [
+    "TypeError",
+    "Cannot set property x, which has only a getter."
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "class B { m() { const [super.x] = [1] } } new B().m()",
+  "result": {
+   "ok": false,
+   "error": {
+    "kind": "ParseError",
+    "message": "SyntaxError: Unexpected keyword 'super'. Code must be plain JavaScript written as a program body.\n    at <program>:1:24",
+    "location": {
+     "line": 1,
+     "column": 24
+    }
+   },
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "const o = { m() { return super.toString() } }; return o.m()",
+  "result": {
+   "ok": true,
+   "value": "[object Object]",
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "const p = { greet() { return \"p\" } }; const o = { __proto__: p, greet() { return \"o>\" + super.greet() } }; return o.greet()",
+  "result": {
+   "ok": false,
+   "error": {
+    "kind": "ExecutionFailure",
+    "message": "TypeError: The called value is not a function.\n    at greet (<program>:1:89)\n    at <program>:1:115",
+    "location": {
+     "line": 1,
+     "column": 89
+    }
+   },
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "const o = Object.create(null); const m = { f() { return super.x } }; Object.setPrototypeOf ? 1 : 0; return m.f()",
+  "result": {
+   "ok": true,
+   "value": null,
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "class A { m() { return super.x } } A.prototype.__proto__ = null; return new A().m()",
+  "result": {
+   "ok": true,
+   "value": null,
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "class A { static m() { return this } } const { m } = A; return [m(), A.m() === A]",
+  "result": {
+   "ok": true,
+   "value": [
+    null,
+    true
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "class A { #p() {} }",
+  "result": {
+   "ok": false,
+   "error": {
+    "kind": "UnsupportedSyntax",
+    "message": "SyntaxError: Private class members (#name) are not supported. Use a regular property instead.\n    at <program>:1:11",
+    "location": {
+     "line": 1,
+     "column": 11
+    },
+    "suggestions": [
+     "This is a restricted JavaScript-like language. Supported: plain and async functions, data literals, destructuring, standard control flow, await and Promise, and built-ins such as Array, Object, Math, JSON, Date, RegExp, Map, Set, and URL. Unsupported: private class members and custom Symbols."
+    ]
+   },
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "@decorator class A {}",
+  "result": {
+   "ok": false,
+   "error": {
+    "kind": "ParseError",
+    "message": "SyntaxError: Decorators are not supported.\n    at <program>:1:1",
+    "location": {
+     "line": 1,
+     "column": 1
+    }
+   },
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "class A { static { this.x = 1 } }",
+  "result": {
+   "ok": false,
+   "error": {
+    "kind": "UnsupportedSyntax",
+    "message": "SyntaxError: Class static blocks are not supported. Assign static fields instead.\n    at <program>:1:11",
+    "location": {
+     "line": 1,
+     "column": 11
+    },
+    "suggestions": [
+     "This is a restricted JavaScript-like language. Supported: plain and async functions, data literals, destructuring, standard control flow, await and Promise, and built-ins such as Array, Object, Math, JSON, Date, RegExp, Map, Set, and URL. Unsupported: private class members and custom Symbols."
+    ]
+   },
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "class A { 'quoted key'() { return 1 } 42() { return 2 } } return [new A()[\"quoted key\"](), new A()[42](), Object.getOwnPropertyNames(A.prototype)]",
+  "result": {
+   "ok": true,
+   "value": [
+    1,
+    2,
+    [
+     "42",
+     "constructor",
+     "quoted key"
+    ]
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "class A { *[Symbol.iterator]() { yield 1; yield 2 } } return [...new A()]",
+  "result": {
+   "ok": true,
+   "value": [
+    1,
+    2
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "class Counter { count = 0; inc = () => ++this.count } const c = new Counter(); const { inc } = c; inc(); inc(); return c.count",
+  "result": {
+   "ok": true,
+   "value": 2,
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "class A { constructor() { return [1, 2] } } return new A()",
+  "result": {
+   "ok": true,
+   "value": [
+    1,
+    2
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "class A { x = 1 } class B extends A { y = this.x + 1 } return new B()",
+  "result": {
+   "ok": true,
+   "value": {
+    "x": 1,
+    "y": 2
+   },
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "class A { constructor() { this.order = [\"A\"] } } class B extends A { constructor() { super(); this.order.push(\"B\") } } class C extends B { constructor() { super(); this.order.push(\"C\") } } return new C().order",
+  "result": {
+   "ok": true,
+   "value": [
+    "A",
+    "B",
+    "C"
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "class A { static create() { return new this() } } class B extends A {} return [B.create() instanceof B, A.create() instanceof B]",
+  "result": {
+   "ok": true,
+   "value": [
+    true,
+    false
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "class A { toJSON() { return \"json\" } } return JSON.stringify({ a: new A() })",
+  "result": {
+   "ok": true,
+   "value": "{\"a\":\"json\"}",
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "class A {} console.log(new A(), [new A()], { a: new A() }); return 1",
+  "result": {
+   "ok": true,
+   "value": 1,
+   "logs": [
+    "A {} [A {}] {\"a\":A {}}"
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "class A { constructor() { this.self = this } } const a = new A(); console.log(a); return 1",
+  "result": {
+   "ok": false,
+   "error": {
+    "kind": "InvalidDataValue",
+    "message": "TypeError: Object assignment result contains a circular value.\n    at A (<program>:1:27)\n    at <program>:1:58",
+    "location": {
+     "line": 1,
+     "column": 27
+    }
+   },
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "class A { constructor(x) { this.x = x } } console.table([new A(1), new A(2)]); return 1",
+  "result": {
+   "ok": true,
+   "value": 1,
+   "logs": [
+    "(index)\tx\n0\t1\n1\t2"
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "class A {} class B extends A {} const b = new B(); return [b.constructor.name, Object.getPrototypeOf(Object.getPrototypeOf(b)) === A.prototype]",
+  "result": {
+   "ok": true,
+   "value": [
+    "B",
+    true
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "class A { m() { return 1 } } A.prototype.m = function () { return 2 }; return new A().m()",
+  "result": {
+   "ok": true,
+   "value": 2,
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "class A { static s = 1 } delete A.s; return [A.s, Object.keys(A)]",
+  "result": {
+   "ok": true,
+   "value": [
+    null,
+    []
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "class A { f() { return this } } const f = new A().f; return f()",
+  "result": {
+   "ok": true,
+   "value": null,
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "class A { constructor() { throw new Error(\"in ctor\") } } try { new A() } catch (e) { return [e.message, e.stack] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "in ctor",
+    "Error: in ctor\n    at A (<program>:1:33)\n    at <program>:1:64"
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "class A { constructor() { null.x } } new A()",
+  "result": {
+   "ok": false,
+   "error": {
+    "kind": "ExecutionFailure",
+    "message": "TypeError: Cannot read properties of null (reading 'x').\n    at A (<program>:1:27)\n    at <program>:1:38",
+    "location": {
+     "line": 1,
+     "column": 27
+    }
+   },
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "class A extends (class { m() { return 1 } }) {} return new A().m()",
+  "result": {
+   "ok": true,
+   "value": 1,
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "let X = 1; class A extends (X = 2, class {}) {} return X",
+  "result": {
+   "ok": true,
+   "value": 2,
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "class A { constructor(...args) { this.n = args.length } } class B extends A {} return [new B(1, 2, 3).n, B.length]",
+  "result": {
+   "ok": true,
+   "value": [
+    3,
+    0
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "const A = class { static n = this.name }; const B = class Named { static n = this.name }; return [A.n, B.n]",
+  "result": {
+   "ok": true,
+   "value": [
+    "A",
+    "Named"
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "class A { m() { return typeof super.m } } return new A().m()",
+  "result": {
+   "ok": true,
+   "value": "undefined",
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "class A { static [Symbol.iterator]() { return [1, 2].values() } } return [...A]",
+  "result": {
+   "ok": true,
+   "value": [
+    1,
+    2
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return new (class {}.constructor)",
+  "result": {
+   "ok": false,
+   "error": {
+    "kind": "ExecutionFailure",
+    "message": "TypeError: The Function constructor is not supported; write the function inline.\n    at <program>:1:8",
+    "location": {
+     "line": 1,
+     "column": 8
+    }
+   },
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "function Point(x) { return { x } }; return new Point(1)",
+  "result": {
+   "ok": false,
+   "error": {
+    "kind": "ExecutionFailure",
+    "message": "TypeError: Point is not a constructor: only classes can be constructed with new. Use a class, or call it as a function that returns an object.\n    at <program>:1:44",
+    "location": {
+     "line": 1,
+     "column": 44
+    }
+   },
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "const make = () => ({}); return new make()",
+  "result": {
+   "ok": false,
+   "error": {
+    "kind": "ExecutionFailure",
+    "message": "TypeError: make is not a constructor: only classes can be constructed with new. Use a class, or call it as a function that returns an object.\n    at <program>:1:33",
+    "location": {
+     "line": 1,
+     "column": 33
+    }
+   },
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { class A {} } catch (e) { return [e.name, e instanceof SyntaxError] }",
+  "result": {
+   "ok": true,
+   "value": null,
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return import.meta",
+  "result": {
+   "ok": false,
+   "error": {
+    "kind": "UnsupportedSyntax",
+    "message": "SyntaxError: new.target is not supported.\n    at <program>:1:8",
+    "location": {
+     "line": 1,
+     "column": 8
+    },
+    "suggestions": [
+     "This is a restricted JavaScript-like language. Supported: plain and async functions, data literals, destructuring, standard control flow, await and Promise, and built-ins such as Array, Object, Math, JSON, Date, RegExp, Map, Set, and URL. Unsupported: private class members and custom Symbols."
+    ]
+   },
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return typeof import.meta",
+  "result": {
+   "ok": false,
+   "error": {
+    "kind": "UnsupportedSyntax",
+    "message": "SyntaxError: new.target is not supported.\n    at <program>:1:15",
+    "location": {
+     "line": 1,
+     "column": 15
+    },
+    "suggestions": [
+     "This is a restricted JavaScript-like language. Supported: plain and async functions, data literals, destructuring, standard control flow, await and Promise, and built-ins such as Array, Object, Math, JSON, Date, RegExp, Map, Set, and URL. Unsupported: private class members and custom Symbols."
+    ]
+   },
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "const numeric = { get numeric() { return true } }\nreturn [\n  [\"a10\", \"a9\", \"a1\"].sort((x, y) => x.localeCompare(y, undefined, numeric)),\n  \"a\".localeCompare(\"A\", undefined, { sensitivity: \"base\" }),\n  \"a\".localeCompare(\"á\", \"en\", { sensitivity: \"base\" }),\n  \"a\".localeCompare(\"A\", [\"en\"], { sensitivity: { toString() { return \"accent\" } } }),\n  \"a\".localeCompare(\"A\", \"en\", { caseFirst: \"upper\" }),\n  \"a,b\".localeCompare(\"ab\", \"en\", { ignorePunctuation: true }),\n  \"ä\".localeCompare(\"z\", \"sv\"),\n  \"a\".localeCompare(\"A\"),\n]",
+  "result": {
+   "ok": true,
+   "value": [
+    [
+     "a1",
+     "a9",
+     "a10"
+    ],
+    0,
+    0,
+    0,
+    1,
+    0,
+    1,
+    -1
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "const attempt = (f) => { try { return f() } catch (e) { return e.name + \": \" + e.message } }\nreturn [\n  attempt(() => \"a\".localeCompare(\"b\", \"xx_bad\")),\n  attempt(() => \"a\".localeCompare(\"b\", undefined, { sensitivity: \"nope\" })),\n  attempt(() => \"a\".localeCompare(\"b\", undefined, null)),\n  attempt(() => \"a\".localeCompare(\"b\", [1])),\n  attempt(() => \"a\".localeCompare(\"b\", undefined, { caseFirst: \"x\" })),\n  attempt(() => \"a\".localeCompare(\"b\", undefined, { usage: \"x\" })),\n  attempt(() => \"a\".localeCompare(\"b\", undefined, { localeMatcher: \"x\" })),\n  attempt(() => \"a\".localeCompare(\"b\", \"en-US-u-kn-true\")),\n  attempt(() => \"a\".localeCompare(\"b\", \"\")),\n  attempt(() => \"a\".localeCompare(\"b\", [\"en\", \"!!\"])),\n  attempt(() => \"a\".localeCompare(\"b\", null)),\n  attempt(() => \"a\".localeCompare(\"b\", { length: 1, 0: \"en\" })),\n  attempt(() => \"a\".localeCompare(\"b\", {})),\n]",
+  "result": {
+   "ok": true,
+   "value": [
+    "RangeError: String.localeCompare: invalid language tag: xx_bad",
+    "RangeError: String.localeCompare: sensitivity must be either \"base\", \"accent\", \"case\", or \"variant\"",
+    "TypeError: String.localeCompare cannot take null locales or options; pass undefined for the defaults.",
+    "TypeError: String.localeCompare: locale value must be a string or object",
+    "RangeError: String.localeCompare: caseFirst must be either \"upper\", \"lower\", or \"false\"",
+    "RangeError: String.localeCompare: usage must be either \"sort\" or \"search\"",
+    "RangeError: String.localeCompare: localeMatcher must be either \"lookup\" or \"best fit\"",
+    -1,
+    "RangeError: String.localeCompare: invalid language tag: ",
+    "RangeError: String.localeCompare: invalid language tag: !!",
+    "TypeError: String.localeCompare cannot take null locales or options; pass undefined for the defaults.",
+    -1,
+    -1
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "const words = [\"Äpfel\", \"apple\", \"Zebra\", \"zoo\", \"ångström\", \"öl\", \"Oslo\", \"ñu\", \"nube\", \"noche\", \"Æble\", \"øre\", \"a1\", \"a10\", \"a2\", \"A1\", \"b\", \"B\", \"résumé\", \"resume\", \"Resume\", \"co-op\", \"coop\", \"co op\", \"x\", \"X\", \"ä\", \"a\"]\nconst sorted = (locale, options) => [...words].sort((x, y) => x.localeCompare(y, locale, options)).join(\" \")\nreturn [\n  sorted(\"en\"), sorted(\"sv\"), sorted(\"fi\"), sorted(\"da\"), sorted(\"nb\"), sorted(\"es\"), sorted(\"de\"),\n  sorted(\"en\", { numeric: true }), sorted(\"en\", { caseFirst: \"upper\" }), sorted(\"en\", { caseFirst: \"lower\" }),\n  sorted(\"en\", { sensitivity: \"base\" }), sorted(\"en\", { sensitivity: \"accent\" }), sorted(\"en\", { sensitivity: \"case\" }),\n  sorted(\"en\", { ignorePunctuation: true }), sorted(\"en-u-kn-true\"), sorted(\"en-u-kf-upper\"), sorted(undefined, { numeric: false }),\n]",
+  "result": {
+   "ok": true,
+   "value": [
+    "a ä a1 A1 a10 a2 Æble ångström Äpfel apple b B co op co-op coop noche ñu nube öl øre Oslo resume Resume résumé x X Zebra zoo",
+    "a a1 A1 a10 a2 apple b B co op co-op coop noche ñu nube Oslo resume Resume résumé x X Zebra zoo ångström ä Æble Äpfel öl øre",
+    "a a1 A1 a10 a2 apple b B co op co-op coop noche ñu nube Oslo resume Resume résumé x X Zebra zoo ångström ä Æble Äpfel öl øre",
+    "a a1 A1 a10 a2 apple b B co op co-op coop noche ñu nube Oslo resume Resume résumé x X Zebra zoo ä Æble Äpfel öl øre ångström",
+    "a a1 A1 a10 a2 apple b B co op co-op coop noche ñu nube Oslo resume Resume résumé x X Zebra zoo ä Æble Äpfel öl øre ångström",
+    "a ä a1 A1 a10 a2 Æble ångström Äpfel apple b B co op co-op coop noche nube ñu öl øre Oslo resume Resume résumé x X Zebra zoo",
+    "a ä a1 A1 a10 a2 Æble ångström Äpfel apple b B co op co-op coop noche ñu nube öl øre Oslo resume Resume résumé x X Zebra zoo",
+    "a ä a1 A1 a2 a10 Æble ångström Äpfel apple b B co op co-op coop noche ñu nube öl øre Oslo resume Resume résumé x X Zebra zoo",
+    "a ä A1 a1 a10 a2 Æble ångström Äpfel apple B b co op co-op coop noche ñu nube öl øre Oslo Resume resume résumé X x Zebra zoo",
+    "a ä a1 A1 a10 a2 Æble ångström Äpfel apple b B co op co-op coop noche ñu nube öl øre Oslo resume Resume résumé x X Zebra zoo",
+    "ä a a1 A1 a10 a2 Æble ångström Äpfel apple b B co op co-op coop noche ñu nube öl øre Oslo résumé resume Resume x X Zebra zoo",
+    "a ä a1 A1 a10 a2 Æble ångström Äpfel apple b B co op co-op coop noche ñu nube öl øre Oslo resume Resume résumé x X Zebra zoo",
+    "ä a a1 A1 a10 a2 Æble ångström Äpfel apple b B co op co-op coop noche ñu nube öl øre Oslo résumé resume Resume x X Zebra zoo",
+    "a ä a1 A1 a10 a2 Æble ångström Äpfel apple b B co-op coop co op noche ñu nube öl øre Oslo resume Resume résumé x X Zebra zoo",
+    "a ä a1 A1 a2 a10 Æble ångström Äpfel apple b B co op co-op coop noche ñu nube öl øre Oslo resume Resume résumé x X Zebra zoo",
+    "a ä A1 a1 a10 a2 Æble ångström Äpfel apple B b co op co-op coop noche ñu nube öl øre Oslo Resume resume résumé X x Zebra zoo",
+    "a ä a1 A1 a10 a2 Æble ångström Äpfel apple b B co op co-op coop noche ñu nube öl øre Oslo resume Resume résumé x X Zebra zoo"
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "const pairs = [[\"a\", \"A\"], [\"a\", \"á\"], [\"á\", \"A\"], [\"a\", \"b\"], [\"résumé\", \"resume\"], [\"co-op\", \"coop\"], [\"a01\", \"a1\"], [\"a 1\", \"a1\"], [\"1\", \"１\"], [\"x\", \"x\"], [\"\", \"a\"], [\"ä\", \"a\"], [\"Å\", \"z\"], [\"ñ\", \"o\"], [\"æ\", \"z\"], [\"ß\", \"ss\"], [\"e\", \"é\"]]\nconst opts = [undefined, { sensitivity: \"base\" }, { sensitivity: \"accent\" }, { sensitivity: \"case\" }, { numeric: true }, { ignorePunctuation: true }, { caseFirst: \"upper\" }, { usage: \"search\" }]\nreturn opts.map((o) => pairs.map(([a, b]) => a.localeCompare(b, \"en\", o)))",
+  "result": {
+   "ok": true,
+   "value": [
+    [
+     -1,
+     -1,
+     1,
+     -1,
+     1,
+     -1,
+     -1,
+     -1,
+     -1,
+     0,
+     -1,
+     1,
+     -1,
+     -1,
+     -1,
+     1,
+     -1
+    ],
+    [
+     0,
+     0,
+     0,
+     -1,
+     0,
+     -1,
+     -1,
+     -1,
+     0,
+     0,
+     -1,
+     0,
+     -1,
+     -1,
+     -1,
+     0,
+     0
+    ],
+    [
+     0,
+     -1,
+     1,
+     -1,
+     1,
+     -1,
+     -1,
+     -1,
+     0,
+     0,
+     -1,
+     1,
+     -1,
+     -1,
+     -1,
+     1,
+     -1
+    ],
+    [
+     -1,
+     0,
+     -1,
+     -1,
+     0,
+     -1,
+     -1,
+     -1,
+     0,
+     0,
+     -1,
+     0,
+     -1,
+     -1,
+     -1,
+     0,
+     0
+    ],
+    [
+     -1,
+     -1,
+     1,
+     -1,
+     1,
+     -1,
+     0,
+     -1,
+     0,
+     0,
+     -1,
+     1,
+     -1,
+     -1,
+     -1,
+     1,
+     -1
+    ],
+    [
+     -1,
+     -1,
+     1,
+     -1,
+     1,
+     0,
+     -1,
+     0,
+     -1,
+     0,
+     -1,
+     1,
+     -1,
+     -1,
+     -1,
+     1,
+     -1
+    ],
+    [
+     1,
+     -1,
+     1,
+     -1,
+     1,
+     -1,
+     -1,
+     -1,
+     -1,
+     0,
+     -1,
+     1,
+     -1,
+     -1,
+     -1,
+     1,
+     -1
+    ],
+    [
+     -1,
+     -1,
+     1,
+     -1,
+     1,
+     -1,
+     -1,
+     -1,
+     -1,
+     0,
+     -1,
+     1,
+     -1,
+     -1,
+     -1,
+     1,
+     -1
+    ]
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "const pairs = [[\"ä\", \"z\"], [\"å\", \"ä\"], [\"ö\", \"ø\"], [\"æ\", \"ä\"], [\"Å\", \"å\"], [\"aa\", \"å\"], [\"ñ\", \"n\"], [\"ñ\", \"o\"], [\"ü\", \"y\"], [\"ö\", \"o\"]]\nreturn [\"sv\", \"fi\", \"da\", \"nb\", \"nn\", \"no\", \"es\", \"de\", \"fr\", \"en-US\", \"tr\"].map((l) => pairs.map(([a, b]) => a.localeCompare(b, l)))",
+  "result": {
+   "ok": true,
+   "value": [
+    [
+     1,
+     -1,
+     -1,
+     1,
+     1,
+     -1,
+     1,
+     -1,
+     1,
+     1
+    ],
+    [
+     1,
+     -1,
+     -1,
+     1,
+     1,
+     -1,
+     1,
+     -1,
+     1,
+     1
+    ],
+    [
+     1,
+     1,
+     1,
+     -1,
+     1,
+     1,
+     1,
+     -1,
+     1,
+     1
+    ],
+    [
+     1,
+     1,
+     1,
+     -1,
+     1,
+     1,
+     1,
+     -1,
+     1,
+     1
+    ],
+    [
+     1,
+     1,
+     1,
+     -1,
+     1,
+     1,
+     1,
+     -1,
+     1,
+     1
+    ],
+    [
+     1,
+     1,
+     1,
+     -1,
+     1,
+     1,
+     1,
+     -1,
+     1,
+     1
+    ],
+    [
+     -1,
+     -1,
+     -1,
+     1,
+     1,
+     1,
+     1,
+     -1,
+     -1,
+     1
+    ],
+    [
+     -1,
+     -1,
+     -1,
+     1,
+     1,
+     1,
+     1,
+     -1,
+     -1,
+     1
+    ],
+    [
+     -1,
+     -1,
+     -1,
+     1,
+     1,
+     1,
+     1,
+     -1,
+     -1,
+     1
+    ],
+    [
+     -1,
+     -1,
+     -1,
+     1,
+     1,
+     1,
+     1,
+     -1,
+     -1,
+     1
+    ],
+    [
+     -1,
+     -1,
+     1,
+     1,
+     1,
+     1,
+     1,
+     -1,
+     -1,
+     1
+    ]
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "const d = new Date(Date.UTC(2024, 0, 15, 13, 5, 9))\nreturn [\n  d.toLocaleString(\"en-US\", { timeZone: \"Asia/Tokyo\" }),\n  d.toLocaleDateString(undefined, { weekday: \"long\", timeZone: \"UTC\" }),\n  d.toLocaleDateString(\"en-US\", { month: \"short\", day: \"numeric\", timeZone: \"UTC\" }),\n  d.toLocaleString(\"de-DE\", { timeZone: \"UTC\" }),\n  d.toLocaleString(\"en-GB\", { timeZone: \"UTC\" }),\n  d.toLocaleString([\"fr-FR\"], { timeZone: \"UTC\", dateStyle: \"full\", timeStyle: \"short\" }),\n  d.toLocaleTimeString(\"en-US\", { timeZone: \"America/New_York\", timeZoneName: \"short\", hour: \"2-digit\", minute: \"2-digit\" }),\n  d.toLocaleString(\"en-US\", { timeZone: \"UTC\", hour12: false }),\n  new Date(NaN).toLocaleString(\"en-US\", { timeZone: \"UTC\" }),\n  d.toLocaleDateString({ length: 1, 0: \"de-DE\" }, { timeZone: \"UTC\" }),\n  d.toLocaleDateString({}, { timeZone: \"UTC\" }),\n]",
+  "result": {
+   "ok": true,
+   "value": [
+    "1/15/2024, 10:05:09 PM",
+    "Monday",
+    "Jan 15",
+    "15.1.2024, 13:05:09",
+    "15/01/2024, 13:05:09",
+    "lundi 15 janvier 2024 à 13:05",
+    "08:05 AM EST",
+    "1/15/2024, 13:05:09",
+    "Invalid Date",
+    "15.1.2024",
+    "1/15/2024"
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "const d = new Date(Date.UTC(2024, 0, 15, 13, 5, 9))\nreturn [d.toLocaleString(), Number(d.toLocaleTimeString(\"en-US\", { hour: \"numeric\", hour12: false })) === d.getHours()]",
+  "result": {
+   "ok": true,
+   "value": [
+    "1/15/2024, 1:05:09 PM",
+    true
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "let calls = 0\nconst options = { get timeZone() { calls++; return { toString: () => \"Asia/Tokyo\" } }, hour: \"numeric\", hour12: false }\nreturn [new Date(Date.UTC(2024, 0, 15, 13)).toLocaleTimeString([{ toString: () => \"en-US\" }], options), calls]",
+  "result": {
+   "ok": true,
+   "value": [
+    "22",
+    1
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "const d = new Date(0)\nreturn [\n  () => d.toLocaleString(\"en-US\", { timeZone: \"Nope\" }),\n  () => d.toLocaleTimeString(\"en-US\", { dateStyle: \"short\" }),\n  () => d.toLocaleString(\"en-US\", null),\n  () => d.toLocaleString(null),\n  () => d.toLocaleString(\"!!\"),\n].map((f) => { try { return f() } catch (e) { return e.name + \": \" + e.message } })",
+  "result": {
+   "ok": true,
+   "value": [
+    "RangeError: invalid time zone: Nope",
+    "TypeError: dateStyle is specified while formatting time is requested",
+    "TypeError: Cannot convert undefined or null to object.",
+    "TypeError: Cannot convert undefined or null to object.",
+    "RangeError: invalid language tag: !!"
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "const d = new Date(Date.UTC(2024, 6, 4, 18, 30, 45, 123))\nconst locales = [\"en-US\", \"en-GB\", \"de-DE\", \"fr-FR\", \"es-ES\", \"it-IT\", \"pt-BR\", \"nl-NL\", \"sv-SE\", \"ja-JP\", \"zh-CN\", \"ru-RU\", \"de\", \"en\", \"fr-CA\", \"xx\"]\nreturn locales.map((l) => [d.toLocaleString(l, { timeZone: \"UTC\" }), d.toLocaleDateString(l, { timeZone: \"UTC\" }), d.toLocaleTimeString(l, { timeZone: \"UTC\" })])",
+  "result": {
+   "ok": true,
+   "value": [
+    [
+     "7/4/2024, 6:30:45 PM",
+     "7/4/2024",
+     "6:30:45 PM"
+    ],
+    [
+     "04/07/2024, 18:30:45",
+     "04/07/2024",
+     "18:30:45"
+    ],
+    [
+     "4.7.2024, 18:30:45",
+     "4.7.2024",
+     "18:30:45"
+    ],
+    [
+     "04/07/2024 18:30:45",
+     "04/07/2024",
+     "18:30:45"
+    ],
+    [
+     "4/7/2024, 18:30:45",
+     "4/7/2024",
+     "18:30:45"
+    ],
+    [
+     "04/07/2024, 18:30:45",
+     "04/07/2024",
+     "18:30:45"
+    ],
+    [
+     "04/07/2024, 18:30:45",
+     "04/07/2024",
+     "18:30:45"
+    ],
+    [
+     "4-7-2024, 18:30:45",
+     "4-7-2024",
+     "18:30:45"
+    ],
+    [
+     "2024-07-04 18:30:45",
+     "2024-07-04",
+     "18:30:45"
+    ],
+    [
+     "2024/7/4 18:30:45",
+     "2024/7/4",
+     "18:30:45"
+    ],
+    [
+     "2024/7/4 18:30:45",
+     "2024/7/4",
+     "18:30:45"
+    ],
+    [
+     "04.07.2024, 18:30:45",
+     "04.07.2024",
+     "18:30:45"
+    ],
+    [
+     "4.7.2024, 18:30:45",
+     "4.7.2024",
+     "18:30:45"
+    ],
+    [
+     "7/4/2024, 6:30:45 PM",
+     "7/4/2024",
+     "6:30:45 PM"
+    ],
+    [
+     "2024-07-04 18 h 30 min 45 s",
+     "2024-07-04",
+     "18 h 30 min 45 s"
+    ],
+    [
+     "7/4/2024, 6:30:45 PM",
+     "7/4/2024",
+     "6:30:45 PM"
+    ]
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "const d = new Date(Date.UTC(2024, 6, 4, 8, 3, 5))\nconst styles = [\"full\", \"long\", \"medium\", \"short\"]\nconst out = []\nfor (const l of [\"en-US\", \"de-DE\", \"ja-JP\", \"fr-FR\"]) for (const ds of styles) out.push(d.toLocaleDateString(l, { dateStyle: ds, timeZone: \"UTC\" }), d.toLocaleTimeString(l, { timeStyle: ds, timeZone: \"Europe/Paris\" }), d.toLocaleString(l, { dateStyle: ds, timeStyle: ds, timeZone: \"America/Los_Angeles\" }))\nreturn out",
+  "result": {
+   "ok": true,
+   "value": [
+    "Thursday, July 4, 2024",
+    "10:03:05 AM Central European Summer Time",
+    "Thursday, July 4, 2024 at 1:03:05 AM Pacific Daylight Time",
+    "July 4, 2024",
+    "10:03:05 AM GMT+2",
+    "July 4, 2024 at 1:03:05 AM PDT",
+    "Jul 4, 2024",
+    "10:03:05 AM",
+    "Jul 4, 2024, 1:03:05 AM",
+    "7/4/24",
+    "10:03 AM",
+    "7/4/24, 1:03 AM",
+    "Donnerstag, 4. Juli 2024",
+    "10:03:05 Mitteleuropäische Sommerzeit",
+    "Donnerstag, 4. Juli 2024 um 01:03:05 Nordamerikanische Westküsten-Sommerzeit",
+    "4. Juli 2024",
+    "10:03:05 MESZ",
+    "4. Juli 2024 um 01:03:05 GMT-7",
+    "04.07.2024",
+    "10:03:05",
+    "04.07.2024, 01:03:05",
+    "04.07.24",
+    "10:03",
+    "04.07.24, 01:03",
+    "2024年7月4日木曜日",
+    "10時03分05秒 中央ヨーロッパ夏時間",
+    "2024年7月4日木曜日 1時03分05秒 米国太平洋夏時間",
+    "2024年7月4日",
+    "10:03:05 GMT+2",
+    "2024年7月4日 1:03:05 GMT-7",
+    "2024/07/04",
+    "10:03:05",
+    "2024/07/04 1:03:05",
+    "2024/07/04",
+    "10:03",
+    "2024/07/04 1:03",
+    "jeudi 4 juillet 2024",
+    "10:03:05 heure d’été d’Europe centrale",
+    "jeudi 4 juillet 2024 à 01:03:05 heure d’été du Pacifique nord-américain",
+    "4 juillet 2024",
+    "10:03:05 UTC+2",
+    "4 juillet 2024 à 01:03:05 UTC−7",
+    "4 juil. 2024",
+    "10:03:05",
+    "4 juil. 2024, 01:03:05",
+    "04/07/2024",
+    "10:03",
+    "04/07/2024 01:03"
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "const d = new Date(Date.UTC(2024, 11, 31, 23, 59, 1, 7))\nconst opts = [{ weekday: \"short\" }, { month: \"long\" }, { month: \"narrow\" }, { year: \"2-digit\", month: \"2-digit\", day: \"2-digit\" }, { hour: \"2-digit\", minute: \"2-digit\", hour12: true }, { hour: \"numeric\", hourCycle: \"h23\" }, { hour: \"numeric\", hourCycle: \"h11\" }, { hour: \"numeric\", hourCycle: \"h24\" }, { minute: \"2-digit\", second: \"2-digit\", fractionalSecondDigits: 3 }, { era: \"long\", year: \"numeric\" }, { weekday: \"long\", year: \"numeric\", month: \"long\", day: \"numeric\" }, { timeZoneName: \"long\" }, { timeZoneName: \"shortOffset\", hour: \"numeric\" }, { timeZoneName: \"longOffset\" }, { timeZoneName: \"shortGeneric\" }, { timeZoneName: \"longGeneric\" }]\nreturn [\"en-US\", \"de-DE\", \"ja-JP\", \"ru-RU\"].map((l) => opts.map((o) => d.toLocaleString(l, { ...o, timeZone: \"Asia/Kolkata\" })))",
+  "result": {
+   "ok": true,
+   "value": [
+    [
+     "Wed",
+     "January",
+     "J",
+     "01/01/25",
+     "05:29 AM",
+     "05",
+     "5 AM",
+     "05",
+     "29:01.007",
+     "2025 Anno Domini",
+     "Wednesday, January 1, 2025",
+     "1/1/2025, 5:29:01 AM India Standard Time",
+     "5 AM GMT+5:30",
+     "1/1/2025, 5:29:01 AM GMT+05:30",
+     "1/1/2025, 5:29:01 AM India Time",
+     "1/1/2025, 5:29:01 AM India Standard Time"
+    ],
+    [
+     "Mi",
+     "Januar",
+     "J",
+     "01.01.25",
+     "05:29 AM",
+     "05 Uhr",
+     "5 AM",
+     "05 Uhr",
+     "29:01,007",
+     "2025 n. Chr.",
+     "Mittwoch, 1. Januar 2025",
+     "1.1.2025, 5:29:01 Indische Normalzeit",
+     "05 Uhr GMT+5:30",
+     "1.1.2025, 05:29:01 GMT+05:30",
+     "1.1.2025, 05:29:01 Indien (Ortszeit)",
+     "1.1.2025, 05:29:01 Indische Normalzeit"
+    ],
+    [
+     "水",
+     "1月",
+     "1月",
+     "25/01/01",
+     "午前05:29",
+     "5時",
+     "午前5時",
+     "5時",
+     "29:01.007",
+     "西暦2025年",
+     "2025年1月1日水曜日",
+     "2025/1/1 5時29分01秒 インド標準時",
+     "5時 GMT+5:30",
+     "2025/1/1 5:29:01 GMT+05:30",
+     "2025/1/1 5:29:01 インド時間",
+     "2025/1/1 5:29:01 インド標準時"
+    ],
+    [
+     "ср",
+     "январь",
+     "Я",
+     "01.01.25",
+     "05:29 AM",
+     "5",
+     "5 AM",
+     "5",
+     "29:01,007",
+     "2025 г. от Рождества Христова",
+     "среда, 1 января 2025 г.",
+     "01.01.2025, 5:29:01 Индия",
+     "05 GMT+5:30",
+     "01.01.2025, 05:29:01 GMT+05:30",
+     "01.01.2025, 05:29:01 Индия",
+     "01.01.2025, 05:29:01 Индия"
+    ]
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "const d = new Date(Date.UTC(2024, 2, 10, 12))\nreturn [\"UTC\", \"Europe/London\", \"America/New_York\", \"Asia/Kathmandu\", \"Australia/Lord_Howe\", \"+05:30\", \"-08\", \"Etc/GMT+5\", \"america/chicago\"].map((tz) => [d.toLocaleString(\"en-US\", { timeZone: tz, timeZoneName: \"short\" }), d.toLocaleString(\"en-GB\", { timeZone: tz, timeZoneName: \"long\" })])",
+  "result": {
+   "ok": true,
+   "value": [
+    [
+     "3/10/2024, 12:00:00 PM UTC",
+     "10/03/2024, 12:00:00 Coordinated Universal Time"
+    ],
+    [
+     "3/10/2024, 12:00:00 PM GMT",
+     "10/03/2024, 12:00:00 Greenwich Mean Time"
+    ],
+    [
+     "3/10/2024, 8:00:00 AM EDT",
+     "10/03/2024, 8:00:00 Eastern Daylight Time"
+    ],
+    [
+     "3/10/2024, 5:45:00 PM GMT+5:45",
+     "10/03/2024, 17:45:00 Nepal Time"
+    ],
+    [
+     "3/10/2024, 11:00:00 PM GMT+11",
+     "10/03/2024, 23:00:00 Lord Howe Daylight Time"
+    ],
+    [
+     "3/10/2024, 5:30:00 PM GMT+5:30",
+     "10/03/2024, 17:30:00 GMT+05:30"
+    ],
+    [
+     "3/10/2024, 4:00:00 AM GMT-8",
+     "10/03/2024, 4:00:00 GMT-08:00"
+    ],
+    [
+     "3/10/2024, 7:00:00 AM GMT-5",
+     "10/03/2024, 7:00:00 GMT-05:00"
+    ],
+    [
+     "3/10/2024, 7:00:00 AM CDT",
+     "10/03/2024, 7:00:00 Central Daylight Time"
+    ]
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "const attempt = (f) => { try { return f() } catch (e) { return e.name + \": \" + e.message } }\nconst d = new Date(0)\nreturn [\n  attempt(() => d.toLocaleString(\"en-US\", { hour: \"x\" })),\n  attempt(() => d.toLocaleString(\"en-US\", { fractionalSecondDigits: 5 })),\n  attempt(() => d.toLocaleString(\"en-US\", { dateStyle: \"short\", hour: \"numeric\" })),\n  attempt(() => d.toLocaleDateString(\"en-US\", { timeStyle: \"short\" })),\n  attempt(() => d.toLocaleString(\"en-US\", { calendar: \"!!\" })),\n  attempt(() => d.toLocaleString(\"en-US\", { timeZoneName: \"x\" })),\n  attempt(() => d.toLocaleString(5)),\n  attempt(() => d.toLocaleString([\"en-US\", 5])),\n  attempt(() => d.toLocaleString(\"en-US\", \"options\")),\n  attempt(() => d.toLocaleDateString(\"en-US\", { hour: \"numeric\", timeZone: \"UTC\" })),\n  attempt(() => d.toLocaleTimeString(\"en-US\", { weekday: \"long\", timeZone: \"UTC\" })),\n]",
+  "result": {
+   "ok": true,
+   "value": [
+    "RangeError: hour must be \"2-digit\" or \"numeric\"",
+    "RangeError: fractionalSecondDigits is out of range",
+    "TypeError: dateStyle and timeStyle may not be used with other DateTimeFormat options",
+    "TypeError: timeStyle is specified while formatting date is requested",
+    "RangeError: calendar is not a well-formed calendar value",
+    "RangeError: timeZoneName must be \"short\", \"long\", \"shortOffset\", \"longOffset\", \"shortGeneric\", or \"longGeneric\"",
+    "1/1/1970, 12:00:00 AM",
+    "TypeError: locale value must be a string or object",
+    "1/1/1970, 12:00:00 AM",
+    "1/1/1970, 12 AM",
+    "Thursday 12:00:00 AM"
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "const arr = [1,2,3]; Array.prototype[Symbol.iterator] = function* () { yield 9 }; const [a] = arr; const r = []; for (const x of arr) r.push(x); return [[...arr], a, r, Array.from(arr)]",
+  "result": {
+   "ok": true,
+   "value": [
+    [
+     9
+    ],
+    9,
+    [
+     9
+    ],
+    [
+     9
+    ]
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "const arr = [1, 2]; arr[Symbol.iterator] = function* () { yield \"own\" }; return [[...arr], [...[3, 4]]]",
+  "result": {
+   "ok": true,
+   "value": [
+    [
+     "own"
+    ],
+    [
+     3,
+     4
+    ]
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "const b = new Uint8Array([1, 2]); Uint8Array.prototype[Symbol.iterator] = function* () { yield 7 }; return [...b]",
+  "result": {
+   "ok": true,
+   "value": [
+    1,
+    2
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "const next = Iterator.prototype.next; let calls = 0; const it = [1, 2].values(); return [[...[1, 2]], calls]",
+  "result": {
+   "ok": true,
+   "value": [
+    [
+     1,
+     2
+    ],
+    0
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "class A {} class B extends A {} Array.prototype[Symbol.iterator] = function* () { yield \"x\" }; return new B() instanceof A",
+  "result": {
+   "ok": true,
+   "value": true,
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "Object.defineProperty(Array.prototype, Symbol.iterator, { get() { return function* () { yield \"g\" } }, configurable: true }); return [...[1]]",
+  "result": {
+   "ok": true,
+   "value": [
+    "g"
+   ],
+   "toolCalls": []
+  }
+ }
+]

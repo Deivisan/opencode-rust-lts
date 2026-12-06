@@ -1,12 +1,13 @@
 //! `search(...)` ranking (name-weighted BM25) and the "Did you mean" suggestions of unknown tools and namespace calls,
-//! over a generated catalog of 400 tools, against opencode 2.3.0. `tests/fixtures/search-2.3.0.json` holds the
-//! catalog and upstream's result for every program (`tests/recorder/search-cases.ts` regenerates it).
+//! over a generated catalog of 400 tools, against opencode 2.4.5 (first recorded from 2.3.0; 2.4.5 changed only the
+//! unknown-tool diagnostics). `tests/fixtures/search-2.4.5.json` holds the catalog and upstream's result for every
+//! program (`tests/recorder/search-cases.ts` regenerates it).
 
 mod common;
 
 use std::sync::Arc;
 
-use common::json_eq;
+use common::json_eq_strict;
 use oc_codemode::codemode::{CodeMode, ExecutionLimits};
 use oc_codemode::host::NoTools;
 use oc_codemode::tool_runtime::{ToolDef, ToolEntry};
@@ -14,7 +15,7 @@ use serde_json::{json, Value as Json};
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn search_ranking_matches_upstream() {
-    let path = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/search-2.3.0.json");
+    let path = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/search-2.4.5.json");
     let fixture: Json = serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
     let mut entries = Vec::new();
     for ns in fixture["namespaces"].as_array().unwrap() {
@@ -45,7 +46,7 @@ async fn search_ranking_matches_upstream() {
     for case in cases {
         let code = case["code"].as_str().unwrap();
         let ours = runtime.execute(code).await.to_json();
-        if !json_eq(&ours, &case["result"]) {
+        if !json_eq_strict(&ours, &case["result"]) {
             failures.push(format!("{code}\n  expected {}\n  got      {ours}", case["result"]));
         }
     }

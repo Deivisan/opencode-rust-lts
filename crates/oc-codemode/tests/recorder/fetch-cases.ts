@@ -2,7 +2,7 @@
 // VM and `codemode/fetch.ts`) against a local server, and writes each program's `execute` output for
 // tests/fetch_stream.rs, which serves the same routes. The server's origin is written as `http://BASE`.
 //
-//   bun run fetch-cases.ts <opencode> crates/oc-codemode/tests/fixtures/fetch-2.4.3.json
+//   bun run fetch-cases.ts <opencode> crates/oc-codemode/tests/fixtures/fetch-2.4.5.json
 //
 // Every route also has to be served the same way by tests/fetch_stream.rs: keep them in sync.
 const [root, file] = process.argv.slice(2)
@@ -88,9 +88,11 @@ const server = Bun.serve({
 const base = `http://127.0.0.1:${server.port}`
 
 const allowAll = permissionService({ assert: () => Effect.void, assertNotDenied: () => Effect.void })
+// 2.4.5's signature: the inventory, the mode (a release build runs plain Code Mode), the tool runner, permissions.
 const codeMode = CodeModeTool.create(
   { tools: new Map() },
-  (_: unknown, tool: any, input: unknown, context: any) => execute(tool, input, context),
+  CodeModeTool.plain,
+  (_: string, tool: any, input: unknown, context: any) => execute(tool, input, context),
   allowAll,
 )
 const context = {

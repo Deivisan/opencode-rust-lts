@@ -3,9 +3,10 @@
 //
 //   TZ=UTC bun run cases-2.4.5.ts <opencode>/packages/codemode crates/oc-codemode/tests/fixtures/psychoscript-0.11.0.json
 //
-// psychoscript-0.11.0-binary.json and psychoscript-0.11.0-limits.json are recorded the same way.
+// psychoscript-0.11.0-binary.json, psychoscript-0.11.0-limits.json and every file of language-2.4.5/ but
+// vm-2.3.0.json (vm-cases.ts) and modules-2.2.7.json (modules-cases.ts) are recorded the same way.
 //
-// Every program runs in one runtime, which tests/common/language.rs rebuilds (`runtime_2_4_5`): the tools `echo`
+// Every program runs in one runtime, which tests/common/language.rs rebuilds (`runtime`): the tools `echo`
 // (returns its input), `shop.show` (returns nothing) and `fail` (refuses with a ToolError), and the extension `host`,
 // whose `echo` returns its arguments, `echoAsync` does the same asynchronously, `reject` rejects with a host
 // TypeError, `bytes` returns a host Buffer of "host", and `open` throws a host Error with a cause.
@@ -36,7 +37,8 @@ const host = Extension.make({
   },
 })
 const runtime = CodeMode.make({ tools: { echo, shop: { show }, fail }, extensions: [host], limits: { timeoutMs: 5000 } })
-const cases: Array<{ code: string; result: unknown; gap?: string }> = await Bun.file(file).json()
+const text = await Bun.file(file).text()
+const cases: Array<{ code: string; result: unknown; gap?: string }> = JSON.parse(text)
 let changed = 0
 for (const item of cases) {
   // Normalize the way the Rust side compares: a round trip through JSON text.
@@ -44,6 +46,13 @@ for (const item of cases) {
   if (JSON.stringify(result) !== JSON.stringify(item.result)) changed++
   item.result = result
 }
-// One case per line: deeply nested results would otherwise take a line per level.
-await Bun.write(file, "[\n" + cases.map((item) => JSON.stringify(item)).join(",\n") + "\n]\n")
+// Each file keeps its layout: indented, or one case per line where deeply nested results would otherwise take a line
+// per level.
+const indented = text.startsWith("[\n {")
+await Bun.write(
+  file,
+  indented
+    ? JSON.stringify(cases, null, 1) + "\n"
+    : "[\n" + cases.map((item) => JSON.stringify(item)).join(",\n") + "\n]\n",
+)
 console.log(`${cases.length} cases, ${changed} results changed`)

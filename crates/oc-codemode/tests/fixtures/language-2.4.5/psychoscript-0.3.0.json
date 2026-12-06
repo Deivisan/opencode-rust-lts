@@ -1,0 +1,6034 @@
+[
+ {
+  "code": "return String(Symbol.iterator) + \" \" + String(Symbol.asyncIterator)",
+  "result": {
+   "ok": true,
+   "value": "Symbol(Symbol.iterator) Symbol(Symbol.asyncIterator)",
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "with (a) {}",
+  "result": {
+   "ok": false,
+   "error": {
+    "kind": "UnsupportedSyntax",
+    "message": "SyntaxError: Syntax 'WithStatement' is not supported. This is a restricted JavaScript-like language. Supported: plain and async functions, data literals, destructuring, standard control flow, await and Promise, and built-ins such as Array, Object, Math, JSON, Date, RegExp, Map, Set, and URL. Unsupported: private class members and custom Symbols.\n    at <program>:1:1",
+    "location": {
+     "line": 1,
+     "column": 1
+    },
+    "suggestions": [
+     "This is a restricted JavaScript-like language. Supported: plain and async functions, data literals, destructuring, standard control flow, await and Promise, and built-ins such as Array, Object, Math, JSON, Date, RegExp, Map, Set, and URL. Unsupported: private class members and custom Symbols."
+    ]
+   },
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "debugger",
+  "result": {
+   "ok": false,
+   "error": {
+    "kind": "UnsupportedSyntax",
+    "message": "SyntaxError: Syntax 'DebuggerStatement' is not supported. This is a restricted JavaScript-like language. Supported: plain and async functions, data literals, destructuring, standard control flow, await and Promise, and built-ins such as Array, Object, Math, JSON, Date, RegExp, Map, Set, and URL. Unsupported: private class members and custom Symbols.\n    at <program>:1:1",
+    "location": {
+     "line": 1,
+     "column": 1
+    },
+    "suggestions": [
+     "This is a restricted JavaScript-like language. Supported: plain and async functions, data literals, destructuring, standard control flow, await and Promise, and built-ins such as Array, Object, Math, JSON, Date, RegExp, Map, Set, and URL. Unsupported: private class members and custom Symbols."
+    ]
+   },
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return Buffer.byteLength(Symbol.iterator) } catch (e) { return [e.name, e.message] }",
+  "result": {
+   "ok": true,
+   "value": 23,
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return Object.getOwnPropertyNames(Buffer.prototype).sort()",
+  "result": {
+   "ok": true,
+   "value": [
+    "compare",
+    "constructor",
+    "copy",
+    "equals",
+    "fill",
+    "includes",
+    "indexOf",
+    "lastIndexOf",
+    "readBigInt64BE",
+    "readBigInt64LE",
+    "readBigUInt64BE",
+    "readBigUInt64LE",
+    "readBigUint64BE",
+    "readBigUint64LE",
+    "readDoubleBE",
+    "readDoubleLE",
+    "readFloatBE",
+    "readFloatLE",
+    "readInt16BE",
+    "readInt16LE",
+    "readInt32BE",
+    "readInt32LE",
+    "readInt8",
+    "readIntBE",
+    "readIntLE",
+    "readUInt16BE",
+    "readUInt16LE",
+    "readUInt32BE",
+    "readUInt32LE",
+    "readUInt8",
+    "readUIntBE",
+    "readUIntLE",
+    "readUint16BE",
+    "readUint16LE",
+    "readUint32BE",
+    "readUint32LE",
+    "readUint8",
+    "readUintBE",
+    "readUintLE",
+    "slice",
+    "subarray",
+    "swap16",
+    "swap32",
+    "swap64",
+    "toJSON",
+    "toString",
+    "write",
+    "writeBigInt64BE",
+    "writeBigInt64LE",
+    "writeBigUInt64BE",
+    "writeBigUInt64LE",
+    "writeBigUint64BE",
+    "writeBigUint64LE",
+    "writeDoubleBE",
+    "writeDoubleLE",
+    "writeFloatBE",
+    "writeFloatLE",
+    "writeInt16BE",
+    "writeInt16LE",
+    "writeInt32BE",
+    "writeInt32LE",
+    "writeInt8",
+    "writeIntBE",
+    "writeIntLE",
+    "writeUInt16BE",
+    "writeUInt16LE",
+    "writeUInt32BE",
+    "writeUInt32LE",
+    "writeUInt8",
+    "writeUIntBE",
+    "writeUIntLE",
+    "writeUint16BE",
+    "writeUint16LE",
+    "writeUint32BE",
+    "writeUint32LE",
+    "writeUint8",
+    "writeUintBE",
+    "writeUintLE"
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return Object.getOwnPropertyNames(Buffer).sort()",
+  "result": {
+   "ok": true,
+   "value": [
+    "alloc",
+    "allocUnsafe",
+    "allocUnsafeSlow",
+    "byteLength",
+    "compare",
+    "concat",
+    "copyBytesFrom",
+    "from",
+    "isBuffer",
+    "isEncoding",
+    "length",
+    "name",
+    "of",
+    "poolSize",
+    "prototype"
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "function f() { return new.target } return f()",
+  "result": {
+   "ok": false,
+   "error": {
+    "kind": "UnsupportedSyntax",
+    "message": "SyntaxError: new.target is not supported.\n    at f (<program>:1:23)\n    at <program>:1:43",
+    "location": {
+     "line": 1,
+     "column": 23
+    },
+    "suggestions": [
+     "This is a restricted JavaScript-like language. Supported: plain and async functions, data literals, destructuring, standard control flow, await and Promise, and built-ins such as Array, Object, Math, JSON, Date, RegExp, Map, Set, and URL. Unsupported: private class members and custom Symbols."
+    ]
+   },
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "class A { constructor() { this.x = 1 } } class B extends A { constructor() { const f = () => super(); f() } } new B()",
+  "result": {
+   "ok": false,
+   "error": {
+    "kind": "UnsupportedSyntax",
+    "message": "SyntaxError: super() inside an arrow function is not supported. Call super() directly in the constructor.\n    at f (<program>:1:94)\n    at B (<program>:1:103)\n    at <program>:1:111",
+    "location": {
+     "line": 1,
+     "column": 94
+    },
+    "suggestions": [
+     "This is a restricted JavaScript-like language. Supported: plain and async functions, data literals, destructuring, standard control flow, await and Promise, and built-ins such as Array, Object, Math, JSON, Date, RegExp, Map, Set, and URL. Unsupported: private class members and custom Symbols."
+    ]
+   },
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "class A { static #p = 1 }",
+  "result": {
+   "ok": false,
+   "error": {
+    "kind": "UnsupportedSyntax",
+    "message": "SyntaxError: Private class members (#name) are not supported. Use a regular property instead.\n    at <program>:1:11",
+    "location": {
+     "line": 1,
+     "column": 11
+    },
+    "suggestions": [
+     "This is a restricted JavaScript-like language. Supported: plain and async functions, data literals, destructuring, standard control flow, await and Promise, and built-ins such as Array, Object, Math, JSON, Date, RegExp, Map, Set, and URL. Unsupported: private class members and custom Symbols."
+    ]
+   },
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "class A { static { } }",
+  "result": {
+   "ok": false,
+   "error": {
+    "kind": "UnsupportedSyntax",
+    "message": "SyntaxError: Class static blocks are not supported. Assign static fields instead.\n    at <program>:1:11",
+    "location": {
+     "line": 1,
+     "column": 11
+    },
+    "suggestions": [
+     "This is a restricted JavaScript-like language. Supported: plain and async functions, data literals, destructuring, standard control flow, await and Promise, and built-ins such as Array, Object, Math, JSON, Date, RegExp, Map, Set, and URL. Unsupported: private class members and custom Symbols."
+    ]
+   },
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "class A { static #x }",
+  "result": {
+   "ok": false,
+   "error": {
+    "kind": "UnsupportedSyntax",
+    "message": "SyntaxError: Private class members (#name) are not supported. Use a regular property instead.\n    at <program>:1:11",
+    "location": {
+     "line": 1,
+     "column": 11
+    },
+    "suggestions": [
+     "This is a restricted JavaScript-like language. Supported: plain and async functions, data literals, destructuring, standard control flow, await and Promise, and built-ins such as Array, Object, Math, JSON, Date, RegExp, Map, Set, and URL. Unsupported: private class members and custom Symbols."
+    ]
+   },
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "class A { constructor() { new.target } } new A()",
+  "result": {
+   "ok": false,
+   "error": {
+    "kind": "UnsupportedSyntax",
+    "message": "SyntaxError: new.target is not supported.\n    at A (<program>:1:27)\n    at <program>:1:42",
+    "location": {
+     "line": 1,
+     "column": 27
+    },
+    "suggestions": [
+     "This is a restricted JavaScript-like language. Supported: plain and async functions, data literals, destructuring, standard control flow, await and Promise, and built-ins such as Array, Object, Math, JSON, Date, RegExp, Map, Set, and URL. Unsupported: private class members and custom Symbols."
+    ]
+   },
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "class A { #p() {} }",
+  "result": {
+   "ok": false,
+   "error": {
+    "kind": "UnsupportedSyntax",
+    "message": "SyntaxError: Private class members (#name) are not supported. Use a regular property instead.\n    at <program>:1:11",
+    "location": {
+     "line": 1,
+     "column": 11
+    },
+    "suggestions": [
+     "This is a restricted JavaScript-like language. Supported: plain and async functions, data literals, destructuring, standard control flow, await and Promise, and built-ins such as Array, Object, Math, JSON, Date, RegExp, Map, Set, and URL. Unsupported: private class members and custom Symbols."
+    ]
+   },
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "class A { static { this.x = 1 } }",
+  "result": {
+   "ok": false,
+   "error": {
+    "kind": "UnsupportedSyntax",
+    "message": "SyntaxError: Class static blocks are not supported. Assign static fields instead.\n    at <program>:1:11",
+    "location": {
+     "line": 1,
+     "column": 11
+    },
+    "suggestions": [
+     "This is a restricted JavaScript-like language. Supported: plain and async functions, data literals, destructuring, standard control flow, await and Promise, and built-ins such as Array, Object, Math, JSON, Date, RegExp, Map, Set, and URL. Unsupported: private class members and custom Symbols."
+    ]
+   },
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return import.meta",
+  "result": {
+   "ok": false,
+   "error": {
+    "kind": "UnsupportedSyntax",
+    "message": "SyntaxError: new.target is not supported.\n    at <program>:1:8",
+    "location": {
+     "line": 1,
+     "column": 8
+    },
+    "suggestions": [
+     "This is a restricted JavaScript-like language. Supported: plain and async functions, data literals, destructuring, standard control flow, await and Promise, and built-ins such as Array, Object, Math, JSON, Date, RegExp, Map, Set, and URL. Unsupported: private class members and custom Symbols."
+    ]
+   },
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return typeof import.meta",
+  "result": {
+   "ok": false,
+   "error": {
+    "kind": "UnsupportedSyntax",
+    "message": "SyntaxError: new.target is not supported.\n    at <program>:1:15",
+    "location": {
+     "line": 1,
+     "column": 15
+    },
+    "suggestions": [
+     "This is a restricted JavaScript-like language. Supported: plain and async functions, data literals, destructuring, standard control flow, await and Promise, and built-ins such as Array, Object, Math, JSON, Date, RegExp, Map, Set, and URL. Unsupported: private class members and custom Symbols."
+    ]
+   },
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "new Promise(Symbol)",
+  "result": {
+   "ok": false,
+   "error": {
+    "kind": "ExecutionFailure",
+    "message": "TypeError: new Promise(...) cannot use this callable as an executor; wrap it in an arrow function, e.g. (resolve, reject) => fn(resolve, reject).\n    at <program>:1:1",
+    "location": {
+     "line": 1,
+     "column": 1
+    }
+   },
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return console.group === undefined",
+  "result": {
+   "ok": true,
+   "value": false,
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "Object.getPrototypeOf(Symbol.iterator)",
+  "result": {
+   "ok": true,
+   "value": {},
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "\n        const s = { toString() { return \"b\" } }\n        return [\n          \"abc\".split(s), \"abc\".split(/b/, { valueOf() { return 1 } }), \"abc\".split(undefined, { valueOf() { return undefined } }),\n          \"abc\".replace(s, \"X\"), \"abc\".replace(/b/, { toString() { return \"R\" } }), \"abc\".replaceAll(s, s),\n          \"abc\".replace(s, (m) => m.toUpperCase()), \"abc\".match(s)[0], \"abcb\".matchAll(s).length, \"abc\".search(s),\n        ]\n      ",
+  "result": {
+   "ok": true,
+   "value": [
+    [
+     "a",
+     "c"
+    ],
+    [
+     "a"
+    ],
+    [],
+    "aXc",
+    "aRc",
+    "abc",
+    "aBc",
+    "b",
+    null,
+    1
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "\n        const match = /(?<a>a)(b)?/d.exec(\"a\")\n        const stringMatch = \"a\".match(/a/d)\n        const all = \"a a\".matchAll(/a/dg)\n        const named = /(?<constructor>a)(?<safe>b)/d.exec(\"ab\")\n        return [\n          /./.hasIndices,\n          /./d.hasIndices,\n          new RegExp(\".\", \"d\").hasIndices,\n          match.indices[0],\n          match.indices[1],\n          match.indices[2],\n          match.indices.groups.a,\n          stringMatch.indices[0],\n          all[0].indices[0],\n          all[1].indices[0],\n          Object.keys(named.indices.groups),\n        ]\n      ",
+  "result": {
+   "ok": false,
+   "error": {
+    "kind": "ExecutionFailure",
+    "message": "TypeError: Cannot read properties of undefined (reading 'indices').\n    at <program>:15:11",
+    "location": {
+     "line": 15,
+     "column": 11
+    }
+   },
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "\n        const matched = \"a\".match(/(?<a>a)|(?<x>x)/d).indices.groups\n        const all = \"a x\".matchAll(/(?<a>a)|(?<x>x)/dg)\n        const namedMatch = \"ab\".match(/(?<constructor>a)(?<safe>b)/d).indices.groups\n        const namedAll = \"ab\".matchAll(/(?<constructor>a)(?<safe>b)/dg)[0].indices.groups\n        return [\n          matched.a,\n          matched.x,\n          all[0].indices.groups.a,\n          all[0].indices.groups.x,\n          all[1].indices.groups.a,\n          all[1].indices.groups.x,\n          Object.keys(namedMatch),\n          Object.keys(namedAll),\n        ]\n      ",
+  "result": {
+   "ok": false,
+   "error": {
+    "kind": "ExecutionFailure",
+    "message": "TypeError: Cannot read properties of undefined (reading 'indices').\n    at <program>:5:26",
+    "location": {
+     "line": 5,
+     "column": 26
+    }
+   },
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "\n        const re = /a/g\n        re.lastIndex = 2\n        return [\"banana\".matchAll(re).map((m) => m.index), re.lastIndex]\n      ",
+  "result": {
+   "ok": true,
+   "value": [
+    {},
+    2
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "\n        const re = /a/gy\n        re.lastIndex = 1\n        return [\"banana\".matchAll(re).map((m) => m.index), re.lastIndex]\n      ",
+  "result": {
+   "ok": true,
+   "value": [
+    {},
+    1
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return \"a1b22\".matchAll(/(\\d+)/g).map((m) => m[1])",
+  "result": {
+   "ok": true,
+   "value": {},
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "new Uint8Array(1.5)",
+  "result": {
+   "ok": false,
+   "error": {
+    "kind": "InvalidDataValue",
+    "message": "TypeError: A Uint8Array cannot cross to the host; pass text instead, e.g. `new TextDecoder().decode(bytes)` or `bytes.toBase64()`."
+   },
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "Uint8Array.from(/x/)",
+  "result": {
+   "ok": false,
+   "error": {
+    "kind": "InvalidDataValue",
+    "message": "TypeError: A Uint8Array cannot cross to the host; pass text instead, e.g. `new TextDecoder().decode(bytes)` or `bytes.toBase64()`."
+   },
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "const match = /a/.exec(\"ba\"); return [Object.values(match), Object.entries(match)]",
+  "result": {
+   "ok": true,
+   "value": [
+    [
+     "a",
+     1,
+     "ba",
+     null
+    ],
+    [
+     [
+      "0",
+      "a"
+     ],
+     [
+      "index",
+      1
+     ],
+     [
+      "input",
+      "ba"
+     ],
+     [
+      "groups",
+      null
+     ]
+    ]
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return Object.keys(Object.values({ match: /a/.exec(\"ba\") })[0])",
+  "result": {
+   "ok": true,
+   "value": [
+    "0",
+    "index",
+    "input",
+    "groups"
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { Object.fromEntries(new Set([Math.max])); return false } catch { return true }",
+  "result": {
+   "ok": true,
+   "value": false,
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { Object.fromEntries(new Map([[\"fn\", Math.max]])); return false } catch { return true }",
+  "result": {
+   "ok": true,
+   "value": false,
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return [String(Symbol.iterator), String(Symbol.asyncIterator), String(Symbol.toPrimitive), String(Symbol.toStringTag)]",
+  "result": {
+   "ok": true,
+   "value": [
+    "Symbol(Symbol.iterator)",
+    "Symbol(Symbol.asyncIterator)",
+    "Symbol(Symbol.toPrimitive)",
+    "Symbol(Symbol.toStringTag)"
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return [Symbol.iterator.description, Symbol.toStringTag.description, Symbol.toPrimitive.toString(), Symbol.asyncIterator.valueOf() === Symbol.asyncIterator, typeof Symbol.toPrimitive, typeof Symbol.toStringTag]",
+  "result": {
+   "ok": true,
+   "value": [
+    "Symbol.iterator",
+    "Symbol.toStringTag",
+    "Symbol(Symbol.toPrimitive)",
+    true,
+    "symbol",
+    "symbol"
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return Symbol() } catch (e) { return [e.name, e.message] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "TypeError",
+    "Symbol is not callable; only Symbol.asyncIterator, Symbol.iterator, Symbol.toPrimitive and Symbol.toStringTag are available."
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return new Symbol() } catch (e) { return [e.name, e.message] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "TypeError",
+    "new Symbol(...) is not supported; call Symbol(...) without new instead."
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return [Object.getPrototypeOf(Symbol.iterator) === Symbol.prototype, Symbol.prototype.constructor === Symbol, Symbol.iterator instanceof Symbol, Symbol.length, Symbol.name, typeof Symbol.prototype]",
+  "result": {
+   "ok": true,
+   "value": [
+    true,
+    true,
+    false,
+    0,
+    "Symbol",
+    "object"
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return [Object.getOwnPropertyNames(Symbol.prototype).sort(), Object.getOwnPropertySymbols(Symbol.prototype).map(String), Object.getOwnPropertyNames(Symbol).sort()]",
+  "result": {
+   "ok": true,
+   "value": [
+    [
+     "constructor",
+     "description",
+     "toString",
+     "valueOf"
+    ],
+    [
+     "Symbol(Symbol.toPrimitive)",
+     "Symbol(Symbol.toStringTag)"
+    ],
+    [
+     "asyncIterator",
+     "iterator",
+     "length",
+     "name",
+     "prototype",
+     "toPrimitive",
+     "toStringTag"
+    ]
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return Symbol.prototype.toString.call(1) } catch (e) { return [e.name, e.message] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "TypeError",
+    "Symbol.prototype.toString requires that 'this' be a Symbol."
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return Symbol.prototype.valueOf.call(\"x\") } catch (e) { return [e.name, e.message] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "TypeError",
+    "Symbol.prototype.valueOf requires that 'this' be a Symbol."
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return Symbol.prototype.description } catch (e) { return [e.name, e.message] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "TypeError",
+    "Symbol.prototype.description requires that 'this' be a Symbol."
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return [Symbol.prototype[Symbol.toStringTag], Symbol.iterator[Symbol.toStringTag], Symbol.prototype[Symbol.toPrimitive].call(Symbol.iterator) === Symbol.iterator, Symbol.prototype[Symbol.toPrimitive].name, Symbol.prototype[Symbol.toPrimitive].length]",
+  "result": {
+   "ok": true,
+   "value": [
+    "Symbol",
+    "Symbol",
+    true,
+    "[Symbol.toPrimitive]",
+    1
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return Symbol.prototype[Symbol.toPrimitive].call(1) } catch (e) { return [e.name, e.message] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "TypeError",
+    "Symbol.prototype.[Symbol.toPrimitive] requires that 'this' be a Symbol."
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return Object.getOwnPropertyDescriptor(Symbol.prototype, Symbol.toStringTag)",
+  "result": {
+   "ok": true,
+   "value": {
+    "value": "Symbol",
+    "writable": false,
+    "enumerable": false,
+    "configurable": true
+   },
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "const d = Object.getOwnPropertyDescriptor(Symbol.prototype, \"description\"); return [typeof d.get, d.set, d.enumerable, d.configurable]",
+  "result": {
+   "ok": true,
+   "value": [
+    "function",
+    null,
+    false,
+    true
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return [Object.prototype.toString.call(Symbol.iterator), Object.prototype.toString.call(Symbol.prototype), Object.prototype.toString.call(Symbol)]",
+  "result": {
+   "ok": true,
+   "value": [
+    "[object Symbol]",
+    "[object Symbol]",
+    "[object Function]"
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return [typeof Symbol.for, typeof Symbol.hasInstance, Symbol.keyFor, \"toPrimitive\" in Symbol, Object.keys(Symbol)]",
+  "result": {
+   "ok": true,
+   "value": [
+    "undefined",
+    "undefined",
+    null,
+    true,
+    []
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return [Symbol.iterator.foo, Symbol.iterator.constructor === Symbol, `${String(Symbol.toPrimitive)}`]",
+  "result": {
+   "ok": true,
+   "value": [
+    null,
+    true,
+    "Symbol(Symbol.toPrimitive)"
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return `${Symbol.iterator}` } catch (e) { return [e.name, e.message] }",
+  "result": {
+   "ok": true,
+   "value": "Symbol(Symbol.iterator)",
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return Symbol.iterator + \"\" } catch (e) { return [e.name, e.message] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "TypeError",
+    "Cannot convert a symbol to a string"
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "const o = { [Symbol.toPrimitive](hint) { return hint } }\nreturn [`${o}`, o + \"\", String(o), [o].join(), o + 1]",
+  "result": {
+   "ok": true,
+   "value": [
+    "string",
+    "default",
+    "string",
+    "string",
+    "default1"
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "const seen = []\nconst o = { [Symbol.toPrimitive](hint) { seen.push(hint); return 1 } }\nconst r = [o + 1, `${o}`, o * 2, o == 1, o < 2, String(o), Number(o), -o, +o, Math.max(o)]\nreturn [seen, r]",
+  "result": {
+   "ok": true,
+   "value": [
+    [
+     "default",
+     "string",
+     "number",
+     "default",
+     "number",
+     "string",
+     "number",
+     "number",
+     "number",
+     "number"
+    ],
+    [
+     2,
+     "1",
+     2,
+     true,
+     true,
+     "1",
+     1,
+     -1,
+     1,
+     1
+    ]
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return { [Symbol.toPrimitive]: 1 } + 1 } catch (e) { return [e.name, e.message] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "TypeError",
+    "Symbol.toPrimitive must be a function."
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return `${{ [Symbol.toPrimitive]: \"x\" }}` } catch (e) { return [e.name, e.message] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "TypeError",
+    "Symbol.toPrimitive must be a function."
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return { [Symbol.toPrimitive]() { return {} } } + 1 } catch (e) { return [e.name, e.message] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "TypeError",
+    "Cannot convert object to primitive value."
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return { [Symbol.toPrimitive]() { return [] } } * 2 } catch (e) { return [e.name, e.message] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "TypeError",
+    "Cannot convert object to primitive value."
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return [{ [Symbol.toPrimitive]: null, valueOf() { return 4 } } + 1, { [Symbol.toPrimitive]: undefined, toString() { return \"s\" } } + \"\"]",
+  "result": {
+   "ok": true,
+   "value": [
+    5,
+    "s"
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "const o = { [Symbol.toPrimitive]() { return 5 }, valueOf() { return 1 }, toString() { return \"t\" } }\nreturn [o + 1, `${o}`, o * 1, JSON.stringify({ o })]",
+  "result": {
+   "ok": true,
+   "value": [
+    6,
+    "5",
+    5,
+    "{\"o\":{}}"
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "const d = new Date(0)\nd[Symbol.toPrimitive] = (h) => \"prim:\" + h\nreturn [d + \"\", `${d}`, d * 1, typeof Date.prototype[Symbol.toPrimitive]]",
+  "result": {
+   "ok": true,
+   "value": [
+    "prim:default",
+    "prim:string",
+    null,
+    "undefined"
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "class Money { constructor(n) { this.n = n } [Symbol.toPrimitive](hint) { return hint === \"number\" ? this.n : `$${this.n}` } }\nconst m = new Money(5)\nreturn [`${m}`, m * 2, m + 1, m > 4]",
+  "result": {
+   "ok": true,
+   "value": [
+    "$5",
+    10,
+    "$51",
+    true
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "const o = { [Symbol.toPrimitive]() { throw new Error(\"boom\") } }\ntry { return o + 1 } catch (e) { return [e.name, e.message] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "Error",
+    "boom"
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "const o = { get [Symbol.toPrimitive]() { return () => 7 } }\nreturn o * 2",
+  "result": {
+   "ok": true,
+   "value": 14,
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return [Object.prototype.toString.call({ [Symbol.toStringTag]: \"X\" }), String({ [Symbol.toStringTag]: \"Y\" }), `${{ [Symbol.toStringTag]: \"Z\" }}`, { [Symbol.toStringTag]: \"W\" } + \"\"]",
+  "result": {
+   "ok": true,
+   "value": [
+    "[object X]",
+    "[object Y]",
+    "[object Z]",
+    "[object W]"
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return [Object.prototype.toString.call({ [Symbol.toStringTag]: 1 }), Object.prototype.toString.call({ [Symbol.toStringTag]: null }), Object.prototype.toString.call([])]",
+  "result": {
+   "ok": true,
+   "value": [
+    "[object Object]",
+    "[object Object]",
+    "[object Array]"
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "class A { get [Symbol.toStringTag]() { return \"A!\" } }\nreturn [String(new A()), Object.prototype.toString.call(new A()), Object.prototype.toString.call(A)]",
+  "result": {
+   "ok": true,
+   "value": [
+    "[object A!]",
+    "[object A!]",
+    "[object Function]"
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "const proto = { [Symbol.toStringTag]: \"Inherited\" }\nreturn Object.prototype.toString.call(Object.create(proto))",
+  "result": {
+   "ok": true,
+   "value": "[object Inherited]",
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "const a = [1, 2]\na[Symbol.toStringTag] = \"Arr\"\nreturn [Object.prototype.toString.call(a), String(a)]",
+  "result": {
+   "ok": true,
+   "value": [
+    "[object Arr]",
+    "1,2"
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "const f = () => 1\nf[Symbol.toStringTag] = \"Fn\"\nreturn Object.prototype.toString.call(f)",
+  "result": {
+   "ok": true,
+   "value": "[object Fn]",
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return [Math, JSON, crypto, new TextEncoder(), new TextDecoder(), Object.create(Math), Object.create(JSON)].map((v) => Object.prototype.toString.call(v))",
+  "result": {
+   "ok": true,
+   "value": [
+    "[object Math]",
+    "[object JSON]",
+    "[object Crypto]",
+    "[object TextEncoder]",
+    "[object TextDecoder]",
+    "[object Math]",
+    "[object JSON]"
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "async function a() {}\nfunction* g() {}\nasync function* ag() {}\nconst arrow = async () => {}\nclass K { async m() {} *gm() {} }\nreturn [a, g, ag, arrow, () => 1, function () {}, K, new K().m, new K().gm, Math.max, a.bind(null)].map((v) => Object.prototype.toString.call(v))",
+  "result": {
+   "ok": true,
+   "value": [
+    "[object AsyncFunction]",
+    "[object GeneratorFunction]",
+    "[object AsyncGeneratorFunction]",
+    "[object AsyncFunction]",
+    "[object Function]",
+    "[object Function]",
+    "[object Function]",
+    "[object AsyncFunction]",
+    "[object GeneratorFunction]",
+    "[object Function]",
+    "[object Function]"
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return [Math[Symbol.toStringTag], JSON[Symbol.toStringTag], Object.getOwnPropertySymbols(Math), Object.getOwnPropertySymbols(JSON)]",
+  "result": {
+   "ok": true,
+   "value": [
+    null,
+    null,
+    [],
+    []
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return [null, undefined, 1, \"s\", true, [], {}, new Date(0), /x/, new Map(), new Set(), new WeakMap(), new WeakSet(), Promise.resolve(), new Error(\"e\"), new Uint8Array(1), Buffer.from(\"a\"), new URL(\"http://a\"), new URLSearchParams(), new Headers(), [].values(), new Map().entries(), \"x\".matchAll(/x/g), (function* () {})(), Iterator.from([1])].map((v) => Object.prototype.toString.call(v))",
+  "result": {
+   "ok": true,
+   "value": [
+    "[object Null]",
+    "[object Undefined]",
+    "[object Number]",
+    "[object String]",
+    "[object Boolean]",
+    "[object Array]",
+    "[object Object]",
+    "[object Date]",
+    "[object RegExp]",
+    "[object Map]",
+    "[object Set]",
+    "[object WeakMap]",
+    "[object WeakSet]",
+    "[object Promise]",
+    "[object Error]",
+    "[object Uint8Array]",
+    "[object Uint8Array]",
+    "[object URL]",
+    "[object URLSearchParams]",
+    "[object Headers]",
+    "[object Array Iterator]",
+    "[object Map Iterator]",
+    "[object Array Iterator]",
+    "[object Generator]",
+    "[object Generator]"
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return [Object.getOwnPropertySymbols({ [Symbol.iterator]: 1, a: 2, [Symbol.toStringTag]: \"t\" }).map(String), Object.getOwnPropertySymbols(\"x\"), Object.getOwnPropertySymbols(1), Object.getOwnPropertySymbols([1])]",
+  "result": {
+   "ok": true,
+   "value": [
+    [
+     "Symbol(Symbol.iterator)",
+     "Symbol(Symbol.toStringTag)"
+    ],
+    [],
+    [],
+    []
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return Object.getOwnPropertySymbols(null) } catch (e) { return [e.name, e.message] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "TypeError",
+    "Object.getOwnPropertySymbols cannot convert null to an object."
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return Object.getOwnPropertySymbols() } catch (e) { return [e.name, e.message] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "TypeError",
+    "Object.getOwnPropertySymbols cannot convert undefined to an object."
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return [typeof Object.getOwnPropertySymbols, Object.getOwnPropertySymbols.length, Object.getOwnPropertySymbols.name]",
+  "result": {
+   "ok": true,
+   "value": [
+    "function",
+    1,
+    "getOwnPropertySymbols"
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "const s = { [Symbol.toStringTag]: \"T\", [Symbol.toPrimitive]: () => 3, [Symbol.iterator]: null, [Symbol.asyncIterator]: null }\nconst spread = { ...s }\nconst assigned = Object.assign({}, s)\nreturn [Object.getOwnPropertySymbols(spread).map(String), Object.getOwnPropertySymbols(assigned).map(String), String(spread), spread * 2]",
+  "result": {
+   "ok": true,
+   "value": [
+    [
+     "Symbol(Symbol.toStringTag)",
+     "Symbol(Symbol.toPrimitive)",
+     "Symbol(Symbol.iterator)",
+     "Symbol(Symbol.asyncIterator)"
+    ],
+    [
+     "Symbol(Symbol.toStringTag)",
+     "Symbol(Symbol.toPrimitive)",
+     "Symbol(Symbol.iterator)",
+     "Symbol(Symbol.asyncIterator)"
+    ],
+    "3",
+    6
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return Object.getOwnPropertySymbols(Object.defineProperty({}, Symbol.toStringTag, { value: \"h\", enumerable: false })).map(String)",
+  "result": {
+   "ok": true,
+   "value": [
+    "Symbol(Symbol.toStringTag)"
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return [JSON.stringify({ [Symbol.toStringTag]: \"x\", a: 1 }), Object.keys({ [Symbol.toPrimitive]: 1, b: 2 }), Object.entries({ [Symbol.toStringTag]: 1 })]",
+  "result": {
+   "ok": true,
+   "value": [
+    "{\"a\":1}",
+    [
+     "b"
+    ],
+    []
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "console.log({ [Symbol.toStringTag]: \"x\", a: 1 }, { [Symbol.iterator]: 1 })\nconsole.log(Symbol.toPrimitive, [Symbol.toStringTag])",
+  "result": {
+   "ok": true,
+   "value": null,
+   "logs": [
+    "{\"a\":1} {}",
+    "Symbol(Symbol.toPrimitive) [Symbol(Symbol.toStringTag)]"
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return [Symbol.toPrimitive in { [Symbol.toPrimitive]: 1 }, Symbol.toStringTag in {}, Symbol.iterator in []]",
+  "result": {
+   "ok": true,
+   "value": [
+    true,
+    false,
+    true
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "const o = {}\no[Symbol.toStringTag] = \"Set!\"\ndelete o[Symbol.toStringTag]\nreturn [Object.prototype.toString.call(o), Object.getOwnPropertySymbols(o)]",
+  "result": {
+   "ok": true,
+   "value": [
+    "[object Object]",
+    []
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "const m = new Map([[Symbol.toStringTag, 1], [Symbol.toPrimitive, 2]])\nreturn [m.get(Symbol.toStringTag), m.size, new Set([Symbol.toPrimitive, Symbol.toPrimitive]).size]",
+  "result": {
+   "ok": true,
+   "value": [
+    1,
+    2,
+    1
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return [Symbol.toPrimitive === Symbol.toPrimitive, Symbol.toPrimitive == Symbol.toStringTag, Object.is(Symbol.toStringTag, Symbol.toStringTag)]",
+  "result": {
+   "ok": true,
+   "value": [
+    true,
+    false,
+    true
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return Object.getOwnPropertyDescriptors({ [Symbol.toStringTag]: \"x\" })",
+  "result": {
+   "ok": true,
+   "value": {},
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { Symbol.toPrimitive.description = \"x\"; return Symbol.toPrimitive.description } catch (e) { return [e.name, e.message] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "TypeError",
+    "Cannot assign to read only property 'description'."
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return Object.prototype.toString.call(Object.prototype.toString)",
+  "result": {
+   "ok": true,
+   "value": "[object Function]",
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "const o = { toString: Object.prototype.toString, [Symbol.toStringTag]: \"Own\" }\nreturn `${o}`",
+  "result": {
+   "ok": true,
+   "value": "[object Own]",
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "const o = { get [Symbol.toStringTag]() { throw new Error(\"tag\") } }\ntry { return Object.prototype.toString.call(o) } catch (e) { return [e.name, e.message] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "Error",
+    "tag"
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "class Temp { static [Symbol.toPrimitive](h) { return 42 } }\nreturn [Temp + 1, `${Temp}`]",
+  "result": {
+   "ok": false,
+   "error": {
+    "kind": "InvalidDataValue",
+    "message": "TypeError: Binary operators require data values.\n    at <program>:2:9",
+    "location": {
+     "line": 2,
+     "column": 9
+    }
+   },
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "const d = Object.getOwnPropertyDescriptor(Symbol, \"toStringTag\"); return [d.writable, d.enumerable, d.configurable, typeof d.value]",
+  "result": {
+   "ok": true,
+   "value": [
+    false,
+    false,
+    false,
+    "symbol"
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return [Symbol.iterator.toString === Symbol.prototype.toString, Symbol.prototype.toString.length, Symbol.prototype.valueOf.name]",
+  "result": {
+   "ok": true,
+   "value": [
+    true,
+    0,
+    "valueOf"
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return Object.prototype.toString.call(Object.create(null))",
+  "result": {
+   "ok": true,
+   "value": "[object Object]",
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "const o = Object.create(null)\no[Symbol.toStringTag] = \"NP\"\nreturn Object.prototype.toString.call(o)",
+  "result": {
+   "ok": true,
+   "value": "[object NP]",
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return [Object.prototype.toString.call(Object.create(new TextEncoder())), Object.prototype.toString.call(TextEncoder.prototype), Object.prototype.toString.call(TextDecoder.prototype), Object.prototype.toString.call(TextEncoder)]",
+  "result": {
+   "ok": true,
+   "value": [
+    "[object TextEncoder]",
+    "[object TextEncoder]",
+    "[object TextDecoder]",
+    "[object Function]"
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return [Object.prototype.toString.call(Promise.resolve().then), Object.prototype.toString.call(Array.fromAsync)]",
+  "result": {
+   "ok": true,
+   "value": [
+    "[object Function]",
+    "[object AsyncFunction]"
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "function f() { return Object.prototype.toString.call(arguments) } return f(1)",
+  "result": {
+   "ok": true,
+   "value": "[object Arguments]",
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return [Object.prototype.toString.call(tools), Object.prototype.toString.call(tools.echo), Object.prototype.toString.call(echo), Object.prototype.toString.call(Symbol.prototype.toString)]",
+  "result": {
+   "ok": true,
+   "value": [
+    "[object Object]",
+    "[object Object]",
+    "[object Function]",
+    "[object Function]"
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return Object.getPrototypeOf(Symbol.iterator)",
+  "result": {
+   "ok": true,
+   "value": {},
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return [Symbol.iterator.hasOwnProperty(\"description\"), Object.keys(Symbol.prototype), Object.getOwnPropertyNames(Object.getPrototypeOf(Symbol.iterator)).length]",
+  "result": {
+   "ok": true,
+   "value": [
+    false,
+    [],
+    4
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return [console.group === undefined, ...[\"assert\", \"count\", \"countReset\", \"group\", \"groupCollapsed\", \"groupEnd\", \"trace\", \"time\", \"timeLog\", \"timeEnd\", \"log\", \"table\"].map((n) => typeof console[n])]",
+  "result": {
+   "ok": true,
+   "value": [
+    false,
+    "function",
+    "function",
+    "function",
+    "function",
+    "function",
+    "function",
+    "function",
+    "function",
+    "function",
+    "function",
+    "function",
+    "function"
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return [Object.keys(console), Object.getOwnPropertyNames(console).length, console.group.name, console.group.length, console.assert.length, console.timeEnd.name]",
+  "result": {
+   "ok": true,
+   "value": [
+    [],
+    17,
+    "group",
+    0,
+    0,
+    "timeEnd"
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "console.log([undefined], { a: undefined }, undefined, [null], [undefined, null])\nconsole.log(new Map([[1, undefined]]), new Set([undefined]))\nconsole.log({ a: [undefined, { b: undefined }] })",
+  "result": {
+   "ok": true,
+   "value": null,
+   "logs": [
+    "[undefined] {\"a\":undefined} undefined [null] [undefined,null]",
+    "Map(1) [[1,undefined]] Set(1) [undefined]",
+    "{\"a\":[undefined,{\"b\":undefined}]}"
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "console.log([1, , 3], [, ], new Array(2))",
+  "result": {
+   "ok": true,
+   "value": null,
+   "logs": [
+    "[1,,3] [] [,]"
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "console.dir(undefined)\nconsole.dir()\nconsole.dir([undefined])\nconsole.info(undefined)\nconsole.debug([undefined])\nconsole.warn({ x: undefined })\nconsole.error([undefined])",
+  "result": {
+   "ok": true,
+   "value": null,
+   "logs": [
+    "undefined",
+    "undefined",
+    "[undefined]",
+    "undefined",
+    "[debug] [undefined]",
+    "[warn] {\"x\":undefined}",
+    "[error] [undefined]"
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "console.group(\"a\")\nconsole.log(\"x\")\nconsole.group()\nconsole.warn(\"y\\nz\")\nconsole.error(\"e\")\nconsole.debug(\"d\")\nconsole.info(\"i\")\nconsole.groupEnd()\nconsole.log(\"w\")\nconsole.groupEnd()\nconsole.groupEnd()\nconsole.log(\"v\")",
+  "result": {
+   "ok": true,
+   "value": null,
+   "logs": [
+    "a",
+    "  x",
+    "[warn]     y\n    z",
+    "[error]     e",
+    "[debug]     d",
+    "    i",
+    "  w",
+    "v"
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "console.groupCollapsed(\"c\", 1, { a: 1 })\nconsole.log()\nconsole.log(\"\")\nconsole.dir({ a: 1 })\nconsole.table([{ a: 1 }, { a: 2 }])\nconsole.groupEnd()\nconsole.log(\"done\")",
+  "result": {
+   "ok": true,
+   "value": null,
+   "logs": [
+    "c 1 {\"a\":1}",
+    "  ",
+    "  ",
+    "  {\"a\":1}",
+    "  (index)\ta\n  0\t1\n  1\t2",
+    "done"
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "console.group(\"g\")\nconsole.group(\"h\")\nconsole.log(\"deep\\nlines\\n\")\nconsole.groupEnd()\nconsole.log(\"mid\")",
+  "result": {
+   "ok": true,
+   "value": null,
+   "logs": [
+    "g",
+    "  h",
+    "    deep\n    lines\n    ",
+    "  mid"
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "console.assert(true, \"no\")\nconsole.assert(1)\nconsole.assert(false)\nconsole.assert(0, \"msg\", 1)\nconsole.assert(null, 1, 2)\nconsole.assert(undefined, { a: 1 })\nconsole.assert(\"\", \"s\")\nconsole.assert(false, \"\")\nconsole.assert(NaN, [1], \"x\")",
+  "result": {
+   "ok": true,
+   "value": null,
+   "logs": [
+    "[error] Assertion failed",
+    "[error] Assertion failed: msg 1",
+    "[error] Assertion failed 1 2",
+    "[error] Assertion failed {\"a\":1}",
+    "[error] Assertion failed: s",
+    "[error] Assertion failed: ",
+    "[error] Assertion failed [1] x"
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "console.count()\nconsole.count()\nconsole.count(\"a\")\nconsole.count(undefined)\nconsole.countReset()\nconsole.count()\nconsole.countReset(\"b\")\nconsole.count(1)\nconsole.count({})\nconsole.count(\"1\")\nconsole.count(null)",
+  "result": {
+   "ok": true,
+   "value": null,
+   "logs": [
+    "default: 1",
+    "default: 2",
+    "a: 1",
+    "default: 3",
+    "default: 1",
+    "[warn] Count for 'b' does not exist",
+    "1: 1",
+    "[object Object]: 1",
+    "1: 2",
+    "null: 1"
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "console.trace()\nconsole.trace(\"a\", 1)\nconsole.trace({ a: [undefined] })",
+  "result": {
+   "ok": true,
+   "value": null,
+   "logs": [
+    "[error] Trace",
+    "[error] Trace: a 1",
+    "[error] Trace: {\"a\":[undefined]}"
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "console.time(\"t\")\nconsole.time(\"t\")\nconsole.timeEnd(\"nope\")\nconsole.timeLog(\"nope\", 1)\nconsole.time()\nconsole.time(undefined)\nconsole.timeEnd(\"other\")",
+  "result": {
+   "ok": true,
+   "value": null,
+   "logs": [
+    "[warn] Label 't' already exists for console.time()",
+    "[warn] No such label 'nope' for console.timeEnd()",
+    "[warn] No such label 'nope' for console.timeLog()",
+    "[warn] Label 'default' already exists for console.time()",
+    "[warn] No such label 'other' for console.timeEnd()"
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "console.countReset(\"x\")\nconsole.count(\"x\")\nconsole.countReset(\"x\")\nconsole.count(\"x\")",
+  "result": {
+   "ok": true,
+   "value": null,
+   "logs": [
+    "[warn] Count for 'x' does not exist",
+    "x: 1",
+    "x: 1"
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "console.group(\"a\")\nconsole.assert(false, \"inner\")\nconsole.count(\"c\")\nconsole.trace(\"t\")\nconsole.time(\"q\")\nconsole.time(\"q\")\nconsole.groupEnd()",
+  "result": {
+   "ok": true,
+   "value": null,
+   "logs": [
+    "a",
+    "[error]   Assertion failed: inner",
+    "  c: 1",
+    "[error]   Trace: t",
+    "[warn]   Label 'q' already exists for console.time()"
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "console.table(Math.max)\nconsole.table(tools)\nconsole.table(tools.echo)\nconsole.table(Promise.resolve(1))\nconsole.table([{ a: 1, f: Math.max }])\nconsole.table({ a: tools })\nconsole.table([1, Symbol.iterator])",
+  "result": {
+   "ok": true,
+   "value": null,
+   "logs": [
+    "[opaque reference]",
+    "[opaque reference]",
+    "[opaque reference]",
+    "[Promise (await it to get its value)]",
+    "(index)\ta\tf\n0\t1\t[opaque reference]",
+    "(index)\tValue\na\t[opaque reference]",
+    "(index)\tValue\n0\t1\n1\tSymbol(Symbol.iterator)"
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "console.log(Math.max, tools, tools.echo, Promise.resolve(), [Math.max])",
+  "result": {
+   "ok": true,
+   "value": null,
+   "logs": [
+    "[opaque reference] [opaque reference] [opaque reference] [Promise (await it to get its value)] [[opaque reference]]"
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "console.log({ u: undefined, n: null, f() {} })\nconsole.log([[undefined]], JSON.stringify([undefined]))",
+  "result": {
+   "ok": true,
+   "value": null,
+   "logs": [
+    "{\"u\":undefined,\"n\":null,\"f\":[opaque reference]}",
+    "[[undefined]] [null]"
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "console.log(new Error(\"e\", { cause: undefined }))\nconsole.log([new Error(\"x\")])",
+  "result": {
+   "ok": true,
+   "value": null,
+   "logs": [
+    "Error: e",
+    "[Error: x]"
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { console.group.call(null, \"x\"); console.log(\"in\"); return \"ok\" } catch (e) { return [e.name, e.message] }",
+  "result": {
+   "ok": true,
+   "value": "ok",
+   "logs": [
+    "x",
+    "  in"
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "const { group, groupEnd, log, count } = console\ngroup(\"destructured\")\nlog(\"x\")\ncount()\ngroupEnd()\nlog(\"y\")",
+  "result": {
+   "ok": true,
+   "value": null,
+   "logs": [
+    "destructured",
+    "  x",
+    "  default: 1",
+    "y"
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "console.count({ toString() { return \"custom\" } })\nconsole.count([1, 2])",
+  "result": {
+   "ok": true,
+   "value": null,
+   "logs": [
+    "[object Object]: 1",
+    "1,2: 1"
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "console.time({ toString() { return \"lbl\" } })\nconsole.time(\"lbl\")",
+  "result": {
+   "ok": true,
+   "value": null,
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "console.group(\"g\")\nconsole.log(\"a\\r\\nb\")\nconsole.groupEnd()",
+  "result": {
+   "ok": true,
+   "value": null,
+   "logs": [
+    "g",
+    "  a\r  \n  b"
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "console.group(undefined)\nconsole.log(\"after undefined group\")\nconsole.groupEnd()\nconsole.group(null, undefined)\nconsole.log(\"x\")",
+  "result": {
+   "ok": true,
+   "value": null,
+   "logs": [
+    "undefined",
+    "  after undefined group",
+    "null undefined",
+    "  x"
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "for (let i = 0; i < 3; i++) console.count(\"loop\")\nconsole.countReset(\"loop\")\nconsole.count(\"loop\")",
+  "result": {
+   "ok": true,
+   "value": null,
+   "logs": [
+    "loop: 1",
+    "loop: 2",
+    "loop: 3",
+    "loop: 1"
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "console.log([undefined, , 1].map((x) => x))\nconsole.log(Object.fromEntries([[\"k\", undefined]]))\nconsole.log({ a: { b: { c: { d: undefined } } } })",
+  "result": {
+   "ok": true,
+   "value": null,
+   "logs": [
+    "[undefined,,1]",
+    "{\"k\":undefined}",
+    "{\"a\":{\"b\":{\"c\":{\"d\":undefined}}}}"
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "console.table([[undefined, 1], [2]])\nconsole.table({ r: { c: undefined } })",
+  "result": {
+   "ok": true,
+   "value": null,
+   "logs": [
+    "(index)\tValue\n0\t[undefined,1]\n1\t[2]",
+    "(index)\tc\nr\t"
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "const m = \"a1b2\".matchAll(/\\d/g)\nreturn [typeof m, typeof m.next, m.length, m[0], Array.isArray(m), m[Symbol.iterator]() === m, Object.prototype.toString.call(m)]",
+  "result": {
+   "ok": true,
+   "value": [
+    "object",
+    "function",
+    null,
+    null,
+    false,
+    true,
+    "[object Array Iterator]"
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "const m = \"a1b2\".matchAll(/\\d/g)\nconst first = m.next()\nreturn [first.done, first.value[0], first.value.index, [...m].map((x) => x[0]), m.next()]",
+  "result": {
+   "ok": true,
+   "value": [
+    false,
+    "1",
+    1,
+    [
+     "2"
+    ],
+    {
+     "done": true
+    }
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "const out = []\nfor (const x of \"x1y22z333\".matchAll(/\\d+/g)) out.push([x[0], x.index, x.input])\nreturn out",
+  "result": {
+   "ok": true,
+   "value": [
+    [
+     "1",
+     1,
+     "x1y22z333"
+    ],
+    [
+     "22",
+     3,
+     "x1y22z333"
+    ],
+    [
+     "333",
+     6,
+     "x1y22z333"
+    ]
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return \"a1b22\".matchAll(/(\\d+)/g).map((m) => m[1]).toArray()",
+  "result": {
+   "ok": true,
+   "value": [
+    "1",
+    "22"
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "const it = \"a1b22\".matchAll(/(\\d+)/g).map((m) => m[1])\nreturn [typeof it.next, Object.prototype.toString.call(it), [...it]]",
+  "result": {
+   "ok": true,
+   "value": [
+    "function",
+    "[object Generator]",
+    [
+     "1",
+     "22"
+    ]
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return Array.from(\"aXbX\".matchAll(/X/g), (m) => m.index)",
+  "result": {
+   "ok": true,
+   "value": [
+    1,
+    3
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "const m = \"abc\".matchAll(/z/g)\nreturn [m.next(), [...m]]",
+  "result": {
+   "ok": true,
+   "value": [
+    {
+     "done": true
+    },
+    []
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "const re = /a/g\nre.lastIndex = 2\nconst all = [...\"banana\".matchAll(re)].map((m) => m.index)\nreturn [all, re.lastIndex]",
+  "result": {
+   "ok": true,
+   "value": [
+    [
+     3,
+     5
+    ],
+    2
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return \"a\".matchAll(/a/) } catch (e) { return [e.name, e.message] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "TypeError",
+    "String.matchAll requires a regular expression with the global (g) flag: write /a/g, or use String.match for a single match."
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "const m = \"aa\".matchAll(\"a\")\nreturn [...m].map((x) => [x[0], x.index])",
+  "result": {
+   "ok": true,
+   "value": [
+    [
+     "a",
+     0
+    ],
+    [
+     "a",
+     1
+    ]
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return Object.getPrototypeOf(\"a\".matchAll(/a/g)) === Object.getPrototypeOf([].values())",
+  "result": {
+   "ok": true,
+   "value": true,
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "const m = \"ab\".matchAll(/./g)\nreturn [m.toArray().length, m.next().done]",
+  "result": {
+   "ok": true,
+   "value": [
+    2,
+    true
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "const m = \"aXbX\".matchAll(/X/g)\nreturn [m.some((x) => x.index === 3), m.next().done]",
+  "result": {
+   "ok": true,
+   "value": [
+    true,
+    true
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "const match = /a/.exec(\"ba\")\nreturn [Object.keys(match), Object.values(match), Object.entries(match), \"groups\" in match, match.groups, match.hasOwnProperty(\"groups\")]",
+  "result": {
+   "ok": true,
+   "value": [
+    [
+     "0",
+     "index",
+     "input",
+     "groups"
+    ],
+    [
+     "a",
+     1,
+     "ba",
+     null
+    ],
+    [
+     [
+      "0",
+      "a"
+     ],
+     [
+      "index",
+      1
+     ],
+     [
+      "input",
+      "ba"
+     ],
+     [
+      "groups",
+      null
+     ]
+    ],
+    true,
+    null,
+    true
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "const match = \"ba\".match(/a/)\nreturn [Object.keys(match), match.groups, JSON.stringify(match)]",
+  "result": {
+   "ok": true,
+   "value": [
+    [
+     "0",
+     "index",
+     "input",
+     "groups"
+    ],
+    null,
+    "[\"a\"]"
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "const g = /(?<x>a)(?<y>b)?/.exec(\"a\").groups\nreturn [Object.getPrototypeOf(g) === null, g.hasOwnProperty, Object.keys(g), g.x, g.y, \"y\" in g, JSON.stringify(g), String(Object.keys(g))]",
+  "result": {
+   "ok": true,
+   "value": [
+    true,
+    null,
+    [
+     "x",
+     "y"
+    ],
+    "a",
+    null,
+    true,
+    "{\"x\":\"a\"}",
+    "x,y"
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "const g = /(?<x>a)/.exec(\"a\").groups\ntry { return `${g}` } catch (e) { return [e.name, e.message] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "TypeError",
+    "Cannot convert object to primitive value."
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "const g = /(?<x>a)/.exec(\"a\").groups\nconsole.log(g)\nreturn [Object.prototype.toString.call(g), g.toString, g.constructor]",
+  "result": {
+   "ok": true,
+   "value": [
+    "[object Object]",
+    null,
+    null
+   ],
+   "logs": [
+    "{\"x\":\"a\"}"
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return \"abc\".replace(/(?<x>b)/, (...args) => {\n  const groups = args[args.length - 1]\n  return [Object.getPrototypeOf(groups) === null, typeof groups.hasOwnProperty, groups.x].join(\"|\")\n})",
+  "result": {
+   "ok": true,
+   "value": "atrue|undefined|bc",
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return \"abc\".replace(/b/, (...args) => args.length + \":\" + typeof args[args.length - 1])",
+  "result": {
+   "ok": true,
+   "value": "a3:stringc",
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "const d = /(?<x>a)/d.exec(\"a\").indices\nreturn [Object.getPrototypeOf(d.groups) === null, d.groups.x, Object.keys(d), /a/d.exec(\"a\").indices.groups, \"groups\" in /a/d.exec(\"a\").indices]",
+  "result": {
+   "ok": true,
+   "value": [
+    true,
+    [
+     0,
+     1
+    ],
+    [
+     "0",
+     "1",
+     "groups"
+    ],
+    null,
+    true
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "const all = [...\"a a\".matchAll(/a/dg)]\nreturn [all[0].indices[0], all[1].indices[0], Object.keys(all[0])]",
+  "result": {
+   "ok": true,
+   "value": [
+    [
+     0,
+     1
+    ],
+    [
+     2,
+     3
+    ],
+    [
+     "0",
+     "index",
+     "input",
+     "groups",
+     "indices"
+    ]
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "const re = /a/g\nreturn [RegExp(re) === re, RegExp(re, \"g\") === re, RegExp(re, undefined) === re, new RegExp(re) === re, RegExp(re, \"i\") === re, RegExp(\"a\") instanceof RegExp]",
+  "result": {
+   "ok": true,
+   "value": [
+    true,
+    false,
+    true,
+    false,
+    false,
+    true
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "class R extends RegExp {}\nconst r = new R(\"a\")\nreturn [RegExp(r) === r, RegExp(r) instanceof R, String(RegExp(r))]",
+  "result": {
+   "ok": false,
+   "error": {
+    "kind": "ExecutionFailure",
+    "message": "TypeError: Extending the built-in RegExp is not supported. Only classes and Error types can be extended.\n    at <program>:1:17",
+    "location": {
+     "line": 1,
+     "column": 17
+    }
+   },
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "const re = /a/y\nre.lastIndex = 3\nconst same = RegExp(re)\nreturn [same.lastIndex, same === re]",
+  "result": {
+   "ok": true,
+   "value": [
+    3,
+    true
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return [RegExp.prototype.source, RegExp.prototype.flags, RegExp.prototype.toString(), String(RegExp.prototype), RegExp.prototype.global, RegExp.prototype.ignoreCase, RegExp.prototype.multiline, RegExp.prototype.dotAll, RegExp.prototype.unicode, RegExp.prototype.sticky, RegExp.prototype.hasIndices, RegExp.prototype.unicodeSets]",
+  "result": {
+   "ok": true,
+   "value": [
+    "(?:)",
+    "",
+    "/(?:)/",
+    "/(?:)/",
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return RegExp.prototype.lastIndex } catch (e) { return [e.name, e.message] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "TypeError",
+    "RegExp.prototype.lastIndex called on incompatible receiver a data object."
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return Object.getOwnPropertyDescriptor(RegExp.prototype, \"source\").get.call({}) } catch (e) { return [e.name, e.message] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "TypeError",
+    "RegExp.prototype.source called on incompatible receiver a data object."
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return RegExp.prototype.toString.call({}) } catch (e) { return [e.name, e.message] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "TypeError",
+    "RegExp.prototype.toString called on incompatible receiver a data object."
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return Object.getOwnPropertyDescriptor(RegExp.prototype, \"global\").get.call(1) } catch (e) { return [e.name, e.message] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "TypeError",
+    "RegExp.prototype.global called on incompatible receiver a number."
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return RegExp.prototype.exec.call(RegExp.prototype, \"x\") } catch (e) { return [e.name, e.message] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "TypeError",
+    "RegExp.prototype.exec called on incompatible receiver a data object."
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "const sub = Object.create(RegExp.prototype)\ntry { return sub.source } catch (e) { return [e.name, e.message] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "TypeError",
+    "RegExp.prototype.source called on incompatible receiver a data object."
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return [String.raw({ raw: \"abc\" }, 1, 2), String.raw({ raw: \"abc\" }), String.raw({ raw: [\"a\", \"b\"] }, 1, 2, 3), String.raw({ raw: \"\" }, 1), String.raw({ raw: \"😀x\" }, \"-\")]",
+  "result": {
+   "ok": true,
+   "value": [
+    "a1b2c",
+    "abc",
+    "a1b",
+    "",
+    "\ud83d-\ude00x"
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String.raw({ raw: 5 }) } catch (e) { return [e.name, e.message] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "TypeError",
+    "String.raw expects a template object with a raw array."
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String.raw({}) } catch (e) { return [e.name, e.message] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "TypeError",
+    "String.raw expects a template object with a raw array."
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return String.raw(\"abc\") } catch (e) { return [e.name, e.message] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "TypeError",
+    "String.raw expects a template object with a raw array."
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return [String.raw({ raw: { length: 2, 0: \"x\", 1: \"y\" } }, \"-\"), String.raw`a\\n${1}b`]",
+  "result": {
+   "ok": true,
+   "value": [
+    "x-y",
+    "a\\n1b"
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "const s = { toString() { return \"b\" } }\nreturn [\"abcb\".matchAll(s).length, [...\"abcb\".matchAll(s)].length, [...\"abcb\".matchAll(\"b\")].map((m) => m.index)]",
+  "result": {
+   "ok": true,
+   "value": [
+    null,
+    2,
+    [
+     1,
+     3
+    ]
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "const text = \"𠮷a𠮷b𠮷\"\nconst collect = (regex) => {\n  const matches = [...text.matchAll(regex)]\n  return matches.map((match) => match[0]).concat(matches.map((match) => match.index))\n}\nreturn [collect(/𠮷/g), collect(/𠮷/gu), collect(/./gu)]",
+  "result": {
+   "ok": true,
+   "value": [
+    [
+     "𠮷",
+     "𠮷",
+     "𠮷",
+     0,
+     3,
+     6
+    ],
+    [
+     "𠮷",
+     "𠮷",
+     "𠮷",
+     0,
+     3,
+     6
+    ],
+    [
+     "𠮷",
+     "a",
+     "𠮷",
+     "b",
+     "𠮷",
+     0,
+     2,
+     3,
+     5,
+     6
+    ]
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "const named = [...\"ab\".matchAll(/(?<constructor>a)(?<safe>b)/dg)][0].indices.groups\nreturn Object.keys(named)",
+  "result": {
+   "ok": true,
+   "value": [
+    "constructor",
+    "safe"
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "const all = [...\"a x\".matchAll(/(?<a>a)|(?<x>x)/dg)]\nreturn [all[0].indices.groups.a, all[0].indices.groups.x, all[1].indices.groups.a, all[1].indices.groups.x]",
+  "result": {
+   "ok": true,
+   "value": [
+    [
+     0,
+     1
+    ],
+    null,
+    null,
+    [
+     2,
+     3
+    ]
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "const m = \"2024-05-06\".match(/(?<y>\\d+)-(?<m>\\d+)-(?<d>\\d+)/)\nconst { y, m: mo, d } = m.groups\nreturn [y, mo, d, { ...m.groups }, Object.assign({}, m.groups), Object.entries(m.groups)]",
+  "result": {
+   "ok": true,
+   "value": [
+    "2024",
+    "05",
+    "06",
+    {
+     "y": "2024",
+     "m": "05",
+     "d": "06"
+    },
+    {
+     "y": "2024",
+     "m": "05",
+     "d": "06"
+    },
+    [
+     [
+      "y",
+      "2024"
+     ],
+     [
+      "m",
+      "05"
+     ],
+     [
+      "d",
+      "06"
+     ]
+    ]
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "const m = /(a)/.exec(\"a\")\nconsole.log(m)\nreturn Object.getOwnPropertyNames(m)",
+  "result": {
+   "ok": true,
+   "value": [
+    "0",
+    "1",
+    "length",
+    "index",
+    "input",
+    "groups"
+   ],
+   "logs": [
+    "[\"a\",\"a\"]"
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return [...\"a-b\".matchAll(/(?<l>\\w)/g)].map((m) => m.groups)",
+  "result": {
+   "ok": true,
+   "value": [
+    {
+     "l": "a"
+    },
+    {
+     "l": "b"
+    }
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return \"x\".replace(/(?<n>x)/, \"$<n>$<n>\")",
+  "result": {
+   "ok": true,
+   "value": "xx",
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "const r = []\n\"ab\".replace(/(?<k>.)/g, (m, p1, off, str, groups) => { r.push([m, p1, off, str, groups.k]); return m })\nreturn r",
+  "result": {
+   "ok": true,
+   "value": [
+    [
+     "a",
+     "a",
+     0,
+     "ab",
+     "a"
+    ],
+    [
+     "b",
+     "b",
+     1,
+     "ab",
+     "b"
+    ]
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "const it = \"ab\".matchAll(/./g)\nit.next()\nreturn [...it].length",
+  "result": {
+   "ok": true,
+   "value": 1,
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return typeof \"x\".matchAll(/x/g)[Symbol.iterator]",
+  "result": {
+   "ok": true,
+   "value": "function",
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "const m = \"aaa\".matchAll(/a/g)\nconst taken = m.take(2).toArray()\nreturn [taken.length, m.next().done]",
+  "result": {
+   "ok": true,
+   "value": [
+    2,
+    false
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return [\"ab\".hasOwnProperty(\"length\"), \"ab\".hasOwnProperty(0), \"ab\".hasOwnProperty(\"1\"), \"ab\".hasOwnProperty(\"2\"), \"ab\".hasOwnProperty(\"x\"), (1).hasOwnProperty(\"x\"), true.hasOwnProperty(\"valueOf\"), \"ab\".hasOwnProperty(\"charAt\")]",
+  "result": {
+   "ok": true,
+   "value": [
+    true,
+    true,
+    true,
+    false,
+    false,
+    false,
+    false,
+    false
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return [\"ab\".propertyIsEnumerable(0), \"ab\".propertyIsEnumerable(\"length\"), \"ab\".propertyIsEnumerable(5), (1).propertyIsEnumerable(\"toFixed\"), Symbol.iterator.hasOwnProperty(\"description\")]",
+  "result": {
+   "ok": true,
+   "value": [
+    true,
+    false,
+    false,
+    false,
+    false
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return Object.prototype.hasOwnProperty.call(null, \"x\") } catch (e) { return [e.name, e.message] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "TypeError",
+    "Object.prototype.hasOwnProperty cannot convert null to an object."
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return Object.prototype.hasOwnProperty.call(undefined, \"x\") } catch (e) { return [e.name, e.message] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "TypeError",
+    "Object.prototype.hasOwnProperty cannot convert undefined to an object."
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return Object.prototype.propertyIsEnumerable.call(null, \"x\") } catch (e) { return [e.name, e.message] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "TypeError",
+    "Object.prototype.propertyIsEnumerable cannot convert null to an object."
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return Object.prototype.propertyIsEnumerable.call(undefined) } catch (e) { return [e.name, e.message] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "TypeError",
+    "Object.prototype.propertyIsEnumerable cannot convert undefined to an object."
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "const key = { toString() { return \"a\" } }\nreturn [({ a: 1 }).hasOwnProperty(key), Object.hasOwn({ a: 1 }, key), ({ a: 1 }).propertyIsEnumerable(key), \"xyz\".hasOwnProperty({ toString() { return \"length\" } })]",
+  "result": {
+   "ok": true,
+   "value": [
+    true,
+    true,
+    true,
+    true
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "const key = { valueOf() { return \"b\" }, toString() { return \"a\" } }\nreturn [({ a: 1 }).hasOwnProperty(key), Object.hasOwn({ b: 1 }, key)]",
+  "result": {
+   "ok": true,
+   "value": [
+    true,
+    false
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "const key = { [Symbol.toPrimitive]() { return \"k\" } }\nreturn [({ k: 1 }).hasOwnProperty(key), Object.hasOwn({ k: 1 }, key), ({ k: 1 }).propertyIsEnumerable(key)]",
+  "result": {
+   "ok": true,
+   "value": [
+    true,
+    true,
+    true
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "const key = { toString() { throw new Error(\"key\") } }\ntry { return ({}).hasOwnProperty(key) } catch (e) { return [e.name, e.message] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "Error",
+    "key"
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "const seen = []\nconst key = { toString() { seen.push(\"key\"); return \"x\" } }\ntry { Object.prototype.hasOwnProperty.call(null, key) } catch (e) { seen.push(e.message) }\nreturn seen",
+  "result": {
+   "ok": true,
+   "value": [
+    "key",
+    "Object.prototype.hasOwnProperty cannot convert null to an object."
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return [({ [Symbol.iterator]: 1 }).hasOwnProperty(Symbol.iterator), Object.hasOwn({ [Symbol.toStringTag]: 1 }, Symbol.toStringTag), ({ [Symbol.toPrimitive]: 1 }).propertyIsEnumerable(Symbol.toPrimitive), Object.hasOwn({}, Symbol.toPrimitive)]",
+  "result": {
+   "ok": true,
+   "value": [
+    true,
+    true,
+    true,
+    false
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return [Object.hasOwn(\"ab\", 1), Object.hasOwn(\"ab\", \"length\"), Object.hasOwn([1], 0), Object.hasOwn([1], \"length\")]",
+  "result": {
+   "ok": true,
+   "value": [
+    true,
+    true,
+    true,
+    true
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return Object.hasOwn(null, \"a\") } catch (e) { return [e.name, e.message] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "TypeError",
+    "Object.hasOwn(...) cannot convert null to an object."
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return [Object.keys(\"a😀b\"), Object.entries(\"😀\"), Object.values(\"x😀\")]",
+  "result": {
+   "ok": true,
+   "value": [
+    [
+     "0",
+     "1",
+     "2",
+     "3"
+    ],
+    [
+     [
+      "0",
+      "\ud83d"
+     ],
+     [
+      "1",
+      "\ude00"
+     ]
+    ],
+    [
+     "x",
+     "\ud83d",
+     "\ude00"
+    ]
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "const keys = []\nfor (const k in \"a😀\") keys.push(k)\nreturn keys",
+  "result": {
+   "ok": true,
+   "value": [
+    "0",
+    "1",
+    "2"
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return [Object.keys(\"abc\"), Object.getOwnPropertyNames(\"a😀\"), { ...\"a😀\" }]",
+  "result": {
+   "ok": true,
+   "value": [
+    [
+     "0",
+     "1",
+     "2"
+    ],
+    [
+     "0",
+     "1",
+     "2",
+     "length"
+    ],
+    {
+     "0": "a",
+     "1": "\ud83d",
+     "2": "\ude00"
+    }
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "const f = Object.fromEntries([[\"f\", Math.max]]).f\nreturn [f === Math.max, typeof f]",
+  "result": {
+   "ok": true,
+   "value": [
+    true,
+    "function"
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return Object.fromEntries(new Set([Math.max])) } catch (e) { return [e.name, e.message] }",
+  "result": {
+   "ok": true,
+   "value": {},
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return Object.keys(Object.fromEntries(new Map([[\"fn\", Math.max]]))) } catch (e) { return [e.name, e.message] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "fn"
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return Object.fromEntries([Promise.resolve(1)]) } catch (e) { return [e.name, e.message] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "TypeError",
+    "This value is an un-awaited Promise; await it first - e.g. `const result = await load(...)`."
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return Object.fromEntries([1]) } catch (e) { return [e.name, e.message] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "TypeError",
+    "Object.fromEntries expects [key, value] entry objects."
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return Object.fromEntries([\"ab\"]) } catch (e) { return [e.name, e.message] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "TypeError",
+    "Object.fromEntries expects [key, value] entry objects."
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return Object.keys(Object.fromEntries([[1, tools.echo]])) } catch (e) { return [e.name, e.message] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "1"
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "const o = Object.fromEntries([[\"t\", tools]])\nreturn typeof o.t",
+  "result": {
+   "ok": true,
+   "value": "object",
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "const o = Object.fromEntries([[\"e\", echo]])\nreturn [typeof o.e, o.e(1, 2)]",
+  "result": {
+   "ok": true,
+   "value": [
+    "function",
+    [
+     1,
+     2
+    ]
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return [Array.prototype.toString.call({ join() { return \"J\" } }), Array.prototype.toString.call({}), Array.prototype.toString.call(Math), Array.prototype.toString.call(1), Array.prototype.toString.call(\"abc\"), Array.prototype.toString.call(true), Array.prototype.toString.call({ join: 1 })]",
+  "result": {
+   "ok": true,
+   "value": [
+    "J",
+    "[object Object]",
+    "[object Math]",
+    "[object Number]",
+    "[object String]",
+    "[object Boolean]",
+    "[object Object]"
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return Array.prototype.toString.call(null) } catch (e) { return [e.name, e.message] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "TypeError",
+    "Array.prototype.toString called on null or undefined."
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return Array.prototype.toString.call(undefined) } catch (e) { return [e.name, e.message] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "TypeError",
+    "Array.prototype.toString called on null or undefined."
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "const a = [1, 2]\na.join = () => \"x\"\nreturn [String(a), `${a}`, a + \"\", a.toString(), [a].join()]",
+  "result": {
+   "ok": true,
+   "value": [
+    "x",
+    "x",
+    "x",
+    "x",
+    "x"
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return [[1, [2, 3]].toString(), [null, undefined, 1].toString(), Array.prototype.toString.call([1, 2])]",
+  "result": {
+   "ok": true,
+   "value": [
+    "1,2,3",
+    ",,1",
+    "1,2"
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "const o = { join(sep) { return \"sep:\" + sep + \":\" + this.v }, v: 7 }\nreturn Array.prototype.toString.call(o)",
+  "result": {
+   "ok": true,
+   "value": "sep:undefined:7",
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return Array.prototype.toString.call(Object.create(Array.prototype))",
+  "result": {
+   "ok": false,
+   "error": {
+    "kind": "ExecutionFailure",
+    "message": "TypeError: Array.prototype.join called on incompatible receiver a data object.\n    at <program>:1:8",
+    "location": {
+     "line": 1,
+     "column": 8
+    }
+   },
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return [Array.prototype.toString.call(Symbol.iterator), Array.prototype.toString.call(new Date(0)), Array.prototype.toString.call(/x/), Array.prototype.toString.call(new Map())]",
+  "result": {
+   "ok": true,
+   "value": [
+    "[object Symbol]",
+    "[object Date]",
+    "[object RegExp]",
+    "[object Map]"
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return Array.prototype.toString.call(new Uint8Array([1, 2]))",
+  "result": {
+   "ok": true,
+   "value": "1,2",
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return Array.prototype.toString.call(Buffer.from(\"hi\"))",
+  "result": {
+   "ok": true,
+   "value": "104,105",
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "const o = { join: () => ({}) }\nreturn typeof Array.prototype.toString.call(o)",
+  "result": {
+   "ok": true,
+   "value": "object",
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "const o = { get join() { throw new Error(\"getter\") } }\ntry { return Array.prototype.toString.call(o) } catch (e) { return [e.name, e.message] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "Error",
+    "getter"
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "const o = { join: Math.max }\nreturn Array.prototype.toString.call(o)",
+  "result": {
+   "ok": true,
+   "value": null,
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "const o = { join: tools.echo }\ntry { return Array.prototype.toString.call(o) } catch (e) { return [e.name, e.message] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "TypeError",
+    "Array.prototype.toString cannot use this callable as a callback; wrap it in an arrow function, e.g. (value) => fn(value)."
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return Array.prototype.toString.call(Array.prototype.toString)",
+  "result": {
+   "ok": true,
+   "value": "[object Function]",
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "const arr = [1, 2]\narr.join = undefined\nreturn String(arr)",
+  "result": {
+   "ok": true,
+   "value": "[object Array]",
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "const o = { join: async () => 1 }\nreturn Object.prototype.toString.call(Array.prototype.toString.call(o))",
+  "result": {
+   "ok": true,
+   "value": "[object Promise]",
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return [Object.entries({ a: 1 }).toString(), [[1, 2], [3]].toString()]",
+  "result": {
+   "ok": true,
+   "value": [
+    "a,1",
+    "1,2,3"
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return Object.keys(\"\")",
+  "result": {
+   "ok": true,
+   "value": [],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return \"😀\".hasOwnProperty(1)",
+  "result": {
+   "ok": true,
+   "value": true,
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "const p = Promise.try(5)\nreturn [p instanceof Promise, await p.then(() => \"ok\", (e) => [e.name, e.message])]",
+  "result": {
+   "ok": true,
+   "value": [
+    true,
+    [
+     "TypeError",
+     "Promise.try expects a function, received a number."
+    ]
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { await Promise.try(5) } catch (e) { return [e.name, e.message] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "TypeError",
+    "Promise.try expects a function, received a number."
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { await Promise.try() } catch (e) { return [e.name, e.message] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "TypeError",
+    "Promise.try expects a function, received undefined."
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { await Promise.try({}) } catch (e) { return [e.name, e.message] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "TypeError",
+    "Promise.try expects a function, received a data object."
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "Promise.try(5)\nreturn 1",
+  "result": {
+   "ok": true,
+   "value": 1,
+   "warnings": [
+    {
+     "kind": "ExecutionFailure",
+     "message": "Unhandled rejection from an un-awaited promise: TypeError: Promise.try expects a function, received a number.\n    at <program>:1:1",
+     "location": {
+      "line": 1,
+      "column": 1
+     }
+    }
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "Promise.try(5).catch(() => {})\nreturn 2",
+  "result": {
+   "ok": true,
+   "value": 2,
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return await Promise.try((a, b) => a + b, 1, 2)",
+  "result": {
+   "ok": true,
+   "value": 3,
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { await Promise.try(tools.echo, { a: 1 }) ; return \"ran\" } catch (e) { return [e.name, e.message] }",
+  "result": {
+   "ok": true,
+   "value": "ran",
+   "toolCalls": [
+    {
+     "name": "echo"
+    }
+   ]
+  }
+ },
+ {
+  "code": "return await Promise.try(Math.max, 1, 5)",
+  "result": {
+   "ok": true,
+   "value": 5,
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return await new Promise(((resolve) => resolve(5)).bind(null))",
+  "result": {
+   "ok": true,
+   "value": 5,
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return await new Promise(function (resolve) { resolve(this) }.bind(7))",
+  "result": {
+   "ok": true,
+   "value": 7,
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "const arr = []\nconst p = new Promise(Array.prototype.push.bind(arr))\narr[0](9)\nreturn [arr.length, await p]",
+  "result": {
+   "ok": true,
+   "value": [
+    2,
+    9
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { new Promise(Symbol); return 1 } catch (e) { return [e.name, e.message] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "TypeError",
+    "new Promise(...) cannot use this callable as an executor; wrap it in an arrow function, e.g. (resolve, reject) => fn(resolve, reject)."
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { new Promise(1); return 1 } catch (e) { return [e.name, e.message] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "TypeError",
+    "new Promise(...) expects an executor function (e.g. new Promise((resolve, reject) => { ... }))."
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { new Promise(); return 1 } catch (e) { return [e.name, e.message] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "TypeError",
+    "new Promise(...) expects an executor function (e.g. new Promise((resolve, reject) => { ... }))."
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { new Promise(class {}); return 1 } catch (e) { return [e.name, e.message] }",
+  "result": {
+   "ok": true,
+   "value": 1,
+   "warnings": [
+    {
+     "kind": "ExecutionFailure",
+     "message": "Unhandled rejection from an un-awaited promise: TypeError: Class constructor  cannot be invoked without 'new'\n    at <program>:1:7",
+     "location": {
+      "line": 1,
+      "column": 7
+     }
+    }
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { new Promise(function* () {}); return 1 } catch (e) { return [e.name, e.message] }",
+  "result": {
+   "ok": true,
+   "value": 1,
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { new Promise(tools.echo); return 1 } catch (e) { return [e.name, e.message] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "TypeError",
+    "new Promise(...) cannot use this callable as an executor; wrap it in an arrow function, e.g. (resolve, reject) => fn(resolve, reject)."
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { new Promise(echo); return 1 } catch (e) { return [e.name, e.message] }",
+  "result": {
+   "ok": true,
+   "value": 1,
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { new Promise(async (r) => r(1)); return 1 } catch (e) { return [e.name, e.message] }",
+  "result": {
+   "ok": true,
+   "value": 1,
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { new Promise(Promise); return 1 } catch (e) { return [e.name, e.message] }",
+  "result": {
+   "ok": true,
+   "value": 1,
+   "warnings": [
+    {
+     "kind": "ExecutionFailure",
+     "message": "Unhandled rejection from an un-awaited promise: TypeError: Constructor Promise requires 'new'.\n    at <program>:1:7",
+     "location": {
+      "line": 1,
+      "column": 7
+     }
+    }
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { new Promise(Symbol.prototype.toString); return 1 } catch (e) { return [e.name, e.message] }",
+  "result": {
+   "ok": true,
+   "value": 1,
+   "warnings": [
+    {
+     "kind": "ExecutionFailure",
+     "message": "Unhandled rejection from an un-awaited promise: TypeError: Symbol.prototype.toString requires that 'this' be a Symbol.\n    at <program>:1:7",
+     "location": {
+      "line": 1,
+      "column": 7
+     }
+    }
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "new Promise(console.log)\nreturn 1",
+  "result": {
+   "ok": true,
+   "value": 1,
+   "logs": [
+    "[opaque reference] [opaque reference]"
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { const p = new Promise(Math.max); return typeof p } catch (e) { return [e.name, e.message] }",
+  "result": {
+   "ok": true,
+   "value": "object",
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { new Promise(Error); return 1 } catch (e) { return [e.name, e.message] }",
+  "result": {
+   "ok": true,
+   "value": 1,
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { new Promise(Date); return 1 } catch (e) { return [e.name, e.message] }",
+  "result": {
+   "ok": true,
+   "value": 1,
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { new Promise(String); return 1 } catch (e) { return [e.name, e.message] }",
+  "result": {
+   "ok": true,
+   "value": 1,
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { new Promise(Map); return 1 } catch (e) { return [e.name, e.message] }",
+  "result": {
+   "ok": true,
+   "value": 1,
+   "warnings": [
+    {
+     "kind": "ExecutionFailure",
+     "message": "Unhandled rejection from an un-awaited promise: TypeError: Constructor Map requires 'new'.\n    at <program>:1:7",
+     "location": {
+      "line": 1,
+      "column": 7
+     }
+    }
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { new Promise(Function); return 1 } catch (e) { return [e.name, e.message] }",
+  "result": {
+   "ok": true,
+   "value": 1,
+   "warnings": [
+    {
+     "kind": "ExecutionFailure",
+     "message": "Unhandled rejection from an un-awaited promise: TypeError: The Function constructor is not supported; write the function inline.\n    at <program>:1:7",
+     "location": {
+      "line": 1,
+      "column": 7
+     }
+    }
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { new Promise(Math.max.bind(null)); return 1 } catch (e) { return [e.name, e.message] }",
+  "result": {
+   "ok": true,
+   "value": 1,
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { new Promise(((r) => r(1)).bind(null).bind(null)); return 1 } catch (e) { return [e.name, e.message] }",
+  "result": {
+   "ok": true,
+   "value": 1,
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { new Promise(echoAsync); return 1 } catch (e) { return [e.name, e.message] }",
+  "result": {
+   "ok": true,
+   "value": 1,
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { new Promise(search); return 1 } catch (e) { return [e.name, e.message] }",
+  "result": {
+   "ok": true,
+   "value": 1,
+   "warnings": [
+    {
+     "kind": "InvalidToolInput",
+     "message": "Unhandled rejection from an un-awaited promise: Error: Tool 'search' expects at most one input object.\n    at <program>:1:7",
+     "location": {
+      "line": 1,
+      "column": 7
+     }
+    }
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { new Promise(require); return 1 } catch (e) { return [e.name, e.message] }",
+  "result": {
+   "ok": true,
+   "value": 1,
+   "warnings": [
+    {
+     "kind": "ExecutionFailure",
+     "message": "Unhandled rejection from an un-awaited promise: TypeError: require expects a module name string.\n    at <program>:1:7",
+     "location": {
+      "line": 1,
+      "column": 7
+     }
+    }
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { new Promise(Array.from); return 1 } catch (e) { return [e.name, e.message] }",
+  "result": {
+   "ok": true,
+   "value": 1,
+   "warnings": [
+    {
+     "kind": "ExecutionFailure",
+     "message": "Unhandled rejection from an un-awaited promise: Uncaught undefined\n    at <program>:1:7",
+     "location": {
+      "line": 1,
+      "column": 7
+     }
+    }
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { new Promise(Array.fromAsync); return 1 } catch (e) { return [e.name, e.message] }",
+  "result": {
+   "ok": true,
+   "value": 1,
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { new Promise(Object.groupBy); return 1 } catch (e) { return [e.name, e.message] }",
+  "result": {
+   "ok": true,
+   "value": 1,
+   "warnings": [
+    {
+     "kind": "InvalidDataValue",
+     "message": "Unhandled rejection from an un-awaited promise: TypeError: for...of requires an iterable value, received a function.\n    at <program>:1:7",
+     "location": {
+      "line": 1,
+      "column": 7
+     }
+    }
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { new Promise(JSON.parse); return 1 } catch (e) { return [e.name, e.message] }",
+  "result": {
+   "ok": true,
+   "value": 1,
+   "warnings": [
+    {
+     "kind": "ExecutionFailure",
+     "message": "Unhandled rejection from an un-awaited promise: SyntaxError: JSON.parse received invalid JSON: JSON Parse error: Unexpected identifier \"object\"\n    at <program>:1:7",
+     "location": {
+      "line": 1,
+      "column": 7
+     }
+    }
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return await Array.fromAsync([1, Promise.resolve(2), 3])",
+  "result": {
+   "ok": true,
+   "value": [
+    1,
+    2,
+    3
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return await Array.fromAsync([1, 2], async (x) => x * 2)",
+  "result": {
+   "ok": true,
+   "value": [
+    2,
+    4
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return await Array.fromAsync([1, 2], (x, i) => Promise.resolve([x, i]))",
+  "result": {
+   "ok": true,
+   "value": [
+    [
+     1,
+     0
+    ],
+    [
+     2,
+     1
+    ]
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "async function* g() { yield 1; yield Promise.resolve(2); yield 3 }\nreturn await Array.fromAsync(g())",
+  "result": {
+   "ok": true,
+   "value": [
+    1,
+    2,
+    3
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "function* g() { yield 1; yield Promise.resolve(2) }\nreturn await Array.fromAsync(g())",
+  "result": {
+   "ok": true,
+   "value": [
+    1,
+    2
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return await Array.fromAsync({ length: 3, 0: \"a\", 1: Promise.resolve(\"b\") })",
+  "result": {
+   "ok": true,
+   "value": [
+    "a",
+    "b",
+    null
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return [await Array.fromAsync(new Set([1, 1, 2])), await Array.fromAsync(new Map([[1, 2]])), await Array.fromAsync(\"a😀\"), await Array.fromAsync(5), await Array.fromAsync({})]",
+  "result": {
+   "ok": true,
+   "value": [
+    [
+     1,
+     2
+    ],
+    [
+     [
+      1,
+      2
+     ]
+    ],
+    [
+     "a",
+     "😀"
+    ],
+    [],
+    []
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { await Array.fromAsync(null); return 1 } catch (e) { return [e.name, e.message] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "TypeError",
+    "Array.fromAsync expects an iterable or array-like value."
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { await Array.fromAsync(); return 1 } catch (e) { return [e.name, e.message] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "TypeError",
+    "Array.fromAsync expects an iterable or array-like value."
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { await Array.fromAsync([1], 5); return 1 } catch (e) { return [e.name, e.message] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "TypeError",
+    "Array.fromAsync expects a function callback."
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { await Array.fromAsync(null, 5); return 1 } catch (e) { return [e.name, e.message] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "TypeError",
+    "Array.fromAsync expects a function callback."
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "const p = Array.fromAsync([1], 5)\nreturn [p instanceof Promise, await p.catch((e) => e.message)]",
+  "result": {
+   "ok": true,
+   "value": [
+    true,
+    "Array.fromAsync expects a function callback."
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return await Array.fromAsync([1], function (x) { return this.k + x }, { k: 10 })",
+  "result": {
+   "ok": true,
+   "value": [
+    11
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return [typeof Array.fromAsync, Array.fromAsync.length, Array.fromAsync.name, Array.fromAsync([]) instanceof Promise, Object.keys(Array).includes(\"fromAsync\"), Object.getOwnPropertyNames(Array).includes(\"fromAsync\")]",
+  "result": {
+   "ok": true,
+   "value": [
+    "function",
+    1,
+    "fromAsync",
+    true,
+    false,
+    true
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { await Array.fromAsync([Promise.reject(new Error(\"x\"))]); return 1 } catch (e) { return [e.name, e.message] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "Error",
+    "x"
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { await Array.fromAsync([1], () => { throw new Error(\"map\") }); return 1 } catch (e) { return [e.name, e.message] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "Error",
+    "map"
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "const seen = []\nconst r = await Array.fromAsync([1, 2, 3], async (x) => { seen.push(x); return x })\nreturn [seen, r]",
+  "result": {
+   "ok": true,
+   "value": [
+    [
+     1,
+     2,
+     3
+    ],
+    [
+     1,
+     2,
+     3
+    ]
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return await Array.fromAsync({ length: 2 })",
+  "result": {
+   "ok": true,
+   "value": [
+    null,
+    null
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return await Array.fromAsync({ length: -1 })",
+  "result": {
+   "ok": true,
+   "value": [],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return await Array.fromAsync({ length: \"2\", 0: 1, 1: 2 })",
+  "result": {
+   "ok": true,
+   "value": [
+    1,
+    2
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return await Array.fromAsync([1, , 3])",
+  "result": {
+   "ok": true,
+   "value": [
+    1,
+    null,
+    3
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return await Array.fromAsync([tools.echo({ a: 1 }), 2])",
+  "result": {
+   "ok": true,
+   "value": [
+    {
+     "a": 1
+    },
+    2
+   ],
+   "toolCalls": [
+    {
+     "name": "echo"
+    }
+   ]
+  }
+ },
+ {
+  "code": "return await Array.fromAsync([1, 2], tools.echo)",
+  "result": {
+   "ok": false,
+   "error": {
+    "kind": "ExecutionFailure",
+    "message": "TypeError: Array.fromAsync cannot use this callable as a callback; wrap it in an arrow function, e.g. (value) => fn(value).\n    at <program>:1:14",
+    "location": {
+     "line": 1,
+     "column": 14
+    }
+   },
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return await Array.fromAsync([1, 2], Math.abs)",
+  "result": {
+   "ok": true,
+   "value": [
+    1,
+    2
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return await Array.fromAsync([-1, 2], Math.abs)",
+  "result": {
+   "ok": true,
+   "value": [
+    1,
+    2
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "const it = { [Symbol.asyncIterator]() { let i = 0; return { next: async () => (i < 2 ? { value: i++, done: false } : { done: true }) } } }\nreturn await Array.fromAsync(it)",
+  "result": {
+   "ok": true,
+   "value": [
+    0,
+    1
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "const it = { [Symbol.iterator]() { let i = 0; return { next: () => (i < 2 ? { value: Promise.resolve(i++), done: false } : { done: true }) } } }\nreturn await Array.fromAsync(it)",
+  "result": {
+   "ok": true,
+   "value": [
+    0,
+    1
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return await Array.fromAsync(new Uint8Array([1, 2]))",
+  "result": {
+   "ok": true,
+   "value": [
+    1,
+    2
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return (await Array.fromAsync([1, 2])).map((x) => x + 1)",
+  "result": {
+   "ok": true,
+   "value": [
+    2,
+    3
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return await Array.fromAsync({ length: 1, 0: 1 }, (x, i) => [x, i])",
+  "result": {
+   "ok": true,
+   "value": [
+    [
+     1,
+     0
+    ]
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "const r = await Array.fromAsync(\"ab\".matchAll(/./g), (m) => m[0])\nreturn r",
+  "result": {
+   "ok": true,
+   "value": [
+    "a",
+    "b"
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { await Array.fromAsync({ [Symbol.iterator]: 1 }); return 1 } catch (e) { return [e.name, e.message] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "TypeError",
+    "Iterator method must be a function."
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { await Array.fromAsync([1], null); return 1 } catch (e) { return [e.name, e.message] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "TypeError",
+    "Array.fromAsync expects a function callback."
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { await Array.fromAsync([1], undefined); return \"ok\" } catch (e) { return [e.name, e.message] }",
+  "result": {
+   "ok": true,
+   "value": "ok",
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { await Array.fromAsync([1], {}); return 1 } catch (e) { return [e.name, e.message] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "TypeError",
+    "Array.fromAsync expects a function callback."
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { await Array.fromAsync([1], tools); return 1 } catch (e) { return [e.name, e.message] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "TypeError",
+    "Array.fromAsync expects a function callback."
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "const seen = []\nJSON.parse('{\"a\":1,\"b\":[2,\"x\",true,null],\"c\":1e3,\"d\":{\"e\":-0.50}}', function (k, v, ctx) { seen.push([k, ctx]); return v })\nreturn seen",
+  "result": {
+   "ok": true,
+   "value": [
+    [
+     "a",
+     {
+      "source": "1"
+     }
+    ],
+    [
+     "0",
+     {
+      "source": "2"
+     }
+    ],
+    [
+     "1",
+     {
+      "source": "\"x\""
+     }
+    ],
+    [
+     "2",
+     {
+      "source": "true"
+     }
+    ],
+    [
+     "3",
+     {
+      "source": "null"
+     }
+    ],
+    [
+     "b",
+     {}
+    ],
+    [
+     "c",
+     {
+      "source": "1e3"
+     }
+    ],
+    [
+     "e",
+     {
+      "source": "-0.50"
+     }
+    ],
+    [
+     "d",
+     {}
+    ],
+    [
+     "",
+     {}
+    ]
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return [JSON.parse(\"12345678901234567890\", (k, v, c) => c.source), JSON.parse(\"-0\", (k, v, c) => [c.source, Object.is(v, -0)]), JSON.parse(\" 1 \", (k, v, c) => c.source), JSON.parse('\"a\\\\u0062\"', (k, v, c) => [v, c.source]), JSON.parse(\"1E+2\", (k, v, c) => c.source)]",
+  "result": {
+   "ok": true,
+   "value": [
+    "12345678901234567890",
+    [
+     "-0",
+     true
+    ],
+    "1",
+    [
+     "ab",
+     "\"a\\u0062\""
+    ],
+    "1E+2"
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return JSON.parse('{\"a\":1}', function (k, v, c) { return [k, Object.keys(c), Object.getPrototypeOf(c) === Object.prototype, typeof c] })",
+  "result": {
+   "ok": true,
+   "value": [
+    "",
+    [],
+    true,
+    "object"
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "const seen = []\nJSON.parse('[1,2]', function (k, v, c) { if (k === \"0\") this[1] = 5; seen.push([k, v, c.source]); return v })\nreturn seen",
+  "result": {
+   "ok": true,
+   "value": [
+    [
+     "0",
+     1,
+     "1"
+    ],
+    [
+     "1",
+     5,
+     null
+    ],
+    [
+     "",
+     [
+      1,
+      5
+     ],
+     null
+    ]
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "const seen = []\nJSON.parse('[1,2]', function (k, v, c) { if (k === \"0\") this[1] = 2.0; seen.push([k, v, c.source]); return v })\nreturn seen",
+  "result": {
+   "ok": true,
+   "value": [
+    [
+     "0",
+     1,
+     "1"
+    ],
+    [
+     "1",
+     2,
+     "2"
+    ],
+    [
+     "",
+     [
+      1,
+      2
+     ],
+     null
+    ]
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "const seen = []\nJSON.parse('{\"a\":1,\"b\":{\"y\":2}}', function (k, v, c) { if (k === \"a\") this.b = { y: 2 }; seen.push([k, c.source]); return v })\nreturn seen",
+  "result": {
+   "ok": true,
+   "value": [
+    [
+     "a",
+     "1"
+    ],
+    [
+     "y",
+     null
+    ],
+    [
+     "b",
+     null
+    ],
+    [
+     "",
+     null
+    ]
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "const seen = []\nJSON.parse('{\"a\":1,\"b\":{\"y\":2}}', function (k, v, c) { if (k === \"a\") this.b.y = 3; seen.push([k, v, c.source]); return v })\nreturn seen",
+  "result": {
+   "ok": true,
+   "value": [
+    [
+     "a",
+     1,
+     "1"
+    ],
+    [
+     "y",
+     3,
+     null
+    ],
+    [
+     "b",
+     {
+      "y": 3
+     },
+     null
+    ],
+    [
+     "",
+     {
+      "a": 1,
+      "b": {
+       "y": 3
+      }
+     },
+     null
+    ]
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "const seen = []\nJSON.parse('[0, -0]', function (k, v, c) { if (k === \"0\") { this[0] = -0; this[1] = 0 } seen.push([k, c.source]); return v })\nreturn seen",
+  "result": {
+   "ok": true,
+   "value": [
+    [
+     "0",
+     "0"
+    ],
+    [
+     "1",
+     null
+    ],
+    [
+     "",
+     null
+    ]
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return JSON.parse('{\"a\":[1,{\"b\":\"x\"}]}', (k, v, c) => (typeof v === \"object\" ? v : c.source))",
+  "result": {
+   "ok": true,
+   "value": {
+    "a": [
+     "1",
+     {
+      "b": "\"x\""
+     }
+    ]
+   },
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return JSON.parse(\"[1]\", (k, v, c) => c === undefined)",
+  "result": {
+   "ok": true,
+   "value": false,
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return JSON.parse(\"null\", (k, v, c) => [v, c.source])",
+  "result": {
+   "ok": true,
+   "value": [
+    null,
+    "null"
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return JSON.parse(\"true\", (k, v, c) => c.source + \"!\")",
+  "result": {
+   "ok": true,
+   "value": "true!",
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "const seen = []\nJSON.parse('{\"a\":\"1\"}', function (k, v, c) { if (k === \"a\") seen.push(c.source); return v })\nreturn seen",
+  "result": {
+   "ok": true,
+   "value": [
+    "\"1\""
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return JSON.parse('{\"x\":1,\"x\":2}', (k, v, c) => (k === \"x\" ? c.source : v))",
+  "result": {
+   "ok": true,
+   "value": {
+    "x": "2"
+   },
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return JSON.parse('{\"__proto__\":1}', (k, v, c) => (k === \"__proto__\" ? c.source : v))",
+  "result": {
+   "ok": true,
+   "value": {},
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return JSON.parse(\"[1.0, 1.50, 0.1e1]\", (k, v, c) => (k === \"\" ? v : c.source))",
+  "result": {
+   "ok": true,
+   "value": [
+    "1.0",
+    "1.50",
+    "0.1e1"
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "const contexts = []\nJSON.parse('{\"a\":{\"b\":1}}', (k, v, c) => { contexts.push(c); return v })\nreturn contexts.map((c) => Object.keys(c))",
+  "result": {
+   "ok": true,
+   "value": [
+    [
+     "source"
+    ],
+    [],
+    []
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return JSON.parse('\"\\\\ud83d\\\\ude00\"', (k, v, c) => c.source)",
+  "result": {
+   "ok": true,
+   "value": "\"\\ud83d\\ude00\"",
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return JSON.parse(\"[1]\", Math.max)",
+  "result": {
+   "ok": true,
+   "value": null,
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "const seen = []\nJSON.parse('{\"a\":1}', (...args) => { seen.push(args.length); return args[1] })\nreturn seen",
+  "result": {
+   "ok": true,
+   "value": [
+    3,
+    3
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "const u = new Uint8Array(4)\nreturn [u.byteLength, u.byteOffset, u.subarray(1).byteOffset, u.subarray(1).byteLength, Buffer.from(\"abc\").byteOffset, Buffer.from(\"abc\").byteLength, Buffer.alloc(3).subarray(2).byteOffset]",
+  "result": {
+   "ok": true,
+   "value": [
+    4,
+    0,
+    1,
+    3,
+    0,
+    3,
+    2
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "const d = Object.getOwnPropertyDescriptor(Uint8Array.prototype, \"byteLength\")\nreturn [typeof d.get, d.set, d.enumerable, Object.hasOwn(new Uint8Array(1), \"byteLength\")]",
+  "result": {
+   "ok": true,
+   "value": [
+    "function",
+    null,
+    false,
+    false
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return Object.getOwnPropertyDescriptor(Uint8Array.prototype, \"byteOffset\").get.call({}) } catch (e) { return [e.name, e.message] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "TypeError",
+    "Uint8Array.prototype.byteOffset called on incompatible receiver a data object."
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "const u = new Uint8Array([3, 1, 2])\nconst s = u.toSorted()\nreturn [[...s], [...u], s instanceof Uint8Array, s === u, [...u.toSorted((a, b) => b - a)], [...u]]",
+  "result": {
+   "ok": true,
+   "value": [
+    [
+     1,
+     2,
+     3
+    ],
+    [
+     3,
+     1,
+     2
+    ],
+    true,
+    false,
+    [
+     3,
+     2,
+     1
+    ],
+    [
+     3,
+     1,
+     2
+    ]
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "const b = Buffer.from([3, 1, 2])\nconst s = b.toSorted()\nreturn [s instanceof Buffer, s instanceof Uint8Array, [...s], b.toReversed() instanceof Buffer]",
+  "result": {
+   "ok": true,
+   "value": [
+    false,
+    true,
+    [
+     1,
+     2,
+     3
+    ],
+    false
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "const u = new Uint8Array([1, 2, 3])\nconst r = u.toReversed()\nreturn [[...r], [...u], r === u]",
+  "result": {
+   "ok": true,
+   "value": [
+    [
+     3,
+     2,
+     1
+    ],
+    [
+     1,
+     2,
+     3
+    ],
+    false
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "const u = new Uint8Array([1, 2, 3])\nreturn [[...u.with(0, 9)], [...u.with(-1, 7)], [...u.with(\"1\", \"8\")], [...u.with(0, 300)], [...u.with(0, -1)], [...u.with(1.7, 5)], [...u]]",
+  "result": {
+   "ok": true,
+   "value": [
+    [
+     9,
+     2,
+     3
+    ],
+    [
+     1,
+     2,
+     7
+    ],
+    [
+     1,
+     8,
+     3
+    ],
+    [
+     44,
+     2,
+     3
+    ],
+    [
+     255,
+     2,
+     3
+    ],
+    [
+     1,
+     5,
+     3
+    ],
+    [
+     1,
+     2,
+     3
+    ]
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return new Uint8Array(2).with(5, 1) } catch (e) { return [e.name, e.message] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "RangeError",
+    "Uint8Array.with index is out of range."
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return new Uint8Array(2).with(-3, 1) } catch (e) { return [e.name, e.message] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "RangeError",
+    "Uint8Array.with index is out of range."
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "const seen = []\ntry { new Uint8Array(2).with(9, { valueOf() { seen.push(\"v\"); return 1 } }) } catch (e) { seen.push(e.message) }\nreturn seen",
+  "result": {
+   "ok": true,
+   "value": [
+    "Uint8Array.with index is out of range."
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "const u = new Uint8Array([1, 2, 3, 4, 5])\nconst r = u.copyWithin(0, 3)\nreturn [r === u, [...u], [...new Uint8Array([1, 2, 3, 4, 5]).copyWithin(1, 0, 2)], [...new Uint8Array([1, 2, 3, 4, 5]).copyWithin(-2)], [...new Uint8Array([1, 2, 3, 4, 5]).copyWithin(-2, -4, -3)]]",
+  "result": {
+   "ok": true,
+   "value": [
+    true,
+    [
+     4,
+     5,
+     3,
+     4,
+     5
+    ],
+    [
+     1,
+     1,
+     2,
+     4,
+     5
+    ],
+    [
+     1,
+     2,
+     3,
+     1,
+     2
+    ],
+    [
+     1,
+     2,
+     3,
+     2,
+     5
+    ]
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "const u = new Uint8Array(8)\nconst r = u.setFromBase64(\"aGVsbG8=\")\nreturn [r, [...u], Object.getPrototypeOf(r) === Object.prototype]",
+  "result": {
+   "ok": true,
+   "value": [
+    {
+     "read": 8,
+     "written": 5
+    },
+    [
+     104,
+     101,
+     108,
+     108,
+     111,
+     0,
+     0,
+     0
+    ],
+    true
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "const u = new Uint8Array(3)\nreturn [u.setFromBase64(\"aGVsbG8=\"), [...u]]",
+  "result": {
+   "ok": true,
+   "value": [
+    {
+     "read": 4,
+     "written": 3
+    },
+    [
+     104,
+     101,
+     108
+    ]
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "const u = new Uint8Array(4)\nreturn [u.setFromBase64(\"_-8\", { alphabet: \"base64url\" }), [...u]]",
+  "result": {
+   "ok": true,
+   "value": [
+    {
+     "read": 3,
+     "written": 2
+    },
+    [
+     255,
+     239,
+     0,
+     0
+    ]
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "const u = new Uint8Array(4)\nreturn [u.setFromBase64(\"aGk\", { lastChunkHandling: \"stop-before-partial\" }), [...u]]",
+  "result": {
+   "ok": true,
+   "value": [
+    {
+     "read": 0,
+     "written": 0
+    },
+    [
+     0,
+     0,
+     0,
+     0
+    ]
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return new Uint8Array(4).setFromBase64(\"a*b\") } catch (e) { return [e.name, e.message] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "SyntaxError",
+    "Uint8Array.prototype.setFromBase64: the string is not valid base64."
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return new Uint8Array(4).setFromBase64(5) } catch (e) { return [e.name, e.message] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "TypeError",
+    "Uint8Array.prototype.setFromBase64 expects a string."
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return new Uint8Array(4).setFromBase64(\"aGk=\", { alphabet: \"nope\" }) } catch (e) { return [e.name, e.message] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "TypeError",
+    "Uint8Array.prototype.setFromBase64 requires that alphabet be \"base64\" or \"base64url\"."
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return new Uint8Array(4).setFromBase64(\"aGk=\", 5) } catch (e) { return [e.name, e.message] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "TypeError",
+    "Uint8Array.prototype.setFromBase64 requires that options be an object."
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return new Uint8Array(4).setFromBase64(\"aGk\", { lastChunkHandling: \"strict\" }) } catch (e) { return [e.name, e.message] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "SyntaxError",
+    "Uint8Array.prototype.setFromBase64: the string is not valid base64."
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "const u = new Uint8Array(4)\nreturn [u.setFromHex(\"abCD\"), [...u], u.setFromHex(\"\"), new Uint8Array(1).setFromHex(\"0102\")]",
+  "result": {
+   "ok": true,
+   "value": [
+    {
+     "read": 4,
+     "written": 2
+    },
+    [
+     171,
+     205,
+     0,
+     0
+    ],
+    {
+     "read": 0,
+     "written": 0
+    },
+    {
+     "read": 2,
+     "written": 1
+    }
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return new Uint8Array(4).setFromHex(\"abz\") } catch (e) { return [e.name, e.message] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "SyntaxError",
+    "Uint8Array.prototype.setFromHex: the string is not valid hex."
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return new Uint8Array(4).setFromHex(\"abc\") } catch (e) { return [e.name, e.message] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "SyntaxError",
+    "Uint8Array.prototype.setFromHex: the string is not valid hex."
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return new Uint8Array(4).setFromHex(1) } catch (e) { return [e.name, e.message] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "TypeError",
+    "Uint8Array.prototype.setFromHex expects a string."
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return Uint8Array.prototype.setFromHex.call([], \"ab\") } catch (e) { return [e.name, e.message] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "TypeError",
+    "Uint8Array.prototype.setFromHex called on incompatible receiver an array."
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "const enc = new TextEncoder()\nconst u = new Uint8Array(4)\nreturn [enc.encodeInto(\"héllo\", u), [...u], enc.encodeInto(\"\", u), enc.encodeInto(\"😀\", new Uint8Array(3)), enc.encodeInto(\"😀\", new Uint8Array(4))]",
+  "result": {
+   "ok": true,
+   "value": [
+    {
+     "read": 3,
+     "written": 4
+    },
+    [
+     104,
+     195,
+     169,
+     108
+    ],
+    {
+     "read": 0,
+     "written": 0
+    },
+    {
+     "read": 0,
+     "written": 0
+    },
+    {
+     "read": 2,
+     "written": 4
+    }
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return new TextEncoder().encodeInto(\"x\", [1]) } catch (e) { return [e.name, e.message] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "TypeError",
+    "TextEncoder.encodeInto expects a Uint8Array, received an array."
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return new TextEncoder().encodeInto(\"x\") } catch (e) { return [e.name, e.message] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "TypeError",
+    "TextEncoder.encodeInto expects a Uint8Array, received undefined."
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "const u = new Uint8Array(2)\nreturn [new TextEncoder().encodeInto(12, u), [...u], new TextEncoder().encodeInto(undefined, new Uint8Array(9)), TextEncoder.prototype.encodeInto.length]",
+  "result": {
+   "ok": true,
+   "value": [
+    {
+     "read": 2,
+     "written": 2
+    },
+    [
+     49,
+     50
+    ],
+    {
+     "read": 9,
+     "written": 9
+    },
+    2
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return [new Uint8Array(1.5).length, new Uint8Array(NaN).length, new Uint8Array(\"2\").length, new Uint8Array(-0.5).length, new Uint8Array(null).length, new Uint8Array(true).length, new Uint8Array(\"x\").length]",
+  "result": {
+   "ok": true,
+   "value": [
+    1,
+    0,
+    2,
+    0,
+    0,
+    1,
+    0
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return new Uint8Array(-1) } catch (e) { return [e.name, e.message] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "RangeError",
+    "Invalid typed array length: -1"
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return new Uint8Array(Infinity) } catch (e) { return [e.name, e.message] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "RangeError",
+    "Invalid typed array length: Infinity"
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return new Uint8Array(-1.5) } catch (e) { return [e.name, e.message] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "RangeError",
+    "Invalid typed array length: -1.5"
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return [[...Uint8Array.from({ length: 2, 0: 1, 1: 2 })], [...Uint8Array.from(/x/)], [...new Uint8Array({ length: 3, 0: 5 })], [...Uint8Array.from(5)], [...Uint8Array.from({})], [...new Uint8Array({ length: 2, 0: \"7\", 1: 300 })]]",
+  "result": {
+   "ok": true,
+   "value": [
+    [
+     1,
+     2
+    ],
+    [],
+    [
+     5,
+     0,
+     0
+    ],
+    [],
+    [],
+    [
+     7,
+     44
+    ]
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return Uint8Array.from(null) } catch (e) { return [e.name, e.message] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "TypeError",
+    "Uint8Array.from expects a Uint8Array, an array, an iterable, or an array-like of numbers, received null."
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return Uint8Array.from() } catch (e) { return [e.name, e.message] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "TypeError",
+    "Uint8Array.from expects a Uint8Array, an array, an iterable, or an array-like of numbers, received undefined."
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return Uint8Array.from({ length: -1 }) } catch (e) { return [e.name, e.message] }",
+  "result": {
+   "ok": false,
+   "error": {
+    "kind": "InvalidDataValue",
+    "message": "TypeError: A Uint8Array cannot cross to the host; pass text instead, e.g. `new TextDecoder().decode(bytes)` or `bytes.toBase64()`."
+   },
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return Uint8Array.from({ length: 1e10 }) } catch (e) { return [e.name, e.message] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "RangeError",
+    "Invalid array length"
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return [...Uint8Array.from({ length: 2, 0: 1 }, (v, i) => (v ?? 9) + i)]",
+  "result": {
+   "ok": true,
+   "value": [
+    1,
+    10
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "const u = new Uint8Array(3)\nu.set({ length: 2, 0: 7, 1: 8 }, 1)\nreturn [...u]",
+  "result": {
+   "ok": true,
+   "value": [
+    0,
+    7,
+    8
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { new Uint8Array(3).set(null); return 1 } catch (e) { return [e.name, e.message] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "TypeError",
+    "Uint8Array.set expects a Uint8Array, an array, an iterable, or an array-like of numbers, received null."
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { new Uint8Array(3).set(5); return [1] } catch (e) { return [e.name, e.message] }",
+  "result": {
+   "ok": true,
+   "value": [
+    1
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return [...Uint8Array.from(\"12\")]",
+  "result": {
+   "ok": true,
+   "value": [
+    1,
+    2
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return [...Buffer.from({ length: 2, 0: 1, 1: 2 })]",
+  "result": {
+   "ok": true,
+   "value": [
+    1,
+    2
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return [Object.getOwnPropertyNames(Uint8Array.prototype).sort(), Object.getOwnPropertyNames(TextEncoder.prototype).sort()]",
+  "result": {
+   "ok": true,
+   "value": [
+    [
+     "BYTES_PER_ELEMENT",
+     "at",
+     "buffer",
+     "byteLength",
+     "byteOffset",
+     "constructor",
+     "copyWithin",
+     "entries",
+     "every",
+     "fill",
+     "filter",
+     "find",
+     "findIndex",
+     "findLast",
+     "findLastIndex",
+     "forEach",
+     "includes",
+     "indexOf",
+     "join",
+     "keys",
+     "lastIndexOf",
+     "length",
+     "map",
+     "reduce",
+     "reduceRight",
+     "reverse",
+     "set",
+     "setFromBase64",
+     "setFromHex",
+     "slice",
+     "some",
+     "sort",
+     "subarray",
+     "toBase64",
+     "toHex",
+     "toReversed",
+     "toSorted",
+     "toString",
+     "values",
+     "with"
+    ],
+    [
+     "constructor",
+     "encode",
+     "encodeInto",
+     "encoding"
+    ]
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return [...new Uint8Array({ length: 2.5, 0: 1, 1: 2, 2: 3 })]",
+  "result": {
+   "ok": true,
+   "value": [
+    1,
+    2
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return [...new Uint8Array({ length: \"x\" })]",
+  "result": {
+   "ok": true,
+   "value": [],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return [Object.getPrototypeOf(Buffer) === Uint8Array, Buffer.BYTES_PER_ELEMENT, Object.hasOwn(Buffer, \"BYTES_PER_ELEMENT\"), typeof Buffer.fromHex, typeof Buffer.fromBase64, Buffer.prototype.BYTES_PER_ELEMENT]",
+  "result": {
+   "ok": true,
+   "value": [
+    true,
+    1,
+    false,
+    "function",
+    "function",
+    1
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "const h = Buffer.fromHex(\"6869\")\nconst b = Buffer.fromBase64(\"aGk=\")\nreturn [h instanceof Buffer, h instanceof Uint8Array, [...h], b instanceof Buffer, h.toString(), Object.prototype.toString.call(h)]",
+  "result": {
+   "ok": true,
+   "value": [
+    false,
+    true,
+    [
+     104,
+     105
+    ],
+    false,
+    "104,105",
+    "[object Uint8Array]"
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return [[...Buffer.of(1, 2, 3)], Buffer.of().length, [...Buffer.of(\"1\", 300, -1)], Buffer.of(1) instanceof Buffer, Buffer.of.length, Buffer.of.name]",
+  "result": {
+   "ok": true,
+   "value": [
+    [
+     1,
+     2,
+     3
+    ],
+    0,
+    [
+     1,
+     44,
+     255
+    ],
+    true,
+    0,
+    "of"
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "const u = new Uint8Array([1, 2, 3])\nreturn [[...Buffer.copyBytesFrom(u)], [...Buffer.copyBytesFrom(u, 1)], [...Buffer.copyBytesFrom(u, 1, 1)], Buffer.copyBytesFrom(u) instanceof Buffer, Buffer.copyBytesFrom.length]",
+  "result": {
+   "ok": true,
+   "value": [
+    [
+     1,
+     2,
+     3
+    ],
+    [
+     2,
+     3
+    ],
+    [
+     2
+    ],
+    true,
+    3
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return Buffer.copyBytesFrom([1, 2]) } catch (e) { return [e.name, e.message, e.code] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "TypeError",
+    "The \"view\" argument must be an instance of TypedArray. Received an array",
+    "ERR_INVALID_ARG_TYPE"
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return Buffer.copyBytesFrom() } catch (e) { return [e.name, e.message, e.code] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "TypeError",
+    "The \"view\" argument must be an instance of TypedArray. Received undefined",
+    "ERR_INVALID_ARG_TYPE"
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return Buffer.copyBytesFrom(new Uint8Array(2), -1) } catch (e) { return [e.name, e.message, e.code] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "RangeError",
+    "The value of \"offset\" is out of range. It must be >= 0 && <= 9007199254740991. Received -1",
+    "ERR_OUT_OF_RANGE"
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return Buffer.copyBytesFrom(new Uint8Array(2), \"x\") } catch (e) { return [e.name, e.message, e.code] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "TypeError",
+    "The \"offset\" argument must be of type number. Received type string ('x')",
+    "ERR_INVALID_ARG_TYPE"
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return [...Buffer.copyBytesFrom(new Uint8Array(2), 5)] } catch (e) { return [e.name, e.message, e.code] }",
+  "result": {
+   "ok": true,
+   "value": [],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return [...Buffer.copyBytesFrom(Buffer.from(\"abc\"), 1)]",
+  "result": {
+   "ok": true,
+   "value": [
+    98,
+    99
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return [Buffer.from(Buffer.from(\"abc\"), 1, 1).toString(), Buffer.from(new Uint8Array([1, 2, 3]), 1).length, Buffer.from(Buffer.from(\"abc\"), 5, 9).toString()]",
+  "result": {
+   "ok": true,
+   "value": [
+    "abc",
+    3,
+    "abc"
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return [Buffer.byteLength(\"é\", \"bogus\"), Buffer.byteLength(\"aGk=\", \"base64\"), Buffer.byteLength(\"ab\", \"\"), Buffer.byteLength(\"é\", undefined), Buffer.byteLength(\"é\", \"latin1\"), Buffer.byteLength(\"6869\", \"hex\"), Buffer.byteLength(\"é\", 5)]",
+  "result": {
+   "ok": true,
+   "value": [
+    2,
+    2,
+    2,
+    2,
+    1,
+    2,
+    2
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "const b = Buffer.from([1, 2, 3, 4])\nreturn [b.readUintLE(0, 3), b.readUintBE(0, 3), b.writeUintLE(0x0a0b, 0, 2), b.writeUintBE(0x0a0b, 2, 2), [...b], b.readUIntLE(0, 2)]",
+  "result": {
+   "ok": true,
+   "value": [
+    197121,
+    66051,
+    2,
+    4,
+    [
+     11,
+     10,
+     10,
+     11
+    ],
+    2571
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return Buffer.from([1]).readUintLE(0, 3) } catch (e) { return [e.name, e.message, e.code] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "RangeError",
+    "Attempt to access memory outside buffer bounds",
+    "ERR_BUFFER_OUT_OF_BOUNDS"
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return [Object.getOwnPropertyNames(Buffer).sort(), Buffer.length, Buffer.name]",
+  "result": {
+   "ok": true,
+   "value": [
+    [
+     "alloc",
+     "allocUnsafe",
+     "allocUnsafeSlow",
+     "byteLength",
+     "compare",
+     "concat",
+     "copyBytesFrom",
+     "from",
+     "isBuffer",
+     "isEncoding",
+     "length",
+     "name",
+     "of",
+     "poolSize",
+     "prototype"
+    ],
+    2,
+    "Buffer"
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return Object.getOwnPropertyNames(Buffer.prototype).filter((n) => /Uint(LE|BE)/.test(n)).sort()",
+  "result": {
+   "ok": true,
+   "value": [
+    "readUintBE",
+    "readUintLE",
+    "writeUintBE",
+    "writeUintLE"
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return [Buffer.isBuffer(Buffer.of(1)), Buffer.of(1, 2).toString(\"hex\"), Buffer.copyBytesFrom(Buffer.of(9, 8)).toString(\"hex\")]",
+  "result": {
+   "ok": true,
+   "value": [
+    true,
+    "0102",
+    "0908"
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return [typeof Buffer.from, Buffer.from === Uint8Array.from, Buffer.of === Uint8Array.of, typeof Uint8Array.of]",
+  "result": {
+   "ok": true,
+   "value": [
+    "function",
+    false,
+    false,
+    "function"
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return [...Buffer.of({ valueOf() { return 5 } })]",
+  "result": {
+   "ok": true,
+   "value": [
+    0
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "const u = new Uint8Array([1, 2, 3])\nconst c = Buffer.copyBytesFrom(u)\nu[0] = 9\nreturn [c[0], u[0]]",
+  "result": {
+   "ok": true,
+   "value": [
+    1,
+    9
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return [Buffer.fromHex(\"zz\")]",
+  "result": {
+   "ok": false,
+   "error": {
+    "kind": "ExecutionFailure",
+    "message": "SyntaxError: Uint8Array.fromHex: the string is not valid hex.\n    at <program>:1:9",
+    "location": {
+     "line": 1,
+     "column": 9
+    }
+   },
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return Buffer.fromHex(\"zz\") } catch (e) { return [e.name, e.message] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "SyntaxError",
+    "Uint8Array.fromHex: the string is not valid hex."
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return [...Buffer.from(new Uint8Array([1, 2, 3]).subarray(1))]",
+  "result": {
+   "ok": true,
+   "value": [
+    2,
+    3
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { [].map(search); return \"ok\" } catch (e) { return e.message }",
+  "result": {
+   "ok": true,
+   "value": "ok",
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { [].map(Symbol); return \"ok\" } catch (e) { return e.message }",
+  "result": {
+   "ok": true,
+   "value": "Array.map cannot use this callable as a callback; wrap it in an arrow function, e.g. (value) => fn(value).",
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { Symbol.iterator.x = 1; return Symbol.iterator.x } catch (e) { return [e.name, e.message] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "TypeError",
+    "Cannot create property 'x' on symbol 'Symbol(Symbol.iterator)'."
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "const o = { get [Symbol.toStringTag]() { return \"G\" } }\nreturn [Object.getOwnPropertyDescriptor(o, Symbol.toStringTag).get.name, String(o)]",
+  "result": {
+   "ok": true,
+   "value": [
+    "get Symbol(Symbol.toStringTag)",
+    "[object G]"
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "const o = { [Symbol.toPrimitive]: (h) => h, valueOf: () => 1 }\nreturn [`${[o]}`, [o] + \"\", [1, o].join(\"-\")]",
+  "result": {
+   "ok": true,
+   "value": [
+    "string",
+    "string",
+    "1-string"
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return [String([Symbol.iterator]), [Symbol.toStringTag].join()]",
+  "result": {
+   "ok": true,
+   "value": [
+    "Symbol(Symbol.iterator)",
+    "Symbol(Symbol.toStringTag)"
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "const tagged = { [Symbol.toStringTag]: \"Tagged\", toString: Object.prototype.toString }\nconsole.log(`${tagged}`, tagged)",
+  "result": {
+   "ok": true,
+   "value": null,
+   "logs": [
+    "[object Tagged] {\"toString\":[opaque reference]}"
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return JSON.parse('{\"__proto__\":1}')",
+  "result": {
+   "ok": true,
+   "value": {},
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return [typeof JSON.parse('{\"__proto__\":1}', (k, v) => v), Object.keys(JSON.parse('{\"__proto__\":1}', (k, v) => v))]",
+  "result": {
+   "ok": true,
+   "value": [
+    "object",
+    [
+     "__proto__"
+    ]
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return Array.fromAsync([1, 2]).then((r) => r.length)",
+  "result": {
+   "ok": true,
+   "value": 2,
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "const order = []\nconst p = Array.fromAsync([1, 2], (x) => { order.push(\"map\" + x); return x })\norder.push(\"after\")\nawait p\nreturn order",
+  "result": {
+   "ok": true,
+   "value": [
+    "after",
+    "map1",
+    "map2"
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return [console.log.length, console.count.length, Object.getOwnPropertyNames(console)]",
+  "result": {
+   "ok": true,
+   "value": [
+    0,
+    0,
+    [
+     "log",
+     "info",
+     "debug",
+     "warn",
+     "error",
+     "dir",
+     "table",
+     "assert",
+     "count",
+     "countReset",
+     "group",
+     "groupCollapsed",
+     "groupEnd",
+     "trace",
+     "time",
+     "timeLog",
+     "timeEnd"
+    ]
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return \"x\".matchAll(/x/g)",
+  "result": {
+   "ok": true,
+   "value": {},
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return Object.prototype.toString.call(new (class Foo {})())",
+  "result": {
+   "ok": true,
+   "value": "[object Object]",
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return [Object.prototype.toString.call(Object.create(Symbol.prototype)), Symbol.prototype.toString === Object.getPrototypeOf(Symbol.iterator).toString]",
+  "result": {
+   "ok": true,
+   "value": [
+    "[object Symbol]",
+    true
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return Object.entries(Object.getOwnPropertyDescriptors(Symbol.prototype)).map(([k, d]) => [k, Object.keys(d)])",
+  "result": {
+   "ok": true,
+   "value": [
+    [
+     "constructor",
+     [
+      "value",
+      "writable",
+      "enumerable",
+      "configurable"
+     ]
+    ],
+    [
+     "toString",
+     [
+      "value",
+      "writable",
+      "enumerable",
+      "configurable"
+     ]
+    ],
+    [
+     "valueOf",
+     [
+      "value",
+      "writable",
+      "enumerable",
+      "configurable"
+     ]
+    ],
+    [
+     "description",
+     [
+      "get",
+      "set",
+      "enumerable",
+      "configurable"
+     ]
+    ]
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "const o = { [Symbol.iterator]() {}, [Symbol.toPrimitive]() {}, get [Symbol.toStringTag]() { return \"x\" }, set [Symbol.toStringTag](v) {}, [Symbol.asyncIterator]: () => 1, f: function () {} }\nconst d = Object.getOwnPropertyDescriptor(o, Symbol.toStringTag)\nreturn [o[Symbol.iterator].name, o[Symbol.toPrimitive].name, d.get.name, d.set.name, o[Symbol.asyncIterator].name]",
+  "result": {
+   "ok": true,
+   "value": [
+    "[Symbol.iterator]",
+    "Symbol(Symbol.toPrimitive)",
+    "get Symbol(Symbol.toStringTag)",
+    "set Symbol(Symbol.toStringTag)",
+    "[Symbol.asyncIterator]"
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "class A { [Symbol.iterator]() {} static [Symbol.toPrimitive]() {} get [Symbol.toStringTag]() { return \"x\" } [Symbol.asyncIterator] = () => 1 }\nconst d = Object.getOwnPropertyDescriptor(A.prototype, Symbol.toStringTag)\nreturn [A.prototype[Symbol.iterator].name, A[Symbol.toPrimitive].name, d.get.name, new A()[Symbol.asyncIterator].name]",
+  "result": {
+   "ok": true,
+   "value": [
+    "[Symbol.iterator]",
+    "[Symbol.toPrimitive]",
+    "get [Symbol.toStringTag]",
+    "[Symbol.asyncIterator]"
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "const d = Object.getOwnPropertyDescriptor(Symbol.prototype, \"description\")\nreturn [d.get.name, Object.getOwnPropertyDescriptor(Uint8Array.prototype, \"byteLength\").get.name, Object.getOwnPropertyDescriptor(RegExp.prototype, \"source\").get.name]",
+  "result": {
+   "ok": true,
+   "value": [
+    "get description",
+    "get byteLength",
+    "get source"
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "const o = { get [Symbol.iterator]() { return 1 } }\nreturn Object.getOwnPropertyDescriptor(o, Symbol.iterator).get.name",
+  "result": {
+   "ok": true,
+   "value": "get [Symbol.iterator]",
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return \"a\" + Symbol.toPrimitive } catch (e) { return [e.name, e.message] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "TypeError",
+    "Cannot convert a symbol to a string"
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return Symbol.iterator * 1 } catch (e) { return [e.name, e.message] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "TypeError",
+    "Cannot convert a symbol to a number"
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return Symbol.iterator + 1 } catch (e) { return [e.name, e.message] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "TypeError",
+    "Cannot convert a symbol to a number"
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return -Symbol.iterator } catch (e) { return [e.name, e.message] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "TypeError",
+    "Cannot convert a symbol to a number."
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return Symbol.iterator < 1 } catch (e) { return [e.name, e.message] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "TypeError",
+    "Cannot convert a symbol to a number"
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return [Symbol.iterator == \"x\", Symbol.iterator == Symbol.iterator, Symbol.iterator != 1] } catch (e) { return [e.name, e.message] }",
+  "result": {
+   "ok": true,
+   "value": [
+    false,
+    true,
+    true
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { let s = Symbol.iterator; s++; return s } catch (e) { return [e.name, e.message] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "TypeError",
+    "Cannot convert a symbol to a number."
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return { valueOf() { return Symbol.iterator } } + \"\" } catch (e) { return [e.name, e.message] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "TypeError",
+    "Cannot convert a symbol to a string"
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return Iterator.from({ next() { return { done: true } } }) instanceof Iterator } catch (e) { return [e.name, e.message] }",
+  "result": {
+   "ok": true,
+   "value": true,
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return [Object.prototype.toString.call(Iterator.from([].values())), Object.prototype.toString.call([1].values().map((x) => x)), Object.prototype.toString.call([1].values().filter(Boolean)), Object.prototype.toString.call([1].values().take(1)), Object.prototype.toString.call([1].values().drop(0)), Object.prototype.toString.call([1].values().flatMap((x) => [x])), Object.prototype.toString.call(Iterator.from({ next() { return { done: true } } }))]",
+  "result": {
+   "ok": true,
+   "value": [
+    "[object Array Iterator]",
+    "[object Generator]",
+    "[object Generator]",
+    "[object Generator]",
+    "[object Generator]",
+    "[object Generator]",
+    "[object Generator]"
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { \"abc\".length = 1; return 1 } catch (e) { return [e.name, e.message] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "TypeError",
+    "Only data fields may be assigned."
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { (1).x = 1; return 1 } catch (e) { return [e.name, e.message] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "TypeError",
+    "Cannot create property 'x' on number '1'."
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { new Map().size = 1; return 1 } catch (e) { return [e.name, e.message] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "TypeError",
+    "Cannot set property 'size' of a Map which has only a getter."
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { \"abc\".x = 1; return 1 } catch (e) { return [e.name, e.message] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "TypeError",
+    "Cannot create property 'x' on string 'abc'."
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { Object.getPrototypeOf(new Uint8Array(1)).byteLength; return 1 } catch (e) { return [e.name, e.message] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "TypeError",
+    "Uint8Array.prototype.byteLength called on incompatible receiver a data object."
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { new Uint8Array(2).byteLength = 5; return 1 } catch (e) { return [e.name, e.message] }",
+  "result": {
+   "ok": true,
+   "value": [
+    "TypeError",
+    "Cannot set property 'byteLength' of a Uint8Array which has only a getter."
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "const t = (f) => { try { return f() } catch (e) { return e.name + \": \" + e.message } }\nreturn [t(() => Object.fromEntries(5)), t(() => Object.fromEntries([5])), t(() => Object.fromEntries([\"ab\"])), t(() => Object.fromEntries([[1, 2], [{ toString() { return \"k\" } }, 3]])), t(() => Object.fromEntries(new Map([[\"a\", 1]]))), t(() => Object.fromEntries([[Symbol.iterator, 1]]))]",
+  "result": {
+   "ok": true,
+   "value": [
+    "TypeError: for...of requires an iterable value, received a number.",
+    "TypeError: Object.fromEntries expects [key, value] entry objects.",
+    "TypeError: Object.fromEntries expects [key, value] entry objects.",
+    {
+     "1": 2,
+     "k": 3
+    },
+    {
+     "a": 1
+    },
+    {
+     "Symbol(Symbol.iterator)": 1
+    }
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "const t = (f) => { try { return f() } catch (e) { return e.name + \": \" + e.message } }\nreturn [t(() => Uint8Array.from(5)), t(() => Uint8Array.from({ length: 2 })), t(() => [...Uint8Array.from(new Set([1, 2]), x => x * 3)]), t(() => [...Uint8Array.from([1, 2], 5)]), t(() => { const u = new Uint8Array(4); u.set(new Set([7, 8]), 1); return [...u] }), t(() => [...Uint8Array.from(\"12\")])]",
+  "result": {
+   "ok": false,
+   "error": {
+    "kind": "InvalidDataValue",
+    "message": "TypeError: A Uint8Array cannot cross to the host; pass text instead, e.g. `new TextDecoder().decode(bytes)` or `bytes.toBase64()`."
+   },
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return [String(Symbol.iterator), Symbol.iterator.description, String(Symbol.asyncIterator), Symbol.asyncIterator.description, Symbol.iterator.toString(), `${String(Symbol.hasInstance)}`, Object.getOwnPropertyNames(Symbol)]",
+  "result": {
+   "ok": true,
+   "value": [
+    "Symbol(Symbol.iterator)",
+    "Symbol.iterator",
+    "Symbol(Symbol.asyncIterator)",
+    "Symbol.asyncIterator",
+    "Symbol(Symbol.iterator)",
+    "undefined",
+    [
+     "length",
+     "name",
+     "prototype",
+     "asyncIterator",
+     "iterator",
+     "toPrimitive",
+     "toStringTag"
+    ]
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "const a = Buffer.from(\"hello\"); return [Buffer.from(a, 1).toString(), Buffer.from(a, 1, 2).toString(), Buffer.from(a, -1).toString(), Buffer.from(a, 9).toString()]",
+  "result": {
+   "ok": true,
+   "value": [
+    "hello",
+    "hello",
+    "hello",
+    "hello"
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return Buffer.byteLength(\"x\", \"nope\") } catch (e) { return [e.name, e.message, e.code] }",
+  "result": {
+   "ok": true,
+   "value": 1,
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return [typeof Buffer.from(\"a\").toLocaleString, typeof Buffer.from(\"a\").toReversed, typeof Buffer.prototype.at, typeof Buffer.from(\"a\").readBigUInt64LE, typeof Buffer.from(\"a\").toString]",
+  "result": {
+   "ok": true,
+   "value": [
+    "function",
+    "function",
+    "function",
+    "function",
+    "function"
+   ],
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return Buffer.from(new Uint8Array([1, 2, 3]), 1, 1)",
+  "result": {
+   "ok": true,
+   "value": {
+    "type": "Buffer",
+    "data": [
+     1,
+     2,
+     3
+    ]
+   },
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "try { return Buffer.byteLength(\"x\", null) } catch (e) { return [e.name, e.message] }",
+  "result": {
+   "ok": true,
+   "value": 1,
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return [...5]",
+  "result": {
+   "ok": false,
+   "error": {
+    "kind": "ExecutionFailure",
+    "message": "TypeError: Spread requires a synchronous iterable.\n    at <program>:1:9",
+    "location": {
+     "line": 1,
+     "column": 9
+    }
+   },
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return [...{}]",
+  "result": {
+   "ok": false,
+   "error": {
+    "kind": "ExecutionFailure",
+    "message": "TypeError: Spread requires a synchronous iterable.\n    at <program>:1:9",
+    "location": {
+     "line": 1,
+     "column": 9
+    }
+   },
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return Math.max(...5)",
+  "result": {
+   "ok": false,
+   "error": {
+    "kind": "ExecutionFailure",
+    "message": "TypeError: Spread requires a synchronous iterable.\n    at <program>:1:17",
+    "location": {
+     "line": 1,
+     "column": 17
+    }
+   },
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return [...null]",
+  "result": {
+   "ok": false,
+   "error": {
+    "kind": "ExecutionFailure",
+    "message": "TypeError: Spread requires a synchronous iterable.\n    at <program>:1:9",
+    "location": {
+     "line": 1,
+     "column": 9
+    }
+   },
+   "toolCalls": []
+  }
+ },
+ {
+  "code": "return [...true]",
+  "result": {
+   "ok": false,
+   "error": {
+    "kind": "ExecutionFailure",
+    "message": "TypeError: Spread requires a synchronous iterable.\n    at <program>:1:9",
+    "location": {
+     "line": 1,
+     "column": 9
+    }
+   },
+   "toolCalls": []
+  }
+ }
+]

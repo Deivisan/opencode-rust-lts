@@ -31,7 +31,8 @@ async fn binds_outer_globals_that_programs_can_read_or_shadow() {
 }
 
 /// Every case of `fixtures/scan_tools.jsonl` (captured from upstream 2.3.1's `CodeMode.scanTools`, re-recorded on
-/// 2.4.1, where an import's bindings shadow `tools`) gives the same paths or diagnostic, class bodies included.
+/// 2.4.1, where an import's bindings shadow `tools`, and on 2.4.5, whose diagnostics end in a stack line; see
+/// `tests/recorder/scan-cases.ts`) gives the same paths or diagnostic, class bodies included.
 #[test]
 fn scan_tools_matches_upstream() {
     for line in include_str!("fixtures/scan_tools.jsonl").lines() {
@@ -41,8 +42,7 @@ fn scan_tools_matches_upstream() {
             Ok(paths) => json!({"_id": "Result", "_tag": "Success", "value": paths}),
             Err(d) => json!({"_id": "Result", "_tag": "Failure", "failure": serde_json::to_value(&d).unwrap()}),
         };
-        // Recorded before 2.4.5, whose diagnostics end in a stack line: compared as `common::json_eq` maps them.
-        assert!(common::json_eq(&got, &case["result"]), "{code}\n  got      {got}\n  expected {}", case["result"]);
+        assert!(common::json_eq_strict(&got, &case["result"]), "{code}\n  got      {got}\n  expected {}", case["result"]);
     }
 }
 
@@ -55,7 +55,7 @@ fn scan_tools_results() {
 }
 
 /// `fixtures/scan_program.jsonl`: 2.4.1's `CodeMode.scanProgram(code, ["fetch", "Bun"], ["slice"])`, which automations
-/// read to authorize `fetch` and Bun's file APIs (#65236).
+/// read to authorize `fetch` and Bun's file APIs (#65236). 2.4.5 gives the same results.
 #[test]
 fn scan_program_matches_upstream() {
     for line in include_str!("fixtures/scan_program.jsonl").lines() {

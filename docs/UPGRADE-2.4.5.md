@@ -272,3 +272,23 @@ Filled in as batches land.
   2.4.5 binary in a pty (math, display math and a flowchart; a sequence diagram and a state diagram that folds; a
   flowchart that only fits at the terminal width; streamed and reopened): the transcript rows are identical. Left:
   a formula or diagram wider than the Markdown is cut at its edge, where upstream scrolls it sideways.
+- **S8c** (done): the Code Mode corpora are recorded through 2.4.5 (psychoscript 0.11.0) with the existing recorders.
+  `tests/fixtures/language-2.4.5/` takes the language recordings, each file named for where its programs come from:
+  `cases-2.3.1`, `cases-2.4.3`, psychoscript's former language tests (was `language-2.4.3/`), `psychoscript-0.3.0`
+  with `-bigint` and `-number-format`, `vm-2.3.0` and `modules-2.2.7`, 4 926 programs, 621 with a new result (the
+  failure text and what `psychoscript-0.11.0.json` covers; number formatting is unchanged). `search-2.4.5.json` (50 of
+  272 changed, the unknown-tool diagnostics), `path/path-2.4.5.json` (18 of 106), `fetch-2.4.5.json` (1 of 103, the
+  `u8.buffer` body) and `scan_tools.jsonl` (18 of 38) are re-recorded; `scan_program.jsonl` is unchanged. All are now
+  compared as recorded, so `changed-2.4.5.json` and its check are gone, and so are the 2.3.1 and 2.4.3 recorders
+  (2.4.5 has no `Extension.async`); `fetch-cases.ts` takes 2.4.5's `CodeModeTool.create`, and `modules-cases.ts` and
+  `scan-cases.ts` are new. Every case matches but 14 gaps: 9 VM programs where upstream reads an iterator's `next`
+  lazily (as since 2.3.0), and number formats in `es-AR`, `es-419`, `ar-EG`, `hi-IN` and `tr-TR`. The 17 gaps for
+  results 2.4.1 and 2.4.3 changed went stale and are removed, and number formatting gains data for de-AT, de-CH,
+  fr-CH, it-CH, pt-PT, zh-HK and en-ZA (generated from Bun 1.4.4 like the others), which closes 7 more. No interpreter
+  fix was needed; S8a and S8b had covered every changed result. Kept as recorded: the `upstream*/` replay corpora and
+  the test262 sample (2.2.2, 2.3.0, 2.3.1; the recorder kit patches the language files that left the repository with
+  2.4.1, and their results are mapped back through `common::json_eq` and the skip lists). Upstream's changed 2.4.5
+  tests (`codemode`, `extensions`, `promise`, `tool-paths`) only reword failures, which the corpora above hold, or
+  cover host API, exact search and host members, ported in S4 and S8b; `suspend.test.ts` is unreachable in a release
+  build. Left: `es-AR` and `es-419` (the generator finds no currency with a plain symbol), `ar-EG`, `hi-IN` and
+  `tr-TR` (plural rules and symbols ocd lacks), `translate.functions: "mark"`.

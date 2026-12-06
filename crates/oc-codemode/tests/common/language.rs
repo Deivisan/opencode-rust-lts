@@ -1,9 +1,8 @@
-//! The runtime the language recordings run in (`tests/recorder/cases-2.4.3.ts`), and the check that replays a file
-//! of them: the tools `echo` (returns its input) and `shop.show` (returns nothing), and the extension `host` with
-//! `echo` (returns its arguments), `echoAsync` (the same, asynchronously), `bytes` (a host Buffer of "host") and
-//! `open` (throws a host Error with a cause). Used by `upstream_2_4_3.rs` and `psychoscript_0_3_0.rs`. The 2.4.5
-//! recordings (`tests/recorder/cases-2.4.5.ts`, `psychoscript_0_11_0.rs`) add the tool `fail` (refuses with a
-//! `ToolError`) and the async global `reject` (rejects with a host TypeError).
+//! The runtime the language recordings run in (`tests/recorder/cases-2.4.5.ts`), and the check that replays a file of
+//! them: the tools `echo` (returns its input), `shop.show` (returns nothing) and `fail` (refuses with a `ToolError`),
+//! and the extension `host` with `echo` (returns its arguments), `echoAsync` (the same, asynchronously), `reject`
+//! (rejects with a host TypeError), `bytes` (a host Buffer of "host") and `open` (throws a host Error with a cause).
+//! Used by `language_2_4_5.rs` and `psychoscript_0_11_0.rs`.
 
 use std::sync::Arc;
 
@@ -13,7 +12,7 @@ use oc_codemode::host::{Host, HostCall, HostFunction, HostValue, SimpleExtension
 use oc_codemode::tool_runtime::{ToolDef, ToolEntry};
 use serde_json::{json, Value as Json};
 
-use super::common::{json_eq, json_eq_strict};
+use super::common::json_eq_strict;
 
 struct Echo;
 
@@ -66,39 +65,24 @@ fn open_failed() -> HostValue {
     HostValue::Error { name: "Error".into(), message: "open failed".into(), cause: Some(Box::new(cause)), fields: vec![] }
 }
 
-#[allow(dead_code)] // each test binary uses only some of these
+/// The runtime of the recordings.
 pub fn runtime() -> CodeMode {
-    make_runtime(false)
-}
-
-/// The runtime of the 2.4.5 recordings: the 2.4.3 one plus the tool `fail` and the async global `reject`.
-#[allow(dead_code)] // each test binary uses only some of these
-pub fn runtime_2_4_5() -> CodeMode {
-    make_runtime(true)
-}
-
-fn make_runtime(extras: bool) -> CodeMode {
-    let mut globals: Vec<(String, Arc<dyn HostFunction>)> = vec![
+    let globals: Vec<(String, Arc<dyn HostFunction>)> = vec![
         ("echo".into(), Arc::new(Function { name: "echo", asynchronous: false, reply: |args| Ok(HostValue::Array(args)) })),
         ("echoAsync".into(), Arc::new(Function { name: "echoAsync", asynchronous: true, reply: |args| Ok(HostValue::Array(args)) })),
+        ("reject".into(), Arc::new(Function {
+            name: "reject",
+            asynchronous: true,
+            reply: |_| Err(HostValue::Error { name: "TypeError".into(), message: "nope".into(), cause: None, fields: vec![] }),
+        })),
         ("bytes".into(), Arc::new(Function { name: "bytes", asynchronous: false, reply: |_| Ok(HostValue::Buffer(b"host".to_vec())) })),
         ("open".into(), Arc::new(Function { name: "open", asynchronous: false, reply: |_| Err(open_failed()) })),
     ];
-    let mut tools = vec![
+    let tools = vec![
         ToolEntry::Tool(ToolDef::new("echo", "Echo the input", json!({})).with_output(json!({}))),
         ToolEntry::Tool(ToolDef::new("shop.show", "Show raw input", json!({ "type": "object" }))),
+        ToolEntry::Tool(ToolDef::new("fail", "Fail", json!({}))),
     ];
-    if extras {
-        globals.insert(
-            2,
-            ("reject".into(), Arc::new(Function {
-                name: "reject",
-                asynchronous: true,
-                reply: |_| Err(HostValue::Error { name: "TypeError".into(), message: "nope".into(), cause: None, fields: vec![] }),
-            })),
-        );
-        tools.push(ToolEntry::Tool(ToolDef::new("fail", "Fail", json!({}))));
-    }
     CodeMode::new(
         tools,
         Arc::new(Echo),
@@ -120,7 +104,7 @@ pub fn libm_dependent(code: &str) -> bool {
         && LIBM.iter().any(|f| code.contains(&format!("Math.{f}(")) || code.contains(&format!("\"{f}\"")) || code.contains(&format!("'{f}'")))
 }
 
-/// Runs every case of `file` (under `tests/fixtures`); a case's `gap` note says it must still differ.
+/// Runs every case of `file` (under `tests/fixtures`) in `runtime()`; a case's `gap` note says it must still differ.
 #[allow(dead_code)] // each test binary uses only some of these
 pub async fn check(file: &str) {
     check_in(file, runtime()).await
@@ -137,7 +121,6 @@ pub async fn check_in(file: &str, runtime: CodeMode) {
     reader.disable_recursion_limit();
     let cases: Vec<Json> = serde::Deserialize::deserialize(&mut reader).unwrap();
     let only = std::env::var("CASES_ONLY").ok();
-    let strict = file.contains("0.11.0");
     let (mut failures, mut stale) = (Vec::new(), Vec::new());
     for case in &cases {
         let code = case["code"].as_str().unwrap();
@@ -147,11 +130,8 @@ pub async fn check_in(file: &str, runtime: CodeMode) {
             continue;
         }
         let ours = runtime.execute(code).await.to_json();
-        // Recordings of 2.4.5 and later compare diagnostics as they read; older ones as `json_eq` maps them.
-        let same = if strict { json_eq_strict(&ours, &case["result"]) } else { json_eq(&ours, &case["result"]) };
-        // A program whose result 2.4.5 changed must still differ from its older recording.
-        let gap = case.get("gap").is_some() || (!strict && super::common::changed_in_2_4_5(code));
-        match (same, gap) {
+        let same = json_eq_strict(&ours, &case["result"]);
+        match (same, case.get("gap").is_some()) {
             (false, false) if libm_dependent(code) => {}
             (false, false) => failures.push(format!("{code}\n  expected {}\n  got      {ours}", case["result"])),
             (true, true) => stale.push(code.to_string()),

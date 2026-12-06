@@ -2,7 +2,7 @@
 // (whole words, plurals, camelCase, partial words, namespaces, paging) and calls to unknown tools and namespaces
 // (their "Did you mean" suggestions). Writes the catalog and every program's result for tests/search_ranking.rs.
 //
-//   bun run search-cases.ts <opencode>/packages/codemode crates/oc-codemode/tests/fixtures/search-2.3.0.json
+//   bun run search-cases.ts <opencode>/packages/codemode crates/oc-codemode/tests/fixtures/search-2.4.5.json
 const [pkg, file] = process.argv.slice(2)
 const { CodeMode, Namespace, Tool } = await import(`${pkg}/src/index.ts`)
 const { Effect, Schema } = await import(Bun.resolveSync("effect", `${pkg}/src`))

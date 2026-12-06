@@ -1,7 +1,7 @@
-// Re-runs the programs of tests/fixtures/path-2.3.1.json through upstream's Code Mode with core's `path` global and
-// rewrites their results. Run with the opencode checkout's dependencies installed:
+// Re-runs the programs of tests/fixtures/path/path-2.4.5.json through upstream's Code Mode with core's `path` global
+// and rewrites their results. Run with the opencode checkout's dependencies installed:
 //
-//   bun run path-cases.ts <opencode> crates/oc-codemode/tests/fixtures/path-2.3.1.json
+//   bun run path-cases.ts <opencode> crates/oc-codemode/tests/fixtures/path/path-2.4.5.json
 //
 // Each case names the host flavour: "posix" runs core's own `codemode/path.ts` with the session directory
 // /work/proj; "win32" runs the same `flavor` code as a Windows host would (`path` is `path.win32`, resolving from

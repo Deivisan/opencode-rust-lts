@@ -139,24 +139,6 @@ fn json_eq_in(a: &Json, b: &Json, older: bool) -> bool {
     }
 }
 
-/// Whether 2.4.5 (psychoscript 0.11.0) changed what `code` gives beyond the wording `json_eq` maps: a stack with
-/// more frames, the iterator tags, the BigInt size limit, numbers sorted by value, `Function.prototype.toString`.
-/// The programs are in `tests/fixtures/changed-2.4.5.json`; an older recording of one must differ from our result,
-/// and `tests/fixtures/psychoscript-0.11.0.json` covers what 2.4.5 gives instead.
-pub fn changed_in_2_4_5(code: &str) -> bool {
-    static CHANGED: std::sync::OnceLock<std::collections::HashSet<String>> = std::sync::OnceLock::new();
-    CHANGED
-        .get_or_init(|| {
-            let text = std::fs::read_to_string(fixtures_root().join("changed-2.4.5.json")).unwrap();
-            serde_json::from_str::<Vec<String>>(&text).unwrap().into_iter().collect()
-        })
-        .contains(code)
-}
-
-fn fixtures_root() -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures")
-}
-
 fn diagnostic(m: &Map<String, Json>) -> bool {
     m.get("kind").is_some_and(Json::is_string) && m.get("message").is_some_and(Json::is_string)
 }

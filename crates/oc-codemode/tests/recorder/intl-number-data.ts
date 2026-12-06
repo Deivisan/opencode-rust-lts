@@ -30,6 +30,14 @@ const LOCALES = [
   "zh-TW",
   "ko-KR",
   "ru-RU",
+  // Number formatting only (2.4.5 recording; dates format these as the nearest locale above).
+  "de-AT",
+  "de-CH",
+  "fr-CH",
+  "it-CH",
+  "pt-PT",
+  "zh-HK",
+  "en-ZA",
 ]
 const CATEGORIES = ["zero", "one", "two", "few", "many", "other"] as const
 const UNITS = Intl.supportedValuesOf("unit")
