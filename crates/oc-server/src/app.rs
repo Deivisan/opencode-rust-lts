@@ -195,8 +195,17 @@ pub(crate) async fn gate(State(app): State<Arc<App>>, req: Request, next: Next) 
     let target = if req.uri().scheme().is_some() { "" } else { req.uri().path_and_query().map_or("", |p| p.as_str()) };
     let ticket = raw_request_url_ok(target)
         && (has_pty_ticket(req.method(), &path, &query) || has_machine_file_ticket(&app, req.method(), &path, &query));
+    // `isMachineLinkUpgrade` (2.4.5): the raw path up to its query, compared as sent. With machines off the link's path
+    // is an unknown route, and gets the 401 like one.
+    let raw_path = target.split('?').next().unwrap_or("");
+    let link = raw_path == crate::machine_link::PATH
+        && crate::browser_tunnel::is_websocket_upgrade(req.method(), req.headers())
+        && ready
+        && !ticket
+        && !app.auth.authorized_request(&query, req.headers())
+        && app.backend.machines_enabled().await;
     if !is_pairing_connect(&path)
-        && (!ready || (!ticket && !crate::browser_tunnel::has_upgrade(&path, req.method(), req.headers())))
+        && (!ready || (!ticket && !link && !crate::browser_tunnel::has_upgrade(&path, req.method(), req.headers())))
         && !app.auth.authorized_request(&query, req.headers())
     {
         return unauthorized_response(req.headers());

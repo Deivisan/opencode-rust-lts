@@ -392,7 +392,7 @@ async fn handle_op(app: Arc<App>, meta: &'static OpMeta, req: Request) -> Respon
         // A path parameter that does not decode to UTF-8 (`%E0%A4%A`) matches no route upstream: an empty 404.
         Err(_) => return StatusCode::NOT_FOUND.into_response(),
     };
-    let ws = if matches!(meta.op, Op::PtyConnect | Op::ExperimentalPersistentPtyConnect | Op::ExperimentalMcpClient) {
+    let ws = if matches!(meta.op, Op::PtyConnect | Op::ExperimentalPersistentPtyConnect | Op::ExperimentalMcpClient | Op::ExperimentalMachineLink) {
         axum::extract::ws::WebSocketUpgrade::from_request_parts(&mut parts, &()).await.ok()
     } else {
         None

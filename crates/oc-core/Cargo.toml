@@ -15,6 +15,7 @@ oc-config = { path = "../oc-config" }
 oc-git = { path = "../oc-git" }
 oc-ai = { path = "../oc-ai" }
 oc-plugin = { path = "../oc-plugin" }
+oc-machine = { path = "../oc-machine" }
 tokio.workspace = true
 tokio-util.workspace = true
 tokio-stream.workspace = true

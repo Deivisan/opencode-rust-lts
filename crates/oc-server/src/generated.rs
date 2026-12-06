@@ -16636,7 +16636,7 @@ pub const OPS: &[OpMeta] = &[
     OpMeta { op: Op::ExperimentalArtifactsView, id: "experimental.artifacts.view", method: "GET", path: "/api/experimental/artifacts/{artifactID}/view/*", route: "/api/experimental/artifacts/{artifactID}/view/{*path}", scope: Scope::H, envelope: Envelope::Raw, special: true },
     OpMeta { op: Op::ExperimentalJobList, id: "experimental.job.list", method: "GET", path: "/api/experimental/job", route: "/api/experimental/job", scope: Scope::G, envelope: Envelope::Data, special: false },
     OpMeta { op: Op::ExperimentalJobCancel, id: "experimental.job.cancel", method: "POST", path: "/api/experimental/job/{id}/cancel", route: "/api/experimental/job/{id}/cancel", scope: Scope::G, envelope: Envelope::NoContent, special: false },
-    OpMeta { op: Op::ExperimentalMachineLink, id: "experimental.machine.link", method: "GET", path: "/api/experimental/machine/link", route: "/api/experimental/machine/link", scope: Scope::G, envelope: Envelope::Raw, special: false },
+    OpMeta { op: Op::ExperimentalMachineLink, id: "experimental.machine.link", method: "GET", path: "/api/experimental/machine/link", route: "/api/experimental/machine/link", scope: Scope::G, envelope: Envelope::Raw, special: true },
     OpMeta { op: Op::ExperimentalMachineList, id: "experimental.machine.list", method: "GET", path: "/api/experimental/machine", route: "/api/experimental/machine", scope: Scope::G, envelope: Envelope::Data, special: false },
     OpMeta { op: Op::ExperimentalMachineAdd, id: "experimental.machine.add", method: "POST", path: "/api/experimental/machine", route: "/api/experimental/machine", scope: Scope::G, envelope: Envelope::Data, special: false },
     OpMeta { op: Op::ExperimentalMachineRemove, id: "experimental.machine.remove", method: "DELETE", path: "/api/experimental/machine/{name}", route: "/api/experimental/machine/{name}", scope: Scope::G, envelope: Envelope::NoContent, special: false },
@@ -18037,7 +18037,7 @@ pub trait Backend: Send + Sync + 'static {
     /// Upgrade to a WebSocket that carries a machine's link to this server: binary messages only, each at most 65,535 bytes. It takes no server password. The link's own handshake, which starts with the machine's first message, is the only way in: it admits a key this server has paired or a valid join string, and closes the socket on anything else without saying why. Behind the machines flag; without it the route does not exist. Experimental: may change without compatibility guarantees.
     ///
     /// Scope `G`, envelope `Raw`.
-    async fn experimental_machine_link(&self, ctx: &RequestContext, req: ExperimentalMachineLinkRequest) -> Result<bool, ApiError> {
+    async fn experimental_machine_link(&self, ctx: &RequestContext, req: crate::backend::MachineLinkRequest) -> Result<crate::backend::MachineLinkAttachment, ApiError> {
         let _ = (ctx, req);
         Err(ApiError::not_implemented("experimental.machine.link"))
     }
@@ -18487,6 +18487,11 @@ pub trait Backend: Send + Sync + 'static {
     async fn session_inbox_list_media(&self, ctx: &RequestContext, req: SessionInboxListRequest) -> Result<Option<Vec<serde_json::Value>>, ApiError> {
         let _ = (ctx, req);
         Ok(None)
+    }
+    /// Whether the `machines` flag is on in the server's base configuration (2.4.5 `machinesEnabled`): the auth gate
+    /// lets a machine link upgrade past the password only then. Not an operation.
+    async fn machines_enabled(&self) -> bool {
+        false
     }
 }
 
@@ -19546,11 +19551,6 @@ pub(crate) async fn dispatch(
             let out = backend.experimental_job_cancel(&call.ctx, req).await?;
             let () = out;
             Ok(respond::no_content())
-        }
-        Op::ExperimentalMachineLink => {
-            let req = ExperimentalMachineLinkRequest {};
-            let out = backend.experimental_machine_link(&call.ctx, req).await?;
-            Ok(respond::bare(&out))
         }
         Op::ExperimentalMachineList => {
             let req = ExperimentalMachineListRequest {};

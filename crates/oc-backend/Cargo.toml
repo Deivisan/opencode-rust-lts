@@ -18,6 +18,7 @@ oc-ai = { path = "../oc-ai" }
 oc-tools = { path = "../oc-tools" }
 oc-persistent-pty = { path = "../oc-persistent-pty" }
 oc-plugin = { path = "../oc-plugin" }
+oc-machine = { path = "../oc-machine" }
 tower = { workspace = true, features = ["util"] }
 tokio.workspace = true
 futures.workspace = true
@@ -49,3 +50,4 @@ image = { version = "0.25", default-features = false, features = ["png"] }
 tokio-util.workspace = true
 sha2.workspace = true
 hex.workspace = true
+oc-machine = { path = "../oc-machine", features = ["worker"] }

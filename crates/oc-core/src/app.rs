@@ -50,6 +50,8 @@ pub struct App {
     pub search_build: Arc<crate::session_search::build::SearchBuild>,
     /// The `home_memory` maintenance tick.
     pub home_memory: crate::home_memory::HomeMemory,
+    /// The machines this server works on (2.4.5 `Machines.Service`, behind the `machines` flag), made on first use.
+    machines: OnceLock<Arc<oc_machine::Machines>>,
 }
 
 /// Moves a session to an absolute directory; the error is the move's failure message.
@@ -156,6 +158,17 @@ impl PermissionContext for PermCtx {
 }
 
 impl App {
+    /// The machines service: known names read from the `machine` table on first use, and the home key under the
+    /// state directory, made only when a link or an invite first needs it.
+    pub fn machines(&self) -> Arc<oc_machine::Machines> {
+        self.machines
+            .get_or_init(|| {
+                let identity = Arc::new(oc_machine::identity::Identity::new(&self.global.state));
+                oc_machine::Machines::new(self.db.clone(), identity).expect("the machine table is readable")
+            })
+            .clone()
+    }
+
     pub fn new(global: Global, db: Database, version: impl Into<String>) -> Arc<App> {
         let version = version.into();
         let bus = Bus::new(db.clone());
@@ -214,6 +227,7 @@ impl App {
             project_activity: Default::default(),
             mcp_pool: oc_mcp::McpPool::new(),
             server_handoff: Arc::default(),
+            machines: OnceLock::new(),
         })
     }
 

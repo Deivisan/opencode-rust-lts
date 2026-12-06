@@ -848,12 +848,19 @@ impl Backend for Engine {
         self.blob_content(&req.blob_id).await
     }
 
-    // ---- machines (2.4.1 `handlers/machine.ts`; not ported, answered as with the `machines` flag off) ----
+    // ---- machines (2.4.5 `handlers/machine.ts`, behind the `machines` flag; see `machines.rs`) ----
 
-    async fn experimental_machine_link(&self, _ctx: &RequestContext, _req: ExperimentalMachineLinkRequest) -> Result<bool, ApiError> {
-        // Without the flag (or for anything but a WebSocket upgrade) the link answers like an unknown route: an
-        // empty 404, after the server's auth.
-        Err(ApiError::Empty(axum::http::StatusCode::NOT_FOUND))
+    async fn experimental_machine_link(
+        &self,
+        _ctx: &RequestContext,
+        _req: oc_server::backend::MachineLinkRequest,
+    ) -> Result<oc_server::backend::MachineLinkAttachment, ApiError> {
+        // Without the flag the link answers like an unknown route: an empty 404, after the server's auth.
+        self.machine_link().await
+    }
+
+    async fn machines_enabled(&self) -> bool {
+        self.machines_on().await
     }
 
     async fn experimental_machine_list(&self, _ctx: &RequestContext, _req: ExperimentalMachineListRequest) -> Result<Vec<MachineInfo>, ApiError> {

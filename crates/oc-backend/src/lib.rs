@@ -11,6 +11,7 @@ pub mod file_watch;
 pub mod fs;
 pub mod fuzzy;
 pub mod locations;
+pub mod machines;
 pub mod notify;
 pub mod persistent;
 pub mod plugins;

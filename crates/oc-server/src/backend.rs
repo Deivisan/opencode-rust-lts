@@ -337,6 +337,22 @@ pub struct PtyAttachment {
     pub shutdown: Option<futures::future::BoxFuture<'static, ()>>,
 }
 
+// ---- experimental.machine.link -------------------------------------------------------------------
+
+/// `experimental.machine.link` (2.4.5): a WebSocket upgrade to the machine link, before the socket exists.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct MachineLinkRequest {}
+
+/// A machine link's socket as the backend sees it: the server owns the WebSocket (frame limits, pings, the close),
+/// the backend runs the link. Text, a message under 16 bytes, a peer not heard from for a whole ping interval, or the
+/// backend ending `outbound` closes it (1008, no reason).
+pub struct MachineLinkAttachment {
+    /// Binary messages from the peer, in order. Dropped when the socket closes.
+    pub inbound: tokio::sync::mpsc::Sender<Vec<u8>>,
+    /// Messages for the peer. When it ends, the socket closes.
+    pub outbound: tokio::sync::mpsc::Receiver<Vec<u8>>,
+}
+
 // ---- experimental.mcp.client --------------------------------------------------------------------
 
 /// `experimental.mcp.client` attach input: the name the client's MCP server is attached under (`^[a-zA-Z0-9_-]+$`,

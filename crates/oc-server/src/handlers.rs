@@ -173,6 +173,7 @@ pub(crate) async fn special(
         }
         Op::ExperimentalMcpClientToken => crate::mcp_client::token(app, &call),
         Op::ExperimentalMcpClient => crate::mcp_client::connect(app, call, ws).await,
+        Op::ExperimentalMachineLink => crate::machine_link::connect(app, call, ws).await,
         Op::PtyConnect => crate::pty::connect(app, call, ws).await,
         Op::ExperimentalPersistentPtyConnect => crate::pty::persistent_connect(app, call, ws).await,
         other => Err(ApiError::defect(format!("no special handler for {other:?}"))),

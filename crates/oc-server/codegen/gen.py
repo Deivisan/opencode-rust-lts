@@ -154,6 +154,8 @@ SPECIAL = {
     "experimental.blob.create": ("crate::backend::BlobCreateRequest", "BlobInfo"),
     # A raw download; with the `machines` flag off (every release build) it answers 401/403 before any file.
     "experimental.machine.file.read": ("MachineFileReadRequest", "crate::backend::FsFile"),
+    # 2.4.5: the WebSocket where a machine's worker links; the server owns the socket, the backend the link.
+    "experimental.machine.link": ("crate::backend::MachineLinkRequest", "crate::backend::MachineLinkAttachment"),
     "experimental.persistentPty.connect": ("crate::backend::PersistentPtyAttachRequest",
                               "crate::backend::PersistentPtyAttachment"),
     "experimental.artifacts.view": ("crate::backend::ArtifactViewRequest", "crate::backend::ArtifactView"),
@@ -1090,6 +1092,11 @@ for oid, req_ty, resp_ty in [
     w("        let _ = (ctx, req);")
     w("        Ok(None)")
     w("    }")
+w("    /// Whether the `machines` flag is on in the server's base configuration (2.4.5 `machinesEnabled`): the auth gate")
+w("    /// lets a machine link upgrade past the password only then. Not an operation.")
+w("    async fn machines_enabled(&self) -> bool {")
+w("        false")
+w("    }")
 w("}")
 w("")
 
