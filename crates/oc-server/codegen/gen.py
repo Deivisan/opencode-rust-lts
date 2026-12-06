@@ -1099,6 +1099,18 @@ w("    /// lets a machine link upgrade past the password only then. Not an opera
 w("    async fn machines_enabled(&self) -> bool {")
 w("        false")
 w("    }")
+# `experimental.browser.tunnel` is server-owned (origin, upgrade and header checks), but its tickets come from the
+# engine's browser plugin, which only issues them with `browser_stream_tunnel` on (never in a release build).
+w("    /// `experimental.browser.tunnel`: consumes a single-use ticket bound to the request's location, session,")
+w("    /// connection and protocol; `None` refuses the upgrade (403).")
+w("    async fn browser_tunnel_consume(&self, ctx: &RequestContext, req: crate::backend::BrowserTunnelRequest) -> Option<crate::backend::BrowserTunnelUpgrade> {")
+w("        let _ = (ctx, req);")
+w("        None")
+w("    }")
+w("    /// The server's bound port, kept from browser tunnel targets while it listens.")
+w("    fn browser_tunnel_reserve_port(&self, port: u16, reserved: bool) {")
+w("        let _ = (port, reserved);")
+w("    }")
 w("}")
 w("")
 

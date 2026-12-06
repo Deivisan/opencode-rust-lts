@@ -22,17 +22,29 @@
 //!   grants a crashed server left behind ([`Browsers::reconcile_stale_grants`]), and a subagent's session drops the
 //!   grant it copied from its parent when its prompt is admitted ([`Browsers::prompted`]).
 //!
+//! - 2.4.5, `browser_stream_tunnel` (off in a release build, chosen when an attachment starts): the `attached`
+//!   control offers `capabilities: ["tunnel.ws.v1"]`, `tunnel.ticket` issues a single-use upgrade ticket for the
+//!   attachment ([`gateway`]), the server's WebSocket route hands the upgraded socket to the attachment, which runs
+//!   the server half of the stream multiplexer over it ([`stream_mux`], frames in [`stream_wire`]) and from then on
+//!   lives as long as that socket. `tunnel.grant` lets the attachment reach a private preview host, and every stream
+//!   and legacy `tunnel.open` goes through the attachment's egress policy ([`egress`]).
+//!
 //! `proxy.ts` is the desktop's own HTTP/CONNECT listener in front of the tunnels; the server never loads it.
 
+pub mod egress;
 pub mod files;
+pub mod gateway;
 pub mod machine;
 pub mod preview;
 pub mod schema;
+pub mod stream_mux;
+pub mod stream_wire;
 pub mod tools;
 pub mod tunnel;
 
 use std::collections::HashMap;
-use std::sync::{Arc, LazyLock};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, LazyLock, Weak};
 use std::time::Duration;
 
 use base64::Engine;
@@ -96,18 +108,48 @@ pub struct BrowserResult {
     pub files: Vec<files::File>,
 }
 
-/// One `attach` call's handle: its tunnels and how it ended.
+/// One `attach` call's handle: its tunnels and how it ended. With the stream tunnel on, also its egress policy and
+/// the multiplexer of the WebSocket that owns it once upgraded.
 struct Handle {
     end: watch::Sender<Option<Outcome>>,
     tunnels: tunnel::Tunnels,
+    session: String,
+    connection: String,
+    attempt: u64,
+    /// Chosen once when the attachment starts, so its capabilities, tickets, grants and egress stay coherent.
+    stream_enabled: bool,
+    /// Set exactly when `stream_enabled`; applies to the WebSocket streams and the legacy tunnels alike.
+    policy: Option<Arc<egress::Policy>>,
+    stream: Mutex<Option<Arc<stream_mux::ServerMux>>>,
+    stream_attached: AtomicBool,
+    disposed: AtomicBool,
 }
 
 impl Handle {
-    fn new() -> Self {
-        Handle { end: watch::channel(None).0, tunnels: tunnel::Tunnels::new() }
+    fn new(session: &str, connection: &str, attempt: u64, policy: Option<Arc<egress::Policy>>) -> Self {
+        Handle {
+            end: watch::channel(None).0,
+            tunnels: tunnel::Tunnels::with_policy(policy.clone()),
+            session: session.to_string(),
+            connection: connection.to_string(),
+            attempt,
+            stream_enabled: policy.is_some(),
+            policy,
+            stream: Mutex::new(None),
+            stream_attached: AtomicBool::new(false),
+            disposed: AtomicBool::new(false),
+        }
     }
 
     fn finish(&self, outcome: Outcome) {
+        self.disposed.store(true, Ordering::SeqCst);
+        let (code, reason) = match outcome {
+            Outcome::Replaced => (gateway::CLOSE_ATTACHMENT_REPLACED, "replaced"),
+            _ => (gateway::CLOSE_ATTACHMENT_CLOSED, "closed"),
+        };
+        if let Some(stream) = self.stream.lock().take() {
+            stream.close(code, reason);
+        }
         self.tunnels.dispose();
         self.end.send_if_modified(|current| {
             if current.is_some() {
@@ -144,6 +186,9 @@ struct Instance {
     requests: Mutex<HashMap<String, oneshot::Sender<Result<BrowserResult, Failure>>>>,
 }
 
+/// Whether `browser_stream_tunnel` is on at a location (by its key).
+pub type StreamFlagFn = Arc<dyn Fn(&str) -> bool + Send + Sync>;
+
 /// The rules that decide a browser call (`rulesFor`): the agent's rules from config and its definition, then the
 /// session's own without the attachment's grant. `None` when the session does not exist.
 pub type RulesFn = Arc<dyn Fn(&str, Option<&str>) -> Option<Vec<PermissionRule>> + Send + Sync>;
@@ -158,11 +203,15 @@ pub struct Browsers {
     /// The server's cache directory, under which each session's exports live.
     cache: std::path::PathBuf,
     rules: std::sync::OnceLock<RulesFn>,
+    /// The stream tunnel's tickets, reserved ports, pins and limits (one per process).
+    gateway: Arc<gateway::Gateway>,
+    stream_flag: std::sync::OnceLock<StreamFlagFn>,
+    me: Weak<Browsers>,
 }
 
 impl Browsers {
     pub fn new(bus: Bus, version: &str, cache: std::path::PathBuf) -> Arc<Browsers> {
-        Arc::new(Browsers {
+        Arc::new_cyclic(|me| Browsers {
             sessions: Sessions::new(bus.clone(), version.to_string()),
             bus,
             instances: Mutex::new(HashMap::new()),
@@ -170,7 +219,24 @@ impl Browsers {
             watching: std::sync::Once::new(),
             cache,
             rules: std::sync::OnceLock::new(),
+            gateway: gateway::Gateway::new(),
+            stream_flag: std::sync::OnceLock::new(),
+            me: me.clone(),
         })
+    }
+
+    /// Installs how `browser_stream_tunnel` is read at a location. Without it the stream tunnel stays off.
+    pub fn set_stream_flag(&self, flag: StreamFlagFn) {
+        let _ = self.stream_flag.set(flag);
+    }
+
+    /// The stream tunnel's gateway: the server consumes tickets and reserves its own ports through it.
+    pub fn gateway(&self) -> &Arc<gateway::Gateway> {
+        &self.gateway
+    }
+
+    fn stream_enabled(&self, key: &str) -> bool {
+        self.stream_flag.get().is_some_and(|flag| flag(key))
     }
 
     /// Installs how the rules of a browser call are read (the app's agents and sessions).
@@ -392,10 +458,23 @@ impl Browsers {
                 MachineEffect::CloseAttachment { attempt, outcome } => {
                     let handle = instance.attachments.lock().remove(&attempt);
                     if let Some(handle) = handle {
+                        handle.disposed.store(true, Ordering::SeqCst);
+                        if handle.stream_enabled {
+                            self.gateway.revoke_attachment(&handle.session, &handle.connection, handle.attempt);
+                        }
                         handle.finish(outcome);
                     }
                 }
-                MachineEffect::EmitControl(control) => {
+                MachineEffect::EmitControl(mut control) => {
+                    // An attachment with the stream tunnel offers it in its `attached` control.
+                    if control["type"] == "attached" {
+                        let streaming = instance.attachments.lock().values().any(|h| {
+                            !h.disposed.load(Ordering::SeqCst) && control["connectionID"] == h.connection.as_str() && h.stream_enabled
+                        });
+                        if streaming && let Some(map) = control.as_object_mut() {
+                            map.insert("capabilities".into(), json!([gateway::STREAM_CAPABILITY]));
+                        }
+                    }
                     self.bus.publish(CONTROL, control, Some(instance.location.clone()));
                 }
                 MachineEffect::SettleRequest { request, settlement } => {
@@ -534,14 +613,41 @@ impl Browsers {
                 self.step(instance, &mut machine, Event::RequestSettled { session, connection, request, outcome });
                 Ok(Value::Null)
             }
-            // 2.4.3: the binary stream tunnel's ticket and egress grant. Streaming is chosen when an attachment starts,
-            // and only with `browser_stream_tunnel`, which a release build leaves off: past the live-attachment check
-            // both answer that the tunnel is disabled, and the legacy per-chunk tunnel below stays as it was.
-            "tunnel.ticket" | "tunnel.grant" => {
-                machine::select_attachment(&instance.machine.lock(), &session, &connection)
+            // The binary stream tunnel's ticket and egress grant. Streaming is chosen when an attachment starts, and only
+            // with `browser_stream_tunnel`, which a release build leaves off: then, past the live-attachment check, both
+            // answer that the tunnel is disabled, and the legacy per-chunk tunnel below stays as it was.
+            "tunnel.ticket" => {
+                let handle = machine::select_attachment(&instance.machine.lock(), &session, &connection)
                     .and_then(|attempt| instance.attachments.lock().get(&attempt).cloned())
                     .ok_or_else(|| RpcFailure::unavailable("Browser attachment is unavailable; its network connections were closed."))?;
-                Err(RpcFailure::unavailable("Browser stream tunnel is disabled."))
+                let Some(policy) = handle.policy.clone().filter(|_| handle.stream_enabled) else {
+                    return Err(RpcFailure::unavailable("Browser stream tunnel is disabled."));
+                };
+                let binding = gateway::TicketBinding {
+                    location: instance.location.clone(),
+                    session: session.clone(),
+                    connection: connection.clone(),
+                    generation: handle.attempt,
+                    protocol: input["protocol"].as_u64().unwrap_or(1) as u32,
+                    on_upgrade: self.on_upgrade(instance, &handle, policy),
+                };
+                // Upstream's host turns a failed issue into a defect.
+                let issued = self.gateway.issue(binding).map_err(|message| RpcFailure::system("rpc.internal", message))?;
+                Ok(json!({ "ticket": issued.ticket, "expiresIn": issued.expires_in, "protocol": 1, "path": issued.path }))
+            }
+            "tunnel.grant" => {
+                let handle = machine::select_attachment(&instance.machine.lock(), &session, &connection)
+                    .and_then(|attempt| instance.attachments.lock().get(&attempt).cloned())
+                    .ok_or_else(|| RpcFailure::unavailable("Browser attachment is unavailable; its network connections were closed."))?;
+                let Some(policy) = handle.policy.as_ref().filter(|_| handle.stream_enabled) else {
+                    return Err(RpcFailure::unavailable("Browser stream tunnel is disabled."));
+                };
+                let host = input["target"]["host"].as_str().unwrap_or_default();
+                let port = input["target"]["port"].as_i64().unwrap_or(0);
+                let ports: Vec<i64> =
+                    input["ports"].as_array().map(|ports| ports.iter().filter_map(Value::as_i64).collect()).unwrap_or_default();
+                policy.grant(host, port, &ports).map_err(|error| RpcFailure::unavailable(error.message()))?;
+                Ok(Value::Null)
             }
             "tunnel.open" | "tunnel.read" | "tunnel.write" | "tunnel.close" => {
                 let handle = machine::select_attachment(&instance.machine.lock(), &session, &connection)
@@ -576,6 +682,45 @@ impl Browsers {
         }
     }
 
+    /// What a consumed ticket runs once its WebSocket is upgraded: the attachment takes the socket, closing any
+    /// stream it had, and from then on lives as long as the socket (the `attach` request may end meanwhile). An
+    /// attachment that ended or was replaced closes the socket at once.
+    fn on_upgrade(self: &Arc<Self>, instance: &Arc<Instance>, handle: &Arc<Handle>, policy: Arc<egress::Policy>) -> gateway::OnUpgrade {
+        let (me, instance, handle) = (self.me.clone(), instance.clone(), handle.clone());
+        let limits = self.gateway.limits();
+        Box::new(move |socket: stream_mux::Socket| {
+            Box::pin(async move {
+                let current = instance.attachments.lock().get(&handle.attempt).is_some_and(|h| Arc::ptr_eq(h, &handle));
+                if handle.disposed.load(Ordering::SeqCst) || !current {
+                    socket.io.close(gateway::CLOSE_ATTACHMENT_CLOSED, "attachment closed");
+                    return;
+                }
+                let options = stream_mux::MuxOptions { global_limits: Some(limits), ..Default::default() };
+                let mux = stream_mux::ServerMux::start(socket, policy, options);
+                let previous = handle.stream.lock().replace(mux.clone());
+                handle.stream_attached.store(true, Ordering::SeqCst);
+                if let Some(previous) = previous {
+                    previous.close(gateway::CLOSE_ATTACHMENT_CLOSED, "superseded");
+                }
+                mux.closed().await;
+                let none = {
+                    let mut stream = handle.stream.lock();
+                    if stream.as_ref().is_some_and(|s| Arc::ptr_eq(s, &mux)) {
+                        *stream = None;
+                    }
+                    stream.is_none()
+                };
+                // The socket owned the attachment's life: with no stream taking over, its close detaches it.
+                if !handle.disposed.load(Ordering::SeqCst)
+                    && none
+                    && let Some(me) = me.upgrade()
+                {
+                    me.dispatch(&instance, Event::AttachClosed { session: handle.session.clone(), attempt: handle.attempt });
+                }
+            })
+        })
+    }
+
     /// `attach`: registers the desktop's attempt and waits for its end. The machine grants the browser to the
     /// session and announces `attached` once that write settled.
     async fn attach(self: &Arc<Self>, instance: &Arc<Instance>, session_id: &str, connection: &str) -> Result<Value, RpcFailure> {
@@ -583,20 +728,30 @@ impl Browsers {
         if crate::location::canonical_directory(&session.location.directory) != instance.key {
             return Err(RpcFailure::unavailable("Session belongs to another location."));
         }
+        // Chosen once, so a disabled release keeps the legacy tunnels and a live attachment stays coherent.
+        let stream_enabled = self.stream_enabled(&instance.key);
         let (attempt, handle) = {
             let mut machine = instance.machine.lock();
             if machine.disposed {
                 return Err(RpcFailure::unavailable("Browser is unavailable."));
             }
             let attempt = machine.next_attempt;
-            let handle = Arc::new(Handle::new());
+            let policy = stream_enabled.then(|| {
+                egress::Policy::new(egress::PolicyOptions {
+                    reserved_local_ports: Some(self.gateway.reserved_local_ports()),
+                    pin_store: Some(self.gateway.pin_store()),
+                    ..Default::default()
+                })
+            });
+            let handle = Arc::new(Handle::new(session_id, connection, attempt, policy));
             instance.attachments.lock().insert(attempt, handle.clone());
             let event = Event::AttachStarted { session: session_id.to_string(), attempt, connection: connection.to_string() };
             self.step(instance, &mut machine, event);
             (attempt, handle)
         };
         // However the call ends (the desktop went away, or the attachment closed), the machine hears of it.
-        let _release = AttachRelease { browsers: self.clone(), instance: instance.clone(), session: session_id.to_string(), attempt };
+        let _release =
+            AttachRelease { browsers: self.clone(), instance: instance.clone(), session: session_id.to_string(), attempt, handle: handle.clone() };
         match handle.ended().await {
             Outcome::Closed => Ok(json!("closed")),
             Outcome::Replaced => Ok(json!("replaced")),
@@ -689,10 +844,17 @@ struct AttachRelease {
     instance: Arc<Instance>,
     session: String,
     attempt: u64,
+    handle: Arc<Handle>,
 }
 
 impl Drop for AttachRelease {
     fn drop(&mut self) {
+        // Once an upgraded WebSocket owns the attachment, the silent `attach` request ending (a reverse proxy's idle
+        // timeout, say) leaves it attached.
+        let handle = &self.handle;
+        if handle.stream_attached.load(Ordering::SeqCst) && !handle.disposed.load(Ordering::SeqCst) && handle.stream.lock().is_some() {
+            return;
+        }
         let event = Event::AttachClosed { session: self.session.clone(), attempt: self.attempt };
         self.browsers.dispatch(&self.instance, event);
     }

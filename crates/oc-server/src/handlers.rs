@@ -171,7 +171,7 @@ pub(crate) async fn special(
             res.headers_mut().insert(header::CONTENT_TYPE, HeaderValue::from_static("application/octet-stream"));
             Ok(res)
         }
-        Op::ExperimentalBrowserTunnel => Ok(crate::browser_tunnel::connect(app, &call)),
+        Op::ExperimentalBrowserTunnel => Ok(crate::browser_tunnel::connect(app, &call, ws).await),
         Op::PtyConnectToken => {
             let pty_id = call.path_str("ptyID", Some("^pty"))?;
             check_ticket_request(app, &call, "Invalid PTY connect token request")?;

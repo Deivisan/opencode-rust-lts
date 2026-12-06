@@ -18493,6 +18493,16 @@ pub trait Backend: Send + Sync + 'static {
     async fn machines_enabled(&self) -> bool {
         false
     }
+    /// `experimental.browser.tunnel`: consumes a single-use ticket bound to the request's location, session,
+    /// connection and protocol; `None` refuses the upgrade (403).
+    async fn browser_tunnel_consume(&self, ctx: &RequestContext, req: crate::backend::BrowserTunnelRequest) -> Option<crate::backend::BrowserTunnelUpgrade> {
+        let _ = (ctx, req);
+        None
+    }
+    /// The server's bound port, kept from browser tunnel targets while it listens.
+    fn browser_tunnel_reserve_port(&self, port: u16, reserved: bool) {
+        let _ = (port, reserved);
+    }
 }
 
 // ---- generic dispatcher -------------------------------------------------------------------

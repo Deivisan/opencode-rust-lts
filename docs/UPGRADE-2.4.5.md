@@ -474,3 +474,43 @@ Filled in as batches land.
   awaiting, which 2.4.5 sends and then aborts while ocd never sends it. Left: interpreter suspend/resume, so a durable
   `agent()` wait never reconnects after a restart or handoff (its child is closed instead); the compaction collect
   step for marker children (with `compaction_jobs`, S11).
+- **S14** (done): opt-in `browser_stream_tunnel` as 2.4.5 has it. The flag is read once per attach at the
+  attachment's location; with it on, the attached control event lists `capabilities: ["tunnel.ws.v1"]`.
+  `tunnel.ticket` (protocol 1) issues a 32-byte base64url ticket for `/api/experimental/browser/tunnel`, bound to the
+  session, connection, attachment and location, single use and valid 30 s (`expiresIn` 30, at most 2,048 pending,
+  revoked when the attachment ends); it is the upgrade's only credential, since an upgrade carrying one skips the
+  server password as it has since S0. The route refuses an untrusted origin (403), a request that isn't an upgrade
+  (400), a ticket in the query, an empty or unknown ticket, a wrong session, connection, protocol or location (403),
+  and closes the socket with 1012 when its location shuts down. The socket carries 2.4.5's binary stream protocol
+  (10-byte frames: OPEN, OPENED, DATA, WINDOW_UPDATE, FIN, RESET, PING, PONG, GOAWAY) with the server half of the
+  mux: per-stream windows (1.5 MiB default, 4 MiB cap), round-robin sending with 16 sends in flight and the 256 KiB
+  socket buffer cap, a target paused while its stream is out of window, heartbeats, the per-attachment limits (128
+  streams, 32 pending connects, 8 MiB buffered) and the server-wide ones (512 streams, 128 pending connects, 64 MiB),
+  and upstream's RESET and GOAWAY codes and reasons. A newer socket supersedes the older (4001 "superseded"); a
+  replaced or closed attachment sends GOAWAY and closes with 4002 "replaced" or 4001 "attachment closed"; while a
+  socket is open the attachment outlives its `attach` request and ends when the socket closes. The egress policy
+  (`browser/egress.rs`) decides every stream target and, with the flag on, every `tunnel.open`: metadata hosts and
+  addresses and reserved addresses are refused, the server's own bound ports and the management ports are
+  protected, loopback, `.localhost` names (which must resolve to loopback) and loopback aliases from a hosts file of
+  at most 1 MiB are allowed, private and link-local addresses need `tunnel.grant` (which refuses metadata, reserved
+  addresses and management ports) or `OPENCODE_BROWSER_ALLOW_PRIVATE_LAN`, a name resolving to mixed classes is
+  refused, and resolved names are pinned to their class (65,536 public and 4,096 local pins, failing closed when
+  full); connects try the resolved addresses in Node's alternating order with its 250 ms attempt delay. The error
+  texts are upstream's. With the flag off nothing changes: no capabilities, `tunnel.ticket` and `tunnel.grant`
+  refused, the route refusing every request, `tunnel.open` without the policy (the S0 route test and
+  `the_stream_tunnel_is_disabled_without_its_flag` cover it). Upstream's egress-policy, egress-connect, stream-wire
+  and stream-mux (server half) tests are ported, with an injected resolver and connector for everything that isn't
+  loopback; the gateway, the route and the e2e tests (ticket, upgrade, a stream to a loopback echo server, reuse,
+  expiry, replacement, the policy's refusals) are new. Side by side with the 2.4.5 binary, flag on
+  through the project config, the new `stream245` group (5 scenarios) is identical: the attached capabilities,
+  ticket shape and refusals, the route's 403s, one upgrade per ticket (on the ticket alone), grants, a stream to a
+  loopback echo server, the policy's refusals before connecting (the server's own port, port 22, a closed port, the
+  metadata addresses, a private address, 0.0.0.0), PING, superseding, protocol GOAWAYs, replacement, the attachment
+  outliving its `attach` request while a socket is open, expiry after 30 s, and the flag-off answers. The first run
+  found one difference, fixed: ocd did not answer a client's close frame (the client saw 1006, not 1000). The
+  `browser` and `api243` groups are unchanged (`browser_location_end` differed once under load, in how soon a desktop
+  reattached after a config change, and is identical alone). Not compared, since nothing may connect beyond loopback
+  or resolve a name: targets on public or granted private addresses, hosts-file aliases, DNS pins and their
+  capacity, the private-LAN variable; nor flow control at volume, heartbeats, the server-wide limits or the close on
+  a location's shutdown (timing and scale). The ported tests cover these with an injected resolver and connector.
+  Left: the desktop's half of the mux and its local proxy are the desktop app's.

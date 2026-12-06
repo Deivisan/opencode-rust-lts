@@ -1500,6 +1500,7 @@ impl Backend for Engine {
             return match self.app.plugins.browsers.call(&loc.key, &at, &req.method, input, Some(&oc_server::validate::schema_issue)).await {
                 Ok(Value::Null) => from_json(json!({})),
                 Ok(output) => from_json(json!({ "output": output })),
+                Err(f) if f.kind == "rpc.internal" => Err(ApiError::rpc_internal(f.kind, f.message)),
                 Err(f) => Err(ApiError::rpc(f.kind, f.message, f.data)),
             };
         }
@@ -1512,6 +1513,44 @@ impl Backend for Engine {
             Ok(output) => from_json(json!({ "output": output })),
             Err(f) if f.kind == "rpc.invalid_output" || f.kind == "rpc.internal" => Err(ApiError::rpc_internal(f.kind, f.message)),
             Err(f) => Err(ApiError::rpc(f.kind, f.message, f.data)),
+        }
+    }
+
+    // ---- browser stream tunnel -----------------------------------------------------------------
+
+    async fn browser_tunnel_consume(
+        &self,
+        ctx: &RequestContext,
+        req: oc_server::BrowserTunnelRequest,
+    ) -> Option<oc_server::BrowserTunnelUpgrade> {
+        // `LocationServiceMap.canonical(requestRef(request))`: the ticket must have been issued at this placement.
+        let key = oc_core::location::canonical_directory(&ctx.location.directory);
+        let at = oc_schema::types::LocationRef { directory: key.clone(), workspace_id: ctx.location.workspace_id.clone() };
+        let gateway = self.app.plugins.browsers.gateway();
+        let binding = gateway.consume(&req.ticket, &at, &req.session_id, &req.connection_id, req.protocol)?;
+        let mut events = self.app.bus.subscribe();
+        let shutdown = futures::FutureExt::boxed(async move {
+            loop {
+                match events.recv().await {
+                    Ok(e) if e.kind == "location.shutdown" && e.location.as_ref().is_some_and(|l| l.directory == key) => return,
+                    Ok(_) | Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => continue,
+                    Err(_) => futures::future::pending::<()>().await,
+                }
+            }
+        });
+        let on_upgrade = binding.on_upgrade;
+        Some(oc_server::BrowserTunnelUpgrade {
+            on_upgrade: Box::new(move |connection| on_upgrade(crate::browser_tunnel::adapt(connection))),
+            shutdown: Some(shutdown),
+        })
+    }
+
+    fn browser_tunnel_reserve_port(&self, port: u16, reserved: bool) {
+        let gateway = self.app.plugins.browsers.gateway();
+        if reserved {
+            gateway.add_reserved_local_port(port);
+        } else {
+            gateway.remove_reserved_local_port(port);
         }
     }
 

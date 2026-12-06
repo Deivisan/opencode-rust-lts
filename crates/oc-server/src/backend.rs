@@ -478,3 +478,53 @@ impl ApiError {
         ApiError::Empty(axum::http::StatusCode::GONE)
     }
 }
+
+// ---- experimental.browser.tunnel ----------------------------------------------------------------
+
+/// `experimental.browser.tunnel`: what an upgrade presents for its ticket (headers, or the query for the session,
+/// connection and protocol). The location is the request's.
+#[derive(Debug, Clone, PartialEq)]
+pub struct BrowserTunnelRequest {
+    pub ticket: String,
+    pub session_id: String,
+    pub connection_id: String,
+    /// `Number(x-opencode-browser-protocol)`.
+    pub protocol: f64,
+}
+
+/// What the browser tunnel's WebSocket reports.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum TunnelSocketEvent {
+    Binary(Vec<u8>),
+    Text(String),
+    Pong,
+    Close { code: u16, reason: String },
+    Error(String),
+}
+
+/// Called once a sent message was written, with the write's error.
+pub type TunnelWritten = Box<dyn FnOnce(Option<String>) + Send>;
+
+/// The upgraded browser tunnel WebSocket (`BinarySocket`): binary messages only, with `ws`'s `readyState` and
+/// `bufferedAmount`.
+pub trait TunnelSocket: Send + Sync + 'static {
+    fn ready_state(&self) -> u8;
+    fn buffered_amount(&self) -> usize;
+    fn send(&self, data: Vec<u8>, written: Option<TunnelWritten>);
+    fn ping(&self);
+    fn close(&self, code: u16, reason: &str);
+    fn terminate(&self);
+}
+
+/// The socket handed to the attachment, and its events.
+pub struct TunnelConnection {
+    pub socket: Arc<dyn TunnelSocket>,
+    pub events: tokio::sync::mpsc::UnboundedReceiver<TunnelSocketEvent>,
+}
+
+/// A consumed ticket: what runs on the upgraded socket (until the attachment lets it go), and when the location
+/// shuts down (the socket then closes with `1012 "location shut down"`).
+pub struct BrowserTunnelUpgrade {
+    pub on_upgrade: Box<dyn FnOnce(TunnelConnection) -> futures::future::BoxFuture<'static, ()> + Send>,
+    pub shutdown: Option<futures::future::BoxFuture<'static, ()>>,
+}

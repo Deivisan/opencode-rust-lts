@@ -2,6 +2,10 @@
 //! Chromium's HTTP/CONNECT traffic to `tunnel.open/read/write/close`, so pages browse through the
 //! server's network. Reads hand out at most one 64 KiB chunk at a time; the socket buffers provide the
 //! backpressure.
+//!
+//! 2.4.5: an attachment that started with `browser_stream_tunnel` on carries its egress policy here too, so a target
+//! is resolved once, checked ([`super::egress`]) and connected by its checked address. Without the flag, connects stay
+//! as they were.
 
 use std::collections::HashMap;
 use std::net::SocketAddr;
@@ -49,6 +53,7 @@ impl Entry {
 #[derive(Default)]
 pub struct Tunnels {
     inner: Mutex<Inner>,
+    policy: Option<Arc<super::egress::Policy>>,
 }
 
 #[derive(Default)]
@@ -69,6 +74,11 @@ impl Drop for Reading<'_> {
 impl Tunnels {
     pub fn new() -> Self {
         Self::default()
+    }
+
+    /// The tunnels of an attachment with the stream tunnel's egress policy (`BrowserTunnel.make(policy)`).
+    pub fn with_policy(policy: Option<Arc<super::egress::Policy>>) -> Self {
+        Tunnels { inner: Mutex::default(), policy }
     }
 
     /// `open(target)`: connects to `host:port` (10 s), returning the tunnel ID.
@@ -92,6 +102,26 @@ impl Tunnels {
                 return Err(format!("Browser attachment has reached its {LIMIT}-connection limit."));
             }
             inner.sockets.insert(id.clone(), entry.clone());
+        }
+        if let Some(policy) = &self.policy {
+            // `resolveAndConnect`: closing the tunnel or the attachment meanwhile aborts the connect.
+            let connected = super::egress::resolve_and_connect(host, port, policy, &entry.destroyed, CONNECT_TIMEOUT).await;
+            return match connected {
+                Ok(stream) => {
+                    let (read, write) = stream.into_split();
+                    *entry.reader.lock().await = Some(read);
+                    *entry.writer.lock().await = Some(write);
+                    if entry.destroyed.is_cancelled() {
+                        self.close(&id);
+                        return Err("Browser attachment is closed.".into());
+                    }
+                    Ok(id)
+                }
+                Err(error) => {
+                    self.close(&id);
+                    Err(error.message().to_string())
+                }
+            };
         }
         let connected = tokio::select! {
             result = tokio::time::timeout(CONNECT_TIMEOUT, connect(host, port)) => match result {
@@ -319,6 +349,47 @@ mod tests {
         assert_eq!(tunnels.open("127.0.0.1", port).await.unwrap_err(), format!("connect ECONNREFUSED 127.0.0.1:{port}"));
         assert!(tunnels.is_empty());
     }
+
+    /// 2.4.5: with a policy, a refused target fails before anything connects, and an allowed one relays as before.
+    #[tokio::test]
+    async fn a_policy_refuses_before_connecting() {
+        use super::super::egress::{Policy, PolicyOptions};
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+        tokio::spawn(async move {
+            let (socket, _) = listener.accept().await.unwrap();
+            let (mut read, mut write) = socket.into_split();
+            let _ = tokio::io::copy(&mut read, &mut write).await;
+        });
+        let reserved = HashSetOf::from([port]);
+        let policy = Policy::new(PolicyOptions {
+            allow_private_lan: Some(false),
+            reserved_local_ports: Some(Arc::new(move || reserved.clone())),
+            ..Default::default()
+        });
+        let tunnels = Tunnels::with_policy(Some(policy));
+        assert_eq!(tunnels.open("127.0.0.1", port).await.unwrap_err(), "Target blocked by egress policy: protected local port.");
+        assert_eq!(tunnels.open("127.0.0.1", 22).await.unwrap_err(), "Target blocked by egress policy: protected local port.");
+        assert_eq!(tunnels.open("169.254.169.254", 80).await.unwrap_err(), "Target blocked by egress policy: reserved target address.");
+        assert_eq!(
+            tunnels.open("192.168.1.1", 80).await.unwrap_err(),
+            "Target blocked by egress policy: private network target is not authorized."
+        );
+        assert!(tunnels.is_empty());
+        let open = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let allowed = open.local_addr().unwrap().port();
+        tokio::spawn(async move {
+            let (socket, _) = open.accept().await.unwrap();
+            let (mut read, mut write) = socket.into_split();
+            let _ = tokio::io::copy(&mut read, &mut write).await;
+        });
+        let id = tunnels.open("127.0.0.1", allowed).await.unwrap();
+        tunnels.write(&id, b"x", false).await.unwrap();
+        assert_eq!(tunnels.read(&id).await.unwrap().data, b"x");
+        tunnels.dispose();
+    }
+
+    type HashSetOf = std::collections::HashSet<u16>;
 
     #[tokio::test]
     async fn one_pending_read_per_tunnel() {

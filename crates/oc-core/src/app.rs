@@ -185,6 +185,14 @@ impl App {
                 Some(crate::browser::configured_rules(rules, session.permissions.as_deref().unwrap_or(&[])))
             }));
         }
+        {
+            // `Flag.enabled("browser_stream_tunnel")` at the attachment's location: off in a release build unless named.
+            let weak = Arc::downgrade(&plugins);
+            plugins.browsers.set_stream_flag(Arc::new(move |key: &str| {
+                let entries = weak.upgrade().and_then(|plugins| plugins.entries(key)).unwrap_or_default();
+                oc_config::flag::enabled(&entries, "browser_stream_tunnel")
+            }));
+        }
         let permissions = Arc::new(Permissions::new(Arc::new(PermCtx {
             db: db.clone(),
             bus: bus.clone(),

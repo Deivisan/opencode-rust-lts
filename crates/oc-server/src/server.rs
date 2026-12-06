@@ -358,6 +358,9 @@ pub async fn serve(backend: Arc<dyn Backend>, opts: ServerOptions) -> anyhow::Re
         app.set_status(Status::Ready);
     }
     let router = build_router(app.clone());
+    // Page traffic through a browser stream tunnel must never reach this server's own port.
+    app.backend.browser_tunnel_reserve_port(addr.port(), true);
+    let backend = app.backend.clone();
     let (tx, rx) = oneshot::channel::<()>();
     let task = tokio::spawn(async move {
         let result = axum::serve(listener, router.into_make_service())
@@ -368,6 +371,7 @@ pub async fn serve(backend: Arc<dyn Backend>, opts: ServerOptions) -> anyhow::Re
         if let Err(e) = result {
             tracing::error!(error = %e, "http server failed");
         }
+        backend.browser_tunnel_reserve_port(addr.port(), false);
     });
     tracing::info!(%url, "server listening");
     Ok(RunningServer { url, addr, app, shutdown: Some(tx), task: Some(task) })

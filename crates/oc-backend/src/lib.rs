@@ -4,6 +4,7 @@
 pub mod automations;
 pub mod backend;
 pub mod blobs;
+mod browser_tunnel;
 pub mod catalog;
 mod client_mcp;
 pub mod engine;
