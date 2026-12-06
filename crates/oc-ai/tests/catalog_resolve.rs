@@ -148,6 +148,32 @@ fn timeouts_from_settings() {
     assert_eq!(http.chunk_timeout, Some(HttpTimeout::Disabled(false)));
 }
 
+/// "waits 10 minutes for headers from Gemini and DeepSeek models unless settings say otherwise" (2.4.5, #67243)
+#[test]
+fn waits_10_minutes_for_headers_from_gemini_and_deepseek_models() {
+    let loader = Arc::new(FakeLoader::default());
+    let timeout = |provider: &str, family: Option<&str>, settings: Value| {
+        let mut m = model(
+            "@opencode/ai/providers/openai-compatible",
+            json!({"baseURL": "https://compatible.example/v1", "apiKey": "secret"}),
+        );
+        m.provider_id = provider.into();
+        m.family = family.map(String::from);
+        m.settings.as_mut().unwrap().extend(obj(settings));
+        let lm = from_catalog_model(&m, None, &options(&loader)).unwrap();
+        lm.defaults.unwrap().http.unwrap().header_timeout
+    };
+    let ms = |v: f64| Some(HttpTimeout::Millis(v));
+    assert_eq!(timeout("google-vertex", Some("gemini"), json!({})), ms(600_000.0));
+    assert_eq!(timeout("opencode", Some("gemini-pro"), json!({})), ms(600_000.0));
+    assert_eq!(timeout("deepseek", Some("deepseek-flash"), json!({})), ms(600_000.0));
+    assert_eq!(timeout("opencode-go", Some("deepseek-pro"), json!({})), ms(600_000.0));
+    assert_eq!(timeout("opencode", Some("claude-sonnet"), json!({})), ms(300_000.0));
+    assert_eq!(timeout("opencode", None, json!({})), ms(300_000.0));
+    assert_eq!(timeout("google-vertex", Some("gemini"), json!({"headerTimeout": 120_000})), ms(120_000.0));
+    assert_eq!(timeout("deepseek", Some("deepseek-flash"), json!({"headerTimeout": false})), Some(HttpTimeout::Disabled(false)));
+}
+
 #[tokio::test]
 async fn treats_empty_api_key_as_omitted() {
     let loader = Arc::new(FakeLoader::default());

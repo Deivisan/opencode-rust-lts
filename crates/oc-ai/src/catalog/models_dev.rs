@@ -396,6 +396,8 @@ struct SourceModel {
     cost: Option<SourceCost>,
     /// Ordered: the first API is the model's default.
     api: Object,
+    /// `recommended_api`: the API models.dev recommends; preferred when eligible (any provider but google-vertex).
+    recommended_api: Option<Value>,
     modes: Option<Object>,
 }
 
@@ -437,6 +439,7 @@ fn d_model(value: &Value) -> Decoded<SourceModel> {
         limit,
         cost: d_cost(o.get("cost"), &field("cost"))?,
         api: d_record(o.get("api"), &field("api"))?.clone(),
+        recommended_api: o.get("recommended_api").cloned(),
         modes,
     })
 }
@@ -556,6 +559,7 @@ pub const BUILDS_OWN_URL: &[&str] = &[
     "@opencode/ai/providers/google-vertex/images",
     "@opencode/ai/providers/google-vertex/messages",
     "aisdk:@jerome-benoit/sap-ai-provider-v2",
+    "aisdk:@jerome-benoit/sap-ai-provider",
     "aisdk:watsonx-ai-provider",
 ];
 
@@ -578,8 +582,9 @@ fn truthy(value: &Option<String>) -> bool {
     value.as_deref().is_some_and(|v| !v.is_empty())
 }
 
-/// `route(providerID, model)`: a chat model uses its first API with a package. Other types (image,
-/// decision…) only run through the opencode entrypoint for their type (`providers/<P>/images`) that this
+/// `route(providerID, model)`: a chat model uses its `recommended_api` when that API is usable (2.4.5; never on
+/// `google-vertex`, whose Gemini models stay on generate-content), else its first API with a package. Other types
+/// (image, decision…) only run through the opencode entrypoint for their type (`providers/<P>/images`) that this
 /// build can load, and are skipped without one. A realtime model keeps its first API with no package, and a
 /// transcription model its `transcriptions` API's protocol entrypoint.
 fn route(provider_id: &str, model: &SourceModel, unknown: &mut IndexSet<String>) -> Option<Route> {
@@ -610,11 +615,19 @@ fn route(provider_id: &str, model: &SourceModel, unknown: &mut IndexSet<String>)
         return Some(bare(api.opencodeai.clone(), api));
     }
     let suffix = format!("/{}s", model.kind);
-    let (protocol, api, opencodeai) = if model.kind == "chat" {
-        apis.into_iter().find(|(_, api, opencodeai)| truthy(opencodeai) || truthy(&api.aisdk))?
-    } else {
-        apis.into_iter().find(|(_, _, opencodeai)| opencodeai.as_deref().is_some_and(|o| o.ends_with(&suffix)))?
+    let eligible = |(_, api, opencodeai): &(String, SourceApi, Option<String>)| {
+        if model.kind == "chat" {
+            truthy(opencodeai) || truthy(&api.aisdk)
+        } else {
+            opencodeai.as_deref().is_some_and(|o| o.ends_with(&suffix))
+        }
     };
+    // 2.4.5 (#67250): the model's `recommended_api` wins when eligible. Vertex needs separate handling for location
+    // and Express Mode, so it keeps the first eligible API.
+    let recommended = model.recommended_api.as_ref().and_then(Value::as_str).filter(|_| provider_id != "google-vertex");
+    let preferred = recommended.and_then(|name| apis.iter().position(|entry| entry.0 == name && eligible(entry)));
+    let index = preferred.or_else(|| apis.iter().position(eligible))?;
+    let (protocol, api, opencodeai) = apis.into_iter().nth(index)?;
     let package = match opencodeai {
         Some(package) => package,
         None => {
@@ -1562,6 +1575,10 @@ impl ModelsDev {
     async fn fetch_and_write(&self) -> Result<Object, ModelsDevError> {
         let response = self.fetch_api(None).await?;
         let catalog = decode_off_worker(response.body.clone()).await?;
+        // 2.4.5 (#67387): an empty catalog is never cached.
+        if catalog.is_empty() {
+            return Ok(catalog);
+        }
         self.write_cache(&response.body, response.etag.as_deref(), None).await;
         Ok(catalog)
     }
@@ -1641,7 +1658,9 @@ impl ModelsDev {
             {
                 return Ok(false);
             }
-            let etag = if force { None } else { stored.as_ref().and_then(|s| s.etag.as_deref()) };
+            // Only revalidate with the ETag when a digest backs the cached body, so a 304 can't preserve an empty
+            // cache (2.4.5).
+            let etag = if force { None } else { stored.as_ref().filter(|s| s.digest.is_some()).and_then(|s| s.etag.as_deref()) };
             let response = match self.fetch_api(etag).await {
                 Ok(response) => Some(response),
                 Err(FetchError { status: Some(304), .. }) => None,
@@ -1659,7 +1678,10 @@ impl ModelsDev {
                 return Ok(false);
             }
             let Some(response) = response else { return Ok(false) };
-            decode_off_worker(response.body.clone()).await?;
+            if decode_off_worker(response.body.clone()).await?.is_empty() {
+                tracing::warn!("Ignored empty models.dev catalog");
+                return Ok(false);
+            }
             self.write_cache(&response.body, response.etag.as_deref(), digest).await;
             self.invalidate();
             let _ = self.events.send(());

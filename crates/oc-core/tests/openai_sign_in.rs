@@ -55,8 +55,23 @@ fn setup() -> Env {
     let bus = oc_core::bus::Bus::new(db.clone());
     let models = Arc::new(Models::new(db.clone(), bus.clone(), "latest", "1.2.3"));
     let plugins = Plugins::new(global, db.clone(), bus, "1.2.3");
+    // Token-sharing sign-ins read the account's model list; this one has none, so models.dev decides.
+    plugins.account_models.set_chatgpt_resource(&unavailable_models());
     models.set_plugins(plugins.clone());
     Env { _home: home, db, models, plugins }
+}
+
+/// provider-chatgpt.test.ts `unavailableModels`: a local resource whose model list answers 404.
+fn unavailable_models() -> String {
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    listener.set_nonblocking(true).unwrap();
+    let url = format!("http://{}", listener.local_addr().unwrap());
+    tokio::spawn(async move {
+        let listener = tokio::net::TcpListener::from_std(listener).unwrap();
+        let app = axum::Router::new().fallback(|| async { axum::http::StatusCode::NOT_FOUND });
+        axum::serve(listener, app).await.ok();
+    });
+    url
 }
 
 fn entries(config: Value) -> Vec<Entry> {

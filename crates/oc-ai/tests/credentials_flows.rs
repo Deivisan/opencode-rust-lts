@@ -226,6 +226,14 @@ fn callback_pages() {
     assert!(error.contains("<title>Authorization failed · OpenCode</title>"));
     assert!(error.contains("OpenCode couldn&#39;t complete authorization.") || error.contains("OpenCode couldn't complete authorization."));
     assert!(error.contains(r#"<pre class="detail" id="oc-detail">bad &lt;code&gt;</pre>"#));
+    // oauth-page.test.ts: "renders a neutral page when sign-in is cancelled" (2.4.5)
+    let cancelled = page::cancelled(&page::CallbackPageOptions::provider("Poe"));
+    assert!(cancelled.contains("Authorization cancelled"));
+    assert!(cancelled.contains("You didn't connect OpenCode to Poe."));
+    assert!(cancelled.contains(r#"data-status="cancelled""#));
+    assert!(!cancelled.contains("Authorization failed"));
+    assert!(!cancelled.contains("<script>"));
+    assert!(page::cancelled(&page::CallbackPageOptions::default()).contains("OpenCode wasn't connected."));
     let bootstrap = page::bootstrap("/auth/token", Some("DigitalOcean"));
     assert!(bootstrap.contains("var PROVIDER=\"DigitalOcean\";\nvar TOKEN_URL=new URL(\"/auth/token\",window.location.origin).href;"));
     assert!(bootstrap.contains("Completing your DigitalOcean authorization."));
@@ -849,7 +857,7 @@ async fn poe_flow() {
 #[tokio::test]
 async fn digitalocean_implicit_flow() {
     let port = free_port();
-    let flow = DigitalOceanImplicit { callback_port: port };
+    let flow = DigitalOceanImplicit { callback_port: port, ..Default::default() };
     let scope = CancellationToken::new();
     let result = flow.authorize(FormAnswer::new(), scope.clone()).await.unwrap();
     let state = param(&result.url, "state");
@@ -1145,7 +1153,7 @@ async fn snowflake_sign_in_accepts_a_pasted_redirect_url() {
 
 #[tokio::test]
 async fn device_and_implicit_sign_ins_take_no_pasted_redirect() {
-    let flow = DigitalOceanImplicit { callback_port: free_port() };
+    let flow = DigitalOceanImplicit { callback_port: free_port(), ..Default::default() };
     let scope = CancellationToken::new();
     let result = flow.authorize(FormAnswer::new(), scope.clone()).await.unwrap();
     assert!(result.submit.is_none());
@@ -1185,4 +1193,132 @@ async fn chatgpt_revokes_the_refresh_token_with_the_issued_client_id() {
         flows::chatgpt::revoke(&ctx(), &url, &missing).await.unwrap_err().message,
         "This ChatGPT connection has no registered client ID."
     );
+}
+
+// ---------------------------------------------------------------------------------------------
+// 2.4.5 (#67406): GitLab, xAI and DigitalOcean sign-ins are revoked on removal.
+// ---------------------------------------------------------------------------------------------
+
+fn signed_in(method_id: &str, access: &str, refresh: &str, metadata: Option<Value>) -> OAuthValue {
+    OAuthValue {
+        method_id: method_id.into(),
+        refresh: refresh.into(),
+        access: access.into(),
+        expires: u64::MAX / 2,
+        metadata: metadata.and_then(|m| m.as_object().cloned()),
+    }
+}
+
+/// provider-gitlab-oauth.test.ts: "revokes the refresh token with the issuing application when the login is removed"
+#[tokio::test]
+async fn gitlab_revokes_the_refresh_token_with_the_issuing_application() {
+    let server = mock(|_, _| Response::new(200, "")).await;
+    let flow = GitLabPkce::new(ctx(), map_env::<[(&str, &str); 0], &str, &str>([]));
+    assert!(flow.can_revoke());
+    let value = signed_in("pkce", "access", "stored-refresh", Some(json!({"instanceUrl": server.base})));
+    flow.revoke(value).await.unwrap();
+    let revoke = server.requests_to("/oauth/revoke");
+    assert_eq!(revoke.len(), 1);
+    assert_eq!(revoke[0].method, "POST");
+    assert!(header(&revoke[0], "content-type").unwrap().contains("application/x-www-form-urlencoded"));
+    assert_eq!(
+        body_pairs(&revoke[0]),
+        [
+            ("token".to_string(), "stored-refresh".to_string()),
+            ("token_type_hint".into(), "refresh_token".into()),
+            ("client_id".into(), flows::gitlab::LEGACY_CLIENT_ID.into()),
+        ]
+    );
+    // A refused revocation fails, and removal logs it and goes on.
+    let refused = mock(|_, _| Response::new(400, "")).await;
+    let value = signed_in("pkce", "access", "r", Some(json!({"instanceUrl": refused.base, "clientID": "app"})));
+    assert_eq!(flow.revoke(value).await.unwrap_err().message, "GitLab revocation failed: HTTP 400");
+    assert_eq!(body_pairs(&refused.requests_to("/oauth/revoke")[0])[2], ("client_id".to_string(), "app".to_string()));
+}
+
+/// provider-xai.test.ts: "revokes the refresh token on sign-out"
+#[tokio::test]
+async fn xai_revokes_the_refresh_token_on_sign_out() {
+    let server = mock(|_, n| Response::new(if n == 0 { 200 } else { 400 }, "")).await;
+    let mut flow = XaiDevice::new(ctx());
+    flow.issuer = format!("{}/oauth2", server.base);
+    assert!(flow.can_revoke());
+    let value = signed_in("device", "access", "refresh-token", None);
+    flow.revoke(value.clone()).await.unwrap();
+    let requests = server.requests_to("/oauth2/revoke");
+    assert_eq!(requests[0].method, "POST");
+    assert_eq!(header(&requests[0], "content-type"), Some("application/x-www-form-urlencoded"));
+    assert_eq!(
+        body_pairs(&requests[0]),
+        [
+            ("token".to_string(), "refresh-token".to_string()),
+            ("token_type_hint".into(), "refresh_token".into()),
+            ("client_id".into(), "b1a00492-073a-47ea-816f-4c329264a828".into()),
+        ]
+    );
+    assert_eq!(flow.revoke(value).await.unwrap_err().message, "xAI revocation failed (400)");
+}
+
+/// provider-digitalocean.test.ts: "revokes the access token when the login is removed"
+#[tokio::test]
+async fn digitalocean_revokes_the_access_token_when_the_login_is_removed() {
+    let server = mock(|_, _| json_response(200, json!({}))).await;
+    let flow = DigitalOceanImplicit { revoke_endpoint: format!("{}/v1/oauth/revoke", server.base), ..Default::default() };
+    assert_eq!(DigitalOceanImplicit::default().revoke_endpoint, "https://cloud.digitalocean.com/v1/oauth/revoke");
+    assert!(flow.can_revoke());
+    flow.revoke(signed_in("browser", "do-token", "", None)).await.unwrap();
+    let revoke = server.requests_to("/v1/oauth/revoke");
+    assert_eq!(revoke[0].method, "POST");
+    assert_eq!(header(&revoke[0], "authorization"), Some("Bearer do-token"));
+    assert_eq!(header(&revoke[0], "content-type"), Some("application/x-www-form-urlencoded"));
+    assert_eq!(body_pairs(&revoke[0]), [("token".to_string(), "do-token".to_string())]);
+}
+
+/// provider-poe.test.ts and provider-gitlab-oauth.test.ts (2.4.5, #67456): a declined sign-in shows the neutral
+/// cancelled page; any other refused redirect (a bad state included) still shows the failure page.
+#[tokio::test]
+async fn a_declined_sign_in_shows_the_cancelled_page() {
+    /// The callback's query, the failure it reports, and the provider the cancelled page names (when it shows).
+    type Case<'a> = (&'a [(&'a str, &'a str)], &'a str, Option<&'a str>);
+    let cases: [Case; 4] = [
+        (&[("state", ""), ("error", "access_denied")], "Invalid OAuth state", None),
+        (&[("error", "server_error")], "server_error", None),
+        (&[("error", "access_denied"), ("error_description", "User declined access")], "User declined access", Some("Authorization cancelled")),
+        (&[("error", "access_denied")], "access_denied", Some("Authorization cancelled")),
+    ];
+    for provider in ["poe", "gitlab"] {
+        for (params, message, page) in cases {
+            let scope = CancellationToken::new();
+            let result = match provider {
+                "poe" => PoeBrowser::new(ctx()).authorize(FormAnswer::new(), scope.clone()).await.unwrap(),
+                _ => {
+                    let mut flow = GitLabPkce::new(ctx(), map_env::<[(&str, &str); 0], &str, &str>([]));
+                    flow.callback_port = free_port();
+                    flow.authorize(FormAnswer::new(), scope.clone()).await.unwrap()
+                }
+            };
+            let redirect = param(&result.url, "redirect_uri");
+            let state = param(&result.url, "state");
+            let mut url = url::Url::parse(&redirect).unwrap();
+            {
+                let mut query = url.query_pairs_mut();
+                if !params.iter().any(|(k, _)| *k == "state") {
+                    query.append_pair("state", &state);
+                }
+                for (k, v) in params {
+                    query.append_pair(k, v);
+                }
+            }
+            let finish = tokio::spawn(result.finish(None));
+            let response = client().get(url).send().await.unwrap();
+            assert_eq!(response.status(), 400, "{provider} {params:?}");
+            let html = response.text().await.unwrap();
+            assert!(html.contains(page.unwrap_or("Authorization failed")), "{provider} {params:?}");
+            if page.is_some() {
+                assert!(!html.contains("Authorization failed"), "{provider} {params:?}");
+            }
+            assert_eq!(finish.await.unwrap().unwrap_err().message, message, "{provider} {params:?}");
+            scope.cancel();
+        }
+    }
 }

@@ -95,3 +95,18 @@ pub(crate) fn parse_int(value: &str) -> Option<i64> {
     }
     digits.parse::<i64>().ok().map(|n| n * sign)
 }
+
+/// 2.4.5 (#67456): a redirect carrying the attempt's state and `error=access_denied` is a sign-in the user declined,
+/// which shows the neutral "Authorization cancelled" page instead of the failure page.
+pub(crate) fn declined(request: &impl crate::credentials::redirect::Params, state: &str) -> bool {
+    request.param("state").as_deref() == Some(state) && request.param("error").as_deref() == Some("access_denied")
+}
+
+/// The callback page for a failed redirect: cancelled when [`declined`], otherwise the failure page.
+pub(crate) fn refused_page(
+    declined: bool,
+    error: &str,
+    options: &crate::credentials::page::CallbackPageOptions<'_>,
+) -> String {
+    if declined { crate::credentials::page::cancelled(options) } else { crate::credentials::page::error(error, options) }
+}

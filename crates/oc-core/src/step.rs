@@ -61,6 +61,8 @@ pub enum Outcome {
     Retry { error: SessionError, decision: Decision, fresh_assistant: bool },
     RecoverFull,
     Compacted,
+    /// The route rejected thinking sent back with an empty signature: retry the step requiring signatures.
+    RequireSignature,
     /// The step finished with `length`.
     OutputLimit { needs_continuation: bool },
 }
@@ -105,6 +107,9 @@ pub struct Input<'a> {
     pub web_socket: Option<Arc<dyn oc_ai::route::websocket::ChannelExecutor>>,
     /// Runner-owned overflow recovery (compaction); returns whether it succeeded.
     pub recover_overflow: Box<dyn FnOnce() -> futures::future::BoxFuture<'a, bool> + Send + 'a>,
+    /// Records that the route rejects empty thinking signatures, so the retry drops unsigned thinking; returns
+    /// whether to retry (2.4.5, #68182).
+    pub recover_signature: Box<dyn FnOnce() -> bool + Send + 'a>,
 }
 
 fn aborted(m: &str) -> SessionError {
@@ -117,6 +122,27 @@ fn is_interrupted_stream(e: &AIError) -> bool {
 
 fn recovery_full(e: &AIError) -> bool {
     matches!(&e.kind, ErrorKind::Transport { recovery: Some(r), .. } if r == "retry-full" || r == "rotate-and-retry-full")
+}
+
+/// `sendsEmptySignature`: thinking the route streamed with an empty signature goes back the same way unless config
+/// requires signatures.
+fn sends_empty_signature(request: &LLMRequest, key: &str) -> bool {
+    request.model.compatibility.as_ref().and_then(|c| c.require_signature).is_none()
+        && request.messages.iter().any(|message| {
+            message.role == oc_ai::Role::Assistant
+                && message.content.iter().any(|part| match part {
+                    oc_ai::ContentPart::Reasoning(r) => {
+                        !r.text.trim().is_empty()
+                            && r.provider_metadata
+                                .as_ref()
+                                .and_then(|pm| pm.get(key))
+                                .and_then(|v| v.get("signature"))
+                                .and_then(serde_json::Value::as_str)
+                                == Some("")
+                    }
+                    _ => false,
+                })
+        })
 }
 
 fn overflow_event(e: &LLMEvent) -> bool {
@@ -407,6 +433,19 @@ pub async fn attempt(input: Input<'_>) -> Result<Outcome, StepError> {
         tracing::warn!(sessionID = %input.session_id, "provider rejected the request as too long; compacting");
         return Ok(Outcome::Compacted);
     }
+    if !publisher.record().output_started
+        && provider_failure.as_ref().is_some_and(|f| f.classification() == Some(oc_ai::error::FailureClassification::InvalidReasoning))
+        && sends_empty_signature(&input.request, &input.provider_metadata_key)
+        && (input.recover_signature)()
+    {
+        tracing::warn!(
+            sessionID = %input.session_id,
+            provider = %input.model.provider_id,
+            model = %input.model.id,
+            "provider rejected thinking with an empty signature; requiring signatures"
+        );
+        return Ok(Outcome::RequireSignature);
+    }
     if let Some(ev) = overflow.take() {
         publisher.publish(&ev).await?;
     }
@@ -523,7 +562,7 @@ pub async fn attempt(input: Input<'_>) -> Result<Outcome, StepError> {
             _ => None,
         };
         // What an endpoint says it charged beats the catalog; a reported zero is authoritative.
-        let usage = record.finish.as_ref().map(|f| (f.cost.unwrap_or_else(|| calculate_cost(&input.cost, &f.tokens)), f.tokens));
+        let usage = record.finish.as_ref().map(|f| (f.cost.unwrap_or_else(|| calculate_cost(&input.cost, &f.billed, f.context_tokens)), f.tokens));
         if record.failure.is_some() {
             publisher.publish_step_failure(usage.map(|u| u.0), usage.map(|u| u.1), end.clone(), files.clone()).await?;
         } else if let (Some(f), Some((cost, tokens))) = (&record.finish, usage) {

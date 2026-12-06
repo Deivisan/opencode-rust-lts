@@ -883,7 +883,7 @@ fn protocol_for(package: &str) -> Option<Protocol> {
         "@opencode/ai/providers/vercel-ai-gateway/messages" => vercel_messages,
         "@opencode/ai/providers/vercel-ai-gateway/responses" => vercel_responses,
         "aisdk:@ai-sdk/gateway" => vercel_gateway,
-        "aisdk:@jerome-benoit/sap-ai-provider-v2" => sap_ai_core,
+        "aisdk:@jerome-benoit/sap-ai-provider-v2" | "aisdk:@jerome-benoit/sap-ai-provider" => sap_ai_core,
         "aisdk:gitlab-ai-provider" => gitlab,
         _ => return None,
     })

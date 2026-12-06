@@ -607,6 +607,7 @@ pub fn catalog_compatibility(input: &Compatibility) -> Compatibility {
         supports_prompt_cache_key: input.supports_prompt_cache_key,
         stream_usage: input.stream_usage,
         cache_format: input.cache_format.clone(),
+        require_signature: input.require_signature,
         supports_thinking_block_binding: input.supports_thinking_block_binding,
         supports_effort_updates: input.supports_effort_updates,
         supports_system_updates: input.supports_system_updates,
@@ -739,11 +740,20 @@ pub fn timeout(value: Option<&Value>) -> Option<HttpTimeout> {
     value.and_then(HttpTimeout::from_value)
 }
 
-/// `Provider.timeouts`: `{timeout?, headerTimeout ?? 300000, chunkTimeout ?? 900000}`.
-pub fn timeouts(settings: &Object) -> HttpOptions {
+/// `Provider.LONG_HEADER_TIMEOUT_MS` (2.4.5, #67243): replaces [`DEFAULT_TIMEOUT_MS`] for model families that can send
+/// no response headers for minutes: Gemini while it thinks before a large tool call, and DeepSeek while a request
+/// waits in its queue.
+pub const LONG_HEADER_TIMEOUT_MS: f64 = 600_000.0;
+const LONG_HEADER_FAMILIES: &[&str] = &["gemini", "deepseek"];
+
+/// `Provider.timeouts(settings, family)`: `{timeout?, headerTimeout ?? 300000, chunkTimeout ?? 900000}`. The model's
+/// catalog `family` (`gemini-pro`, `deepseek-flash`, ...) picks the `headerTimeout` default.
+pub fn timeouts(settings: &Object, family: Option<&str>) -> HttpOptions {
+    let long = family.is_some_and(|f| LONG_HEADER_FAMILIES.iter().any(|prefix| f.starts_with(prefix)));
+    let header_default = if long { LONG_HEADER_TIMEOUT_MS } else { DEFAULT_TIMEOUT_MS };
     HttpOptions {
         timeout: timeout(settings.get("timeout")),
-        header_timeout: Some(timeout(settings.get("headerTimeout")).unwrap_or(HttpTimeout::Millis(DEFAULT_TIMEOUT_MS))),
+        header_timeout: Some(timeout(settings.get("headerTimeout")).unwrap_or(HttpTimeout::Millis(header_default))),
         chunk_timeout: Some(timeout(settings.get("chunkTimeout")).unwrap_or(HttpTimeout::Millis(DEFAULT_CHUNK_TIMEOUT_MS))),
         ..Default::default()
     }

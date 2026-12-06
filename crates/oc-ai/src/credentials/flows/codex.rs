@@ -132,7 +132,7 @@ impl OAuthMethod for CodexBrowser {
             let value = request.param("code").filter(|c| !c.is_empty());
             if let Some(error) = error {
                 once.complete(Err(FlowError::new(error.clone())));
-                return Response::html(400, page::error(&error, &options()));
+                return Response::html(400, super::refused_page(super::declined(&request, &expected), &error, &options()));
             }
             match value {
                 Some(value) if request.param("state").as_deref() == Some(expected.as_str()) => {

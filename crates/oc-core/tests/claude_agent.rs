@@ -668,7 +668,8 @@ fn rejected_windows_give_their_reset_date_and_allowed_ones_do_not_fail() {
     failed["is_error"] = json!(true);
     failed["result"] = json!("Weekly limit reached.");
     let parts = convert.convert(&failed);
-    assert!(parts[0]["error"]["message"].as_str().unwrap().contains("2026-10-24T00:00:00.000Z"));
+    let message = parts[0]["error"]["message"].as_str().unwrap();
+    assert!(message.contains(&local_time_of_day(1792800000.0)), "{message}");
     for status in ["allowed", "allowed_warning", "rejected"] {
         let mut ok = Converter::new(vec![]);
         let mut event = info.clone();
@@ -715,7 +716,10 @@ fn empty_successes_after_api_retries_report_the_terminal_status() {
 use oc_core::claude_agent::{accounts, config_dirs, websearch};
 
 const FIRST: &str = "Remember the marker COPPER-OTTER. Reply only with that marker.";
-const RESETS: &str = "2026-10-24T00:00:00.000Z";
+/// 2.4.5 (#67876): the reset time is shown in local time; upstream's tests look for `toLocaleTimeString()`.
+fn resets() -> String {
+    local_time_of_day(1792800000.0)
+}
 
 fn followup(text: &str) -> Vec<Value> {
     vec![user(FIRST), json!({ "role": "assistant", "content": [{ "type": "text", "text": "COPPER-OTTER" }] }), user(text)]
@@ -887,7 +891,7 @@ async fn when_every_account_refuses_the_chat_shows_one_error_and_keeps_its_accou
     result.unwrap();
     let errors = errors(&refused);
     assert_eq!(errors.len(), 1);
-    assert!(errors[0].contains(RESETS), "{}", errors[0]);
+    assert!(errors[0].contains(&resets()), "{}", errors[0]);
     assert_eq!(storage.get("accounts/session-a").await, Some(json!(dirs[0])));
     assert_eq!(storage.get("last-account").await, Some(json!(dirs[0])));
     // Like switching to a model that still has room: it starts on the chat's own account and works.
@@ -1180,4 +1184,9 @@ fn the_recorded_web_search_gives_claudes_summary_and_links() {
     assert!(found[0].content.as_deref().unwrap().contains("Node.js"));
     assert_eq!(found.len(), 13);
     assert!(found[1..].iter().all(|r| r.content.is_none()));
+}
+
+/// `new Date(seconds * 1000).toLocaleTimeString()` as the interpreter's `Intl` formats it.
+fn local_time_of_day(seconds: f64) -> String {
+    oc_codemode::stdlib::date_format::format(seconds * 1000.0, "toLocaleTimeString", &[], &[]).unwrap()
 }

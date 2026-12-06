@@ -1,5 +1,5 @@
-//! `protocols/minimax-video.ts`: MiniMax runs two video APIs with different bodies, statuses and results: H3 on
-//! `/v2` and Hailuo on `/v1`.
+//! `protocols/minimax-video.ts`: MiniMax video on its `/v2` API. 2.4.5 (#67698) dropped the legacy Hailuo `/v1` API;
+//! every model, Hailuo and the `*-01` series included, goes to `/v2`.
 
 use super::{decode_doc, encode_component, ended, null_or, opt_num, opt_str, pending, state, status_of, PollContext, Reason, State};
 use super::{VideoModel, VideoOutput, VideoProtocol, VideoRequest, VideoResponse, VideoStatus, VideoUsage};
@@ -12,19 +12,13 @@ use once_cell::sync::Lazy;
 use regex::Regex;
 use serde_json::{json, Value};
 use std::sync::Arc;
-use std::time::Duration;
 
-/// The API host without a version: H3 is served under `/v2` and Hailuo under `/v1`.
+/// The API host without a version; video is served under `/v2`.
 pub const DEFAULT_BASE_URL: &str = "https://api.minimax.io";
 pub const PATH: &str = "/v2/video_generation";
 pub const STATUS_PATH: &str = "/v2/query/video_generation";
-pub const HAILUO_PATH: &str = "/v1/video_generation";
-pub const HAILUO_STATUS_PATH: &str = "/v1/query/video_generation";
-pub const FILE_PATH: &str = "/v1/files/retrieve";
-const DOWNLOAD_RETENTION: Duration = Duration::from_secs(3600);
 
 static IDENTITY: Lazy<Identity> = Lazy::new(|| Identity::new("minimax-video", "MiniMax Video", "minimax"));
-static HAILUO: Lazy<Identity> = Lazy::new(|| Identity::new("minimax-hailuo-video", "MiniMax Hailuo Video", "minimax"));
 
 const STATUS: &[(&str, State)] = &[
     ("queued", State::Running),
@@ -34,13 +28,6 @@ const STATUS: &[(&str, State)] = &[
     ("cancelled", State::Ended(Reason::Cancelled)),
 ];
 
-const HAILUO_STATUS: &[(&str, State)] = &[
-    ("Preparing", State::Running),
-    ("Queueing", State::Running),
-    ("Processing", State::Running),
-    ("Success", State::Completed),
-    ("Fail", State::Ended(Reason::Failed)),
-];
 
 // Error codes from https://platform.minimax.io/docs/api-reference/errorcode; unknown codes are provider-side.
 const FAILURE: &[(&str, Failure)] = &[
@@ -78,24 +65,6 @@ fn failed(identity: &Identity, response: &MediaResponse, name: &str, code: Optio
         }
     }
     ended(identity, response, Reason::Failed, message, super::failure(FAILURE, code.as_deref()))
-}
-
-/// v1 answers errors with HTTP 200 and a non-zero `base_resp.status_code`.
-fn base_error(response: &MediaResponse, base: Option<&Value>) -> Option<AIError> {
-    let base = base.filter(|b| b.is_object())?;
-    let code = base.get("status_code")?;
-    if code.as_f64() == Some(0.0) {
-        return None;
-    }
-    Some(failed(&HAILUO, response, &HAILUO.name, code_string(code), opt_str(base, "status_msg")))
-}
-
-fn base_resp_ok(v: &Value) -> bool {
-    match v.get("base_resp") {
-        None | Some(Value::Null) => true,
-        Some(Value::Object(b)) => b.get("status_code").is_some_and(Value::is_number) && b.get("status_msg").is_none_or(|m| m.is_null() || m.is_string()),
-        _ => false,
-    }
 }
 
 /// H3 takes URLs, data URIs and `mm_file://{file_id}` references to MiniMax files.
@@ -261,148 +230,17 @@ impl VideoProtocol for MiniMaxVideo {
     }
 }
 
-/// v1 documents URLs and data URLs only, so MiniMax file references aren't sent.
-fn hailuo_url(asset: &MediaAsset) -> Result<String, AIError> {
-    Ok(media_reference(asset, None, &HAILUO.name)?.value().to_string())
-}
-
-fn decode_hailuo_task(response: &MediaResponse) -> Result<Value, AIError> {
-    decode_doc(&HAILUO, response, |v| {
-        null_or(v, "status", Value::is_string)
-            && null_or(v, "file_id", Value::is_string)
-            && null_or(v, "video_width", Value::is_number)
-            && null_or(v, "video_height", Value::is_number)
-            && base_resp_ok(v)
-    })
-}
-
-pub struct MiniMaxHailuoVideo;
-
-#[async_trait]
-impl VideoProtocol for MiniMaxHailuoVideo {
-    fn identity(&self) -> &Identity {
-        &HAILUO
-    }
-
-    fn body(&self, request: &VideoRequest) -> Result<MediaBody, AIError> {
-        if request.references.iter().any(|a| matches!(a.kind(), MediaKind::Video | MediaKind::Audio)) {
-            return Err(HAILUO.unsupported("video.references", format!("{} takes only image (subject) references", HAILUO.name)));
-        }
-        // Hailuo output is always silent and its shape follows the model or the first frame, with no field for either.
-        if request.aspect.as_deref().is_some_and(|a| a != "auto") {
-            return Err(HAILUO.unsupported("video.aspect", format!("{} has no aspect ratio input", HAILUO.name)));
-        }
-        let subjects = request.references.iter().map(|a| hailuo_url(a).map(|url| json!({ "type": "character", "image": [url] }))).collect::<Result<Vec<_>, _>>()?;
-        let mut base = Object::new();
-        base.insert("model".into(), json!(request.model.id));
-        base.insert("prompt".into(), json!(request.prompt));
-        if let Some(start) = &request.start {
-            base.insert("first_frame_image".into(), json!(hailuo_url(start)?));
-        }
-        if let Some(end) = &request.end {
-            base.insert("last_frame_image".into(), json!(hailuo_url(end)?));
-        }
-        if !subjects.is_empty() {
-            base.insert("subject_reference".into(), Value::Array(subjects));
-        }
-        if let Some(d) = request.duration {
-            base.insert("duration".into(), num(d));
-        }
-        if let Some(r) = resolution(request) {
-            base.insert("resolution".into(), json!(r));
-        }
-        Ok(MediaBody::json(
-            merge_records(&[Some(&base), request.provider_options.as_ref(), request.http.as_ref().and_then(|h| h.body.as_ref())]).unwrap_or_default(),
-        ))
-    }
-
-    fn decode_start(&self, response: &MediaResponse) -> Result<String, AIError> {
-        let value = decode_doc(&HAILUO, response, |v| null_or(v, "task_id", Value::is_string) && base_resp_ok(v))?;
-        if let Some(error) = base_error(response, value.get("base_resp")) {
-            return Err(error);
-        }
-        let task_id = opt_str(&value, "task_id").unwrap_or_default();
-        if task_id.is_empty() {
-            return Err(HAILUO.invalid(response, format!("{} returned no task_id", HAILUO.name)));
-        }
-        Ok(task_id)
-    }
-
-    fn status_path(&self, token: &str) -> String {
-        format!("{HAILUO_STATUS_PATH}?task_id={}", encode_component(token))
-    }
-
-    fn decode_status(&self, response: &MediaResponse, _token: &str) -> Result<VideoStatus, AIError> {
-        let task = decode_hailuo_task(response)?;
-        let status = status_of(HAILUO_STATUS, task.get("status").and_then(Value::as_str).unwrap_or(""));
-        // A failed task also carries its reason in `base_resp`; any other non-zero code is a failed read.
-        if status.reason != Some(Reason::Failed)
-            && let Some(error) = base_error(response, task.get("base_resp"))
-        {
-            return Err(error);
-        }
-        Ok(status)
-    }
-
-    async fn decode_result(&self, response: &MediaResponse, context: &PollContext<'_>) -> Result<VideoResponse, AIError> {
-        let task = decode_hailuo_task(response)?;
-        let token = context.token;
-        let status = state(HAILUO_STATUS, task.get("status").and_then(Value::as_str).unwrap_or(""));
-        let error = base_error(response, task.get("base_resp"));
-        if status == State::Ended(Reason::Failed) {
-            return Err(error.unwrap_or_else(|| failed(&HAILUO, response, &HAILUO.name, None, None)));
-        }
-        if let Some(error) = error {
-            return Err(error);
-        }
-        if status != State::Completed {
-            return Err(pending(&HAILUO, response, token));
-        }
-        let file_id = opt_str(&task, "file_id").unwrap_or_default();
-        if file_id.is_empty() {
-            return Err(HAILUO.invalid(response, format!("{} completed without a file_id", HAILUO.name)));
-        }
-        // The task names a file; its download URL takes a second lookup and is valid for one hour.
-        let file_response = context.get(&format!("{FILE_PATH}?file_id={}", encode_component(&file_id))).await?;
-        let file = decode_doc(&HAILUO, &file_response, |v| null_or(v, "file", |f| f.is_object() && null_or(f, "download_url", Value::is_string)) && base_resp_ok(v))?;
-        if let Some(error) = base_error(&file_response, file.get("base_resp")) {
-            return Err(error);
-        }
-        let Some(url) = file.get("file").and_then(|f| opt_str(f, "download_url")) else {
-            return Err(HAILUO.invalid(&file_response, format!("{} returned no download_url for {file_id}", HAILUO.name)));
-        };
-        let width = opt_num(&task, "video_width");
-        let height = opt_num(&task, "video_height");
-        let info = (width.is_some() || height.is_some()).then(|| MediaInfo { width, height, ..Default::default() });
-        let mut provider_metadata = Object::new();
-        provider_metadata.insert("minimax".into(), json!({ "taskId": token, "fileId": file_id }));
-        Ok(VideoResponse {
-            videos: vec![VideoOutput::url(&url, "video/mp4", info).expiring(DOWNLOAD_RETENTION)],
-            usage: None,
-            provider_metadata: Some(provider_metadata),
-        })
-    }
-}
-
 /// H3 and later models on the v2 API.
 pub fn h3_model(id: &str, deployment: &Deployment, provider_options: Option<Object>) -> VideoModel {
     VideoModel::from_route(Arc::new(MiniMaxVideo), DEFAULT_BASE_URL, MediaPath::Static(PATH.into()), id, deployment, provider_options)
 }
 
-/// Hailuo and the `*-01` models on the v1 API.
-pub fn hailuo_model(id: &str, deployment: &Deployment, provider_options: Option<Object>) -> VideoModel {
-    VideoModel::from_route(Arc::new(MiniMaxHailuoVideo), DEFAULT_BASE_URL, MediaPath::Static(HAILUO_PATH.into()), id, deployment, provider_options)
-}
-
-// v1 is MiniMax's legacy API with a fixed model list; every newer model ships on v2.
-static HAILUO_MODEL: Lazy<Regex> = Lazy::new(|| Regex::new(r"(?i)^(minimax-hailuo-|[tis]2v-01|video-01)").unwrap());
-
-/// Picks the API by model family: Hailuo and `*-01` models use v1, everything else v2.
+/// Every model uses the v2 API.
 pub fn model(id: &str, deployment: &Deployment, provider_options: Option<Object>) -> VideoModel {
-    if HAILUO_MODEL.is_match(id) { hailuo_model(id, deployment, provider_options) } else { h3_model(id, deployment, provider_options) }
+    h3_model(id, deployment, provider_options)
 }
 
-/// H3 is under `/v2` and Hailuo under `/v1`, so video drops the version a shared `baseURL` carries for the other APIs.
+/// Video paths carry their own `/v2`, so video drops the version a shared `baseURL` carries for the other APIs.
 pub fn video_base_url(base: &str) -> String {
     static VERSION: Lazy<Regex> = Lazy::new(|| Regex::new(r"(/v1)?/*$").unwrap());
     VERSION.replace(base, "").into_owned()

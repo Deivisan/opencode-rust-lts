@@ -75,9 +75,9 @@ pub trait Protocol: Send + Sync {
     }
 }
 
-/// `"<provider>/<route>"` label used in stream diagnostics.
+/// `"<provider>/<api>"` label used in stream diagnostics (`label(model)`, 2.4.5 names the API, not the route).
 pub fn route_label(request: &LLMRequest) -> String {
-    format!("{}/{}", request.model.provider, request.model.route.id)
+    format!("{}/{}", request.model.provider, request.model.route.api_name())
 }
 
 /// Decode a JSON text frame; failure → `Invalid <label> stream event`.

@@ -17,6 +17,9 @@ use oc_storage::Database;
 
 use crate::bus::Bus;
 
+/// The OpenRouter provider plugin, whose model transform narrows `openrouter` to the account's models (2.4.5).
+const OPENROUTER_PLUGIN_ID: &str = "opencode.provider.openrouter";
+
 // ---------- credential table ----------
 
 /// A credential event observer that runs before the store's operation continues (see [`DbCredentials::observe`]).
@@ -802,6 +805,21 @@ impl Models {
         for id in catalog::transforms::LOGIN_INTEGRATIONS {
             logins.set(id, integrations.stored(id).await.as_ref());
         }
+        // opencode.provider.chatgpt's account list and opencode.provider.openrouter's user models (2.4.5): each
+        // starts loading with the location's first build; a changed list reloads the catalog.
+        let openrouter_on = builtin(OPENROUTER_PLUGIN_ID);
+        let (account, openrouter_models) = match (&host, key) {
+            (Some(plugins), Some(key)) => (
+                chatgpt_on.then(|| plugins.account_models.chatgpt(key, integrations)).flatten(),
+                openrouter_on
+                    .then(|| {
+                        let settings = catalog::config::fold_settings(&sections, "openrouter", None).unwrap_or_default();
+                        plugins.account_models.openrouter(key, integrations, settings)
+                    })
+                    .flatten(),
+            ),
+            _ => (None, None),
+        };
         let copilot_login = catalog::copilot::GithubCopilot::login_base_url(integrations.stored(catalog::copilot::PROVIDER_ID).await.as_ref());
         {
             use std::hash::Hash;
@@ -811,6 +829,8 @@ impl Models {
             connected.hash(&mut fingerprint);
             logins.hash(&mut fingerprint);
             copilot_login.hash(&mut fingerprint);
+            account.as_deref().hash(&mut fingerprint);
+            openrouter_models.as_deref().hash(&mut fingerprint);
             plugin_state.hash(&mut fingerprint);
             serde_json::to_string(&claude.as_ref().map(|c| &c.catalog)).unwrap_or_default().hash(&mut fingerprint);
             (&sign_in, chatgpt_on, openai_on, caps_on).hash(&mut fingerprint);
@@ -865,6 +885,7 @@ impl Models {
                     sign_in: sign_in.clone(),
                     sections: sections.clone(),
                     plan: catalog::models_dev::Snapshot::subscription(&snapshots, catalog::openai::CHATGPT_LIST),
+                    account: account.clone(),
                 }));
             }
             // opencode.provider.github.copilot (github-copilot.ts:216-244) with the location's loaded state.
@@ -889,6 +910,10 @@ impl Models {
             }
             if caps_on {
                 plugins.push(Box::new(catalog::openai::OpenAiContextCaps { sign_in: sign_in.clone() }));
+            }
+            // opencode.provider.openrouter's model transform.
+            if openrouter_on {
+                plugins.push(Box::new(catalog::plugins::OpenRouterUserModels { allowed: openrouter_models.clone() }));
             }
             // opencode.provider.vllm.
             plugins.push(Box::new(catalog::local::LocalProviders { providers: late }));

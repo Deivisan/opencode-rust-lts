@@ -503,9 +503,14 @@ fn lower_tool_result_content(part: &ToolResultPart, request: &LLMRequest) -> Res
     }
 }
 
-fn require_thinking_signature(request: &LLMRequest) -> bool {
+fn require_thinking_signature(request: &LLMRequest, signature: Option<&str>) -> bool {
     if let Some(v) = request.model.compatibility.as_ref().and_then(|c| c.require_signature) {
         return v;
+    }
+    // 2.4.5 (#68182): this route streamed the block with an empty signature, so it takes one back. Anthropic only
+    // leaves the signature empty on a block cut off mid-stream, which callers must not replay.
+    if signature == Some("") {
+        return false;
     }
     let provider = request.model.provider.to_lowercase();
     let model = request.model.id.to_lowercase();
@@ -670,12 +675,13 @@ fn lower_messages(request: &LLMRequest, bp: &mut Breakpoints) -> Result<Vec<Valu
                                     continue;
                                 }
                             }
+                            let empty = signature.as_deref().filter(|s| s.is_empty()).map(|_| "");
                             match signature.filter(|s| !s.trim().is_empty()) {
                                 // Unsigned reasoning (model switches, interrupted
                                 // responses) is replayed as unsigned thinking where the
                                 // endpoint accepts it, and dropped otherwise.
                                 None => {
-                                    if !r.text.trim().is_empty() && !require_thinking_signature(request) {
+                                    if !r.text.trim().is_empty() && !require_thinking_signature(request, empty) {
                                         content.push(json!({"type": "thinking", "thinking": r.text, "signature": ""}));
                                     }
                                 }
@@ -1254,7 +1260,8 @@ fn map_usage(usage: Option<&Value>, key: &str, frame: Option<&Value>) -> Option<
     let reasoning = shared::sum_tokens(
         &iterations.iter().map(|i| i.get("output_tokens_details").and_then(|d| u(d, "thinking_tokens"))).collect::<Vec<_>>(),
     );
-    let context = last.filter(|l| l.get("type").and_then(Value::as_str) == Some("message")).and_then(|l| {
+    // 2.4.5 (#67758): a final `fallback_message` iteration measures the context too.
+    let context = last.filter(|l| matches!(l.get("type").and_then(Value::as_str), Some("message" | "fallback_message"))).and_then(|l| {
         shared::sum_tokens(&[u(l, "input_tokens"), u(l, "cache_read_input_tokens"), u(l, "cache_creation_input_tokens")])
     });
     let mut pm = Object::new();
@@ -1364,7 +1371,9 @@ pub struct Parser {
     label: String,
     compactions: BTreeMap<i64, Option<String>>,
     tools: ToolStream,
-    signatures: BTreeMap<i64, String>,
+    /// Per block: the signature and whether a `signature_delta` arrived (the first replaces the
+    /// `content_block_start` signature, later ones append; 2.4.5 #68182).
+    signatures: BTreeMap<i64, (String, bool)>,
     usage: Option<Usage>,
     pending_finish: Option<(FinishReasonDetails, Option<ProviderMetadata>)>,
     lifecycle: Lifecycle,
@@ -1386,7 +1395,7 @@ impl Parser {
     }
 
     fn invalid_event(&self, event: &Value) -> AIError {
-        AIError::invalid_output(ADAPTER, "Invalid anthropic/anthropic-messages stream event").with_body(encode(event))
+        AIError::invalid_output(ADAPTER, "Invalid anthropic/messages stream event").with_body(encode(event))
     }
 
     fn handle(&mut self, event: &Value) -> Result<Vec<LLMEvent>, AIError> {
@@ -1483,7 +1492,7 @@ impl Parser {
                                 self.lifecycle.reasoning_delta(&mut events, &id, thinking, metadata);
                             }
                             if let (Some(i), Some(sig)) = (index, s("signature")) {
-                                self.signatures.insert(i, sig.into());
+                                self.signatures.insert(i, (sig.into(), false));
                             }
                         }
                     }
@@ -1555,10 +1564,15 @@ impl Parser {
                         }
                     }
                     "signature_delta" => {
-                        if let Some(sig) = s("signature").filter(|t| !t.is_empty()) {
+                        // An empty delta counts too: the endpoint streamed that signature.
+                        if let Some(sig) = s("signature") {
                             let i = index.unwrap_or(0);
                             if self.lifecycle.is_reasoning_open(&format!("reasoning-{i}")) {
-                                self.signatures.insert(i, sig.into());
+                                let signature = match self.signatures.get(&i) {
+                                    Some((prev, true)) => format!("{prev}{sig}"),
+                                    _ => sig.to_string(),
+                                };
+                                self.signatures.insert(i, (signature, true));
                             }
                         }
                     }
@@ -1591,7 +1605,7 @@ impl Parser {
                 }
                 let mut out = vec![];
                 self.tools.finish(index, &mut out)?;
-                let signature = self.signatures.remove(&index);
+                let signature = self.signatures.remove(&index).map(|(sig, _)| sig);
                 if !out.is_empty() {
                     self.lifecycle.step_start(&mut events);
                 } else {
@@ -1647,7 +1661,7 @@ impl Parser {
                 }
                 events.extend(out);
                 let signatures = std::mem::take(&mut self.signatures);
-                for (index, sig) in signatures {
+                for (index, (sig, _)) in signatures {
                     self.lifecycle.reasoning_end(&mut events, &format!("reasoning-{index}"), Some(pm(&self.key, json!({"signature": sig}))), None);
                 }
                 let (reason, metadata) = self

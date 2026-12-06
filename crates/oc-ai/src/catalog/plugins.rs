@@ -65,8 +65,24 @@ pub fn attribution_headers(provider: &ProviderInfo, configured: &HashSet<String>
     result
 }
 
-/// OpenRouter-specific OpenAI chat aliases disabled on OpenRouter providers.
-pub const OPENROUTER_DISABLED_MODELS: &[&str] = &["gpt-5-chat-latest", "openai/gpt-5-chat"];
+/// `OpenRouterPlugin`'s model transform (2.4.5, #67375): with the account's model list loaded, the `openrouter`
+/// models it leaves out are removed. Narrowing models rather than the provider keeps every catalog model available as
+/// the base of a model configured explicitly, which the configured-provider plugin reapplies afterwards.
+pub struct OpenRouterUserModels {
+    pub allowed: Option<std::sync::Arc<std::collections::BTreeMap<String, Vec<String>>>>,
+}
+
+impl CatalogPlugin for OpenRouterUserModels {
+    fn models(&mut self, editor: &mut ModelEditor<'_>) {
+        let Some(allowed) = &self.allowed else { return };
+        for (pid, mid) in editor.list(Some("openrouter")) {
+            let listed = editor.get(&pid, &mid).is_some_and(|m| allowed.contains_key(if m.model_id.is_empty() { &m.id } else { &m.model_id }));
+            if !listed {
+                editor.remove(&pid, &mid);
+            }
+        }
+    }
+}
 
 /// Catalog providers whose chat-completions endpoint accepts `prompt_cache_key`.
 pub const PROMPT_CACHE_KEY_PROVIDERS: &[&str] = &[
@@ -153,19 +169,6 @@ impl CatalogPlugin for DataPlugins {
     }
 
     fn models(&mut self, editor: &mut ModelEditor<'_>) {
-        let openrouter: Vec<String> = editor
-            .providers()
-            .filter(|r| r.provider.package == "@opencode/ai/providers/openrouter")
-            .map(|r| r.provider.id.clone())
-            .collect();
-        for pid in openrouter {
-            for mid in OPENROUTER_DISABLED_MODELS {
-                if editor.get(&pid, mid).is_none() {
-                    continue;
-                }
-                editor.update(&pid, mid, |model| model.enabled = false);
-            }
-        }
         // databricks.ts: Databricks caches Claude only through explicit `cache_control` breakpoints.
         for (pid, mid) in editor.list(Some("databricks")) {
             let claude = editor.get(&pid, &mid).is_some_and(|m| m.model_id.contains("claude"));

@@ -132,10 +132,6 @@ fn url_source(value: &str, media_type: &str) -> MediaSource {
     MediaSource::Url { url: value.into(), media_type: Some(media_type.into()), expires_at: None }
 }
 
-fn now_ms() -> f64 {
-    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_millis() as f64
-}
-
 // =============================================================================================================
 // video.test.ts (xAI and the queued route)
 // =============================================================================================================
@@ -495,9 +491,6 @@ mod minimax {
     fn h3(base: &str) -> VideoModel {
         model(base, "MiniMax-H3-Lite")
     }
-    fn hailuo(base: &str) -> VideoModel {
-        model(base, "MiniMax-Hailuo-02")
-    }
 
     fn task(fields: Value) -> Value {
         let mut task = obj(json!({ "id": "task_1", "model": "MiniMax-H3-Lite" }));
@@ -516,11 +509,6 @@ mod minimax {
         }))
     }
 
-    fn hailuo_task(fields: Value) -> Value {
-        let mut task = obj(json!({ "task_id": "task_1", "base_resp": { "status_code": 0, "status_msg": "success" } }));
-        task.extend(obj(fields));
-        Value::Object(task)
-    }
 
     async fn submitted() -> Mock {
         mock(|_, _| Resp::json(200, json!({ "task_id": "task_1", "base_resp": { "status_code": 0, "status_msg": "success" } }))).await
@@ -616,16 +604,16 @@ mod minimax {
         assert_eq!(requests.into_iter().map(|(_, body)| body).collect::<Vec<_>>(), [expected.clone(), expected]);
     }
 
-    // minimax-video.test.ts: "sends nothing for sound, which neither API has a field for"
+    // minimax-video.test.ts: "sends nothing for sound, which MiniMax has no field for"
     #[tokio::test]
-    async fn sends_nothing_for_sound_which_neither_api_has_a_field_for() {
+    async fn sends_nothing_for_sound_which_minimax_has_no_field_for() {
         let server = submitted().await;
         let with = |m: VideoModel, sound: bool| {
             let mut r = request(&m, "");
             r.sound = Some(sound);
             r
         };
-        let requests = sent(&server, vec![with(h3(&server.base), false), with(h3(&server.base), true), with(hailuo(&server.base), true)]).await;
+        let requests = sent(&server, vec![with(h3(&server.base), false), with(h3(&server.base), true)]).await;
         for (_, body) in requests {
             assert!(body.get("generate_audio").is_none() && body.get("sound").is_none(), "{body}");
         }
@@ -649,102 +637,23 @@ mod minimax {
         assert_eq!(start(r).await.unwrap_err().tag(), "InvalidRequest");
     }
 
-    // minimax-video.test.ts: "routes Hailuo and 01-series models to the v1 API and H3 to v2"
-    #[tokio::test]
-    async fn routes_hailuo_and_01_series_models_to_the_v1_api_and_h3_to_v2() {
-        let server = submitted().await;
-        let ids = ["MiniMax-Hailuo-2.3", "MiniMax-Hailuo-2.3-Fast", "I2V-01-live", "S2V-01", "MiniMax-H3", "MiniMax-H4"];
-        let requests = sent(&server, ids.iter().map(|id| request(&model(&server.base, id), "")).collect()).await;
-        assert_eq!(
-            requests.into_iter().map(|(line, _)| line).collect::<Vec<_>>(),
-            [
-                "POST /v1/video_generation",
-                "POST /v1/video_generation",
-                "POST /v1/video_generation",
-                "POST /v1/video_generation",
-                "POST /v2/video_generation",
-                "POST /v2/video_generation",
-            ]
-        );
-    }
-
     // minimax-video.test.ts: "drops the version from a baseURL shared with the other MiniMax APIs"
     #[tokio::test]
     async fn drops_the_version_from_a_base_url_shared_with_the_other_minimax_apis() {
         let server = submitted().await;
         let bases = [format!("{}/v1", server.base), format!("{}/v1/", server.base), format!("{}/", server.base)];
-        let requests = bases.iter().flat_map(|base| [request(&model(base, "MiniMax-H3"), ""), request(&model(base, "MiniMax-Hailuo-2.3"), "")]).collect();
+        let requests = bases.iter().map(|base| request(&model(base, "MiniMax-H3"), "")).collect();
         let lines: Vec<String> = sent(&server, requests).await.into_iter().map(|(line, _)| line).collect();
-        assert_eq!(lines, ["POST /v2/video_generation", "POST /v1/video_generation"].repeat(3));
+        assert_eq!(lines, ["POST /v2/video_generation"].repeat(3));
     }
 
-    // minimax-video.test.ts: "maps the shared fields onto v1's flat body"
+    // 2.4.5 (#67698): the legacy Hailuo v1 API is gone, so Hailuo and the 01 series go to v2 like every other model.
     #[tokio::test]
-    async fn maps_the_shared_fields_onto_v1s_flat_body() {
+    async fn sends_hailuo_and_01_series_models_to_the_v2_api() {
         let server = submitted().await;
-        let mut r = request(&hailuo(&server.base), "");
-        r.start = Some(video::image(data("data:image/png;base64,AQID")).unwrap());
-        r.end = Some(url("https://example.test/last.png"));
-        r.references = vec![url("https://example.test/face.png")];
-        r.duration = Some(10.0);
-        r.aspect = Some("auto".into());
-        r.resolution = Some("768p".into());
-        r.sound = Some(false);
-        r.provider_options = Some(obj(json!({ "prompt_optimizer": false, "fast_pretreatment": true })));
-        let requests = sent(&server, vec![r]).await;
-        assert_eq!(
-            requests[0].1,
-            json!({
-                "model": "MiniMax-Hailuo-02",
-                "prompt": "test",
-                "first_frame_image": "data:image/png;base64,AQID",
-                "last_frame_image": "https://example.test/last.png",
-                "subject_reference": [{ "type": "character", "image": ["https://example.test/face.png"] }],
-                "duration": 10,
-                "resolution": "768P",
-                "prompt_optimizer": false,
-                "fast_pretreatment": true,
-            })
-        );
-    }
-
-    // minimax-video.test.ts: "rejects ${rejected.name}, which v1 has no field for, before sending"
-    // (a reference video, reference audio, an aspect ratio, a MiniMax file reference)
-    #[tokio::test]
-    async fn rejects_what_v1_has_no_field_for_before_sending() {
-        let server = untouched().await;
-        let m = hailuo(&server.base);
-        let mut video_ref = request(&m, "x");
-        video_ref.references = vec![typed("https://example.test/m.mp4", "video/mp4")];
-        let mut audio_ref = request(&m, "x");
-        audio_ref.references = vec![typed("https://example.test/v.mp3", "audio/mpeg")];
-        let mut aspect = request(&m, "x");
-        aspect.aspect = Some("16:9".into());
-        let mut file = request(&m, "x");
-        file.start = Some(MediaAsset::reference("minimax", "file_1", None));
-        for (name, r, tag) in [
-            ("a reference video", video_ref, "UnsupportedOperation"),
-            ("reference audio", audio_ref, "UnsupportedOperation"),
-            ("an aspect ratio", aspect, "UnsupportedOperation"),
-            ("a MiniMax file reference", file, "InvalidRequest"),
-        ] {
-            assert_eq!(start(r).await.unwrap_err().tag(), tag, "{name}");
-        }
-        assert!(server.requests().is_empty());
-    }
-
-    // minimax-video.test.ts: "fails a submit that v1 answers with a non-zero base_resp"
-    #[tokio::test]
-    async fn fails_a_submit_that_v1_answers_with_a_non_zero_base_resp() {
-        let body = json!({
-            "task_id": "",
-            "base_resp": { "status_code": 2013, "status_msg": "invalid params, model does not support Text-to-Video mode" },
-        });
-        let server = reply(body.clone()).await;
-        let error = start(request(&hailuo(&server.base), "x")).await.unwrap_err();
-        assert_eq!(error.tag(), "InvalidRequest");
-        assert_eq!(error.message, "MiniMax Hailuo Video generation failed (2013): invalid params, model does not support Text-to-Video mode");
-        assert_eq!(error.body, Some(body.to_string()));
+        let ids = ["MiniMax-Hailuo-2.3", "MiniMax-Hailuo-02", "I2V-01-live", "S2V-01", "video-01", "MiniMax-H3"];
+        let requests = sent(&server, ids.iter().map(|id| request(&model(&server.base, id), "")).collect()).await;
+        assert_eq!(requests.into_iter().map(|(line, _)| line).collect::<Vec<_>>(), ["POST /v2/video_generation"].repeat(6));
     }
 
     // minimax-video.test.ts: "reads statuses from a JSON round-tripped token and keeps unknown ones running"
@@ -831,97 +740,6 @@ mod minimax {
         let server = reply(json!({ "task_id": "task_1", "action": "cancelled" })).await;
         video::cancel(&client(), &h3(&server.base), "task_1").await.unwrap();
         assert_eq!(lines(&server), ["DELETE /v2/video_generation/task_1"]);
-    }
-
-    // minimax-video.test.ts: "maps v1 statuses and keeps unknown ones running"
-    #[tokio::test]
-    async fn maps_v1_statuses_and_keeps_unknown_ones_running() {
-        let mut statuses = vec![];
-        let mut paths = vec![];
-        for s in ["Preparing", "Queueing", "Processing", "Success", "Fail", "Warming"] {
-            let server = reply(hailuo_task(json!({ "status": s }))).await;
-            statuses.push(status(&hailuo(&server.base), "task_1").await.unwrap());
-            paths.extend(lines(&server));
-        }
-        assert_eq!(statuses, [running(), running(), running(), completed(), errored(Reason::Failed), running()]);
-        assert_eq!(paths[0], "GET /v1/query/video_generation?task_id=task_1");
-    }
-
-    // minimax-video.test.ts: "fails a status read that v1 answers with a non-zero base_resp"
-    #[tokio::test]
-    async fn fails_a_status_read_that_v1_answers_with_a_non_zero_base_resp() {
-        let server = reply(hailuo_task(json!({
-            "status": "",
-            "file_id": "",
-            "base_resp": { "status_code": 2013, "status_msg": "invalid params, This task_id does not exist" },
-        })))
-        .await;
-        let error = status(&hailuo(&server.base), "task_1").await.unwrap_err();
-        assert_eq!(error.tag(), "InvalidRequest");
-        assert!(error.message.contains("This task_id does not exist"), "{}", error.message);
-    }
-
-    // minimax-video.test.ts: "looks up the file's download URL, which expires after one hour"
-    #[tokio::test]
-    async fn looks_up_the_files_download_url_which_expires_after_one_hour() {
-        let server = mock(|r, _| {
-            if r.path.contains("/query/") {
-                return Resp::json(200, hailuo_task(json!({ "status": "Success", "file_id": "file_9", "video_width": 752, "video_height": 1360 })));
-            }
-            Resp::json(
-                200,
-                json!({
-                    "file": { "file_id": 9, "bytes": 1024, "download_url": "https://cdn.minimax.test/out.mp4?sig=1" },
-                    "base_resp": { "status_code": 0, "status_msg": "success" },
-                }),
-            )
-        })
-        .await;
-        let before = now_ms();
-        let response = result(&hailuo(&server.base), "task_1").await.unwrap();
-        let after = now_ms();
-        assert_eq!(lines(&server), ["GET /v1/query/video_generation?task_id=task_1", "GET /v1/files/retrieve?file_id=file_9"]);
-        assert_eq!(server.requests()[1].header("authorization"), Some("Bearer test"));
-        let video = &response.videos[0];
-        assert_eq!(video.asset.source, url_source("https://cdn.minimax.test/out.mp4?sig=1", "video/mp4"));
-        // Upstream pins the clock at 0 and expects 60 * 60 * 1000.
-        let expires = video.expires_at.unwrap();
-        assert!(expires >= before + 3_600_000.0 && expires <= after + 3_600_000.0, "{expires}");
-        assert_eq!(video.asset.info, Some(MediaInfo { width: Some(752.0), height: Some(1360.0), ..Default::default() }));
-        assert_eq!(response.provider_metadata, Some(obj(json!({ "minimax": { "taskId": "task_1", "fileId": "file_9" } }))));
-    }
-
-    // minimax-video.test.ts: "fails the result with \"${terminal.message}\"" (Hailuo)
-    #[tokio::test]
-    async fn fails_the_hailuo_result_with_the_provider_body() {
-        let cases = [
-            (
-                hailuo_task(json!({ "status": "Fail", "base_resp": { "status_code": 1027, "status_msg": "output sensitive" } })),
-                "ContentPolicy",
-                "MiniMax Hailuo Video generation failed (1027): output sensitive",
-            ),
-            (hailuo_task(json!({ "status": "Fail" })), "ProviderInternal", "MiniMax Hailuo Video generation failed"),
-            (
-                hailuo_task(json!({ "status": "Processing" })),
-                "InvalidRequest",
-                "MiniMax Hailuo Video generation task_1 has not finished; await it before reading the result",
-            ),
-            (hailuo_task(json!({ "status": "Success", "file_id": "" })), "InvalidProviderOutput", "MiniMax Hailuo Video completed without a file_id"),
-        ];
-        for (body, tag, message) in cases {
-            let error = result_error(hailuo, "task_1", &body).await;
-            assert_eq!((error.tag(), error.message.as_str()), (tag, message));
-        }
-    }
-
-    // minimax-video.test.ts: "fails cancel as unsupported without sending a request, since v1 has no cancel endpoint"
-    #[tokio::test]
-    async fn fails_cancel_as_unsupported_without_sending_a_request_since_v1_has_no_cancel_endpoint() {
-        let server = untouched().await;
-        let error = video::cancel(&client(), &hailuo(&server.base), "task_1").await.unwrap_err();
-        assert_eq!(error.tag(), "UnsupportedOperation");
-        assert!(error.message.contains("cancel"), "{}", error.message);
-        assert!(server.requests().is_empty());
     }
 }
 

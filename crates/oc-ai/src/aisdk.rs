@@ -99,7 +99,7 @@ pub fn provider_option_key(package: &str, provider_id: &str) -> String {
         "@ai-sdk/amazon-bedrock" => "bedrock".into(),
         "@ai-sdk/amazon-bedrock/mantle" => "openai".into(),
         "@ai-sdk/azure" => "azure".into(),
-        "@jerome-benoit/sap-ai-provider-v2" => "sap-ai".into(),
+        "@jerome-benoit/sap-ai-provider-v2" | "@jerome-benoit/sap-ai-provider" => "sap-ai".into(),
         "@ai-sdk/openai-compatible" => provider_id.split('.').next().unwrap_or_default().to_string(),
         "@openrouter/ai-sdk-provider" => "openrouter".into(),
         "ai-gateway-provider" => "openaiCompatible".into(),
@@ -930,6 +930,9 @@ mod tests {
         assert!(bridge_of(&model).is_some());
         assert_eq!(provider_option_key("@ai-sdk/openai-compatible", "acme.chat"), "acme");
         assert_eq!(provider_option_key("file:///x.js", "fx"), "fx");
+        // 2.4.5 (#67848): both SAP AI Core package names.
+        assert_eq!(provider_option_key("@jerome-benoit/sap-ai-provider-v2", "sap-ai-core"), "sap-ai");
+        assert_eq!(provider_option_key("@jerome-benoit/sap-ai-provider", "sap-ai-core"), "sap-ai");
     }
 
     #[test]

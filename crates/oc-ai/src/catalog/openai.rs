@@ -171,6 +171,25 @@ pub struct ChatGpt {
     pub sections: Vec<Value>,
     /// The model IDs models.dev lists for the plan ([`CHATGPT_LIST`]); `None` falls back to [`FALLBACK_MODELS`].
     pub plan: Option<Vec<String>>,
+    /// The signed-in account's own models with the service tiers each offers (`OpenAISubscriptionModels.live`, 2.4.5):
+    /// it decides once loaded; the plan's list, then the built-in one, stand in until then.
+    pub account: Option<std::sync::Arc<std::collections::BTreeMap<String, Vec<String>>>>,
+}
+
+/// The speeds these sign-ins offer, by model ID suffix, and the tier each one asks for. Any other tier the account
+/// lists (flex, ...) is never offered.
+const SPEEDS: &[(&str, &str)] = &[("fast", "priority"), ("ultrafast", "ultrafast")];
+
+/// `OpenAISubscriptionModels.allowed`: the account's list allows a model when its base model is listed, and a speed
+/// of it (`gpt-6.2-sol-fast`, `-ultrafast`) only when the account offers that tier for it. Other modes (`-pro`) never.
+pub fn account_allows(listed: &std::collections::BTreeMap<String, Vec<String>>, id: &str, model_id: &str) -> bool {
+    let base = if model_id.is_empty() { id } else { model_id };
+    let Some(tiers) = listed.get(base) else { return false };
+    if id == base {
+        return true;
+    }
+    let Some(suffix) = id.strip_prefix(base).and_then(|rest| rest.strip_prefix('-')) else { return false };
+    SPEEDS.iter().find(|(speed, _)| *speed == suffix).is_some_and(|(_, tier)| tiers.iter().any(|t| t == tier))
 }
 
 impl CatalogPlugin for ChatGpt {
@@ -179,11 +198,14 @@ impl CatalogPlugin for ChatGpt {
         let Some(record) = editor.get(PROVIDER_ID) else { return };
         // Config applies after provider plugins, so read it here: a custom baseURL may not decode zstd.
         let configured = configured_base_url(record.provider.settings.as_ref(), &self.sections);
-        let listed = |id: &str| match &self.plan {
-            Some(plan) => plan.iter().any(|p| p == id),
-            None => FALLBACK_MODELS.contains(&id),
+        // The account's own list decides, like GitHub Copilot's; the models.dev list, then the built-in one, stand in
+        // until it loads.
+        let listed = |model: &ModelInfo| match (&self.account, &self.plan) {
+            (Some(account), _) => account_allows(account, &model.id, &model.model_id),
+            (None, Some(plan)) => plan.contains(&model.id),
+            (None, None) => FALLBACK_MODELS.contains(&model.id.as_str()),
         };
-        let models: Vec<ModelInfo> = record.models.values().filter(|m| listed(&m.id)).cloned().collect();
+        let models: Vec<ModelInfo> = record.models.values().filter(|m| listed(m)).cloned().collect();
         editor.update(PROVIDER_ID, |provider| {
             let encoding = provider.settings.as_ref().and_then(|s| s.get("encoding")).filter(|v| !v.is_null()).cloned();
             let mut patch = json!({

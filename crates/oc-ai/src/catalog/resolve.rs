@@ -383,7 +383,7 @@ pub fn from_catalog_model(
     let transport = HttpOptions {
         encoding: default_encoding(&resolved, &configured, base_url.as_deref(), options),
         tls: crate::types::ClientTls::from_settings(configured.get("tls")),
-        ..timeouts(&configured)
+        ..timeouts(&configured, resolved.family.as_deref())
     };
     let http = HttpOptions::merge(&[defaults.http.as_ref(), Some(&transport)]);
     let runtime = runtime.with_defaults(ModelDefaults { http, ..defaults });
@@ -640,7 +640,7 @@ pub fn from_catalog_media(
     // request of the model). The submit (and a protocol's prepare POST) presents the certificate, polls and downloads
     // don't.
     let tls = crate::types::ClientTls::from_settings(configured.get("tls"));
-    let provider_timeouts = super::types::timeouts(&configured);
+    let provider_timeouts = super::types::timeouts(&configured, resolved.family.as_deref());
     let with_tls = |http: Option<HttpOptions>| {
         let overlay = HttpOptions { tls: tls.clone(), ..provider_timeouts.clone() };
         HttpOptions::merge(&[http.as_ref(), Some(&overlay)])

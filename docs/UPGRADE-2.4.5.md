@@ -144,3 +144,26 @@ Filled in as batches land.
   settlement are identical; the default model is identical after every session change, and differs only before any
   session has a model, where the first available free OpenCode model comes from the bundled catalog (S5, S17). Left:
   the client and TUI store halves of the live-text and title changes (S7).
+- **S5** (done): the AI wire follows 2.4.5. A model's models.dev `recommended_api` is its route when ocd has that
+  protocol (not on Google Vertex), and its variants come with it. Thinking a gateway streams with an empty signature
+  goes back with `signature: ""`. Once a route rejects it, the step is resent without it, and that route requires
+  signatures from then on (`compatibility.requireSignature`). Error texts name the API (`google/interactions`,
+  `openai/chat-completions`). A content-filter finish carries the provider's detail. NewAPI's
+  `sensitive_words_detected` 500 counts as content policy. An OpenAI-compatible model of any kind needs a base URL.
+  MiniMax video runs on `/v2` only, with Hailuo v1 removed. Interactions has `system_input`, dormant as upstream has
+  it. A server-side fallback reports the context tokens of the attempt that answered, and usage is priced from the
+  billed tokens and stored at context size. Gemini and DeepSeek models wait 10 minutes for headers. The catalog
+  follows too. The Sign in with ChatGPT (token sharing) account's own `/models` list narrows `openai`, and so do the
+  speeds it offers. OpenRouter's `/models/user` narrows `openrouter` and keeps configured models; it refreshes when
+  the configured key or base URL changes and falls back to the whole catalog when the call fails. The disabled-models
+  list is gone. Removing a GitLab, xAI or DigitalOcean sign-in revokes its token. A declined browser sign-in shows the
+  "Authorization cancelled" page. An empty models.dev catalog is ignored, and `If-None-Match` is sent only when a
+  digest is stored. Shared-cache freshness counts from delivery, and refresh timers wait for the load. Both SAP AI
+  Core packages build their own URL. The local agent CLI shows its limit reset in local time. Upstream's tests are
+  ported (wire fixtures as bytes, revokes, the cancelled page, models.dev refreshes, account lists and OpenRouter
+  against a mock on 127.0.0.1, the slow shared-cache load, the thinking-signature retry). Side by side with the 2.4.5
+  binary, in the new `providers245` group (5 scenarios) and the rerun `wire241`, `providers243`, `providers231` and
+  `auth230` groups (16), 21 in all: 11 are identical, among them the Gemini routes and the thinking-signature retry.
+  The 10 that differ, differ only in the Code Mode catalog line of the system prompt (`automation (5 tools, none
+  shown)`), which is S4's. Their error texts, request bodies and events match. Left: oc-mcp's cancelled page (S6), the
+  AI SDK host's family timeout and the snapshot refresh (S17), Interactions tool updates (core sends none).

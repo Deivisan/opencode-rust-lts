@@ -14,6 +14,8 @@ use std::fmt;
 pub enum FailureClassification {
     ContextOverflow,
     PayloadTooLarge,
+    /// The provider rejected reasoning state sent back to it, such as a thinking signature (2.4.5, #68182).
+    InvalidReasoning,
 }
 
 impl FailureClassification {
@@ -21,6 +23,7 @@ impl FailureClassification {
         match self {
             Self::ContextOverflow => "context-overflow",
             Self::PayloadTooLarge => "payload-too-large",
+            Self::InvalidReasoning => "invalid-reasoning",
         }
     }
 }
@@ -454,6 +457,8 @@ const CONTENT_POLICY_CODES: &[&str] = &[
     "blocklist",
     "image_safety",
     "content_blocked",
+    // NewAPI-based proxies report their word filter as HTTP 500 with this `error.code`.
+    "sensitive_words_detected",
 ];
 
 static GATEWAY_CODE_LABEL: Lazy<Regex> = Lazy::new(|| re(r"^[^:\n]+: \[([A-Za-z0-9_.-]+)\]"));
@@ -482,6 +487,8 @@ fn quota_text(text: &str) -> bool {
 static CONTENT_POLICY_TEXT: Lazy<Regex> = Lazy::new(|| {
     re(r"(?i)violating our usage policy|blocked by content filtering policy|content[-_\s]?policy|rejected (?:as a result of our|by the) safety system|detected potentially unsafe or sensitive content|rejected in accordance with our terms of use")
 });
+// Anthropic: "messages.1.content.0: Invalid `signature` in `thinking` block".
+static THINKING_SIGNATURE_TEXT: Lazy<Regex> = Lazy::new(|| re(r"(?i)invalid \W?signature\W? in \W?thinking\W? block"));
 static SERVER_ERROR_TEXT: Lazy<Regex> = Lazy::new(|| {
     re(r"(?i)\b(?:try again|(?:please |you can )?retry (?:the |this |your )?request|try (?:the |this |your )?request again|(?:currently |temporarily )?at capacity|overloaded|temporarily unavailable|service[-_\s]?unavailable|(?:server|internal)[-_\s]?error|server (?:is )?busy|provider returned (?:an )?error|resource[-_\s]?exhausted|upstream (?:connect|connection|request)|request buffer limit while retrying upstream)\b")
 });
@@ -617,6 +624,12 @@ pub fn classify_provider_failure(input: ProviderFailure) -> AIError {
         return make(ErrorKind::InvalidRequest {
             parameter: None,
             classification: Some(FailureClassification::PayloadTooLarge),
+        });
+    }
+    if client_scoped && status != Some(429) && THINKING_SIGNATURE_TEXT.is_match(&input.message) {
+        return make(ErrorKind::InvalidRequest {
+            parameter: None,
+            classification: Some(FailureClassification::InvalidReasoning),
         });
     }
     if has(CONTENT_POLICY_CODES) || (client_scoped && CONTENT_POLICY_TEXT.is_match(&input.message)) {

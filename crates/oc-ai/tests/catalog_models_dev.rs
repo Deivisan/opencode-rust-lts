@@ -671,6 +671,25 @@ async fn refresh_revalidates_with_the_stored_etag_and_treats_304_as_unchanged() 
     assert_eq!(http.calls()[2].if_none_match, None);
 }
 
+/// "refresh() ignores an empty catalog and skips If-None-Match without a digest" (2.4.5, #67387)
+#[tokio::test]
+async fn refresh_ignores_an_empty_catalog_and_skips_if_none_match_without_a_digest() {
+    let cache = Arc::new(MemoryCache::default());
+    write_cache(&cache, &fixture(), 0.0).await;
+    let http = MockHttp::new(&json!({}), 200);
+    let service = ModelsDev::new(options(false, true), cache.clone(), http.clone());
+    assert!(!service.refresh(false).await);
+    assert_eq!(http.calls().len(), 1);
+    assert_eq!(to_json(&service.get().await.unwrap()), fixture_snapshot());
+
+    cache.set(META_KEY, json!({"updatedAt": 0, "etag": "W/\"orphan\""})).await.unwrap();
+    http.calls.lock().clear();
+    *http.body.lock() = fixture2().to_string();
+    assert!(service.refresh(false).await);
+    assert_eq!(http.calls().iter().map(|c| c.if_none_match.clone()).collect::<Vec<_>>(), [None]);
+    assert_eq!(to_json(&service.get().await.unwrap()), fixture2_snapshot());
+}
+
 #[tokio::test]
 async fn refresh_republishes_legacy_entries_without_digest() {
     let cache = Arc::new(MemoryCache::default());
@@ -1196,4 +1215,67 @@ fn modes_stay_models_without_speeds_and_take_the_multiplier_for_today() {
     assert_eq!((model("acme-1-fast").cost[0].input, model("acme-1-fast").cost[0].output), (4.0, 20.0));
     assert_eq!(model("acme-1-ultrafast").cost[0].input, 12.0);
     assert_eq!(model("acme-1-flex").cost[0].input, 2.0);
+}
+
+/// provider.test.ts: "lets either SAP AI Core package build its own URL instead of using the catalog template"
+/// (2.4.5, #67848)
+#[test]
+fn lets_either_sap_ai_core_package_build_its_own_url() {
+    let snapshots = decode_snapshot(include_str!("fixtures/catalog/models-dev-reasoning.json")).unwrap();
+    let sap = snapshots.iter().find(|s| s.info.id == "sap-ai-core").expect("sap-ai-core");
+    let info = serde_json::to_value(&sap.info).unwrap();
+    assert_eq!(info["settings"]["baseURL"], Value::Null);
+    for (id, package) in [("gemini-2.5-flash", "@jerome-benoit/sap-ai-provider-v2"), ("amazon--nova-lite", "@jerome-benoit/sap-ai-provider")] {
+        let model = sap.models.iter().find(|m| m.id == id).unwrap_or_else(|| panic!("{id}"));
+        assert_eq!(model.package.clone().unwrap_or_else(|| sap.info.package.clone()), format!("aisdk:{package}"));
+        assert_eq!(serde_json::to_value(model).unwrap()["settings"]["baseURL"], Value::Null);
+    }
+}
+
+/// plugin/models-dev.test.ts: "uses the recommended API and its variants" (2.4.5, #67250: shipped by default). An
+/// unusable recommended API falls back to the first usable one, and `google-vertex` keeps its first API (its Gemini
+/// models stay on generate-content).
+#[test]
+fn uses_the_recommended_api_and_its_variants() {
+    let acme = |provider: &str, recommended: &str| {
+        let model = source_model("acme-1", json!({
+            "name": "Acme One",
+            "capabilities": {"tools": {"supported": true}, "reasoning": {"supported": true, "effort": ["low", "high"]}},
+            "recommended_api": recommended,
+            "api": {
+                "generate-content": {"base_url": "https://api.acme.test/v1", "sdk": {"opencodeai": "@opencode/ai/providers/google"}},
+                "interactions": {"base_url": "https://api.acme.test/v1beta", "sdk": {"opencodeai": "@opencode/ai/providers/google/interactions"}}
+            }
+        }));
+        json!({provider: {"id": provider, "name": "Acme", "env": [], "models": {"acme-1": model}}})
+    };
+    let catalog = |data: Value| {
+        let data = normalize(&decode_catalog(&data.to_string()).unwrap());
+        let mut plugins: Vec<Box<dyn CatalogPlugin>> = vec![Box::new(ModelsDevPlugin::new(&data)), Box::new(Activate)];
+        Catalog::build(&mut plugins, &Access::new())
+    };
+    let c = catalog(acme("acme", "interactions"));
+    let model = c.model("acme", "acme-1").unwrap();
+    assert_eq!(model.package.as_deref().or(Some(c.provider("acme").unwrap().package.as_str())), Some("@opencode/ai/providers/google/interactions"));
+    let base_url = |c: &Catalog, p: &str| {
+        let model = c.model(p, "acme-1").unwrap();
+        model.settings.as_ref().and_then(|s| s.get("baseURL").cloned())
+            .or_else(|| c.provider(p).unwrap().settings.as_ref().and_then(|s| s.get("baseURL").cloned()))
+    };
+    assert_eq!(base_url(&c, "acme"), Some(json!("https://api.acme.test/v1beta")));
+    let low = |c: &Catalog, p: &str| {
+        variants(c, p, "acme-1").as_array().unwrap().iter().find(|v| v["id"] == "low").map(|v| v["settings"].clone())
+    };
+    assert_eq!(low(&c, "acme"), Some(json!({"thinkingLevel": "low", "thinkingSummaries": "auto"})));
+
+    // A recommended API the model doesn't list is ignored.
+    let c = catalog(acme("acme", "responses"));
+    assert_eq!(base_url(&c, "acme"), Some(json!("https://api.acme.test/v1")));
+    assert_eq!(low(&c, "acme"), Some(json!({"thinkingConfig": {"includeThoughts": true, "thinkingLevel": "low"}})));
+
+    // google-vertex never takes it.
+    let data = normalize(&decode_catalog(&acme("google-vertex", "interactions").to_string()).unwrap());
+    let vertex = data.iter().find(|s| s.info.id == "google-vertex").unwrap();
+    let model = vertex.models.iter().find(|m| m.id == "acme-1").unwrap();
+    assert_ne!(model.package.clone().unwrap_or_else(|| vertex.info.package.clone()), "@opencode/ai/providers/google/interactions");
 }

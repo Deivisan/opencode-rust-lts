@@ -391,6 +391,8 @@ pub struct Plugins {
     app_info: Value,
     /// The built-in GitHub Copilot plugin's runtime state and hooks.
     pub copilot: Arc<crate::copilot::Copilot>,
+    /// The Sign in with ChatGPT account list and the OpenRouter user models (2.4.5).
+    pub account_models: Arc<crate::account_models::AccountModels>,
     /// The built-in OpenAI provider plugins' loaded sign-in state.
     pub openai: Arc<crate::openai::OpenAi>,
     /// The built-in Azure provider plugin's Entra ID token hooks.
@@ -465,6 +467,7 @@ impl Plugins {
             local: crate::local_providers::LocalProviders::new(bus.clone(), me.clone()),
             db,
             copilot: crate::copilot::Copilot::new(bus.clone(), version),
+            account_models: crate::account_models::AccountModels::new(bus.clone(), version),
             openai: Arc::new(crate::openai::OpenAi::new()),
             azure: Arc::default(),
             browsers: crate::browser::Browsers::new(bus.clone(), version, cache),
@@ -1224,6 +1227,7 @@ impl Plugins {
     pub async fn close(&self, key: &str) {
         self.browsers.close_location(key);
         self.copilot.close(key);
+        self.account_models.close(key);
         // The Claude Agent plugin's scope ends; live `claude` processes are handed over to the next owner.
         self.claude.close(key);
         self.local.close(key);

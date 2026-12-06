@@ -154,6 +154,34 @@ impl OAuthMethod for XaiDevice {
         .await?;
         credential(DEVICE_METHOD_ID, &tokens, Some(&value.refresh), value.metadata.clone())
     }
+
+    fn can_revoke(&self) -> bool {
+        true
+    }
+
+    async fn revoke(&self, value: OAuthValue) -> FlowResult<()> {
+        revoke(&self.ctx, &format!("{}/revoke", self.issuer), &value).await
+    }
+}
+
+/// `revoke(value)` (2.4.5): revokes the refresh token when the sign-in is removed. Removal waits on this, so it gives
+/// up after 5 seconds; an unrevoked token just expires unused.
+pub async fn revoke(ctx: &FlowContext, url: &str, value: &OAuthValue) -> FlowResult<()> {
+    let send = async {
+        let response = request(
+            ctx,
+            url,
+            &[("token", value.refresh.as_str()), ("token_type_hint", "refresh_token"), ("client_id", CLIENT_ID)],
+        )
+        .send()
+        .await
+        .map_err(transport)?;
+        if !response.status().is_success() {
+            return Err(FlowError::new(format!("xAI revocation failed ({})", response.status().as_u16())));
+        }
+        Ok(())
+    };
+    tokio::time::timeout(std::time::Duration::from_secs(5), send).await.unwrap_or_else(|_| Err(FlowError::new("TimeoutError")))
 }
 
 async fn poll(

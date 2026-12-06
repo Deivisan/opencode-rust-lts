@@ -90,6 +90,10 @@ literal_enum!(
     CacheFormat { Anthropic = "anthropic", Alibaba = "alibaba" }
 );
 literal_enum!(
+    /// `Model.MediaInput`: where a System One decision host reads media.
+    MediaInput { Assets = "assets", State = "state", Root = "root" }
+);
+literal_enum!(
     /// `ConfigPolicy.Action`: `provider.use` (a provider ID), `tool.use` (`<tool>:<input>`), `integration.connect`
     /// (an integration ID: which integrations are listed and connectable), `integration.use`
     /// (`<integration>#<account>`, or the bare integration ID for connectionless use), and `mcp.use`, `skill.use`,
@@ -1319,10 +1323,21 @@ pub struct Compatibility {
     /// `cache_control`, and `alibaba` skips tool definitions.
     #[serde(rename = "cacheFormat", skip_serializing_if = "Option::is_none")]
     pub cache_format: Option<CacheFormat>,
+    /// Anthropic Messages: drop prior thinking blocks without a signature instead of sending them with an empty
+    /// one. Unset detects from the provider (2.4.5, #68062).
+    #[serde(rename = "requireSignature", skip_serializing_if = "Option::is_none")]
+    pub require_signature: Option<bool>,
     #[serde(rename = "supportsThinkingBlockBinding", skip_serializing_if = "Option::is_none")]
     pub supports_thinking_block_binding: Option<bool>,
     #[serde(rename = "supportsEffortUpdates", skip_serializing_if = "Option::is_none")]
     pub supports_effort_updates: Option<bool>,
+    /// Anthropic Messages and Google Interactions: accepts system updates mid-conversation. Overrides model-ID
+    /// detection.
+    #[serde(rename = "supportsSystemUpdates", skip_serializing_if = "Option::is_none")]
+    pub supports_system_updates: Option<bool>,
+    /// System One: where the decision host reads media. Unset keeps the route default.
+    #[serde(rename = "mediaInput", skip_serializing_if = "Option::is_none")]
+    pub media_input: Option<MediaInput>,
 }
 
 impl Decode for Compatibility {
@@ -1337,14 +1352,17 @@ impl Decode for Compatibility {
             supports_prompt_cache_key: opt(o, "supportsPromptCacheKey")?,
             stream_usage: opt(o, "streamUsage")?,
             cache_format: opt(o, "cacheFormat")?,
+            require_signature: opt(o, "requireSignature")?,
             supports_thinking_block_binding: opt(o, "supportsThinkingBlockBinding")?,
             supports_effort_updates: opt(o, "supportsEffortUpdates")?,
+            supports_system_updates: opt(o, "supportsSystemUpdates")?,
+            media_input: opt(o, "mediaInput")?,
         })
     }
 }
 
 /// `Provider.Compatibility`: provider defaults inherited by its models. Model-version features
-/// (`supportsThinkingBlockBinding`, `supportsEffortUpdates`) stay model-only.
+/// (`supportsThinkingBlockBinding`, `supportsEffortUpdates`, `supportsSystemUpdates`) stay model-only.
 #[derive(Debug, Clone, PartialEq, Default, Serialize)]
 #[serde(transparent)]
 pub struct ProviderCompatibility(pub Compatibility);
@@ -1354,6 +1372,7 @@ impl Decode for ProviderCompatibility {
         let mut decoded = Compatibility::decode(value)?;
         decoded.supports_thinking_block_binding = None;
         decoded.supports_effort_updates = None;
+        decoded.supports_system_updates = None;
         Some(ProviderCompatibility(decoded))
     }
 }
@@ -1373,8 +1392,11 @@ impl Compatibility {
             supports_prompt_cache_key,
             stream_usage,
             cache_format,
+            require_signature,
             supports_thinking_block_binding,
-            supports_effort_updates
+            supports_effort_updates,
+            supports_system_updates,
+            media_input
         );
     }
 }

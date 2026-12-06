@@ -241,7 +241,7 @@ fn interactions_failures_and_finishes() {
     ]));
     assert_eq!(error.message, "The provider response ended unexpectedly.");
     assert!(error.is_retryable());
-    assert_eq!(route_of(&error).as_deref(), Some("google/google-interactions"));
+    assert_eq!(route_of(&error).as_deref(), Some("google/interactions"));
 
     // Completed with function calls finishes as tool calls.
     let with_call = response(&req, &sse(&[
@@ -256,7 +256,7 @@ fn interactions_failures_and_finishes() {
         let error = failure(&req, &sse(std::slice::from_ref(&completed)));
         assert_eq!((error.tag(), error.message.clone(), error.is_retryable()), ("InvalidProviderOutput", format!("Stopped: {code}"), true), "{code}");
         assert_eq!(error.body.as_deref(), Some(completed.to_string().as_str()));
-        assert_eq!(route_of(&error).as_deref(), Some("google/google-interactions"));
+        assert_eq!(route_of(&error).as_deref(), Some("google/interactions"));
         let streamed = json!({"event_type": "error", "error": {"code": code, "message": format!("Stream error: {code}")}});
         let error = failure(&req, &sse(&[streamed]));
         assert_eq!((error.message.clone(), error.is_retryable()), (format!("Stream error: {code}"), true));

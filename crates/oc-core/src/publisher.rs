@@ -21,9 +21,13 @@ pub struct Settlement {
     pub finish: FinishReason,
     pub raw_finish: Option<String>,
     pub native: Option<Metadata>,
+    /// Context-sized ([`crate::usage::context_sized`]).
     pub tokens: TokenUsage,
     /// What the endpoint reported it charged (`Usage.cost`).
     pub cost: Option<f64>,
+    /// The billed tokens and the reported prompt size, which price the step when the endpoint reports no cost.
+    pub billed: TokenUsage,
+    pub context_tokens: Option<u64>,
 }
 
 #[derive(Debug, Clone)]
@@ -195,13 +199,12 @@ fn merge(a: Option<Metadata>, b: Option<Metadata>) -> Option<Metadata> {
     }
 }
 
-/// `contentFilterError(summary, reason)`
-pub fn content_filter_error(summary: &str, category: Option<&str>, explanation: Option<&str>) -> SessionError {
-    let head = match category {
-        Some(c) => format!("{summary} ({c})"),
+/// `contentFilterError(summary, detail)`: `<summary>: <detail>` (2.4.5, #67401).
+pub fn content_filter_error(summary: &str, detail: Option<&str>) -> SessionError {
+    let message = match detail.filter(|d| !d.is_empty()) {
+        Some(detail) => format!("{summary}: {detail}"),
         None => summary.to_string(),
     };
-    let message = [Some(head), explanation.map(str::to_string)].into_iter().flatten().filter(|s| !s.is_empty()).collect::<Vec<_>>().join(": ");
     SessionError::new("provider.content-filter", message)
 }
 
@@ -940,16 +943,20 @@ impl Publisher {
                         finish: reason.normalized,
                         raw_finish: reason.raw.clone(),
                         native: self.native(provider_metadata),
-                        tokens: tokens(usage.as_ref()),
+                        tokens: crate::usage::context_sized(
+                            tokens(usage.as_ref()),
+                            usage.as_ref().and_then(|u| u.context_tokens),
+                        ),
                         cost: usage.as_ref().and_then(|u| u.cost),
+                        billed: tokens(usage.as_ref()),
+                        context_tokens: usage.as_ref().and_then(|u| u.context_tokens),
                     });
                 }
                 if reason.normalized == FinishReason::ContentFilter {
                     self.inner.lock().provider_failed = true;
                     self.fail_assistant(content_filter_error(
                         "Provider blocked the response",
-                        reason.category.as_deref(),
-                        reason.explanation.as_deref(),
+                        reason.detail().as_deref(),
                     ))
                     .await?;
                 }
@@ -961,5 +968,31 @@ impl Publisher {
             }
         }
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // session-runner.test.ts (2.4.5, #67401): the provider's detail follows the summary after a colon.
+    #[test]
+    fn content_filter_errors_carry_the_providers_detail() {
+        let error = content_filter_error("Provider blocked the response", Some("Output flagged by safety filter."));
+        assert_eq!(error.message, "Provider blocked the response: Output flagged by safety filter.");
+        assert_eq!(content_filter_error("Provider blocked the response", None).message, "Provider blocked the response");
+        assert_eq!(content_filter_error("Provider blocked the response", Some("")).message, "Provider blocked the response");
+        let reason = |category: Option<&str>, explanation: Option<&str>| oc_ai::FinishReasonDetails {
+            category: category.map(String::from),
+            explanation: explanation.map(String::from),
+            ..oc_ai::FinishReasonDetails::new(FinishReason::ContentFilter)
+        };
+        assert_eq!(
+            reason(Some("cyber"), Some("This request was declined.")).detail().as_deref(),
+            Some("This request was declined. (cyber)")
+        );
+        assert_eq!(reason(Some("hate"), None).detail().as_deref(), Some("hate"));
+        assert_eq!(reason(None, Some("Declined.")).detail().as_deref(), Some("Declined."));
+        assert_eq!(reason(Some(""), None).detail(), None);
     }
 }

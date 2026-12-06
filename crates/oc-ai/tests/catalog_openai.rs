@@ -61,7 +61,7 @@ fn sharing() -> SignIn {
 fn build(sign_in: SignIn, setup: Box<dyn CatalogPlugin + '_>, caps: bool, after: Vec<Box<dyn CatalogPlugin + '_>>) -> Catalog {
     let mut plugins: Vec<Box<dyn CatalogPlugin>> = vec![
         setup,
-        Box::new(ChatGpt { sign_in: sign_in.clone(), sections: vec![], plan: None }),
+        Box::new(ChatGpt { sign_in: sign_in.clone(), sections: vec![], plan: None, account: None }),
         Box::new(ResponsesWebSockets),
         Box::new(OpenAi { sign_in: sign_in.clone(), sections: vec![], plan: None }),
     ];
@@ -262,7 +262,7 @@ fn offers_the_catalogs_sign_in_with_chatgpt_list_instead_of_the_built_in_one() {
         }
     });
     let plan = Some(vec!["gpt-6-sol".to_string(), "gpt-7".to_string()]);
-    let mut plugins: Vec<Box<dyn CatalogPlugin>> = vec![setup, Box::new(ChatGpt { sign_in: sharing(), sections: vec![], plan })];
+    let mut plugins: Vec<Box<dyn CatalogPlugin>> = vec![setup, Box::new(ChatGpt { sign_in: sharing(), sections: vec![], plan, account: None })];
     let catalog = Catalog::build(&mut plugins, &Access::new().integration("openai", vec![CONNECTION.into()]));
     let mut available: Vec<String> =
         catalog.available_models().into_iter().filter(|m| m.provider_id == "openai").map(|m| m.id.clone()).collect();
@@ -305,7 +305,7 @@ fn offers_only_the_catalogs_codex_list_under_a_chatgpt_connection() {
 
 #[test]
 fn token_sharing_provider_is_bound_to_its_connection() {
-    let mut plugins: Vec<Box<dyn CatalogPlugin>> = vec![sharing_setup(), Box::new(ChatGpt { sign_in: sharing(), sections: vec![], plan: None })];
+    let mut plugins: Vec<Box<dyn CatalogPlugin>> = vec![sharing_setup(), Box::new(ChatGpt { sign_in: sharing(), sections: vec![], plan: None, account: None })];
     // Another connection became active: the token-sharing inventory is not offered under it.
     let other = Access::new().integration("openai", vec!["credential:crd_other".into(), CONNECTION.into()]);
     let catalog = Catalog::build(&mut plugins, &other);
@@ -318,7 +318,7 @@ fn a_configured_base_url_keeps_requests_uncompressed() {
     for sign_in in [codex(), sharing()] {
         let mut plugins: Vec<Box<dyn CatalogPlugin>> = vec![
             sharing_setup(),
-            Box::new(ChatGpt { sign_in: sign_in.clone(), sections: sections.clone(), plan: None }),
+            Box::new(ChatGpt { sign_in: sign_in.clone(), sections: sections.clone(), plan: None, account: None }),
             Box::new(OpenAi { sign_in: sign_in.clone(), sections: sections.clone(), plan: None }),
         ];
         let access = Access::new().integration("openai", vec![CONNECTION.into()]);

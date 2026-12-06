@@ -252,12 +252,17 @@ impl Copilot {
             loop {
                 tokio::time::sleep(INTERVAL).await;
                 let (Some(copilot), Some(location)) = (me.upgrade(), weak.upgrade()) else { return };
-                let mut loading = location.loading.lock();
-                if loading.as_ref().is_some_and(|task| !task.is_finished()) {
-                    continue;
+                {
+                    let mut loading = location.loading.lock();
+                    if !loading.as_ref().is_some_and(|task| !task.is_finished()) {
+                        let target = location.clone();
+                        *loading = Some(tokio::spawn(async move { copilot.refresh(&target, INTERVAL, false).await }));
+                    }
                 }
-                let target = location.clone();
-                *loading = Some(tokio::spawn(async move { copilot.refresh(&target, INTERVAL, false).await }));
+                // The next interval starts when this refresh (or the one already running) finishes, so a slow load
+                // is still refreshed every interval (2.4.5, #68112).
+                crate::account_models::settle(&location.loading).await;
+                drop(location);
             }
         }));
     }

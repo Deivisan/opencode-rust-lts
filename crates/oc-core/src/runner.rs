@@ -807,11 +807,12 @@ impl Engine {
             variant: m.variant.clone(),
         });
         let session_model = sel.session.model.clone().or_else(|| agent_model(&catalog, &sel.agent));
-        let resolved = self
+        let mut resolved = self
             .models
             .resolve_for_session(Some(&sel.location.key), &catalog, &sel.session.id, session_model.as_ref(), config_model.as_ref(), kind, &sel.agent.id)
             .await
             .map_err(|e| crate::errors::StepFailed(SessionError::new("provider.no-route", e.to_string())))?;
+        crate::thinking_signature::apply(&mut resolved);
         let messages = history_for_runner(&self.app.bus, &sel.session.id, &resolved.model_ref())?;
         let rendered = crate::instruction_state::initial_keyed(&self.app.bus, &sel.session.id, &sel.sources)?;
         let initial = crate::instructions::join(&rendered);
@@ -1263,6 +1264,7 @@ impl Engine {
         let mut initial = Some(first);
         let mut recover_continuation = true;
         let mut recover_overflow = true;
+        let mut recover_signature = true;
         loop {
             let loaded = match initial.take() {
                 Some(l) => l,
@@ -1377,6 +1379,16 @@ impl Engine {
                         })
                     })
                 },
+                recover_signature: {
+                    let loaded_ref = &loaded;
+                    let enabled = recover_signature;
+                    Box::new(move || {
+                        if enabled {
+                            crate::thinking_signature::reject(&loaded_ref.resolved);
+                        }
+                        enabled
+                    })
+                },
             })
             .await;
             match outcome {
@@ -1430,6 +1442,7 @@ impl Engine {
                     assistant = oc_schema::id::message();
                 }
                 Ok(Outcome::RecoverFull) => recover_continuation = false,
+                Ok(Outcome::RequireSignature) => recover_signature = false,
                 Err(StepError::Interrupted) => return Err(DrainError::Interrupted),
                 Err(StepError::Failed(f)) => return Err(DrainError::Failed(f.into())),
                 Err(StepError::Defect(e)) => return Err(DrainError::Failed(e)),

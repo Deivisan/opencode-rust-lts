@@ -65,14 +65,70 @@ fn signature(pm: Option<&ProviderMetadata>, key: &str) -> Option<String> {
     pm?.get(key)?.as_object()?.get("interactionSignature")?.as_str().map(String::from)
 }
 
+/// `supportsSystemUpdates`: `capabilities.systemUpdates`, set through compatibility `supportsSystemUpdates` (every
+/// catalog Interactions API has it off, so this is dormant unless config turns it on).
+fn supports_system_updates(request: &LLMRequest) -> bool {
+    request.model.compatibility.as_ref().and_then(|c| c.supports_system_updates) == Some(true)
+}
+
+fn step_type(step: &Value) -> Option<&str> {
+    step.get("type").and_then(Value::as_str)
+}
+
+/// `placeSystemInput` (2.4.5, #68149): Google rejects a `system_input` unless it directly precedes a `user_input` and
+/// follows a model step or starts the input; one right after a `function_result` fails even with a `user_input` after
+/// it. So the updates before a model step go just before the user inputs that end its turn, or, mid tool loop, after
+/// a placeholder `model_output` and before a "Continue." `user_input`. Placement depends only on history, so a replay
+/// sends the same bytes.
+fn place_system_input(steps: &mut Vec<Value>, update: Value) {
+    let at = steps.iter().rposition(|step| step_type(step) != Some("user_input")).map_or(0, |i| i + 1);
+    let mut inserted = vec![];
+    if at > 0 && step_type(&steps[at - 1]) == Some("function_result") {
+        inserted.push(json!({"type": "model_output", "content": [{"type": "text", "text": "…"}]}));
+    }
+    inserted.push(update);
+    if at == steps.len() {
+        inserted.push(json!({"type": "user_input", "content": [{"type": "text", "text": "Continue."}]}));
+    }
+    steps.splice(at..at, inserted);
+}
+
+/// `lowerSystemInput`: the held system updates as one `system_input` step (Google accepts one per turn). Core only
+/// sends text updates, so no tool is added or removed here.
+fn release_system_input(steps: &mut Vec<Value>, held: &mut Vec<&Message>) -> Result<(), AIError> {
+    if held.is_empty() {
+        return Ok(());
+    }
+    let mut content = vec![];
+    for update in held.drain(..) {
+        for part in shared::system_update_text("Google Interactions", update)? {
+            content.push(json!({"type": "text", "text": part.text}));
+        }
+    }
+    if !content.is_empty() {
+        place_system_input(steps, json!({"type": "system_input", "content": content}));
+    }
+    Ok(())
+}
+
 fn lower_messages(request: &LLMRequest) -> Result<Vec<Value>, AIError> {
     let mut steps: Vec<Value> = vec![];
     let key = request.metadata_key();
+    let native = supports_system_updates(request);
+    // Updates since the last model step go out as one `system_input`.
+    let mut held: Vec<&Message> = vec![];
     for message in &request.messages {
         if message.role == Role::System {
+            if native {
+                held.push(message);
+                continue;
+            }
             let part = wrapped_system_update("Google Interactions", message)?;
             steps.push(json!({"type": "user_input", "content": [{"type": "text", "text": part.text}]}));
             continue;
+        }
+        if message.role == Role::Assistant && !message.content.is_empty() {
+            release_system_input(&mut steps, &mut held)?;
         }
         let start = steps.len();
         let step_type = if message.role == Role::Assistant { "model_output" } else { "user_input" };
@@ -155,6 +211,7 @@ fn lower_messages(request: &LLMRequest) -> Result<Vec<Value>, AIError> {
             }
         }
     }
+    release_system_input(&mut steps, &mut held)?;
     Ok(steps)
 }
 

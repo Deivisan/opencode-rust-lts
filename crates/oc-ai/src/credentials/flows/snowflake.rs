@@ -176,7 +176,7 @@ impl OAuthMethod for SnowflakeBrowser {
             match error {
                 Some(error) => {
                     once.complete(Err(FlowError::new(error.clone())));
-                    Response::html(400, page::error(&error, &options()))
+                    Response::html(400, super::refused_page(super::declined(&request, &expected), &error, &options()))
                 }
                 None => {
                     once.complete(Ok(value.unwrap_or_default()));

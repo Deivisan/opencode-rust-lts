@@ -15,6 +15,7 @@ pub const INTEGRATION_ID: &str = "digitalocean";
 pub const METHOD_ID: &str = "browser";
 pub const CLIENT_ID: &str = "b1a6c5158156caac821fd1b30253ca8acb52454a48fa744420e41889cb589f82";
 pub const AUTHORIZE_ENDPOINT: &str = "https://cloud.digitalocean.com/v1/oauth/authorize";
+pub const REVOKE_ENDPOINT: &str = "https://cloud.digitalocean.com/v1/oauth/revoke";
 pub const ROUTERS_ENDPOINT: &str = "https://api.digitalocean.com/v2/gen-ai/models/routers";
 pub const CALLBACK_PORT: u16 = 1456;
 pub const CALLBACK_PATH: &str = "/auth/callback";
@@ -24,11 +25,13 @@ pub const INSTRUCTIONS: &str = "Complete authorization in your browser. This win
 
 pub struct DigitalOceanImplicit {
     pub callback_port: u16,
+    /// Where a removed sign-in's token is revoked ([`REVOKE_ENDPOINT`]; tests point it at a local server).
+    pub revoke_endpoint: String,
 }
 
 impl Default for DigitalOceanImplicit {
     fn default() -> Self {
-        Self { callback_port: CALLBACK_PORT }
+        Self { callback_port: CALLBACK_PORT, revoke_endpoint: REVOKE_ENDPOINT.into() }
     }
 }
 
@@ -122,5 +125,29 @@ impl OAuthMethod for DigitalOceanImplicit {
             })
         };
         Ok(AuthorizeResult::auto(url, INSTRUCTIONS, callback))
+    }
+
+    fn can_revoke(&self) -> bool {
+        true
+    }
+
+    /// 2.4.5: implicit-flow sign-ins have no refresh token, so the access token is what gets revoked. Removal waits on
+    /// this, so it gives up after 5 seconds; an unrevoked token just expires unused.
+    async fn revoke(&self, value: OAuthValue) -> FlowResult<()> {
+        let send = async {
+            let response = oc_util::http::client()
+                .post(&self.revoke_endpoint)
+                .bearer_auth(&value.access)
+                .header("Content-Type", "application/x-www-form-urlencoded")
+                .body(pkce::form_encode(&[("token", value.access.as_str())]))
+                .send()
+                .await
+                .map_err(|e| FlowError::new(format!("DigitalOcean revocation failed: {e}")))?;
+            if !response.status().is_success() {
+                return Err(FlowError::new(format!("DigitalOcean revocation failed: HTTP {}", response.status().as_u16())));
+            }
+            Ok(())
+        };
+        tokio::time::timeout(std::time::Duration::from_secs(5), send).await.unwrap_or_else(|_| Err(FlowError::new("TimeoutError")))
     }
 }

@@ -176,6 +176,9 @@ fn openai_compatible(model_id: &str, s: &mut Settings) -> Result<ImageModel> {
     let body = s.body();
     let headers = s.headers();
     let provider = s.string("provider").unwrap_or_else(|| "openai-compatible".into());
+    if base.as_deref().is_none_or(str::is_empty) {
+        return Err(super::compatible_needs_base_url(&provider));
+    }
     let deployment = Deployment::new(bearer(api_key, &[]), base, headers, body);
     // Many compatible hosts default to hosted URLs. GPT Image models always return bytes and reject the field; a
     // proxy serving one under another name can drop the default with `response_format: null`.
@@ -531,6 +534,9 @@ fn openai_compatible_decision(model_id: &str, s: &mut Settings) -> Result<Decisi
     let headers = s.headers();
     let body = s.body();
     let provider = s.string("provider").unwrap_or_else(|| "openai-compatible".into());
+    if base.as_deref().is_none_or(str::is_empty) {
+        return Err(super::compatible_needs_base_url(&provider));
+    }
     let route = system_one::route()
         .with_provider(&provider, None)
         .with_base_url(base)

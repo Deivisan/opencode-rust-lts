@@ -102,6 +102,16 @@ pub struct Failure {
 }
 
 /// `new Date(seconds * 1000).toISOString()`.
+/// `new Date(seconds * 1000).toLocaleString(undefined, { timeZoneName: "short" })` (2.4.5, #67876): the reset time in
+/// local time, like the local agent CLI's own limit text, formatted as Bun's `Intl` does in its default locale.
+fn local_time(seconds: f64) -> String {
+    use oc_codemode::stdlib::date_format::{format, DATE_TIME_OPTIONS};
+    use oc_codemode::value::Value as Js;
+    let options: Vec<Js> =
+        DATE_TIME_OPTIONS.iter().map(|name| if *name == "timeZoneName" { Js::str("short") } else { Js::Undefined }).collect();
+    format(seconds * 1000.0, "toLocaleString", &[], &options).unwrap_or_else(|_| iso(seconds))
+}
+
 fn iso(seconds: f64) -> String {
     let ms = (seconds * 1000.0) as i64;
     chrono::DateTime::from_timestamp_millis(ms).map(|d| d.format("%Y-%m-%dT%H:%M:%S%.3fZ").to_string()).unwrap_or_default()
@@ -173,7 +183,7 @@ impl Failure {
         };
         let resets = self.rejected.as_ref().and_then(|r| r.get("resetsAt")).and_then(Value::as_f64).filter(|v| *v != 0.0);
         let reset = match (limited, resets) {
-            (true, Some(at)) => format!(" Resets at {}.", iso(at)),
+            (true, Some(at)) => format!(" Resets at {}.", local_time(at)),
             _ => String::new(),
         };
         let text = format!("{limit}{reset}");
@@ -433,7 +443,7 @@ mod tests {
         );
         assert_eq!(
             f.check(&result(json!({ "is_error": true, "api_error_status": 429 }))).as_deref(),
-            Some("Claude Code subscription limit reached (five hour). Resets at 2026-10-17T05:10:00.000Z.")
+            Some(format!("Claude Code subscription limit reached (five hour). Resets at {}.", local_time(1792213800.0)).as_str())
         );
         let mut f = Failure::default();
         f.check(&json!({ "type": "assistant", "parent_tool_use_id": null, "error": "billing_error", "message": {} }));

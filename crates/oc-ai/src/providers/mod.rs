@@ -99,6 +99,11 @@ fn bearer(api_key: Option<String>, env: &[&str]) -> Arc<dyn Auth> {
     auth::bearer_options(api_key, env)
 }
 
+/// `openaiCompatible`'s missing `baseURL` (2.4.5, #68174), for every model kind.
+pub(crate) fn compatible_needs_base_url(provider: &str) -> ProviderConfigurationError {
+    ProviderConfigurationError::new(provider, "OpenAI-compatible providers require a baseURL")
+}
+
 fn model(route: Route, id: &str) -> Result<LanguageModel> {
     route.model(id)
 }
@@ -338,6 +343,11 @@ fn openai_compatible(model_id: &str, s: &mut Settings, responses: bool) -> Resul
     let api_key = s.string("apiKey");
     let base = s.string("baseURL");
     let provider = s.string("provider").unwrap_or_else(|| "openai-compatible".into());
+    // 2.4.5 (#68174): every API needs the host's URL; falling back to a default host would send this host's key
+    // elsewhere.
+    if !responses && base.as_deref().is_none_or(str::is_empty) {
+        return Err(compatible_needs_base_url(&provider));
+    }
     let mut d = Defaults::from(s);
     d.provider_options = std::mem::take(&mut s.rest);
     let base_route = if responses { orp::compatible_route() } else { oc::compatible_route() };

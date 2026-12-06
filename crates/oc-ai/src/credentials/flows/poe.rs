@@ -158,7 +158,10 @@ impl OAuthMethod for PoeBrowser {
                 }
                 if let Some(error) = callback_error(&request, &state) {
                     once.complete(Err(FlowError::new(error.clone())));
-                    return Some(Response::html(400, page::error(&error, &options())));
+                    // Only a redirect that passes callbackError's state and issuer checks shows the cancelled page.
+                    let declined = super::declined(&request, &state)
+                        && (!request.has_param("iss") || request.param("iss").as_deref() == Some(ISSUER));
+                    return Some(Response::html(400, super::refused_page(declined, &error, &options())));
                 }
                 let (responder, response) = tokio::sync::oneshot::channel();
                 let code = request.param("code").unwrap_or_default();

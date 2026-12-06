@@ -233,7 +233,7 @@ impl OAuthMethod for ChatGptTokenSharing {
                 let code = request.param("code");
                 if let Some(error) = error {
                     once.complete(Err(FlowError::new(error.clone())));
-                    return Some(Response::html(400, page::error(&error, &options())));
+                    return Some(Response::html(400, super::refused_page(super::declined(&request, &state), &error, &options())));
                 }
                 let code = match code {
                     Some(code) if !code.is_empty() && request.param("state").as_deref() == Some(state.as_str()) => code,

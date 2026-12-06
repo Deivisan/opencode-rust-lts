@@ -64,6 +64,17 @@ impl GitLabPkce {
     }
 
     /// `metadata.instanceUrl` or the default instance.
+    /// The application that issued the token. Credentials without a recorded client ID were issued by
+    /// opencode-gitlab-auth, using `GITLAB_OAUTH_CLIENT_ID` or its default.
+    pub fn credential_client_id(&self, value: &OAuthValue) -> String {
+        value
+            .meta_str("clientID")
+            .filter(|v| !v.is_empty())
+            .map(String::from)
+            .or_else(|| self.override_client_id())
+            .unwrap_or_else(|| LEGACY_CLIENT_ID.into())
+    }
+
     pub fn credential_instance_url(&self, metadata: Option<&Metadata>) -> String {
         metadata
             .and_then(|m| m.get("instanceUrl"))
@@ -262,7 +273,7 @@ impl OAuthMethod for GitLabPkce {
                 }
                 if let Some(error) = callback_error(&request, &state) {
                     once.complete(Err(FlowError::new(error.clone())));
-                    return Some(Response::html(400, page::error(&error, &options())));
+                    return Some(Response::html(400, super::refused_page(super::declined(&request, &state), &error, &options())));
                 }
                 let (responder, response) = tokio::sync::oneshot::channel();
                 let code = request.param("code").unwrap_or_default();
@@ -329,12 +340,7 @@ impl OAuthMethod for GitLabPkce {
     async fn refresh(&self, value: OAuthValue) -> FlowResult<OAuthValue> {
         let instance_url = self.credential_instance_url(value.metadata.as_ref());
         // Refresh with the application that issued the token.
-        let client_id = value
-            .meta_str("clientID")
-            .filter(|v| !v.is_empty())
-            .map(String::from)
-            .or_else(|| self.override_client_id())
-            .unwrap_or_else(|| LEGACY_CLIENT_ID.into());
+        let client_id = self.credential_client_id(&value);
         let key = format!("{instance_url}\0{}", value.refresh);
         let ctx = self.ctx.clone();
         let redirect_uri = self.redirect_uri();
@@ -356,6 +362,38 @@ impl OAuthMethod for GitLabPkce {
             .map(|tokens| credential(&instance_url, &client_id, tokens))
         });
         single_flight(key, effect).await
+    }
+
+    fn can_revoke(&self) -> bool {
+        true
+    }
+
+    /// 2.4.5: revoking the refresh token also revokes the access tokens issued with it. Removal waits on this, so it
+    /// gives up after 5 seconds; an unrevoked token just expires unused.
+    async fn revoke(&self, value: OAuthValue) -> FlowResult<()> {
+        let url = format!("{}/oauth/revoke", self.credential_instance_url(value.metadata.as_ref()));
+        let client_id = self.credential_client_id(&value);
+        let body = pkce::form_encode(&[
+            ("token", value.refresh.as_str()),
+            ("token_type_hint", "refresh_token"),
+            ("client_id", client_id.as_str()),
+        ]);
+        let send = async {
+            let response = self
+                .ctx
+                .http
+                .post(&url)
+                .header("Content-Type", "application/x-www-form-urlencoded")
+                .body(body)
+                .send()
+                .await
+                .map_err(crate::credentials::http::transport)?;
+            if !response.status().is_success() {
+                return Err(FlowError::new(format!("GitLab revocation failed: HTTP {}", response.status().as_u16())));
+            }
+            Ok(())
+        };
+        tokio::time::timeout(std::time::Duration::from_secs(5), send).await.unwrap_or_else(|_| Err(FlowError::new("TimeoutError")))
     }
 
     fn label(&self, value: &OAuthValue) -> Option<String> {

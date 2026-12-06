@@ -1050,8 +1050,7 @@ impl Run<'_> {
                     FinishReason::ContentFilter => {
                         return Err(Fail::Failure(crate::publisher::content_filter_error(
                             "Compaction summary was blocked by the provider",
-                            reason.category.as_deref(),
-                            reason.explanation.as_deref(),
+                            reason.detail().as_deref(),
                         )));
                     }
                     _ => {}

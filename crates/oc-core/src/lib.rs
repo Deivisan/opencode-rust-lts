@@ -1,5 +1,6 @@
 //! opencode core engine (mirrors `packages/core`).
 
+pub mod account_models;
 pub mod agent;
 pub mod aisdk;
 pub mod app;
@@ -68,6 +69,7 @@ pub mod skill_discovery;
 pub mod skills;
 pub mod step;
 pub mod subagent_report;
+pub mod thinking_signature;
 pub mod title;
 pub mod transfer;
 pub mod vcs;

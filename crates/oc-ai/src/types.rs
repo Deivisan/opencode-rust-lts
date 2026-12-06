@@ -1027,6 +1027,16 @@ impl FinishReasonDetails {
     pub fn raw(normalized: FinishReason, raw: Option<String>) -> Self {
         Self { normalized, raw, category: None, explanation: None }
     }
+    /// `detail` (2.4.5, #67401): the provider's human-readable explanation, `<explanation> (<category>)`, or
+    /// whichever of the two it gave.
+    pub fn detail(&self) -> Option<String> {
+        let explanation = self.explanation.as_deref().filter(|s| !s.is_empty());
+        let category = self.category.as_deref().filter(|s| !s.is_empty());
+        match (explanation, category) {
+            (Some(e), Some(c)) => Some(format!("{e} ({c})")),
+            (e, c) => e.or(c).map(str::to_string),
+        }
+    }
 }
 
 /// `LLMEvent`, tagged by `type`.

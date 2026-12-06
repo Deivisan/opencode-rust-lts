@@ -203,6 +203,7 @@ async fn runs_do_not_stop_early() {
         http_hook: None,
         web_socket: None,
         recover_overflow: Box::new(|| Box::pin(async { false })),
+        recover_signature: Box::new(|| false),
     })
     .await;
     let shown = match &outcome {
@@ -304,6 +305,7 @@ async fn runs_do_not_stop_early() {
         http_hook: None,
         web_socket: None,
         recover_overflow: Box::new(|| Box::pin(async { false })),
+        recover_signature: Box::new(|| false),
     })
     .await;
     assert!(matches!(outcome, Ok(Outcome::Completed { needs_continuation: true })));
@@ -378,6 +380,7 @@ async fn runs_do_not_stop_early() {
             http_hook: None,
             web_socket: None,
             recover_overflow: Box::new(|| Box::pin(async { false })),
+            recover_signature: Box::new(|| false),
         })
         .await;
         let label = format!("{case} retries={hook_retries}");
@@ -446,6 +449,7 @@ async fn runs_do_not_stop_early() {
         http_hook: None,
         web_socket: None,
         recover_overflow: Box::new(|| Box::pin(async { false })),
+        recover_signature: Box::new(|| false),
     })
     .await;
     assert!(

@@ -318,7 +318,7 @@ fn attribution_headers_per_plugin() {
 }
 
 #[test]
-fn data_plugins_disable_openrouter_aliases_and_flag_prompt_cache_key() {
+fn data_plugins_keep_openrouter_aliases_and_flag_prompt_cache_key() {
     let mut plugins: Vec<Box<dyn CatalogPlugin>> = vec![
         providers(|e| {
             e.update("openrouter", |p| {
@@ -335,7 +335,8 @@ fn data_plugins_disable_openrouter_aliases_and_flag_prompt_cache_key() {
         Box::new(DataPlugins::new(HashSet::new())),
     ];
     let catalog = Catalog::build(&mut plugins, &Access::new());
-    assert!(!catalog.model("openrouter", "openai/gpt-5-chat").unwrap().enabled);
+    // 2.4.5 (#67375) no longer hides OpenRouter's OpenAI chat aliases; the account's own list narrows instead.
+    assert!(catalog.model("openrouter", "openai/gpt-5-chat").unwrap().enabled);
     assert!(catalog.model("openrouter", "openai/gpt-5").unwrap().enabled);
     assert!(catalog.model("openrouter", "gpt-5-chat-latest").is_none());
     assert_eq!(v(&catalog.model("venice", "v").unwrap().compatibility), json!({"reasoningField": "r", "supportsPromptCacheKey": true}));
@@ -343,6 +344,53 @@ fn data_plugins_disable_openrouter_aliases_and_flag_prompt_cache_key() {
         v(&catalog.provider("openrouter").unwrap().headers),
         json!({"HTTP-Referer": "https://opencode.ai/", "X-Title": "opencode"})
     );
+}
+
+/// provider-openrouter.test.ts: "filters OpenRouter models via /models/user while keeping catalog metadata",
+/// "falls back to the unfiltered catalog when /models/user fails" and "preserves explicitly configured OpenRouter
+/// models and custom presets".
+#[test]
+fn openrouter_user_models_narrow_the_catalog_and_keep_configured_models() {
+    use oc_ai::catalog::plugins::OpenRouterUserModels;
+    let setup = || {
+        providers(|e| {
+            e.update("openrouter", |p| {
+                p.package = "@opencode/ai/providers/openrouter".into();
+                p.activation = Activation::Enabled;
+            });
+            e.update_model("openrouter", "anthropic/claude-sonnet-4-6", |m| m.name = "Claude Sonnet 4.6".into());
+            e.update_model("openrouter", "openai/gpt-5", |m| m.name = "GPT-5".into());
+            e.update("openai", |p| p.activation = Activation::Enabled);
+            e.update_model("openai", "gpt-5", |_| {});
+        })
+    };
+    let ids = |catalog: &Catalog, provider: &str| {
+        let mut ids: Vec<String> = catalog.models().iter().filter(|m| m.provider_id == provider).map(|m| m.id.clone()).collect();
+        ids.sort();
+        ids
+    };
+    let allowed = Some(std::sync::Arc::new([("anthropic/claude-sonnet-4-6".to_string(), vec![])].into_iter().collect()));
+    let mut plugins: Vec<Box<dyn CatalogPlugin>> = vec![setup(), Box::new(OpenRouterUserModels { allowed: allowed.clone() })];
+    let catalog = Catalog::build(&mut plugins, &Access::new());
+    assert_eq!(ids(&catalog, "openrouter"), ["anthropic/claude-sonnet-4-6"]);
+    assert_eq!(catalog.model("openrouter", "anthropic/claude-sonnet-4-6").unwrap().name, "Claude Sonnet 4.6");
+    assert_eq!(ids(&catalog, "openai"), ["gpt-5"]);
+
+    let mut plugins: Vec<Box<dyn CatalogPlugin>> = vec![setup(), Box::new(OpenRouterUserModels { allowed: None })];
+    let catalog = Catalog::build(&mut plugins, &Access::new());
+    assert_eq!(ids(&catalog, "openrouter"), ["anthropic/claude-sonnet-4-6", "openai/gpt-5"]);
+
+    let config = ConfigProviders::from_value(&json!({"openrouter": {"models": {
+        "openai/gpt-5": {"name": "Pinned GPT-5"},
+        "@preset/coding": {"name": "Coding Preset"},
+    }}}));
+    let mut plugins: Vec<Box<dyn CatalogPlugin>> =
+        vec![setup(), Box::new(OpenRouterUserModels { allowed }), Box::new(config)];
+    let catalog = Catalog::build(&mut plugins, &Access::new());
+    assert_eq!(ids(&catalog, "openrouter"), ["@preset/coding", "anthropic/claude-sonnet-4-6", "openai/gpt-5"]);
+    let pinned = catalog.model("openrouter", "openai/gpt-5").unwrap();
+    assert_eq!(pinned.name, "Pinned GPT-5");
+    assert!(pinned.enabled);
 }
 
 // ---------------------------------------------------------------------------------------------
