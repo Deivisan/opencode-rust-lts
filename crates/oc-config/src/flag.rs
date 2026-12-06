@@ -30,7 +30,6 @@ pub const REGISTRY: &[(&str, &str)] = &[
         "console_watches",
         "Watch Slack threads, GitHub pull requests, issues, commits and Actions runs, and the workspace's MCP servers' events through OpenCode Console, and wake sessions when they change.",
     ),
-    ("recommended_api", "Use each model's recommended API from models.dev instead of the first API it lists."),
     (
         "model_speeds",
         "Offer a model's faster and slower service tiers (fast, flex…) as speeds of that model: one entry in the model picker with a speed selector, instead of a separate entry per tier such as gpt-5.5-fast.",
@@ -46,11 +45,11 @@ pub const REGISTRY: &[(&str, &str)] = &[
     ),
     (
         "home_memory",
-        "Give sessions in the home folder a persistent memory/, docs/ and scripts/ workspace the agent can use freely, tidied by a daily maintenance session that reads the day's home-folder conversations.",
+        "Give sessions a shared global memory/, docs/ and scripts/ workspace the agent can use freely, tidied by a daily maintenance session that reads recent conversations across projects.",
     ),
     (
         "project_overlay",
-        "Load a personal config dir for each project from ~/.config/opencode/project/<project-id>/, read like an extra .opencode dir that ranks above the repo's own, and let home memory keep the skills it builds for the user there.",
+        "Load a personal config dir for each project from ~/.config/opencode/project/<project-id>/, read like an extra .opencode dir that ranks above the repo's own.",
     ),
     (
         "opencode_api",
@@ -58,7 +57,7 @@ pub const REGISTRY: &[(&str, &str)] = &[
     ),
     (
         "mcp_skills",
-        "Load skills from MCP servers that offer them (the io.modelcontextprotocol/skills extension), named <server>:<skill>. A server that offers skills no longer has its instructions included.",
+        "Load skills from MCP servers that offer them (the io.modelcontextprotocol/skills extension), named <server>:<skill>.",
     ),
     (
         "compaction_jobs",
@@ -67,6 +66,10 @@ pub const REGISTRY: &[(&str, &str)] = &[
     (
         "sqlite_fts",
         "Build an SQLite full-text index of session titles and message text in the background, and enable the opencode.session.search and opencode.session.read tools. The index covers every session in the database and starts while any loaded location enables it; SQLite keeps it current from then on, also after this is turned off.",
+    ),
+    (
+        "google_ai_plan",
+        "Offer Sign in with Google (AI Ultra), which runs Gemini models on the user's Google AI plan instead of an API key.",
     ),
     (
         "browser_stream_tunnel",
@@ -81,7 +84,7 @@ pub const UI: &[&str] = &["full_codemode"];
 pub const OPT_IN_ONLY: &[&str] = &["todo"];
 
 /// `ConfigFlag.localOnly`: flags that stay off outside local and dev builds, whatever `OPENCODE_FLAGS` or config say.
-pub const LOCAL_ONLY: &[&str] = &["opencode_api"];
+pub const LOCAL_ONLY: &[&str] = &["opencode_api", "google_ai_plan"];
 
 /// The description of `experimental.<key>` in the config schema (`ConfigExperimental.Info`): the registry's, with
 /// the build-default note on flags that are neither opt-in-only nor local-only.
@@ -195,15 +198,16 @@ mod tests {
         (s.enabled, s.source.as_str())
     }
 
-    /// `every(state, opencode_api)`: every flag in `state`, except `todo`, which is opt-in only, so the build defaults
-    /// and both wildcards leave it off, and `opencode_api`, local-only, given separately (off by default).
+    /// `every(state, local)`: every flag in `state`, except `todo`, which is opt-in only, so the build defaults and
+    /// both wildcards leave it off, and the local-only `opencode_api` and `google_ai_plan`, given separately (off by
+    /// default).
     fn every_with(enabled: bool, source: Source, api: State) -> IndexMap<&'static str, State> {
         REGISTRY
             .iter()
             .map(|(k, _)| {
                 let state = if OPT_IN_ONLY.contains(k) {
                     State { enabled: false, source: Source::Default }
-                } else if *k == "opencode_api" {
+                } else if LOCAL_ONLY.contains(k) {
                     api
                 } else {
                     State { enabled, source }
@@ -231,7 +235,6 @@ mod tests {
                 "media_blob",
                 "artifacts",
                 "console_watches",
-                "recommended_api",
                 "model_speeds",
                 "full_codemode",
                 "codemode_agents",
@@ -242,16 +245,17 @@ mod tests {
                 "mcp_skills",
                 "compaction_jobs",
                 "sqlite_fts",
+                "google_ai_plan",
                 "browser_stream_tunnel"
             ]
         );
         assert_eq!(resolve(&[], "latest", None).keys().copied().collect::<Vec<_>>(), REGISTRY.iter().map(|(k, _)| *k).collect::<Vec<_>>());
-        // 2.4.1 retires `automations`, `video_generate`, `mcp_events` and the `schedules` alias; 2.3.1 retired
+        // 2.4.5 retires `recommended_api` (its behaviour is the default); 2.4.1 retires `automations`, `video_generate`, `mcp_events` and the `schedules` alias; 2.3.1 retired
         // `background_compaction` and `shell_timeout_background`, 2.3.0 `codemode_vm`.
-        for gone in ["automations", "video_generate", "mcp_events", "schedules", "background_compaction", "shell_timeout_background", "codemode_vm"] {
+        for gone in ["recommended_api", "automations", "video_generate", "mcp_events", "schedules", "background_compaction", "shell_timeout_background", "codemode_vm"] {
             assert!(!resolve(&[], "dev", Some(gone)).contains_key(gone), "{gone}");
         }
-        for gone in ["automations", "video_generate", "mcp_events", "schedules", "nope"] {
+        for gone in ["recommended_api", "automations", "video_generate", "mcp_events", "schedules", "nope"] {
             assert_eq!(resolve_key(&[], "dev", Some(gone), gone), None, "{gone}");
         }
     }
@@ -270,6 +274,10 @@ mod tests {
         assert_eq!(schema_description("todo").unwrap(), REGISTRY[0].1);
         assert!(schema_description("opencode_api").unwrap().ends_with("unavailable in releases."));
         assert!(!schema_description("opencode_api").unwrap().contains("Defaults to"));
+        assert_eq!(
+            schema_description("google_ai_plan").unwrap(),
+            "Offer Sign in with Google (AI Ultra), which runs Gemini models on the user's Google AI plan instead of an API key."
+        );
         for key in ["codemode_agents", "mcp_skills", "compaction_jobs", "browser_stream_tunnel"] {
             assert!(schema_description(key).unwrap().ends_with(" Defaults to on in local and dev builds and off in releases."), "{key}");
         }
@@ -320,6 +328,22 @@ mod tests {
                 [(false, "default"), (false, "default"), (false, "default")],
                 "{channel}"
             );
+        }
+    }
+
+    /// 2.4.5's `google_ai_plan` is local-only, like `opencode_api`: on by default in local and dev builds, never on in
+    /// a release build, whatever the environment or config say.
+    #[test]
+    fn google_ai_plan_is_local_only() {
+        let key = "google_ai_plan";
+        assert_eq!(LOCAL_ONLY, ["opencode_api", "google_ai_plan"]);
+        assert_eq!(get(&[], "local", None, key), (true, "default"));
+        assert_eq!(get(&[], "dev", Some(&format!("-{key}")), key), (false, "env"));
+        for channel in ["beta", "latest", "my-branch"] {
+            assert_eq!(get(&[], channel, Some(key), key), (false, "default"), "{channel}");
+            assert_eq!(get(&[], channel, Some("all"), key), (false, "default"), "{channel}");
+            assert_eq!(get(&[doc(json!({ key: true }))], channel, None, key), (false, "default"), "{channel}");
+            assert_eq!(get(&[doc(json!({ "all_flags": true }))], channel, None, key), (false, "default"), "{channel}");
         }
     }
 

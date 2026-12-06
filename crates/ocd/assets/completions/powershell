@@ -436,6 +436,7 @@ $global:_ocd_Completions['machine'] = @{
     @{ name = 'add'; description = 'Add a machine and print a one-time join string' }
     @{ name = 'list'; description = 'List machines' }
     @{ name = 'remove'; description = 'Remove a machine' }
+    @{ name = 'update'; description = 'Update a machine''s worker' }
   )
   flags = @()
   arguments = @()
@@ -458,6 +459,18 @@ $global:_ocd_Completions['machine list'] = @{
 $global:_ocd_Completions['machine remove'] = @{
   subcommands = @()
   flags = @()
+  arguments = @(
+    @{ name = 'name'; variadic = $false; values = @(); pathType = $null; description = 'Name of the machine' }
+  )
+}
+$global:_ocd_Completions['machine update'] = @{
+  subcommands = @()
+  flags = @(
+    @{ name = 'all'; forms = @('--all'); takesValue = $false; negation = '--no-all'; values = @(); pathType = $null; description = 'Update every online machine' }
+    @{ name = 'to'; forms = @('--to'); takesValue = $true; values = @(); pathType = $null; description = 'Worker version to update to, such as 0.2.0 (default: the one this server recommends)' }
+    @{ name = 'force'; forms = @('--force'); takesValue = $false; negation = '--no-force'; values = @(); pathType = $null; description = 'Stop running commands and port forwards instead of waiting for them' }
+    @{ name = 'wait'; forms = @('--wait'); takesValue = $false; negation = '--no-wait'; values = @(); pathType = $null; description = 'Wait until each machine reconnects on the new version' }
+  )
   arguments = @(
     @{ name = 'name'; variadic = $false; values = @(); pathType = $null; description = 'Name of the machine' }
   )

@@ -20,7 +20,7 @@ use crate::runner::Engine;
 
 const INTERVAL: Duration = Duration::from_secs(5);
 const DEADLINE_MS: i64 = 2 * 3600 * 1000;
-/// How long a finished job's record is kept. Its videos are blobs, which keep their own week-long retention.
+/// How long a finished job's record is kept. Its videos are blobs, which stay until they're deleted.
 const RETENTION_MS: i64 = 24 * 3600 * 1000;
 const PREFIX: &str = "video:";
 const LEADER: &str = "video-leader";
@@ -28,6 +28,14 @@ const TTL_MS: i64 = 60 * 1000;
 
 /// `Generate.VideoErrorReason`.
 pub const REASONS: [&str; 4] = ["failed", "cancelled", "expired", "unknown"];
+
+/// `StartOptions.sessionID` and `.name` (2.4.5): the session and file name a job's video blobs are labelled with;
+/// further videos get `-1`, `-2`, … before the extension.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Label {
+    pub session_id: Option<String>,
+    pub name: Option<String>,
+}
 
 /// `VideoGeneration.NotFoundError`.
 #[derive(Debug, Clone, PartialEq, thiserror::Error)]
@@ -63,7 +71,7 @@ impl VideoJob {
             Self::Completed { id, blobs } => json!({
                 "id": id,
                 "status": "completed",
-                "blobs": blobs.iter().map(|b| json!({ "id": b.id, "mime": b.mime, "bytes": b.bytes })).collect::<Vec<_>>(),
+                "blobs": blobs.iter().map(crate::blob::Info::to_value).collect::<Vec<_>>(),
             }),
             Self::Error { id, reason, error } => json!({ "id": id, "status": "error", "error": error, "reason": reason }),
         }
@@ -83,6 +91,9 @@ pub fn valid_id(id: &str) -> bool {
 struct Record {
     status: String,
     remote: Option<String>,
+    /// 2.4.5: the session and file name a running job's videos are labelled with.
+    session_id: Option<String>,
+    name: Option<String>,
     blobs: Vec<String>,
     reason: Option<String>,
     error: Option<String>,
@@ -100,9 +111,21 @@ impl Record {
         let created = o.get("created")?.as_f64()? as i64;
         let status = o.get("status")?.as_str()?.to_string();
         let finished = o.get("finished").and_then(Value::as_f64).map(|f| f as i64);
-        let record = Self { status: status.clone(), remote: None, blobs: vec![], reason: None, error: None, finished, model, location, created };
+        let record = Self { status: status.clone(), remote: None, session_id: None, name: None, blobs: vec![], reason: None, error: None, finished, model, location, created };
+        let optional = |key: &str| -> Option<Option<String>> {
+            match o.get(key) {
+                None => Some(None),
+                Some(v) => Some(Some(v.as_str()?.to_string())),
+            }
+        };
         match status.as_str() {
-            "running" => Some(Self { remote: Some(o.get("remote")?.as_str()?.to_string()), ..record }),
+            "running" => {
+                let session_id = optional("sessionID")?;
+                if session_id.as_deref().is_some_and(|s| !s.starts_with("ses")) {
+                    return None;
+                }
+                Some(Self { remote: Some(o.get("remote")?.as_str()?.to_string()), session_id, name: optional("name")?, ..record })
+            }
             "completed" => {
                 let blobs = o.get("blobs")?.as_array()?.iter().map(|b| b.as_str().filter(|id| crate::blob::valid_id(id)).map(String::from)).collect::<Option<Vec<_>>>()?;
                 finished?;
@@ -124,6 +147,12 @@ impl Record {
         match self.status.as_str() {
             "running" => {
                 out.insert("remote".into(), json!(self.remote));
+                if let Some(s) = &self.session_id {
+                    out.insert("sessionID".into(), json!(s));
+                }
+                if let Some(n) = &self.name {
+                    out.insert("name".into(), json!(n));
+                }
             }
             "completed" => {
                 out.insert("blobs".into(), json!(self.blobs));
@@ -180,8 +209,9 @@ impl VideoGeneration {
         Some(self.engine()?.app.db.clone())
     }
 
-    fn data(&self) -> Option<std::path::PathBuf> {
-        Some(self.engine()?.app.global.data.clone())
+    fn store(&self) -> Option<crate::blob::Store> {
+        let engine = self.engine()?;
+        Some(crate::blob::Store::new(engine.app.db.clone(), engine.app.global.data.clone()))
     }
 
     /// The same base-config Location the generate routes use.
@@ -225,7 +255,7 @@ impl VideoGeneration {
     async fn finish(&self, id: &str, job: &Record, outcome: Outcome) {
         let Some(db) = self.db() else { return };
         let now = now_ms();
-        let mut record = Record { finished: Some(now), remote: None, ..job.clone() };
+        let mut record = Record { finished: Some(now), remote: None, session_id: None, name: None, ..job.clone() };
         let downloaded = match outcome {
             Outcome::Completed(blobs) => {
                 record.status = "completed".into();
@@ -253,10 +283,10 @@ impl VideoGeneration {
             .ok()
             .flatten();
         if updated.is_none()
-            && let Some(data) = self.data()
+            && let Some(store) = self.store()
         {
             for blob in downloaded {
-                crate::blob::remove(&data, &blob).await;
+                let _ = store.remove(&blob);
             }
         }
     }
@@ -264,14 +294,19 @@ impl VideoGeneration {
     /// All or nothing: a job never reports only some of its videos.
     async fn download(&self, job: &Record) -> Result<Vec<String>, String> {
         let engine = self.engine().ok_or("The server is shutting down")?;
-        let data = engine.app.global.data.clone();
+        let store = crate::blob::Store::new(engine.app.db.clone(), engine.app.global.data.clone());
         let remote = job.remote.clone().unwrap_or_default();
         let videos = engine.generate_video_result(&job.location.directory, &job.model, &remote).await.map_err(|e| e.to_string())?;
         let mut written: Vec<String> = vec![];
-        for video in &videos {
+        for (index, video) in videos.iter().enumerate() {
             let result = async {
                 let stream = engine.generate_video_open(&job.model, video).await.map_err(|e| e.to_string())?;
-                let info = crate::blob::write(&data, stream).await.map_err(|e| match e {
+                let options = crate::blob::WriteOptions {
+                    session_id: job.session_id.clone(),
+                    name: job.name.as_deref().map(|name| oc_tools::tools::video_generate::video_path(name, index)),
+                    mime: None,
+                };
+                let info = store.write(stream, options).await.map_err(|e| match e {
                     crate::blob::WriteError::Stream(e) => e.to_string(),
                     crate::blob::WriteError::Unavailable(m) => m,
                 })?;
@@ -284,7 +319,7 @@ impl VideoGeneration {
             .await;
             if let Err(e) = result {
                 for blob in &written {
-                    crate::blob::remove(&data, blob).await;
+                    let _ = store.remove(blob);
                 }
                 return Err(e);
             }
@@ -334,7 +369,7 @@ impl VideoGeneration {
 
     /// `start`: returns once the provider accepted the job; the server then polls it and stores the videos as blobs.
     /// The submission runs on its own task, so a client that disconnects can't interrupt a paid submission midway.
-    pub async fn start(self: &Arc<Self>, input: VideoInput, location: Option<LocationRef>) -> Result<String, GenerateError> {
+    pub async fn start(self: &Arc<Self>, input: VideoInput, location: Option<LocationRef>, label: Label) -> Result<String, GenerateError> {
         let unavailable = || GenerateError::Unavailable { message: "The server is shutting down".into(), service: None };
         let location = location.or_else(|| self.base()).ok_or_else(unavailable)?;
         let this = self.clone();
@@ -346,6 +381,8 @@ impl VideoGeneration {
             let record = Record {
                 status: "running".into(),
                 remote: Some(remote),
+                session_id: label.session_id,
+                name: label.name,
                 blobs: vec![],
                 reason: None,
                 error: None,
@@ -372,13 +409,8 @@ impl VideoGeneration {
             "running" => Ok(VideoJob::Running { id: id.to_string() }),
             "error" => Ok(VideoJob::Error { id: id.to_string(), reason: job.reason.unwrap_or_default(), error: job.error.unwrap_or_default() }),
             _ => {
-                let data = self.data().ok_or_else(|| NotFound::new(id))?;
-                let mut infos = vec![];
-                for blob in &job.blobs {
-                    if let Some(content) = crate::blob::read(&data, blob).await {
-                        infos.push(crate::blob::Info { id: content.id, mime: content.mime, bytes: content.bytes });
-                    }
-                }
+                let store = self.store().ok_or_else(|| NotFound::new(id))?;
+                let infos: Vec<crate::blob::Info> = job.blobs.iter().filter_map(|blob| store.get(blob).ok()).collect();
                 if infos.is_empty() {
                     return Err(NotFound::new(id));
                 }
@@ -504,6 +536,8 @@ mod tests {
         Record {
             status: status.into(),
             remote: (status == "running").then(|| "remote_1".into()),
+            session_id: None,
+            name: None,
             blobs: vec![],
             reason: None,
             error: None,
@@ -520,6 +554,14 @@ mod tests {
         assert_eq!(Record::decode(&running.encode()), Some(running.clone()));
         assert!(!running.expired(DEADLINE_MS + RETENTION_MS - 1));
         assert!(running.expired(DEADLINE_MS + RETENTION_MS));
+        // 2.4.5: a running job keeps the session and file name its videos are labelled with, after `remote`.
+        let labelled = Record { session_id: Some("ses_1".into()), name: Some("cat.mp4".into()), ..record("running") };
+        let encoded = labelled.encode();
+        assert_eq!(
+            encoded.as_object().unwrap().keys().collect::<Vec<_>>(),
+            ["status", "remote", "sessionID", "name", "model", "location", "created"]
+        );
+        assert_eq!(Record::decode(&encoded), Some(labelled));
         let done = Record { blobs: vec![crate::blob::create_id()], ..record("completed") };
         assert_eq!(Record::decode(&done.encode()), Some(done.clone()));
         assert!(done.expired(1_000 + RETENTION_MS));
@@ -592,7 +634,7 @@ impl Engine {
         use oc_tools::host::{JobRecovery, JobStatus};
         use oc_tools::tools::video_generate::{finished_text, notice, video_path, NAME};
         let videos = self.videos.clone();
-        let data = self.app.global.data.clone();
+        let store = crate::blob::Store::new(self.app.db.clone(), self.app.global.data.clone());
         let (video_id, path) = (track.video_id.clone(), track.path.clone());
         let run = {
             let (video_id, path) = (video_id.clone(), path.clone());
@@ -607,9 +649,9 @@ impl Engine {
                     let mut files = vec![];
                     for (index, blob) in blobs.iter().enumerate() {
                         let file = video_path(&path, index);
-                        // The blob is on the server's disk; the copy is a workspace write.
-                        let content = crate::blob::read(&data, &blob.id).await.ok_or_else(|| format!("Blob not found: {}", blob.id))?;
-                        copy(&content.path, &file).await.map_err(|e| e.to_string())?;
+                        // The copy is a workspace write, streamed so a video is never held in memory.
+                        let (_, source) = store.content(&blob.id).map_err(|e| e.to_string())?;
+                        copy(&source, &file).await.map_err(|e| e.to_string())?;
                         files.push(file);
                     }
                     Ok(finished_text(&files))

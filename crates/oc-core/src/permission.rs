@@ -140,6 +140,13 @@ pub enum Reply {
     Reject,
 }
 
+/// `Permission.AlreadyExistsError` (2.4.5).
+#[derive(Debug, Clone, PartialEq, thiserror::Error)]
+#[error("Permission request already pending: {request_id}")]
+pub struct AlreadyExists {
+    pub request_id: String,
+}
+
 #[derive(Debug, Clone, thiserror::Error)]
 pub enum PermissionError {
     #[error("{}", reason.clone().unwrap_or_else(|| format!("Permission denied: {permission}")))]
@@ -288,18 +295,25 @@ impl Permissions {
         }
     }
 
-    fn create(&self, request: Request, agent: Option<String>) -> oneshot::Receiver<Result<(), PermissionError>> {
+    /// `create`: fails with `Permission.AlreadyExistsError` (the request's ID) while a request with its ID is pending.
+    fn create(&self, request: Request, agent: Option<String>) -> Result<oneshot::Receiver<Result<(), PermissionError>>, AlreadyExists> {
         let (tx, rx) = oneshot::channel();
         if *self.closed.lock() {
             let _ = tx.send(Err(PermissionError::Declined));
-            return rx;
+            return Ok(rx);
         }
         // Registered before it is announced, so a reply that follows the event at once finds it (`pending.set`, then
         // `publish`).
         let event = serde_json::to_value(&request).unwrap();
-        self.pending.lock().insert(request.id.clone(), Pending { request, agent, tx });
+        {
+            let mut pending = self.pending.lock();
+            if pending.contains_key(&request.id) {
+                return Err(AlreadyExists { request_id: request.id });
+            }
+            pending.insert(request.id.clone(), Pending { request, agent, tx });
+        }
         self.ctx.publish("permission.asked", event);
-        rx
+        Ok(rx)
     }
 
     /// `assert`: Ok when allowed, waits for a reply when `ask`.
@@ -327,7 +341,14 @@ impl Permissions {
                 let mut request = Self::request(&input);
                 request.message = message;
                 let id = request.id.clone();
-                let rx = self.create(request, input.agent.clone());
+                // Internal callers never supply a request ID, so a duplicate is a defect here, not caller input.
+                let rx = match self.create(request, input.agent.clone()) {
+                    Ok(rx) => rx,
+                    Err(error) => {
+                        tracing::error!(%error, "permission request ID reused");
+                        return Err(PermissionError::Declined);
+                    }
+                };
                 let guard = PendingGuard { owner: self, id };
                 let result = rx.await.unwrap_or(Err(PermissionError::Declined));
                 drop(guard);
@@ -373,24 +394,26 @@ impl Permissions {
     }
 
     /// `ask`: returns the request id and effect without waiting.
-    pub async fn ask(&self, input: AssertInput) -> (String, Effect) {
+    /// `ask`: a request ID the caller gave that is already pending fails with `AlreadyExists` (2.4.5, #68073) and
+    /// leaves that request as it was.
+    pub async fn ask(&self, input: AssertInput) -> Result<(String, Effect), AlreadyExists> {
         let mut request = Self::request(&input);
         let id = request.id.clone();
         if *self.closed.lock() {
-            return (id, Effect::Deny);
+            return Ok((id, Effect::Deny));
         }
         let evaluated = self.evaluate_hooked(&input).await;
         if let Some((_, message)) = &evaluated {
             request.message = message.clone();
         }
-        match evaluated.map(|(e, _)| e) {
+        Ok(match evaluated.map(|(e, _)| e) {
             Some(Evaluated::Ask(_)) => {
-                let _ = self.create(request, input.agent.clone());
+                drop(self.create(request, input.agent.clone())?);
                 (id, Effect::Ask)
             }
             Some(Evaluated::Allow(_)) => (id, Effect::Allow),
             _ => (id, Effect::Deny),
-        }
+        })
     }
 
     /// `reply`. After an "always" reply with rules to save, every other pending request is
@@ -657,9 +680,9 @@ mod tests {
         };
         {
             let _nested = nested("call_child_64324", "call_parent_64324");
-            ask("per_nested").await;
+            ask("per_nested").await.unwrap();
         }
-        ask("per_after").await;
+        ask("per_after").await.unwrap();
         assert_eq!(perms.get("per_nested").unwrap().source, Some(Source { id: "call_parent_64324".into(), ..source.clone() }));
         assert_eq!(perms.get("per_after").unwrap().source, Some(source));
     }
@@ -674,9 +697,20 @@ mod tests {
             let _grandchild = nested("call_grandchild_66919", "call_child_66919");
             let mut asked = input("per_deep", "ses_1", "a.txt", false);
             asked.source = Some(source.clone());
-            perms.ask(asked).await;
+            perms.ask(asked).await.unwrap();
         }
         assert_eq!(perms.get("per_deep").unwrap().source, Some(Source { id: "call_parent_66919".into(), ..source }));
+    }
+
+    // permission-duplicate-id.test.ts (2.4.5, #68073): a request ID already pending is refused and the first request
+    // stays as it was.
+    #[tokio::test]
+    async fn a_pending_request_id_cannot_be_asked_again() {
+        let perms = Permissions::new(Arc::new(Ctx::default()));
+        assert_eq!(perms.ask(input("per_twice", "ses_1", "a.txt", false)).await.unwrap().0, "per_twice");
+        let again = perms.ask(input("per_twice", "ses_1", "b.txt", false)).await.unwrap_err();
+        assert_eq!(again.to_string(), "Permission request already pending: per_twice");
+        assert_eq!(perms.get("per_twice").unwrap().resources, ["a.txt"]);
     }
 
     // permission.test.ts "rejects sibling requests in the same step and leaves another step's request pending" (2.3.1)
@@ -688,9 +722,9 @@ mod tests {
             asked.source = Some(Source { kind: "tool".into(), message_id: message.into(), id: format!("call_{call}") });
             perms.ask(asked)
         };
-        ask("first", "msg_one").await;
-        ask("sibling", "msg_one").await;
-        ask("other", "msg_two").await;
+        ask("first", "msg_one").await.unwrap();
+        ask("sibling", "msg_one").await.unwrap();
+        ask("other", "msg_two").await.unwrap();
         perms.reply("per_first", Reply::Reject, None).await.unwrap();
         assert_eq!(perms.list().into_iter().map(|r| r.id).collect::<Vec<_>>(), ["per_other"]);
     }
@@ -735,7 +769,7 @@ mod tests {
             if session == "ses_gone" {
                 // A pending request whose session disappeared is skipped by the re-check.
                 let request = Permissions::request(&input(id, session, resource, save));
-                waits.push(perms.create(request, Some("build".into())));
+                waits.push(perms.create(request, Some("build".into())).unwrap());
                 continue;
             }
             let p = perms.clone();

@@ -1,7 +1,7 @@
 # oc-server
 
 The opencode v2 HTTP API server, wire-compatible with `assets/openapi.json` (OpenAPI 3.1,
-195 operations, 561 component schemas; v2.4.3's document) so the upstream TypeScript client/SDK/TUI and the Rust
+205 operations, 579 component schemas; v2.4.5's document) so the upstream TypeScript client/SDK/TUI and the Rust
 TUI work unchanged. Behaviour follows `docs/spec/06-http-api.md`.
 
 The engine is **not** a dependency: everything it must do is expressed by the generated
@@ -56,8 +56,8 @@ server.shutdown().await;            // or server.wait().await
 
 Generated in `src/generated.rs`: **one async method per operationId** (snake_case of the dotted
 id, e.g. `session.revert.stage` → `session_revert_stage`,
-`experimental.persistentPty.read` → `experimental_persistent_pty_read`), 189 in
-total (195 operations minus 6 the server owns: `server.pair`, `server.connect`,
+`experimental.persistentPty.read` → `experimental_persistent_pty_read`), 199 in
+total (205 operations minus 6 the server owns: `server.pair`, `server.connect`,
 `pty.connect.token`, `experimental.persistentPty.connectToken`, `experimental.mcp.client.token`,
 `experimental.browser.tunnel`).
 
@@ -116,10 +116,12 @@ pub trait Backend: Send + Sync + 'static {
 | `session.message.list` | `(ctx, SessionMessageListRequest{session_id, limit, order, type, cursor}) -> Vec<SessionMessageInfo>` | cursor `{id,order,direction}`; `cursor` + `order` → `400 "Cursor cannot be combined with order"`. With `X-OpenCode-Capabilities` listing `experimental-media-uri` (one comma-separated token, any case) the server first asks `session_message_list_media` (raw JSON, `None` falls back); `session.message.get` and `session.inbox.list` do the same through `session_message_get_media` / `session_inbox_list_media` (generated dispatcher) |
 | `experimental.session.log` | `(ctx, ExperimentalSessionLogRequest{session_id, after, follow}) -> SessionLogStream` | `BoxStream<Result<Value, StreamFailure>>`; frames `data: <json>`; an `Err` emits `event: effect/http-api/stream/failure` + `data: <cause array>` and ends; errors before streaming are JSON |
 | `event.subscribe` | `(ctx, EventSubscribeRequest{location: None}) -> EventSubscription` | `Broadcast(broadcast::Receiver<Value>)` or `Stream(BoxStream<Value>)` of bus payloads; the server decodes `?types=` (repeated or single; public types or `rpc.*`, else `400` `kind: Query`) and filters per subscriber |
-| `experimental.blob.get` | `(ctx, ExperimentalBlobGetRequest{id}) -> BlobFile{path, mime, bytes}` | id `Blob.ID` (2.4.1: `^blob_[0-9a-f]{12}[0-9A-Za-z]{14}$`); `fsread::serve_blob` streams the file as a download (`content-disposition: attachment`, the sandboxing CSP, `nosniff`, plain text for documents and scripts) with `cache-control: private, max-age=604800, immutable`, `etag: "<id>"`, `accept-ranges: bytes`; a matching `If-None-Match` → 304, one `bytes=` range → 206 (only when `If-Range` is absent or the exact ETag), an unsatisfiable one → 416 with `content-range: bytes */<size>` (2.3.1 `handlers/blob.ts`) |
+| `experimental.blob.create` | `(ctx, BlobCreateRequest{name, session_id, content_type, body}) -> BlobInfo` | 2.4.5, raw: the query is decoded (`sessionID` must start with `ses`), the `content-type` header is passed as sent (the store's type hint), and the body arrives as a stream (`Call.stream`), never held in memory; an `Err` item means the upload broke off |
+| `experimental.blob.content` | `(ctx, ExperimentalBlobContentRequest{blob_id}) -> BlobContent{path, mime, bytes}` | id `Blob.ID` (`^blob_[0-9a-f]{12}[0-9A-Za-z]{14}$`); `fsread::serve_blob` streams the file as a download (`content-disposition: attachment`, the sandboxing CSP, `nosniff`, `referrer-policy: no-referrer`, plain text for documents and scripts) with `cache-control: private, max-age=31536000, immutable`, `etag: "<id>"`, `accept-ranges: bytes`; a matching `If-None-Match` → 304, one `bytes=` range → 206 (only when `If-Range` is absent or the exact ETag), an unsatisfiable one → 416 with `content-range: bytes */<size>` (2.4.5 `handlers/blob.ts`) |
+| `experimental.machine.file.read` | `(ctx, ExperimentalMachineFileReadRequest{path, ticket}) -> FsFile` | 2.4.5: a `GET`/`HEAD` with one valid ticket for its path (`opencode-machine-file-v1`, an hour) skips the server's auth; with a password, a ticket that fails is `401 "File ticket is invalid, expired or for another path"` and none at all `401 "Authentication required"`; the file is served like `fs.read` |
 | `experimental.media.get` | `(ctx, ExperimentalMediaGetRequest{hash}) -> MediaBlob{mime, data}` | hash `^[0-9a-f]{64}$`; the server adds `cache-control: private, max-age=31536000, immutable`, `etag: "<hash>"`, `content-disposition: attachment`, `content-security-policy: default-src 'none'; img-src 'self'; media-src 'self'; sandbox`, `x-content-type-options: nosniff` (2.2.7: always a download), the mime for png/jpeg/gif/webp else `application/octet-stream`, and answers a matching `If-None-Match` (`*`, `W/`, lists) with 304 |
 | `experimental.artifacts.view` | `(ctx, ArtifactViewRequest{artifact_id, path, bare, search}) -> ArtifactView::{Redirect(location), File{mime, data}}` | also routed at `/view` and `/view/`; a redirect is a `308`; files get `access-control-allow-origin: *`, `cache-control: private, no-cache`, `content-security-policy: sandbox allow-scripts`, `x-content-type-options: nosniff`. The 7 `experimental.artifacts.*` operations have scope `H`: the backend resolves the location after param and body validation |
-| `fs.read` | `(ctx, FsReadRequest{path}) -> FsFile{size, mtime_ms, mime, source: Path|Bytes}` | server does ETag / Last-Modified / If-None-Match / If-Modified-Since / single Range / If-Range (200/206/304/416); 200/206/304 are sandboxed downloads (2.2.7 `ContentHeaders.download`): `text/plain; charset=utf-8` for HTML, scripts and XML (SVG too), `content-disposition: attachment; filename="<ascii>"; filename*=UTF-8''<encoded>` of the requested path's basename, the CSP above and `nosniff`. The empty 416 goes out chunked without a `content-length`, like upstream's |
+| `fs.read` | `(ctx, FsReadRequest{path}) -> FsFile{size, mtime_ms, mime, source: Path|Bytes}` | server does ETag / Last-Modified / If-None-Match / If-Modified-Since / single Range / If-Range (200/206/304/416); 200/206/304 are sandboxed downloads (2.2.7 `ContentHeaders.download`): `text/plain; charset=utf-8` for HTML, scripts and XML (SVG too), `content-disposition: attachment; filename="<ascii>"; filename*=UTF-8''<encoded>` of the requested path's basename, the CSP above, `nosniff` and (2.4.5) `referrer-policy: no-referrer`; validated responses are `cache-control: private, no-cache, no-transform`, and the 416 `private, no-store`. The empty 416 goes out chunked without a `content-length`, like upstream's |
 | `pty.connect` | `(ctx, PtyAttachRequest{pty_id, cursor}) -> PtyAttachment{replay, cursor, output, control}` | `Err(ApiError::pty_not_found)` → close 4404 "session not found"; `Err(ApiError::pty_exited())` → 4404 "session exited" |
 | `experimental.persistentPty.connect` | `(ctx, PersistentPtyAttachRequest{pty_id, cursor, attachment_id, role, takeover}) -> PersistentPtyAttachment{info, role, generation, replay, events, control}` | any `Err` → close 4404 "terminal unavailable" |
 | `rpc.call` | generated | a `Defect` maps to `500 RpcInternalError{type:"rpc.internal",message:"RPC call failed"}` |
@@ -186,8 +188,10 @@ deterministic). Regenerate with `python3 crates/oc-server/codegen/gen.py`.
   {"_tag":"UnauthorizedError","message":"Authentication required"}` with `www-authenticate:
   Basic realm="Secure Area"` only when `sec-fetch-mode` is absent or `navigate`. Auth runs
   before routing (unknown `/api/*` and `/openapi.json` → 401). Exempt: `OPTIONS`,
-  `/auth/connect/{code}`, PTY and client MCP `connect` URLs with a non-empty `ticket` (only once ready), and
-  web-UI paths. No password ⇒ unauthenticated mode.
+  `/auth/connect/{code}`, PTY and client MCP `connect` `GET`s with exactly one non-empty `ticket` (only once ready),
+  a machine file read with a valid ticket, and web-UI paths. No password ⇒ unauthenticated mode. 2.4.5 hardening:
+  passwords compare as SHA-256 digests in constant time, a token's expiry must be digits only, and a request
+  target that isn't a path (an absolute-form URI) is never exempt.
 * **Pairing**: `POST /api/pair` → `{code, expires_in:300}` (16 random bytes base64url,
   single-use, 5 min, 1000 entries). `GET /auth/connect/{code}`: `Accept` containing `text/html`
   → `302 Location: /` + `Set-Cookie: opencode_session_<port>=<token>; Max-Age=2592000; Path=/;
@@ -202,7 +206,9 @@ deterministic). Regenerate with `python3 crates/oc-server/codegen/gen.py`.
 * **Cross-site requests** (`request_site.rs`, 2.2.7 `RequestSite`): inside compression and CORS, before the web UI,
   auth and readiness: with `Sec-Fetch-Site: cross-site|same-site` on `/api` or `/api/*` (not an artifact `view`
   page), a navigation or an Origin that is neither allowed nor the same host gets `403
-  {"_tag":"ForbiddenError","message":"Cross-site requests to the API are not allowed"}`.
+  {"_tag":"ForbiddenError","message":"Cross-site requests to the API are not allowed"}`. Since 2.4.5 the path is
+  matched decoded (reserved escapes kept), lowercased, with `//` folded and cut at `?`, `;` or `#`, so case, slash
+  and encoding variants of `/api` are caught too; dot segments are not resolved.
 * **PTY tickets**: `POST …/connect-token` needs `x-opencode-ticket: 1` and an allowed/same-host
   Origin (else `403 ForbiddenError`), checks the PTY exists via `pty_get` /
   `experimental_persistent_pty_get`, issues a UUID v4 (60 s, single use, scope

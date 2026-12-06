@@ -468,8 +468,9 @@ pub trait ToolHost: Send + Sync {
     // ---------------------------------------------------------------- jobs
     /// `VideoGeneration.start` at the session's location: submits a `Generate.VideoRequest`-shaped request whose media
     /// are `{type: "bytes", data, mediaType}` or `{type: "url", url, mediaType?}`, and returns the video job's ID once
-    /// the provider accepted it.
-    async fn video_start(&self, _session_id: &str, _request: Value) -> Result<String, String> {
+    /// the provider accepted it. Its videos are labelled with the session and, when the tool saves to a file, that
+    /// file's name (2.4.5).
+    async fn video_start(&self, _session_id: &str, _request: Value, _name: Option<String>) -> Result<String, String> {
         Err("Video generation is not supported in this runtime".into())
     }
 

@@ -149,7 +149,11 @@ SPECIAL = {
     "fs.read": ("crate::backend::FsReadRequest", "crate::backend::FsFile"),
     "pty.connect": ("crate::backend::PtyAttachRequest", "crate::backend::PtyAttachment"),
     "experimental.media.get": ("MediaGetRequest", "crate::backend::MediaBlob"),
-    "experimental.blob.get": ("BlobGetRequest", "crate::backend::BlobFile"),
+    # 2.4.5: `get` answers JSON info; the bytes are at `/content`, and `create` streams its raw body into the store.
+    "experimental.blob.content": ("BlobContentRequest", "crate::backend::BlobContent"),
+    "experimental.blob.create": ("crate::backend::BlobCreateRequest", "BlobInfo"),
+    # A raw download; with the `machines` flag off (every release build) it answers 401/403 before any file.
+    "experimental.machine.file.read": ("MachineFileReadRequest", "crate::backend::FsFile"),
     "experimental.persistentPty.connect": ("crate::backend::PersistentPtyAttachRequest",
                               "crate::backend::PersistentPtyAttachment"),
     "experimental.artifacts.view": ("crate::backend::ArtifactViewRequest", "crate::backend::ArtifactView"),
@@ -160,8 +164,17 @@ SPECIAL = {
 }
 
 # Optional + nullable properties that must tell "absent" from `null` (`Option<Option<T>>`): a
-# persistent PTY `title` of `null` clears the user title, an absent one leaves it alone.
-DOUBLE_OPTION = {("PersistentPty.UpdateInput", "title")}
+# persistent PTY `title` of `null` clears the user title, an absent one leaves it alone; so do a config patch's
+# `shell` and `agents.title.model` (2.4.5).
+DOUBLE_OPTION = {
+    ("PersistentPty.UpdateInput", "title"),
+    ("Config.Patch", "shell"),
+    ("ConfigPatchAgentsTitle", "model"),
+}
+
+# Optional + nullable properties upstream's encoder writes as `null` when there is no value: a blob page's
+# `cursor.previous` and `cursor.next` (2.4.5) on an empty page.
+ALWAYS_NULL = {("BlobListResponseCursor", "previous"), ("BlobListResponseCursor", "next")}
 
 # Numeric / boolean query parameters (OpenAPI shows them as strings; upstream decodes
 # NumberFromString + checks). (op, name) -> (rust kind, min, max)
@@ -179,6 +192,7 @@ QUERY_NUMERIC = {
     ("shell.output", "cursor"): ("int", 0, None),
     ("shell.output", "limit"): ("int", 0, None),
     ("vcs.branch.list", "limit"): ("pos", None, None),
+    ("experimental.blob.list", "limit"): ("pos", None, None),
     ("vcs.diff", "context"): ("int", 0, None),
 }
 
@@ -542,6 +556,9 @@ class Gen:
                 attrs.append("default")
                 attrs.append('skip_serializing_if = "Option::is_none"')
                 attrs.append('deserialize_with = "crate::support::de_double_option"')
+            elif not is_req and (ctx, pname) in ALWAYS_NULL:
+                assert ty.startswith("Option<"), (ctx, pname, ty)
+                attrs.append("default")
             elif not is_req:
                 if not ty.startswith("Option<"):
                     ty = f"Option<{ty}>"

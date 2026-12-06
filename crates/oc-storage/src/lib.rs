@@ -1,5 +1,6 @@
 //! SQLite storage compatible with the upstream opencode database (`core/src/database`).
 
+pub mod blob_migration;
 pub mod db;
 pub mod failure;
 pub mod kv;

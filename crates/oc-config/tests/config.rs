@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 use indexmap::IndexMap;
 use oc_config::discovery::{Options, ProjectRoot, Sources, WatchTarget, discover, plan};
 use oc_config::fold;
-use oc_config::load::{Loader, update_shell};
+use oc_config::load::{Loader, Patch, update, update_shell};
 use oc_config::schema::{Entry, Info};
 use oc_config::sources;
 use serde_json::json;
@@ -997,6 +997,65 @@ fn update_shell_preserves_comments() {
     // jsonc-parser removes everything between `{` and the next property, comments included.
     update_shell(&global, None).unwrap();
     assert_eq!(std::fs::read_to_string(&file).unwrap(), "{\n  \"username\": \"u\"\n}\n");
+}
+
+fn title_model(model: Option<&str>) -> Patch {
+    Patch { shell: None, title_model: Some(model.map(str::to_string)) }
+}
+
+/// `config.test.ts` (2.4.5, #67747): "updates and clears the global title agent model without replacing unrelated
+/// JSONC"; an absent `shell` leaves it alone.
+#[test]
+fn update_sets_and_clears_the_title_model() {
+    let tmp = Tmp::new();
+    let global = tmp.mkdir("global");
+    let config = global.join("opencode.jsonc");
+    std::fs::write(&config, "{\n  // keep this comment\n  \"model\": \"provider/model\",\n  \"shell\": \"zsh\"\n}\n").unwrap();
+    assert_eq!(update(&global, &title_model(Some("anthropic/claude-haiku-5-5"))).unwrap(), config);
+    let text = std::fs::read_to_string(&config).unwrap();
+    assert!(text.contains("// keep this comment"), "{text}");
+    assert!(text.contains("\"model\": \"provider/model\""), "{text}");
+    assert!(text.contains("\"shell\": \"zsh\""), "{text}");
+    let parsed: serde_json::Value = serde_json::from_str(&text.replace("  // keep this comment\n", "")).unwrap();
+    assert_eq!(parsed["agents"]["title"]["model"], "anthropic/claude-haiku-5-5");
+    update(&global, &title_model(None)).unwrap();
+    let text = std::fs::read_to_string(&config).unwrap();
+    assert!(text.contains("// keep this comment"), "{text}");
+    assert!(text.contains("\"model\": \"provider/model\""), "{text}");
+    assert!(!text.contains("\"agents\""), "{text}");
+}
+
+/// "preserves sibling title fields and other agents when clearing agents.title.model".
+#[test]
+fn clearing_the_title_model_keeps_its_siblings() {
+    let tmp = Tmp::new();
+    let global = tmp.mkdir("global");
+    let config = global.join("opencode.jsonc");
+    std::fs::write(
+        &config,
+        "{\n  \"agents\": {\n    \"build\": { \"model\": \"openai/gpt-5\" },\n    \"title\": {\n      \"model\": \"anthropic/claude-haiku-5-5\",\n      \"system\": \"Keep it short\"\n    }\n  }\n}\n",
+    )
+    .unwrap();
+    update(&global, &title_model(None)).unwrap();
+    let parsed: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&config).unwrap()).unwrap();
+    assert_eq!(parsed, json!({ "agents": { "build": { "model": "openai/gpt-5" }, "title": { "system": "Keep it short" } } }));
+}
+
+/// "overrides legacy small_model with an empty native title entry when cleared to automatic": `small_model` stays,
+/// and an empty `agents.title` overrides it.
+#[test]
+fn clearing_the_title_model_over_a_legacy_small_model_leaves_an_empty_title() {
+    let tmp = Tmp::new();
+    let global = tmp.mkdir("global");
+    let config = global.join("opencode.jsonc");
+    std::fs::write(&config, "{\n  \"small_model\": \"legacy/small\"\n}\n").unwrap();
+    update(&global, &title_model(None)).unwrap();
+    let parsed: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&config).unwrap()).unwrap();
+    assert_eq!(parsed, json!({ "small_model": "legacy/small", "agents": { "title": {} } }));
+    // With no title model anywhere, clearing changes nothing.
+    std::fs::write(&config, "{\n  \"model\": \"a/b\"\n}\n").unwrap();
+    update(&global, &title_model(None)).unwrap();
+    assert_eq!(std::fs::read_to_string(&config).unwrap(), "{\n  \"model\": \"a/b\"\n}\n");
 }
 
 #[test]

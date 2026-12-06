@@ -1,5 +1,5 @@
-//! `machine add|list|remove` (2.4.1 `cli/src/commands/handlers/machine/*.ts`): pairs remote machines with the
-//! server through its `experimental.machine.*` routes.
+//! `machine add|list|remove|update` (2.4.1 `cli/src/commands/handlers/machine/*.ts`, `update` from 2.4.5): pairs
+//! remote machines with the server through its `experimental.machine.*` routes, and updates their workers.
 //!
 //! ocd's server has no machines (upstream ships only the home side, and no worker to link with), so it answers these
 //! routes as a release build with the `machines` flag off: every command ends with the "disabled on this server"
@@ -122,6 +122,233 @@ pub async fn remove(global: &Global, input: &Input) -> anyhow::Result<i32> {
         Ok::<(), Failure>(())
     };
     Ok(run.await.map_or_else(|e| report_machine_error(&e, Some(&name)), |()| 0))
+}
+
+/// How many machines `--all` asks at once.
+const UPDATE_CONCURRENCY: usize = 4;
+/// How `--wait` polls the machine list: every two seconds, for at most 90.
+const UPDATE_WAIT_INTERVAL: std::time::Duration = std::time::Duration::from_secs(2);
+const UPDATE_WAIT_ATTEMPTS: u32 = 45;
+
+/// `machine update` (2.4.5 `handlers/machine/update.ts`): asks each targeted machine's worker to update, prints each
+/// answer, and with `--wait` polls the machine list until every machine that is not already up to date is online on
+/// its new version. Exits 1 when any of them failed.
+pub async fn update(global: &Global, input: &Input) -> anyhow::Result<i32> {
+    let name = input.str("name");
+    let run = async {
+        let (_server, client) = ensure_client(global).await?;
+        let mut out = |line: String| write_stdout(&format!("{line}{EOL}"));
+        let mut err = |line: String| write_stderr(&format!("{line}{EOL}"));
+        let options = UpdateOptions {
+            name: name.clone(),
+            all: input.flag("all"),
+            to: input.str("to"),
+            force: input.flag("force"),
+            wait: input.flag("wait"),
+        };
+        run_machine_update(&client, &options, &mut out, &mut err, UPDATE_WAIT_INTERVAL, UPDATE_WAIT_ATTEMPTS).await
+    };
+    Ok(match run.await {
+        Ok(failed) => i32::from(failed),
+        Err(e) => report_machine_error(&e, name.as_deref()),
+    })
+}
+
+/// The input of `machine update`.
+#[derive(Debug, Clone, Default)]
+pub struct UpdateOptions {
+    pub name: Option<String>,
+    pub all: bool,
+    pub to: Option<String>,
+    pub force: bool,
+    pub wait: bool,
+}
+
+/// `runMachineUpdate(client, input, output, wait)`: whether any machine failed.
+pub async fn run_machine_update(
+    client: &Client,
+    input: &UpdateOptions,
+    stdout: &mut dyn FnMut(String),
+    stderr: &mut dyn FnMut(String),
+    interval: std::time::Duration,
+    attempts: u32,
+) -> Result<bool, Failure> {
+    use futures::StreamExt;
+    let targets = select_machines(client, input, stdout).await?;
+    let mut body = json!({ "mode": if input.force { "force" } else { "drain" } });
+    if let Some(to) = &input.to {
+        body["version"] = Value::String(to.clone());
+    }
+    // Each answer is printed as it arrives; the results keep the targets' order.
+    let mut answers = futures::stream::iter(targets.iter().cloned().enumerate().map(|(index, name)| {
+        let body = body.clone();
+        async move {
+            let result = client.call("experimental.machine.update", Req::new().path("name", name.clone()).body(body)).await;
+            (index, name, result)
+        }
+    }))
+    .buffer_unordered(UPDATE_CONCURRENCY);
+    let mut updated: Vec<(usize, Value)> = Vec::new();
+    while let Some((index, name, result)) = answers.next().await {
+        match result {
+            Ok(value) => {
+                let data = value.get("data").cloned().unwrap_or(value);
+                stdout(format_machine_update(&data));
+                updated.push((index, data));
+            }
+            Err(error) => stderr(format_machine_update_error(&Failure::Client(error), Some(&name))),
+        }
+    }
+    drop(answers);
+    updated.sort_by_key(|(index, _)| *index);
+    let updated: Vec<Value> = updated.into_iter().map(|(_, data)| data).collect();
+    let failed = updated.len() < targets.len();
+    if !input.wait {
+        return Ok(failed);
+    }
+    let pending: Vec<(String, String)> = updated
+        .iter()
+        .filter(|r| str_field(r, "state") != Some("up-to-date"))
+        .map(|r| (str_field(r, "machine").unwrap_or_default().to_string(), str_field(r, "version").unwrap_or_default().to_string()))
+        .collect();
+    Ok(reconnect(client, pending, stdout, stderr, interval, attempts).await? || failed)
+}
+
+/// `select`: the one machine named, or with `--all` every online one, noting each one left out and why.
+async fn select_machines(client: &Client, input: &UpdateOptions, stdout: &mut dyn FnMut(String)) -> Result<Vec<String>, Failure> {
+    if input.name.is_some() && input.all {
+        return Err(Failure::Other("Pass a machine name or --all, not both.".into()));
+    }
+    if let Some(name) = &input.name {
+        return Ok(vec![name.clone()]);
+    }
+    if !input.all {
+        return Err(Failure::Other("Pass a machine name, or --all to update every online machine.".into()));
+    }
+    let machines = machine_list(client).await?;
+    let online = |m: &Value| m.get("status").and_then(|s| str_field(s, "type")) == Some("online");
+    for machine in machines.iter().filter(|m| !online(m)) {
+        let status = machine.get("status").cloned().unwrap_or(Value::Null);
+        stdout(format!("Skipping {}: {}.", js_template(machine.get("id")), skip_reason(&status)));
+    }
+    let names: Vec<String> = machines.iter().filter(|m| online(m)).map(|m| js_template(m.get("id"))).collect();
+    if names.is_empty() {
+        stdout("No online machines to update.".into());
+    }
+    Ok(names)
+}
+
+async fn machine_list(client: &Client) -> Result<Vec<Value>, Failure> {
+    let machines = client.call("experimental.machine.list", Req::new()).await?;
+    Ok(machines.get("data").and_then(Value::as_array).cloned().unwrap_or_default())
+}
+
+fn skip_reason(status: &Value) -> String {
+    if str_field(status, "type") == Some("incompatible") {
+        return format!("incompatible, {}", format_machine_details(status).unwrap_or_else(|| "undefined".into()));
+    }
+    js_template(status.get("type"))
+}
+
+/// `reconnect`: polls until each pending machine is online on its version, or came back incompatible. Whether any
+/// came back incompatible or did not come back in time.
+async fn reconnect(
+    client: &Client,
+    mut pending: Vec<(String, String)>,
+    stdout: &mut dyn FnMut(String),
+    stderr: &mut dyn FnMut(String),
+    interval: std::time::Duration,
+    attempts: u32,
+) -> Result<bool, Failure> {
+    let mut refused = false;
+    let mut last: std::collections::HashMap<String, Value> = std::collections::HashMap::new();
+    let mut attempt = 0;
+    while attempt < attempts && !pending.is_empty() {
+        if attempt > 0 {
+            tokio::time::sleep(interval).await;
+        }
+        attempt += 1;
+        for machine in machine_list(client).await? {
+            let id = js_template(machine.get("id"));
+            let Some(index) = pending.iter().position(|(name, _)| *name == id) else { continue };
+            let version = pending[index].1.clone();
+            let status = machine.get("status").cloned().unwrap_or(Value::Null);
+            last.insert(id.clone(), status.clone());
+            if str_field(&status, "type") == Some("online") && str_field(&status, "version") == Some(version.as_str()) {
+                stdout(format!("{id} is online on worker {version}."));
+                pending.remove(index);
+                continue;
+            }
+            if str_field(&status, "type") != Some("incompatible") {
+                continue;
+            }
+            stderr(format!("{id} came back incompatible: {}.", format_machine_details(&status).unwrap_or_else(|| "undefined".into())));
+            refused = true;
+            pending.remove(index);
+        }
+    }
+    let seconds = js_round(interval.as_secs_f64() * attempts as f64);
+    for (name, version) in &pending {
+        stderr(format!(
+            "Timed out after {}s waiting for {name} to come back on worker {version}{}.",
+            js_number(seconds),
+            describe_now(last.get(name))
+        ));
+    }
+    Ok(refused || !pending.is_empty())
+}
+
+/// `describeNow(status)`
+fn describe_now(status: Option<&Value>) -> String {
+    let Some(status) = status else { return String::new() };
+    if str_field(status, "type") == Some("online") {
+        return match str_field(status, "version").filter(|v| !v.is_empty()) {
+            Some(version) => format!("; it runs {version}"),
+            None => "; it is online".into(),
+        };
+    }
+    format!("; it is {}", js_template(status.get("type")))
+}
+
+/// `plural(count, noun)`
+fn plural(count: &Value, noun: &str) -> String {
+    let n = count.as_f64().unwrap_or(0.0);
+    format!("{} {noun}{}", js_number(n), if n == 1.0 { "" } else { "s" })
+}
+
+/// `formatMachineUpdate(result)`
+pub fn format_machine_update(result: &Value) -> String {
+    let machine = js_template(result.get("machine"));
+    let version = js_template(result.get("version"));
+    let zero = json!(0);
+    let count = |key: &str| result.get(key).filter(|v| !v.is_null()).unwrap_or(&zero).clone();
+    match str_field(result, "state") {
+        Some("up-to-date") => format!("{machine} already runs worker {version}."),
+        Some("downloading") => format!("{machine} is downloading worker {version}."),
+        Some("draining") => format!(
+            "{machine} has worker {version} ready and restarts once {} and {} finish.",
+            plural(&count("runningProcesses"), "running command"),
+            plural(&count("activeForwards"), "port forward")
+        ),
+        Some("restarting") => format!("{machine} is restarting on worker {version}."),
+        _ => "undefined".into(),
+    }
+}
+
+/// `formatMachineUpdateError(error, name)`: the server words refusals, offline machines and invalid versions itself;
+/// the rest read as any machine error.
+pub fn format_machine_update_error(error: &Failure, name: Option<&str>) -> String {
+    if let Failure::Client(e) = error {
+        let body = e.body();
+        let tag = body.and_then(|b| str_field(b, "_tag"));
+        let message = || body.and_then(|b| str_field(b, "message")).unwrap_or_default().to_string();
+        match tag {
+            Some("ConflictError") | Some("ServiceUnavailableError") => return message(),
+            Some("InvalidRequestError") if body.and_then(|b| str_field(b, "kind")) == Some("invalid_version") => return message(),
+            _ => {}
+        }
+    }
+    format_machine_error(error, name)
 }
 
 /// `isLoopback(hostname)` (`services/service-urls.ts`), on a WHATWG hostname (IPv6 in brackets).
@@ -270,8 +497,19 @@ fn js_template(v: Option<&Value>) -> String {
     }
 }
 
-/// `formatMachineDetails` (2.4.3): an online machine's platform and, when known, how it is connected
-/// (`iroh direct 82ms`); for an incompatible one, what to update.
+/// JS truthiness.
+fn is_truthy(v: &Value) -> bool {
+    match v {
+        Value::Null => false,
+        Value::Bool(b) => *b,
+        Value::Number(n) => n.as_f64().is_some_and(|f| f != 0.0 && !f.is_nan()),
+        Value::String(s) => !s.is_empty(),
+        _ => true,
+    }
+}
+
+/// `formatMachineDetails` (2.4.5): an online machine's platform, its worker's version (`v0.2.0`) and, when known, how
+/// it is connected (`iroh direct 82ms`); for an incompatible one, what to update.
 fn format_machine_details(status: &Value) -> Option<String> {
     match str_field(status, "type") {
         Some("online") => {
@@ -293,7 +531,9 @@ fn format_machine_details(status: &Value) -> Option<String> {
                     .join(" ")
             });
             let platform = format!("{}/{}", js_template(status.get("os")), js_template(status.get("arch")));
-            Some([Some(platform), carrier].into_iter().flatten().collect::<Vec<_>>().join("  "))
+            // 2.4.5: the worker's version, when it reported one.
+            let version = status.get("version").filter(|v| is_truthy(v)).map(|v| format!("v{}", js_template(Some(v))));
+            Some([Some(platform), version, carrier].into_iter().flatten().collect::<Vec<_>>().join("  "))
         }
         Some("incompatible") => {
             let reason = status.get("reason").cloned().unwrap_or(Value::Null);
@@ -569,4 +809,264 @@ mod tests {
         assert_eq!(body_error(json!({ "_tag": "MachineNotFoundError", "machine": "y", "message": "missing" }), None), "No machine named \"y\".");
         assert_eq!(format_machine_error(&Failure::Other("Could not reach server".into()), Some("x")), "Could not reach server");
     }
+
+    /// `machine.test.ts` (2.4.5) "prints an online machine's worker version".
+    #[test]
+    fn list_prints_an_online_machines_worker_version() {
+        assert_eq!(
+            format_machine_list(&[
+                json!({ "id": "gpu", "status": { "type": "online", "os": "linux", "arch": "x64", "version": "0.2.0", "connection": { "type": "websocket" } } }),
+                json!({ "id": "mac", "status": { "type": "online", "os": "darwin", "arch": "arm64", "version": "0.3.0" } }),
+                json!({ "id": "old", "status": { "type": "online", "os": "linux", "arch": "x64" } }),
+            ]),
+            ["gpu  online  linux/x64  v0.2.0  websocket", "mac  online  darwin/arm64  v0.3.0", "old  online  linux/x64"].join(EOL)
+        );
+    }
+
+    /// "describes update %j".
+    #[test]
+    fn describes_updates() {
+        let cases = [
+            (json!({ "state": "up-to-date" }), "gpu already runs worker 0.3.0."),
+            (json!({ "state": "downloading" }), "gpu is downloading worker 0.3.0."),
+            (json!({ "state": "restarting" }), "gpu is restarting on worker 0.3.0."),
+            (
+                json!({ "state": "draining", "runningProcesses": 1, "activeForwards": 2 }),
+                "gpu has worker 0.3.0 ready and restarts once 1 running command and 2 port forwards finish.",
+            ),
+            (json!({ "state": "draining" }), "gpu has worker 0.3.0 ready and restarts once 0 running commands and 0 port forwards finish."),
+        ];
+        for (mut result, line) in cases {
+            result["machine"] = json!("gpu");
+            result["version"] = json!("0.3.0");
+            assert_eq!(format_machine_update(&result), line);
+        }
+    }
+
+    fn client_error(body: Value) -> Failure {
+        Failure::Client(ClientError::Declared { status: 400, body })
+    }
+
+    /// "formats update errors with the server's own words".
+    #[test]
+    fn formats_update_errors_with_the_servers_own_words() {
+        let words = |body: Value, name: Option<&str>| format_machine_update_error(&client_error(body), name);
+        assert_eq!(
+            words(json!({ "_tag": "ConflictError", "resource": "gpu", "message": "gpu's worker did not update: busy" }), None),
+            "gpu's worker did not update: busy"
+        );
+        assert_eq!(words(json!({ "_tag": "ServiceUnavailableError", "service": "gpu", "message": "gpu is offline" }), None), "gpu is offline");
+        assert_eq!(words(json!({ "_tag": "InvalidRequestError", "kind": "invalid_version", "message": "not a version" }), None), "not a version");
+        assert_eq!(words(json!({ "_tag": "MachineNotFoundError", "machine": "x", "message": "missing" }), Some("x")), "No machine named \"x\".");
+        assert!(words(json!({ "_tag": "ForbiddenError", "message": "disabled" }), None).contains("OPENCODE_FLAGS=machines"));
+    }
+
+    type UpdateAnswer = Box<dyn Fn(&Value) -> Result<Value, Value> + Send + Sync>;
+
+    struct Fake {
+        lists: Vec<Value>,
+        update: Option<UpdateAnswer>,
+    }
+
+    struct Outcome {
+        updates: Vec<Value>,
+        lists: usize,
+        stdout: Vec<String>,
+        stderr: Vec<String>,
+        failed: Result<bool, String>,
+    }
+
+    /// `update(options, fake)`: runs `machine update` against a server whose machine list answers each of `lists` in
+    /// turn, repeating the last, and whose update answers with `update`. Polls without sleeping, three times at most.
+    async fn update(options: UpdateOptions, fake: Fake) -> Outcome {
+        use axum::extract::{Path, State};
+        use std::sync::{Arc, Mutex};
+        #[derive(Default)]
+        struct Seen {
+            updates: Vec<Value>,
+            lists: usize,
+        }
+        let seen: Arc<Mutex<Seen>> = Arc::default();
+        let fake = Arc::new(fake);
+        let state = (seen.clone(), fake.clone());
+        type St = (Arc<Mutex<Seen>>, Arc<Fake>);
+        let app = axum::Router::new()
+            .route(
+                "/api/experimental/machine",
+                axum::routing::get(|State((seen, fake)): State<St>| async move {
+                    let mut seen = seen.lock().unwrap();
+                    let list = fake.lists.get(seen.lists.min(fake.lists.len().saturating_sub(1))).cloned().unwrap_or(json!([]));
+                    seen.lists += 1;
+                    axum::Json(json!({ "data": list }))
+                }),
+            )
+            .route(
+                "/api/experimental/machine/{name}/update",
+                axum::routing::post(|State((seen, fake)): State<St>, Path(name): Path<String>, axum::Json(body): axum::Json<Value>| async move {
+                    use axum::response::IntoResponse;
+                    let mut request = body.clone();
+                    request["name"] = json!(name);
+                    seen.lock().unwrap().updates.push(request.clone());
+                    match fake.update.as_ref().map(|f| f(&request)) {
+                        Some(Ok(mut answer)) => {
+                            answer["machine"] = json!(name);
+                            axum::Json(json!({ "data": answer })).into_response()
+                        }
+                        Some(Err(error)) => (axum::http::StatusCode::CONFLICT, axum::Json(error)).into_response(),
+                        None => (axum::http::StatusCode::INTERNAL_SERVER_ERROR, "unexpected update").into_response(),
+                    }
+                }),
+            )
+            .with_state(state);
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let url = format!("http://127.0.0.1:{}", listener.local_addr().unwrap().port());
+        let server = tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+        let client = Client::new(&crate::client::Endpoint { url, password: None });
+        let (mut stdout, mut stderr) = (Vec::new(), Vec::new());
+        let failed = run_machine_update(
+            &client,
+            &options,
+            &mut |line| stdout.push(line),
+            &mut |line| stderr.push(line),
+            std::time::Duration::ZERO,
+            3,
+        )
+        .await
+        .map_err(|e| format_machine_error(&e, options.name.as_deref()));
+        server.abort();
+        let seen = seen.lock().unwrap();
+        Outcome { updates: seen.updates.clone(), lists: seen.lists, stdout, stderr, failed }
+    }
+
+    fn named(name: &str) -> UpdateOptions {
+        UpdateOptions { name: Some(name.into()), ..Default::default() }
+    }
+
+    fn answer(value: Value) -> Option<UpdateAnswer> {
+        Some(Box::new(move |_| Ok(value.clone())))
+    }
+
+    fn online(id: &str, version: &str) -> Value {
+        json!({ "id": id, "status": { "type": "online", "os": "linux", "arch": "x64", "version": version } })
+    }
+
+    #[tokio::test]
+    async fn updates_one_machine_draining_by_default() {
+        let r = update(named("gpu"), Fake { lists: vec![], update: answer(json!({ "version": "0.2.0", "state": "downloading" })) }).await;
+        assert_eq!(r.updates, [json!({ "name": "gpu", "mode": "drain" })]);
+        assert_eq!(r.stdout, ["gpu is downloading worker 0.2.0."]);
+        assert!(r.stderr.is_empty());
+        assert_eq!(r.failed, Ok(false));
+    }
+
+    #[tokio::test]
+    async fn passes_to_as_the_version_and_force_as_the_mode() {
+        let options = UpdateOptions { to: Some("0.3.0".into()), force: true, ..named("gpu") };
+        let r = update(options, Fake { lists: vec![], update: answer(json!({ "version": "0.3.0", "state": "restarting" })) }).await;
+        assert_eq!(r.updates, [json!({ "name": "gpu", "version": "0.3.0", "mode": "force" })]);
+        assert_eq!(r.stdout, ["gpu is restarting on worker 0.3.0."]);
+    }
+
+    #[tokio::test]
+    async fn reports_a_refusal_and_fails() {
+        let refuse: UpdateAnswer = Box::new(|_| {
+            Err(json!({ "_tag": "ConflictError", "resource": "gpu", "message": "gpu's worker did not update: no update source" }))
+        });
+        let r = update(UpdateOptions { to: Some("0.3.0".into()), ..named("gpu") }, Fake { lists: vec![], update: Some(refuse) }).await;
+        assert!(r.stdout.is_empty());
+        assert_eq!(r.stderr, ["gpu's worker did not update: no update source"]);
+        assert_eq!(r.failed, Ok(true));
+    }
+
+    #[tokio::test]
+    async fn needs_exactly_one_of_a_name_and_all() {
+        let none = update(UpdateOptions::default(), Fake { lists: vec![], update: None }).await;
+        assert_eq!(none.failed, Err("Pass a machine name, or --all to update every online machine.".into()));
+        let both = update(UpdateOptions { all: true, ..named("gpu") }, Fake { lists: vec![], update: None }).await;
+        assert_eq!(both.failed, Err("Pass a machine name or --all, not both.".into()));
+    }
+
+    #[tokio::test]
+    async fn all_updates_every_online_machine_notes_the_rest_and_fails_when_any_update_fails() {
+        let list = json!([
+            online("gpu", "0.1.0"),
+            online("cpu", "0.1.0"),
+            { "id": "laptop", "status": { "type": "offline" } },
+            { "id": "fresh", "status": { "type": "unpaired" } },
+            { "id": "pro", "status": { "type": "incompatible", "reason": { "type": "protocol-mismatch", "worker": 2, "server": 3 } } },
+        ]);
+        let answer: UpdateAnswer = Box::new(|request| {
+            if request["name"] == "cpu" {
+                return Err(json!({ "_tag": "ServiceUnavailableError", "service": "cpu", "message": "cpu did not answer" }));
+            }
+            Ok(json!({ "version": "0.2.0", "state": "draining", "runningProcesses": 2, "activeForwards": 0 }))
+        });
+        let r = update(UpdateOptions { all: true, ..Default::default() }, Fake { lists: vec![list], update: Some(answer) }).await;
+        let mut names: Vec<String> = r.updates.iter().map(|u| u["name"].as_str().unwrap().to_string()).collect();
+        names.sort();
+        assert_eq!(names, ["cpu", "gpu"]);
+        assert_eq!(
+            r.stdout,
+            [
+                "Skipping laptop: offline.",
+                "Skipping fresh: unpaired.",
+                "Skipping pro: incompatible, worker speaks protocol 2, this server needs 3; update opencode-worker on that machine.",
+                "gpu has worker 0.2.0 ready and restarts once 2 running commands and 0 port forwards finish.",
+            ]
+        );
+        assert_eq!(r.stderr, ["cpu did not answer"]);
+        assert_eq!(r.failed, Ok(true));
+    }
+
+    #[tokio::test]
+    async fn all_with_no_online_machine_updates_nothing() {
+        let lists = vec![json!([{ "id": "laptop", "status": { "type": "offline" } }])];
+        let r = update(UpdateOptions { all: true, ..Default::default() }, Fake { lists, update: None }).await;
+        assert!(r.updates.is_empty());
+        assert_eq!(r.stdout, ["Skipping laptop: offline.", "No online machines to update."]);
+        assert_eq!(r.failed, Ok(false));
+    }
+
+    #[tokio::test]
+    async fn wait_polls_until_the_machine_is_back_on_the_new_version() {
+        let lists = vec![json!([online("gpu", "0.2.0")]), json!([{ "id": "gpu", "status": { "type": "offline" } }]), json!([online("gpu", "0.3.0")])];
+        let options = UpdateOptions { to: Some("0.3.0".into()), wait: true, ..named("gpu") };
+        let r = update(options, Fake { lists, update: answer(json!({ "version": "0.3.0", "state": "downloading" })) }).await;
+        assert_eq!(r.lists, 3);
+        assert_eq!(r.stdout, ["gpu is downloading worker 0.3.0.", "gpu is online on worker 0.3.0."]);
+        assert_eq!(r.failed, Ok(false));
+    }
+
+    #[tokio::test]
+    async fn wait_does_not_poll_for_a_machine_already_up_to_date() {
+        let options = UpdateOptions { wait: true, ..named("gpu") };
+        let r = update(options, Fake { lists: vec![], update: answer(json!({ "version": "0.2.0", "state": "up-to-date" })) }).await;
+        assert_eq!(r.lists, 0);
+        assert_eq!(r.stdout, ["gpu already runs worker 0.2.0."]);
+        assert_eq!(r.failed, Ok(false));
+    }
+
+    #[tokio::test]
+    async fn wait_times_out_and_fails_when_the_machine_does_not_come_back_on_the_version() {
+        let options = UpdateOptions { to: Some("0.3.0".into()), wait: true, ..named("gpu") };
+        let lists = vec![json!([online("gpu", "0.2.0")])];
+        let r = update(options, Fake { lists, update: answer(json!({ "version": "0.3.0", "state": "downloading" })) }).await;
+        assert_eq!(r.lists, 3);
+        assert_eq!(r.stderr, ["Timed out after 0s waiting for gpu to come back on worker 0.3.0; it runs 0.2.0."]);
+        assert_eq!(r.failed, Ok(true));
+    }
+
+    #[tokio::test]
+    async fn wait_fails_when_the_machine_comes_back_incompatible() {
+        let options = UpdateOptions { wait: true, ..named("gpu") };
+        let lists = vec![json!([{ "id": "gpu", "status": { "type": "incompatible", "reason": { "type": "protocol-error" } } }])];
+        let r = update(options, Fake { lists, update: answer(json!({ "version": "0.3.0", "state": "restarting" })) }).await;
+        assert_eq!(r.lists, 1);
+        assert_eq!(
+            r.stderr,
+            ["gpu came back incompatible: worker sent a first message this server can't read; update opencode-worker on that machine."]
+        );
+        assert_eq!(r.failed, Ok(true));
+    }
+
 }

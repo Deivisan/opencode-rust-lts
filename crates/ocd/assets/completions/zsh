@@ -783,6 +783,7 @@ _ocd_machine() {
     'add:Add a machine and print a one-time join string'
     'list:List machines'
     'remove:Remove a machine'
+    'update:Update a machine'\''s worker'
   )
 
   local -a specs
@@ -808,6 +809,9 @@ _ocd_machine() {
         remove)
           _ocd_machine_remove
           ;;
+        update)
+          _ocd_machine_update
+          ;;
       esac
       ;;
   esac
@@ -830,6 +834,21 @@ _ocd_machine_list() {
 _ocd_machine_remove() {
   local -a specs
   specs=(
+    ':Name of the machine:'
+  )
+  _arguments "${specs[@]}"
+}
+
+_ocd_machine_update() {
+  local -a specs
+  specs=(
+    '(--all --no-all)--all[Update every online machine]'
+    '(--all --no-all)--no-all[Disable all]'
+    '(--to)--to[Worker version to update to, such as 0.2.0 (default\: the one this server recommends)]:value:'
+    '(--force --no-force)--force[Stop running commands and port forwards instead of waiting for them]'
+    '(--force --no-force)--no-force[Disable force]'
+    '(--wait --no-wait)--wait[Wait until each machine reconnects on the new version]'
+    '(--wait --no-wait)--no-wait[Disable wait]'
     ':Name of the machine:'
   )
   _arguments "${specs[@]}"

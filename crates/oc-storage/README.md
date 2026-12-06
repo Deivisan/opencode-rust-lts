@@ -10,6 +10,7 @@ that turn stored rows back into messages. ocd and upstream 2.3.1 open each other
 |---|---|
 | `db` | `Database`: one connection behind a mutex, `with`, `immediate` (one `BEGIN IMMEDIATE` transaction), `memory()` for tests |
 | `migrate` | Bootstrap of a fresh database and upgrades of older ones with upstream's migration ids, the legacy credential import |
+| `blob_migration` | The file side of 2.4.5's blob migrations: old `<data>/blobs/blob_*` files adopted as `blob_v2` rows (type sniffed from 64 bytes, mtime), SHA-256 hashed and hard-linked (or copied, then renamed) to `<data>/blobs/<sha256>`, rows whose file can't be read dropped, then the old names removed |
 | `failure` | SQLite result codes that mean storage itself can't be used, with upstream's messages |
 | `kv` | The `kv` table |
 | `projector` | `Database::commit_session_events`: sequence numbers, the projection of every durable session event (`session/projector.ts`) and the message updater (`message-updater.ts`) |
@@ -40,7 +41,7 @@ whatever the flag was when each event was written.
 
 ## Tests
 
-`tests/projector.rs` (event projection), `tests/stored.rs` (migrations and schema against upstream 2.4.3's, part rows a
-newer release wrote, media blobs), `tests/native.rs` (pre-v2.1 native data), `tests/part_rows.rs` (the part-row writer:
+`tests/projector.rs` (event projection), `tests/stored.rs` (migrations and schema against upstream 2.4.5's, part rows a
+newer release wrote, media blobs), `tests/blob_migration.rs` (2.4.5's blob migrations, including a rerun after a failed commit), `tests/native.rs` (pre-v2.1 native data), `tests/part_rows.rs` (the part-row writer:
 upstream's `session-projector.test.ts` and `session-store.test.ts` cases with `part_rows: true`, envelope updates,
 forks, reverts and deletes, the flag switched mid-session).

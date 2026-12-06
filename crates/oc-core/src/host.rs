@@ -367,11 +367,12 @@ impl ToolHost for CoreHost {
         engine.generate_image(&key, &request).await.map_err(|e| e.to_string())
     }
 
-    async fn video_start(&self, session_id: &str, request: Value) -> Result<String, String> {
+    async fn video_start(&self, session_id: &str, request: Value, name: Option<String>) -> Result<String, String> {
         let engine = self.engine.as_ref().and_then(std::sync::Weak::upgrade).ok_or("video generation is unavailable")?;
         let location = self.app.sessions.get(session_id).map_err(|e| e.to_string())?.location;
         let input = crate::video::tool_input(&request).map_err(|e| e.to_string())?;
-        engine.videos.start(input, Some(location)).await.map_err(|e| e.to_string())
+        let label = crate::video::Label { session_id: Some(session_id.to_string()), name };
+        engine.videos.start(input, Some(location), label).await.map_err(|e| e.to_string())
     }
 
     async fn video_track(&self, track: oc_tools::host::VideoTrack) -> Result<(), String> {

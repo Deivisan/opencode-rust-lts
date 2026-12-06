@@ -101,15 +101,22 @@ responses always match `openapi.json` key order and shapes (a mismatch is a defe
   `opencode.tool.automation` plugin are on. `generate.video.create` (on since 2.4.1) submits a job at the base
   configuration through `runner.videos` (`oc_core::video`, durable `kv` records) and answers `{id, status: "running"}`
   once the provider accepted it; `generate.video.get` answers the job (running, completed with its blobs, error with a
-  reason) or 404 `VideoNotFoundError`. Every server runs the video check loop (`runner.videos.run()` at start). `blob.get` reads `<data>/blobs/<id>` (`oc_core::blob::read`, `BlobStore.read`: 404
-  `BlobNotFoundError` when missing, the type sniffed from the first 64 bytes; 2.4.1 ids are `blob_<id>` and `Blob.Info`
-  has no `expiresAt`). Every server deletes blobs a week after they were written, at startup and hourly. The machine routes (2.4.1) answer as
-  with the `machines` flag off: `machine.list`/`add`/`remove` 403 `Machines are disabled; enable
+  reason) or 404 `VideoNotFoundError`. Every server runs the video check loop (`runner.videos.run()` at start); a
+  finished video is stored as a blob labelled with its session and file name. `automation.run` (2.4.5) runs an active
+  timer automation once now (`Automations::run_now`), leaving its schedule as it was; one that isn't active, or an
+  event watch, is 400 `{kind:"automation"}`. The machine routes answer as with the `machines` flag off:
+  `machine.list`/`add`/`remove`/`update` and `machine.file.ticket`/`list`/`read` 403 `Machines are disabled; enable
   experimental.machines` after decoding, `machine.link` an empty 404.
+* **blobs** (`blobs.rs`, 2.4.5 `handlers/blob.ts`, `oc_core::blob::Store`): `blob_v2` rows over one file per SHA-256
+  under `<data>/blobs/`. Create streams the body (a `sessionID` must name a session, 404 otherwise; a broken upload is
+  400 `The upload ended before its body was complete`; a store failure 503 `{service: "blob"}`); list pages newest
+  first (`InvalidCursorError` for a bad cursor); get, update (metadata at most 102400 bytes as JSON, else 400 with
+  `field: "metadata"`), remove (the file goes with the last row naming its hash) and content answer 404
+  `BlobNotFoundError`. Blobs are kept until deleted.
 * **2.4.3 routes**: `experimental.flag.get` answers the `ConfigFlag.ui` flags (`full_codemode`) as the location
   resolves them. `experimental.skill.file` reads `SKILL.md` (the body without frontmatter) or one of a skill's
-  in-memory files; an unsafe path is `FileNotFoundError` with the path as requested. The prompt, command, skill and
-  shell routes unarchive the session (#66348; shell before it runs, the others after they succeed), and a shell
+  in-memory files; an unsafe path is `FileNotFoundError` with the path as requested. 2.4.5 reverted 2.4.3's
+  unarchive on the prompt, command, skill and shell routes (#67365), so input leaves an archived session archived; a shell
   command that fails to start is `503 {service: "shell"}`. The 9 `experimental.push.*` and 5 `experimental.space.*`
   routes still answer the default "not implemented" (500 `UnknownError`) until their batches.
 * **disabled features**: `plugin.gui` is always 404 `PluginNotFoundError`.

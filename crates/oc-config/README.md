@@ -45,8 +45,9 @@ agent/provider registries. It uses the functions below to do that work.
   `experimental.video_generate` is a tool setting (`VideoGenerate`, the shape of `image_generate`) after the
   registry; the new flags `recommended_api`, `model_speeds`, `machines`, `home_memory`, `project_overlay`,
   `opencode_api`, `sqlite_fts` (and 2.4.3's `codemode_agents`, `mcp_skills`, `compaction_jobs`,
-  `browser_stream_tunnel`); `part_rows` defaults to on. `experimental.mcp_events` is dropped without a
-  diagnostic, like any unknown key: MCP Events are on for every connection.
+  `browser_stream_tunnel`, and 2.4.5's `google_ai_plan`); `part_rows` defaults to on. `experimental.mcp_events` is
+  dropped without a diagnostic, like any unknown key: MCP Events are on for every connection. 2.4.5 drops
+  `recommended_api` the same way (its behaviour is the default).
 - `Compaction.buffer` is a `CompactionBuffer`: `Tokens(u64)` or `Percent(String)` (`Config.Compaction.Percent`,
   `^([1-9]\d?(\.\d+)?)%$`, kept as written); `tokens(window)` is `Math.round(window * pct / 100)`. The legacy
   `reserved` key stays a token count.
@@ -128,15 +129,15 @@ agent/provider registries. It uses the functions below to do that work.
 - `update_shell(dir, Option<&str>)` implements `PATCH /api/experimental/config`. It edits the
   JSONC text while preserving comments.
 
-### `flag`: the 2.4.3 flag registry (`core/src/flag/resolve.ts`, `schema/src/config/flag.ts`)
-- `REGISTRY` (`todo`, `media_blob`, `artifacts`, `console_watches`, `recommended_api`, `model_speeds`,
-  `full_codemode`, `codemode_agents`, `machines`, `home_memory`, `project_overlay`, `opencode_api`, `mcp_skills`,
-  `compaction_jobs`, `sqlite_fts`, `browser_stream_tunnel`),
+### `flag`: the 2.4.5 flag registry (`core/src/flag/resolve.ts`, `schema/src/config/flag.ts`)
+- `REGISTRY` (`todo`, `media_blob`, `artifacts`, `console_watches`, `model_speeds`, `full_codemode`,
+  `codemode_agents`, `machines`, `home_memory`, `project_overlay`, `opencode_api`, `mcp_skills`, `compaction_jobs`,
+  `sqlite_fts`, `google_ai_plan`, `browser_stream_tunnel`),
   `resolve(entries, channel, overrides)` → per key `{enabled, source}`: `OPENCODE_FLAGS` (`key`, `-key`, `all`),
   then `experimental.<key>` of the latest `experimental` document, then `all_flags: true` of the latest document
   that sets it, then on only for the `local` and `dev` channels. `OPT_IN_ONLY` (`todo`) skips `all` and `all_flags`
-  and is off by default on every channel; `LOCAL_ONLY` (`opencode_api`) is off outside `local` and `dev` whatever is
-  set. `UI` (`full_codemode`) is what `GET /api/experimental/flag` reports. `schema_description(key)` is the config
+  and is off by default on every channel; `LOCAL_ONLY` (`opencode_api`, `google_ai_plan`) is off outside `local` and
+  `dev` whatever is set. `UI` (`full_codemode`) is what `GET /api/experimental/flag` reports. `schema_description(key)` is the config
   schema's annotation.
 - `enabled(entries, key)` with this build's channel and the process's `OPENCODE_FLAGS`; every gate in oc-core reads
   it.

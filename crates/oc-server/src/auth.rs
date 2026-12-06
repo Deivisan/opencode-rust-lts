@@ -81,9 +81,18 @@ fn now_ms() -> u64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_millis() as u64).unwrap_or(0)
 }
 
+const SESSION_KEY: &str = "opencode-session-v1";
+const FILE_TICKET_KEY: &str = "opencode-machine-file-v1";
+/// `FILE_TICKET_TTL_SECONDS` (2.4.5): how long a machine file ticket reads its file.
+pub const FILE_TICKET_TTL_SECONDS: u64 = 60 * 60;
+
 fn sign(password: &str, payload: &str) -> String {
+    sign_with(password, payload, SESSION_KEY)
+}
+
+fn sign_with(password: &str, payload: &str, label: &str) -> String {
     let mut k = Hmac::<Sha256>::new_from_slice(password.as_bytes()).expect("hmac key");
-    k.update(b"opencode-session-v1");
+    k.update(label.as_bytes());
     let key = k.finalize().into_bytes();
     let mut m = Hmac::<Sha256>::new_from_slice(&key).expect("hmac key");
     m.update(payload.as_bytes());
@@ -100,12 +109,17 @@ impl Auth {
         self.password.as_deref().is_some_and(|p| !p.is_empty())
     }
 
+    /// `passwordOf`: the password, unless none or an empty one is set.
+    fn password_of(&self) -> Option<&str> {
+        self.password.as_deref().filter(|p| !p.is_empty())
+    }
+
     pub(crate) fn authorized(&self, c: &Credentials) -> bool {
-        let Some(pw) = &self.password else { return false };
+        let Some(pw) = self.password_of() else { return false };
         if c.username != USERNAME {
             return false;
         }
-        bool::from(c.password.as_bytes().ct_eq(pw.as_bytes())) || self.verify_session(&c.password)
+        equal_secret(&c.password, pw) || self.verify_session(&c.password)
     }
 
     /// Issue a pairing session token `<expires>.<sig>` (valid 30 days).
@@ -114,7 +128,7 @@ impl Auth {
     }
 
     pub(crate) fn issue_session_at(&self, now: u64) -> Option<String> {
-        let pw = self.password.as_ref()?;
+        let pw = self.password_of()?;
         let expires = (now / 1000 + SESSION_TTL_SECONDS).to_string();
         let sig = sign(pw, &expires);
         Some(format!("{expires}.{sig}"))
@@ -126,21 +140,33 @@ impl Auth {
     }
 
     pub(crate) fn verify_session_at(&self, token: &str, now: u64) -> bool {
-        let Some(pw) = &self.password else { return false };
-        let parts: Vec<&str> = token.split('.').collect();
-        if parts.len() != 2 {
-            return false;
-        }
-        // Number(parts[0]) must be a safe integer.
-        let Some(expires) = crate::router::parse_js_number(parts[0]) else { return false };
-        if parts[0].trim().is_empty() || expires.fract() != 0.0 || expires.abs() > 9_007_199_254_740_991.0 {
-            return false;
-        }
-        if expires * 1000.0 <= now as f64 {
-            return false;
-        }
-        let expected = sign(pw, parts[0]);
-        expected.len() == parts[1].len() && bool::from(expected.as_bytes().ct_eq(parts[1].as_bytes()))
+        let Some(pw) = self.password_of() else { return false };
+        verify(token, now, |expires| sign(pw, expires))
+    }
+
+    /// `issueFileTicket` (2.4.5): file tickets stand in for credentials on machine file URLs, which media elements
+    /// load without a header. Each is signed with its own key over its expiry and the exact path, so it reads that one
+    /// file, can't pass as a session or the reverse, and is revoked with the password like a session. Returns the
+    /// ticket and its expiry in milliseconds.
+    pub fn issue_file_ticket(&self, path: &str) -> Option<(String, u64)> {
+        self.issue_file_ticket_at(path, now_ms())
+    }
+
+    pub(crate) fn issue_file_ticket_at(&self, path: &str, now: u64) -> Option<(String, u64)> {
+        let pw = self.password_of()?;
+        let expires = now / 1000 + FILE_TICKET_TTL_SECONDS;
+        let ticket = format!("{expires}.{}", sign_with(pw, &format!("{expires}\n{path}"), FILE_TICKET_KEY));
+        Some((ticket, expires * 1000))
+    }
+
+    /// `verifyFileTicket`.
+    pub fn verify_file_ticket(&self, ticket: &str, path: &str) -> bool {
+        self.verify_file_ticket_at(ticket, path, now_ms())
+    }
+
+    pub(crate) fn verify_file_ticket_at(&self, ticket: &str, path: &str, now: u64) -> bool {
+        let Some(pw) = self.password_of() else { return false };
+        verify(ticket, now, |expires| sign_with(pw, &format!("{expires}\n{path}"), FILE_TICKET_KEY))
     }
 
     /// Full request check: credentials or same-origin session cookie. Always true when no
@@ -167,6 +193,29 @@ impl Auth {
         }
         self.verify_session(&token)
     }
+}
+
+/// `verify` (2.4.5): `<expires>.<mac>` with a digits-only expiry, in seconds, that is a safe integer still in the
+/// future, and a MAC that matches in constant time.
+fn verify(token: &str, now: u64, mac: impl Fn(&str) -> String) -> bool {
+    let parts: Vec<&str> = token.split('.').collect();
+    if parts.len() != 2 || parts[0].is_empty() || !parts[0].bytes().all(|b| b.is_ascii_digit()) {
+        return false;
+    }
+    let Ok(expires) = parts[0].parse::<f64>() else { return false };
+    if expires > 9_007_199_254_740_991.0 || expires * 1000.0 <= now as f64 {
+        return false;
+    }
+    let expected = mac(parts[0]);
+    expected.len() == parts[1].len() && bool::from(expected.as_bytes().ct_eq(parts[1].as_bytes()))
+}
+
+/// `equalSecret` (2.4.5): both sides hashed first, so the comparison takes the same time whatever their lengths.
+fn equal_secret(actual: &str, expected: &str) -> bool {
+    use sha2::Digest;
+    let a = Sha256::digest(actual.as_bytes());
+    let b = Sha256::digest(expected.as_bytes());
+    bool::from(a.as_slice().ct_eq(b.as_slice()))
 }
 
 /// `URL(origin).host` (host plus non-default port).
@@ -388,6 +437,43 @@ mod tests {
         assert!(!a.verify_session_at("1.2.3", now));
         // a token works as the Basic password
         assert!(a.authorized(&Credentials { username: USERNAME.into(), password: a.issue_session().unwrap() }));
+    }
+
+    /// 2.4.5 (#68279): an expiry must be digits only, where `Number()` took `+1e10`, ` 123`, `0x1f` and `1.0`.
+    #[test]
+    fn session_token_expiry_is_digits_only() {
+        let a = auth();
+        let now = 1_760_000_000_000;
+        let t = a.issue_session_at(now).unwrap();
+        let (expires, mac) = t.split_once('.').unwrap();
+        let resign = |e: &str| format!("{e}.{}", sign("secret", e));
+        assert!(a.verify_session_at(&resign(expires), now));
+        for bad in [format!("+{expires}"), format!(" {expires}"), format!("{expires}.0"), "0x7fffffff".into(), "1e10".into(), String::new()] {
+            assert!(!a.verify_session_at(&resign(&bad), now), "{bad:?}");
+        }
+        assert!(!a.verify_session_at(&format!("{expires}.{mac}x"), now));
+        // An empty password is no password: nothing is issued and nothing verifies.
+        let empty = Auth::new(Some(String::new()));
+        assert_eq!(empty.issue_session_at(now), None);
+        assert!(!empty.verify_session_at(&t, now));
+        assert!(!empty.authorized(&Credentials { username: USERNAME.into(), password: String::new() }));
+    }
+
+    /// `ServerAuth.issueFileTicket` / `verifyFileTicket` (2.4.5): an hour, bound to the exact path, not a session,
+    /// revoked by the password.
+    #[test]
+    fn file_tickets() {
+        let a = auth();
+        let now = 1_760_000_000_000;
+        let (ticket, expires) = a.issue_file_ticket_at("gpu:/work/a.png", now).unwrap();
+        assert_eq!(expires, (now / 1000 + FILE_TICKET_TTL_SECONDS) * 1000);
+        assert!(a.verify_file_ticket_at(&ticket, "gpu:/work/a.png", now));
+        assert!(!a.verify_file_ticket_at(&ticket, "gpu:/work/b.png", now));
+        assert!(!a.verify_file_ticket_at(&ticket, "gpu:/work/a.png", expires));
+        assert!(!Auth::new(Some("rotated".into())).verify_file_ticket_at(&ticket, "gpu:/work/a.png", now));
+        assert!(!a.verify_session_at(&ticket, now));
+        assert!(!a.verify_file_ticket_at(&a.issue_session_at(now).unwrap(), "gpu:/work/a.png", now));
+        assert_eq!(Auth::new(None).issue_file_ticket_at("gpu:/a", now), None);
     }
 
     #[test]

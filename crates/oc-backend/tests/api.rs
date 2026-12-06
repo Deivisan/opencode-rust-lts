@@ -273,13 +273,12 @@ async fn skills_and_commands() {
             "{agent}"
         );
     }
-    // 2.4.3 (#66731): every agent's defaults ask before a versioned skill, such as an MCP skill.
+    // 2.4.5 dropped 2.4.3's rule that asked before a versioned skill (#66731).
     let build = agents["data"].as_array().unwrap().iter().find(|a| a["id"] == "build").unwrap();
     assert_eq!(
-        build["permissions"].as_array().unwrap()[..5],
+        build["permissions"].as_array().unwrap()[..4],
         [
             json!({"action": "*", "resource": "*", "effect": "allow"}),
-            json!({"action": "skill", "resource": "*@sha256:*", "effect": "ask"}),
             json!({"action": "read", "resource": "*.env", "effect": "ask"}),
             json!({"action": "read", "resource": "*.env.*", "effect": "ask"}),
             json!({"action": "read", "resource": "*.env.example", "effect": "allow"}),

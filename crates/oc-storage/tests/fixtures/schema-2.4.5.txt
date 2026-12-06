@@ -1,4 +1,4 @@
-migrations 65: last=20261123115523_space
+migrations 70: last=20261203211648_session_parent_time_updated
   mig 20260127222353_familiar_lady_ursula
   mig 20260211171708_add_project_commands
   mig 20260213144116_wakeful_the_professor
@@ -64,6 +64,11 @@ migrations 65: last=20261123115523_space
   mig 20261119211416_machine
   mig 20261120004954_machine-key
   mig 20261123115523_space
+  mig 20261130201611_blob_catalog
+  mig 20261201211559_inbox_wake_on_restart
+  mig 20261202041631_blob_hash
+  mig 20261202051500_blob_hash_cleanup
+  mig 20261203211648_session_parent_time_updated
 table account
   col ('access_token', 'TEXT', 1, None, 0)
   col ('email', 'TEXT', 1, None, 0)
@@ -116,6 +121,19 @@ table blob_ref
   col ('session_id', 'TEXT', 1, None, 1)
   fk ('blob', 'hash', 'hash', 'NO ACTION', 'CASCADE', 'NONE')
   fk ('session_v2', 'session_id', 'id', 'NO ACTION', 'CASCADE', 'NONE')
+table blob_v2
+  col ('bytes', 'INTEGER', 1, None, 0)
+  col ('duration_ms', 'INTEGER', 0, None, 0)
+  col ('hash', 'TEXT', 1, None, 0)
+  col ('height', 'INTEGER', 0, None, 0)
+  col ('id', 'TEXT', 0, None, 1)
+  col ('metadata', 'TEXT', 0, None, 0)
+  col ('mime', 'TEXT', 1, None, 0)
+  col ('name', 'TEXT', 0, None, 0)
+  col ('session_id', 'TEXT', 0, None, 0)
+  col ('time_created', 'INTEGER', 1, None, 0)
+  col ('time_updated', 'INTEGER', 1, None, 0)
+  col ('width', 'INTEGER', 0, None, 0)
 table control_account
   col ('access_token', 'TEXT', 1, None, 0)
   col ('active', 'INTEGER', 1, None, 0)
@@ -228,6 +246,7 @@ table session_inbox
   col ('session_id', 'TEXT', 1, None, 0)
   col ('time_created', 'INTEGER', 1, None, 0)
   col ('type', 'TEXT', 1, None, 0)
+  col ('wake_on_restart', 'INTEGER', 1, 'false', 0)
   fk ('session_v2', 'session_id', 'id', 'NO ACTION', 'CASCADE', 'NONE')
 table session_message
   col ('data', 'TEXT', 1, None, 0)
@@ -310,6 +329,8 @@ index automation_project_idx: CREATE INDEX `automation_project_idx` ON `automati
 index automation_session_idx: CREATE INDEX `automation_session_idx` ON `automation` (`session_id`)
 index blob_ref_hash_idx: CREATE INDEX `blob_ref_hash_idx` ON `blob_ref` (`hash`)
 index blob_ref_session_seq_idx: CREATE INDEX `blob_ref_session_seq_idx` ON `blob_ref` (`session_id`,`seq`)
+index blob_v2_hash_idx: CREATE INDEX `blob_v2_hash_idx` ON `blob_v2` (`hash`)
+index blob_v2_session_idx: CREATE INDEX `blob_v2_session_idx` ON `blob_v2` (`session_id`,`time_created`) WHERE "blob_v2"."session_id" is not null
 index event_aggregate_seq_idx: CREATE UNIQUE INDEX `event_aggregate_seq_idx` ON `event` (`aggregate_id`,`seq`)
 index event_aggregate_type_seq_idx: CREATE INDEX `event_aggregate_type_seq_idx` ON `event` (`aggregate_id`,`type`,`seq`)
 index job_child_session_idx: CREATE INDEX `job_child_session_idx` ON `job` (`child_session_id`)
@@ -324,7 +345,7 @@ index session_message_session_time_created_id_idx: CREATE INDEX `session_message
 index session_message_session_type_seq_idx: CREATE INDEX `session_message_session_type_seq_idx` ON `session_message` (`session_id`,`type`,`seq`)
 index session_message_time_created_idx: CREATE INDEX `session_message_time_created_idx` ON `session_message` (`time_created`)
 index session_part_session_message_idx: CREATE INDEX `session_part_session_message_idx` ON `session_part` (`session_id`,`message_id`,`ordinal`)
-index session_v2_parent_idx: CREATE INDEX `session_v2_parent_idx` ON `session_v2` (`parent_id`)
+index session_v2_parent_time_updated_idx: CREATE INDEX `session_v2_parent_time_updated_idx` ON `session_v2` (`parent_id`,`time_updated`)
 index session_v2_project_idx: CREATE INDEX `session_v2_project_idx` ON `session_v2` (`project_id`)
 index session_v2_time_suspended_idx: CREATE INDEX `session_v2_time_suspended_idx` ON `session_v2` (`time_suspended`) WHERE "session_v2"."time_suspended" is not null
 index session_v2_workspace_idx: CREATE INDEX `session_v2_workspace_idx` ON `session_v2` (`workspace_id`)

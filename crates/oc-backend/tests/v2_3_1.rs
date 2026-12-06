@@ -1,9 +1,8 @@
 //! opencode 2.3.1 API behaviour in a release build: the schedule routes are gone, the automation routes check their
 //! input, sessions, directories and stored rows and then answer that automations are disabled where `automations:
-//! false` (where the folder still exists; `tests/automations.rs` covers them on, the 2.4.1 default), the video routes
-//! answer that video generation is disabled, and blobs under `<data>/blobs/` are served with an immutable ETag,
-//! `If-None-Match`, a single `bytes=` range and a strong `If-Range`. Expected bodies and headers were checked against
-//! the 2.3.1 binary.
+//! false` (where the folder still exists; `tests/automations.rs` covers them on, the 2.4.1 default) and the video routes
+//! answer that video generation is disabled (`tests/v2_4_5.rs` covers 2.4.5's blob routes). Expected bodies were checked
+//! against the 2.3.1 binary.
 
 mod common;
 
@@ -175,77 +174,6 @@ async fn video_generation_is_on_and_answers_after_decoding() {
     );
 }
 
-async fn blob(h: &Harness, id: &str, headers: &[(&str, &str)]) -> Res {
-    use axum::body::Body;
-    use axum::http::Request;
-    use tower::ServiceExt;
-    let mut b = Request::builder().method("GET").uri(format!("/api/experimental/blob/{id}"));
-    for (k, v) in headers {
-        b = b.header(*k, *v);
-    }
-    let res = h.router.clone().oneshot(b.body(Body::empty()).unwrap()).await.unwrap();
-    let (status, headers) = (res.status(), res.headers().clone());
-    let body = axum::body::to_bytes(res.into_body(), usize::MAX).await.unwrap();
-    Res { status, body, headers }
-}
-
-fn header<'a>(r: &'a Res, name: &str) -> Option<&'a str> {
-    r.headers.get(name).and_then(|v| v.to_str().ok())
-}
-
-#[tokio::test]
-async fn blobs_are_served_from_the_data_folder_with_ranges_and_validators() {
-    let h = harness();
-    let dir = h.app.global.data.join("blobs");
-    std::fs::create_dir_all(&dir).unwrap();
-    let text = "blob_0123456789abABCDEFGHIJKLMN";
-    std::fs::write(dir.join(text), "hello blob").unwrap();
-    let mp4 = "blob_0123456789abABCDEFGHIJKLMO";
-    std::fs::write(dir.join(mp4), [b"\0\0\0\x18ftypisom".as_slice(), &[7u8; 64]].concat()).unwrap();
-
-    let r = blob(&h, text, &[]).await;
-    assert_eq!(r.status, 200);
-    assert_eq!(&r.body[..], b"hello blob");
-    for (name, value) in [
-        ("content-type", "application/octet-stream"),
-        ("content-disposition", "attachment"),
-        ("content-security-policy", "default-src 'none'; img-src 'self'; media-src 'self'; sandbox"),
-        ("x-content-type-options", "nosniff"),
-        ("cache-control", "private, max-age=604800, immutable"),
-        ("etag", "\"blob_0123456789abABCDEFGHIJKLMN\""),
-        ("accept-ranges", "bytes"),
-        ("content-length", "10"),
-    ] {
-        assert_eq!(header(&r, name), Some(value), "{name}");
-    }
-    // The type is read from the first bytes.
-    assert_eq!(header(&blob(&h, mp4, &[]).await, "content-type"), Some("video/mp4"));
-
-    let r = blob(&h, text, &[("range", "bytes=2-5")]).await;
-    assert_eq!((r.status.as_u16(), &r.body[..], header(&r, "content-range")), (206, b"llo ".as_slice(), Some("bytes 2-5/10")));
-    let r = blob(&h, text, &[("range", "bytes=-3")]).await;
-    assert_eq!((r.status.as_u16(), &r.body[..], header(&r, "content-range")), (206, b"lob".as_slice(), Some("bytes 7-9/10")));
-    let r = blob(&h, text, &[("range", "bytes=50-")]).await;
-    assert_eq!((r.status.as_u16(), header(&r, "content-range"), header(&r, "etag")), (416, Some("bytes */10"), Some("\"blob_0123456789abABCDEFGHIJKLMN\"")));
-    // Only a strong If-Range match allows the range.
-    let r = blob(&h, text, &[("range", "bytes=2-5"), ("if-range", "\"other\"")]).await;
-    assert_eq!((r.status.as_u16(), &r.body[..]), (200, b"hello blob".as_slice()));
-    let r = blob(&h, text, &[("range", "bytes=2-5"), ("if-range", "\"blob_0123456789abABCDEFGHIJKLMN\"")]).await;
-    assert_eq!(r.status, 206);
-    let r = blob(&h, text, &[("if-none-match", "W/\"blob_0123456789abABCDEFGHIJKLMN\"")]).await;
-    assert_eq!((r.status.as_u16(), r.body.len(), header(&r, "cache-control")), (304, 0, Some("private, max-age=604800, immutable")));
-
-    let missing = "blob_0123456789abABCDEFGHIJKLMP";
-    assert_eq!(
-        res(&blob(&h, missing, &[]).await),
-        (404, json!({ "_tag": "BlobNotFoundError", "blobID": missing, "message": format!("Blob not found: {missing}") }))
-    );
-    assert_eq!(
-        res(&blob(&h, "bad", &[]).await),
-        invalid("Expected a string matching the RegExp ^blob_[0-9a-f]{12}[0-9A-Za-z]{14}$\n  at [\"id\"]", "Params")
-    );
-}
-
 #[tokio::test]
 async fn plugin_list_names_the_automation_tool_plugin() {
     let h = harness();
@@ -328,32 +256,4 @@ fn storage_failures_are_classified_by_their_primary_code() {
         assert_eq!(failure::message_for_code(code), Some(message));
     }
     assert_eq!(failure::message_for_code(19), None);
-}
-
-/// `BlobStore` (2.4.1, #65671): blobs are deleted a week after they were written, whatever stored them; newer ones,
-/// and files that are not blobs (2.3.1's `video_*` names included), stay.
-#[tokio::test]
-async fn blob_cleanup_deletes_blobs_a_week_after_they_were_written() {
-    let root = tempfile::tempdir().unwrap();
-    let dir = root.path().join("blobs");
-    std::fs::create_dir_all(&dir).unwrap();
-    let old = std::time::SystemTime::now() - std::time::Duration::from_secs(8 * 24 * 3600);
-    for (name, aged) in [
-        ("blob_0123456789abABCDEFGHIJKLMN", true),
-        ("blob_0123456789abABCDEFGHIJKLMO", false),
-        ("video_0123456789abABCDEFGHIJKLMN_0", true),
-        ("other", true),
-    ] {
-        let path = dir.join(name);
-        std::fs::write(&path, "x").unwrap();
-        if aged {
-            std::fs::File::options().write(true).open(&path).unwrap().set_modified(old).unwrap();
-        }
-    }
-    oc_core::blob::cleanup(root.path()).await;
-    let mut left: Vec<String> = std::fs::read_dir(&dir).unwrap().map(|e| e.unwrap().file_name().to_string_lossy().into_owned()).collect();
-    left.sort();
-    assert_eq!(left, ["blob_0123456789abABCDEFGHIJKLMO", "other", "video_0123456789abABCDEFGHIJKLMN_0"]);
-    // A missing folder is fine.
-    oc_core::blob::cleanup(&root.path().join("nope")).await;
 }

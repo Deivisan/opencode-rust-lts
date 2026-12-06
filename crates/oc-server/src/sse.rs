@@ -74,6 +74,7 @@ pub const PUBLIC_EVENT_TYPES: &[&str] = &[
     "session.tool.input.delta",
     "session.tool.input.ended",
     "session.tool.called",
+    "session.tool.durable",
     "session.tool.progress",
     "session.tool.success",
     "session.tool.failed",

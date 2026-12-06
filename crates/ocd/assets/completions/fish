@@ -271,10 +271,11 @@ complete -c ocd -n '__fish_seen_subcommand_from service; and __fish_seen_subcomm
 complete -c ocd -n '__fish_seen_subcommand_from service; and __fish_seen_subcommand_from set' -f
 complete -c ocd -n '__fish_seen_subcommand_from service; and __fish_seen_subcommand_from unset' -f
 complete -c ocd -n '__fish_seen_subcommand_from reload' -f
-complete -c ocd -n '__fish_seen_subcommand_from machine; and not __fish_seen_subcommand_from add list remove' -f
-complete -c ocd -n '__fish_seen_subcommand_from machine; and not __fish_seen_subcommand_from add list remove' -f -a 'add' -d 'Add a machine and print a one-time join string'
-complete -c ocd -n '__fish_seen_subcommand_from machine; and not __fish_seen_subcommand_from add list remove' -f -a 'list' -d 'List machines'
-complete -c ocd -n '__fish_seen_subcommand_from machine; and not __fish_seen_subcommand_from add list remove' -f -a 'remove' -d 'Remove a machine'
+complete -c ocd -n '__fish_seen_subcommand_from machine; and not __fish_seen_subcommand_from add list remove update' -f
+complete -c ocd -n '__fish_seen_subcommand_from machine; and not __fish_seen_subcommand_from add list remove update' -f -a 'add' -d 'Add a machine and print a one-time join string'
+complete -c ocd -n '__fish_seen_subcommand_from machine; and not __fish_seen_subcommand_from add list remove update' -f -a 'list' -d 'List machines'
+complete -c ocd -n '__fish_seen_subcommand_from machine; and not __fish_seen_subcommand_from add list remove update' -f -a 'remove' -d 'Remove a machine'
+complete -c ocd -n '__fish_seen_subcommand_from machine; and not __fish_seen_subcommand_from add list remove update' -f -a 'update' -d 'Update a machine\'s worker'
 complete -c ocd -n '__fish_seen_subcommand_from machine; and __fish_seen_subcommand_from add' -f
 complete -c ocd -n '__fish_seen_subcommand_from machine; and __fish_seen_subcommand_from add; and begin; not __fish_contains_opt url; or contains -- (commandline -poc)[-1] --url; end' -l url -d 'Use an external HTTP(S) server URL in the join string' -r -f
 complete -c ocd -n '__fish_seen_subcommand_from machine; and __fish_seen_subcommand_from add; and not __fish_contains_opt replace no-replace' -l replace -d 'Replace the key of an already-paired machine'
@@ -284,6 +285,21 @@ complete -c ocd -n '__fish_seen_subcommand_from machine; and __fish_seen_subcomm
 complete -c ocd -n '__fish_seen_subcommand_from machine; and __fish_seen_subcommand_from add; and not string match -q -- "-*" (commandline -ct); and not __fish_contains_opt replace no-replace' -f -a '--no-replace' -d 'Disable replace'
 complete -c ocd -n '__fish_seen_subcommand_from machine; and __fish_seen_subcommand_from list' -f
 complete -c ocd -n '__fish_seen_subcommand_from machine; and __fish_seen_subcommand_from remove' -f
+complete -c ocd -n '__fish_seen_subcommand_from machine; and __fish_seen_subcommand_from update' -f
+complete -c ocd -n '__fish_seen_subcommand_from machine; and __fish_seen_subcommand_from update; and not __fish_contains_opt all no-all' -l all -d 'Update every online machine'
+complete -c ocd -n '__fish_seen_subcommand_from machine; and __fish_seen_subcommand_from update; and not __fish_contains_opt all no-all' -l no-all -d 'Disable all'
+complete -c ocd -n '__fish_seen_subcommand_from machine; and __fish_seen_subcommand_from update; and begin; not __fish_contains_opt to; or contains -- (commandline -poc)[-1] --to; end' -l to -d 'Worker version to update to, such as 0.2.0 (default: the one this server recommends)' -r -f
+complete -c ocd -n '__fish_seen_subcommand_from machine; and __fish_seen_subcommand_from update; and not __fish_contains_opt force no-force' -l force -d 'Stop running commands and port forwards instead of waiting for them'
+complete -c ocd -n '__fish_seen_subcommand_from machine; and __fish_seen_subcommand_from update; and not __fish_contains_opt force no-force' -l no-force -d 'Disable force'
+complete -c ocd -n '__fish_seen_subcommand_from machine; and __fish_seen_subcommand_from update; and not __fish_contains_opt wait no-wait' -l wait -d 'Wait until each machine reconnects on the new version'
+complete -c ocd -n '__fish_seen_subcommand_from machine; and __fish_seen_subcommand_from update; and not __fish_contains_opt wait no-wait' -l no-wait -d 'Disable wait'
+complete -c ocd -n '__fish_seen_subcommand_from machine; and __fish_seen_subcommand_from update; and not string match -q -- "-*" (commandline -ct); and not __fish_contains_opt all no-all' -f -a '--all' -d 'Update every online machine'
+complete -c ocd -n '__fish_seen_subcommand_from machine; and __fish_seen_subcommand_from update; and not string match -q -- "-*" (commandline -ct); and not __fish_contains_opt all no-all' -f -a '--no-all' -d 'Disable all'
+complete -c ocd -n '__fish_seen_subcommand_from machine; and __fish_seen_subcommand_from update; and not string match -q -- "-*" (commandline -ct); and not __fish_contains_opt to' -f -a '--to' -d 'Worker version to update to, such as 0.2.0 (default: the one this server recommends)'
+complete -c ocd -n '__fish_seen_subcommand_from machine; and __fish_seen_subcommand_from update; and not string match -q -- "-*" (commandline -ct); and not __fish_contains_opt force no-force' -f -a '--force' -d 'Stop running commands and port forwards instead of waiting for them'
+complete -c ocd -n '__fish_seen_subcommand_from machine; and __fish_seen_subcommand_from update; and not string match -q -- "-*" (commandline -ct); and not __fish_contains_opt force no-force' -f -a '--no-force' -d 'Disable force'
+complete -c ocd -n '__fish_seen_subcommand_from machine; and __fish_seen_subcommand_from update; and not string match -q -- "-*" (commandline -ct); and not __fish_contains_opt wait no-wait' -f -a '--wait' -d 'Wait until each machine reconnects on the new version'
+complete -c ocd -n '__fish_seen_subcommand_from machine; and __fish_seen_subcommand_from update; and not string match -q -- "-*" (commandline -ct); and not __fish_contains_opt wait no-wait' -f -a '--no-wait' -d 'Disable wait'
 complete -c ocd -n '__fish_seen_subcommand_from pair' -f
 complete -c ocd -n '__fish_seen_subcommand_from pair; and begin; not __fish_contains_opt url; or contains -- (commandline -poc)[-1] --url; end' -l url -d 'Use an external HTTP(S) server URL in pairing links' -r -f
 complete -c ocd -n '__fish_seen_subcommand_from pair; and not __fish_contains_opt remote no-remote' -l remote -d 'Pair through the OpenTunnel remote address, enabling remote access if needed (exposes the server to the internet)'

@@ -37,7 +37,7 @@ use crate::location::Location;
 
 /// Built-in (internal) plugin ids in activation order (`core/src/plugin/internal.ts` `pre`, the
 /// provider and web-search plugins, `post`), as `plugin.list` reports them.
-pub const BUILTIN_PLUGINS: [&str; 102] = [
+pub const BUILTIN_PLUGINS: [&str; 104] = [
     "opencode.tool.input.repair",
     "opencode.config.worktree",
     "opencode.config.mcp",
@@ -64,6 +64,8 @@ pub const BUILTIN_PLUGINS: [&str; 102] = [
     "opencode.provider.digitalocean",
     "opencode.provider.github.copilot",
     "opencode.provider.gitlab",
+    // 2.4.5: Sign in with Google (AI Ultra), local builds only (`google_ai_plan`); nothing in a release build.
+    "opencode.provider.google-ai-plan",
     "opencode.provider.google.vertex",
     "opencode.provider.kilo",
     "opencode.provider.llmgateway",
@@ -111,6 +113,8 @@ pub const BUILTIN_PLUGINS: [&str; 102] = [
     "opencode.tool.artifact",
     // 2.3.1: replaces `opencode.tool.schedule`; its tools and `/automation` need automations enabled (top-level `automations`, 2.4.1).
     "opencode.tool.automation",
+    // 2.4.5: the `cancel` tool for background work, added only with `full_codemode`.
+    "opencode.tool.cancel",
     // 2.4.3: the `cd` tool (`machines`). 2.4.1: machine paths (`machines`), `opencode.session.interrupt`
     // (`full_codemode`) and session search (`sqlite_fts`); none adds a tool without its flag.
     "opencode.tool.cd",
@@ -153,7 +157,7 @@ pub const BUILTIN_PLUGINS: [&str; 102] = [
 ];
 
 /// Index of the first `post` internal plugin in [`BUILTIN_PLUGINS`].
-const POST_START: usize = 82;
+const POST_START: usize = 84;
 
 /// The ocd-native internal plugins in upstream order.
 pub fn internal_plugins() -> InternalPlugins {
@@ -3098,15 +3102,19 @@ impl PluginApi for CoreApi {
 mod tests {
     use super::{activation_notifications, skill_files_from_json, skill_files_json};
 
-    /// 2.4.3's `internal.ts`: `cd` before `machine`, `codemode-agents` after `subagent` in `pre`, and `opencode.mcp.skill`
-    /// after `opencode.config.skill` in `post`, which starts with `opencode.config.instruction`.
+    /// 2.4.5's `internal.ts`: `cancel` after `automation` and before `cd`, `cd` before `machine`, `codemode-agents`
+    /// after `subagent` in `pre`, `google-ai-plan` among the providers, and `opencode.mcp.skill` after
+    /// `opencode.config.skill` in `post`, which starts with `opencode.config.instruction`.
     #[test]
-    fn the_2_4_3_builtins_in_upstream_order() {
+    fn the_2_4_5_builtins_in_upstream_order() {
         let ids = super::internal_plugins();
         let after = |list: &[String], id: &str| list[list.iter().position(|x| x == id).unwrap() + 1].clone();
         assert_eq!(ids.pre.last().unwrap(), "opencode.warming");
         assert_eq!(ids.post.first().unwrap(), "opencode.config.instruction");
-        assert_eq!(after(&ids.pre, "opencode.tool.automation"), "opencode.tool.cd");
+        assert_eq!(after(&ids.pre, "opencode.tool.automation"), "opencode.tool.cancel");
+        assert_eq!(after(&ids.pre, "opencode.tool.cancel"), "opencode.tool.cd");
+        assert_eq!(after(&ids.pre, "opencode.provider.gitlab"), "opencode.provider.google-ai-plan");
+        assert_eq!(after(&ids.pre, "opencode.provider.google-ai-plan"), "opencode.provider.google.vertex");
         assert_eq!(after(&ids.pre, "opencode.tool.cd"), "opencode.tool.machine");
         assert_eq!(after(&ids.pre, "opencode.tool.subagent"), "opencode.tool.codemode-agents");
         assert_eq!(after(&ids.post, "opencode.config.skill"), "opencode.mcp.skill");

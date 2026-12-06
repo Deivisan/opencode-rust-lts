@@ -16,7 +16,7 @@ use crate::backend::{
 use crate::cors::is_allowed_request_origin;
 use crate::error::ApiError;
 use crate::generated::{
-    ExperimentalBlobGetRequest, ExperimentalMediaGetRequest, ExperimentalPersistentPtyGetRequest, ExperimentalSessionLogRequest, Op, OpMeta,
+    ExperimentalBlobContentRequest, ExperimentalMachineFileReadRequest, ExperimentalMediaGetRequest, ExperimentalPersistentPtyGetRequest, ExperimentalSessionLogRequest, Op, OpMeta,
     PairingCode, PairingSession, PtyGetRequest, PtyTicketConnectToken, SessionInfo, SessionMessageListOrder,
 };
 use crate::location::decode_uri_component;
@@ -58,10 +58,43 @@ pub(crate) async fn special(
             let blob = app.backend.experimental_media_get(&call.ctx, ExperimentalMediaGetRequest { hash: hash.clone() }).await?;
             Ok(media_response(&hash, blob, &call.headers))
         }
-        Op::ExperimentalBlobGet => {
-            let id = call.path_str("id", Some(BLOB_ID_PATTERN))?;
-            let blob = app.backend.experimental_blob_get(&call.ctx, ExperimentalBlobGetRequest { id: id.clone() }).await?;
+        Op::ExperimentalBlobContent => {
+            let id = call.path_str("blobID", Some(BLOB_ID_PATTERN))?;
+            let blob = app.backend.experimental_blob_content(&call.ctx, ExperimentalBlobContentRequest { blob_id: id.clone() }).await?;
             Ok(crate::fsread::serve_blob(&call.headers, &id, blob).await)
+        }
+        Op::ExperimentalBlobCreate => {
+            use futures::StreamExt;
+            let name = call.query_str("name", None)?;
+            let session_id = call.query_str("sessionID", Some("^ses"))?;
+            let content_type = call.headers.get(header::CONTENT_TYPE).and_then(|v| v.to_str().ok()).map(str::to_string);
+            let body = call.stream.lock().take().unwrap_or_default();
+            let body = body.into_data_stream().map(|chunk| chunk.map_err(|e| e.to_string())).boxed();
+            let req = crate::backend::BlobCreateRequest { name, session_id, content_type, body };
+            let info = app.backend.experimental_blob_create(&call.ctx, req).await?;
+            Ok(respond::data(&info))
+        }
+        Op::ExperimentalMachineFileRead => {
+            let req = ExperimentalMachineFileReadRequest {
+                path: crate::router::required(call.query_str("path", None)?, "path")?,
+                ticket: call.query_str("ticket", None)?,
+            };
+            // `MachineHandler.fileRead`: with a server password, a ticket stands in for credentials, but only one
+            // made for this exact path; without one the usual credentials are needed.
+            if app.auth.required() {
+                let ticket = req.ticket.as_deref().filter(|t| !t.is_empty());
+                if let Some(ticket) = ticket
+                    && !app.auth.verify_file_ticket(ticket, &req.path)
+                {
+                    return Err(ApiError::unauthorized("File ticket is invalid, expired or for another path"));
+                }
+                if ticket.is_none() && !app.auth.authorized_request(&call.query, &call.headers) {
+                    return Err(ApiError::unauthorized("Authentication required"));
+                }
+            }
+            let path = req.path.clone();
+            let file = app.backend.experimental_machine_file_read(&call.ctx, req).await?;
+            Ok(crate::fsread::serve(&call.method, &call.headers, file, &path).await)
         }
         Op::ExperimentalArtifactsView => {
             let artifact_id = call.path_str("artifactID", Some("^art_"))?;
@@ -182,7 +215,7 @@ fn matches_if_none_match(value: Option<&str>, etag: &str) -> bool {
     })
 }
 
-/// `Blob.ID` (2.4.1): `blob_<descending id>`, strict because the server names files after it.
+/// `Blob.ID`: `blob_<descending id>`, strict because the server names files after it.
 const BLOB_ID_PATTERN: &str = "^blob_[0-9a-f]{12}[0-9A-Za-z]{14}$";
 
 /// `makeMediaGet`: immutable caching, a strong ETag, always a download (2.2.7) with `nosniff` and the sandboxing
@@ -208,6 +241,7 @@ fn media_response(hash: &str, blob: crate::backend::MediaBlob, headers: &axum::h
     }
     h.insert(header::CONTENT_DISPOSITION, HeaderValue::from_static("attachment"));
     h.insert(header::CONTENT_SECURITY_POLICY, HeaderValue::from_static(crate::fsread::CONTENT_SECURITY_POLICY));
+    h.insert(header::REFERRER_POLICY, HeaderValue::from_static("no-referrer"));
     h.insert(header::X_CONTENT_TYPE_OPTIONS, HeaderValue::from_static("nosniff"));
     res
 }

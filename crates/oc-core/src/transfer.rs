@@ -1,6 +1,6 @@
 //! Session export/import (`core/session/transfer.ts`).
 
-use rusqlite::params;
+use rusqlite::{params, OptionalExtension};
 use serde_json::{json, Map, Value};
 
 use oc_schema::event::SessionEvent;
@@ -209,6 +209,10 @@ fn sanitize_message(m: &mut Value) {
 pub enum ImportError {
     #[error("Session already exists: {0}")]
     Conflict(String),
+    /// `SessionTransfer.MessageConflictError` (2.4.5, #68074): some imported message IDs are already taken or repeat
+    /// in the payload; the session row was never created.
+    #[error("Session messages already exist: {0}")]
+    MessageConflict(String),
     #[error(transparent)]
     Session(#[from] SessionError),
     #[error(transparent)]
@@ -233,17 +237,33 @@ where
     if bus.db().session_get(&info.id)?.is_some() {
         return Err(ImportError::Conflict(info.id.clone()));
     }
-    if let Some(p) = &info.parent_id {
-        sessions.get(p)?;
-    }
-    let project = crate::project::resolve_and_persist(bus, std::path::Path::new(&location.directory)).await?;
-    let imported_at = oc_schema::id::now_ms() as i64;
     // Transcripts exported before v2.1 carry older names for native data.
     let messages: Vec<Message> = oc_schema::legacy::messages(data["messages"].as_array().cloned().unwrap_or_default())
         .into_iter()
         .filter_map(|m| serde_json::from_value::<Message>(m).ok())
         .filter(is_settled)
         .collect();
+    let ids: Vec<&str> = messages.iter().map(|m| m.id()).collect();
+    if ids.iter().collect::<std::collections::HashSet<_>>().len() != ids.len() {
+        return Err(ImportError::MessageConflict(info.id.clone()));
+    }
+    for batch in ids.chunks(500) {
+        let placeholders = vec!["?"; batch.len()].join(", ");
+        let taken = bus
+            .db()
+            .with(|c| {
+                c.query_row(&format!("SELECT 1 FROM session_message WHERE id IN ({placeholders}) LIMIT 1"), rusqlite::params_from_iter(batch), |_| Ok(()))
+                    .optional()
+            })?;
+        if taken.is_some() {
+            return Err(ImportError::MessageConflict(info.id.clone()));
+        }
+    }
+    if let Some(p) = &info.parent_id {
+        sessions.get(p)?;
+    }
+    let project = crate::project::resolve_and_persist(bus, std::path::Path::new(&location.directory)).await?;
+    let imported_at = oc_schema::id::now_ms() as i64;
     let subpath = crate::session::relative(&project.directory, std::path::Path::new(&location.directory));
     // Only inline media the import carries becomes blobs, and only its blobs get refs: refs it carried in could
     // otherwise keep or expose blobs it never held.

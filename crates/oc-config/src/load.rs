@@ -438,10 +438,18 @@ pub fn changed(previous: (&Sources, &[Entry]), next: (&Sources, &[Entry])) -> bo
     previous.1 != next.1 || previous.0.claude != next.0.claude || previous.0.agents != next.0.agents
 }
 
-/// `PATCH /api/experimental/config` (`Config.update`): set or remove `shell` in the last existing
-/// of `<dir>/opencode.json`, `<dir>/opencode.jsonc` (else `opencode.jsonc`), preserving comments.
+/// `Config.Patch`: each field is absent (left alone), `Some(None)` (removed) or `Some(Some(value))` (set).
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Patch {
+    pub shell: Option<Option<String>>,
+    /// `agents.title.model` (2.4.5, #67747), a short model reference.
+    pub title_model: Option<Option<String>>,
+}
+
+/// `PATCH /api/experimental/config` (`Config.update`): applies the patch to the last existing of
+/// `<dir>/opencode.json`, `<dir>/opencode.jsonc` (else `opencode.jsonc`), preserving comments.
 /// `directory` is the initial global dir (or `Global.config`). Returns the written path.
-pub fn update_shell(directory: &Path, shell: Option<&str>) -> std::io::Result<PathBuf> {
+pub fn update(directory: &Path, patch: &Patch) -> std::io::Result<PathBuf> {
     let file = NAMES
         .iter()
         .map(|n| directory.join(n))
@@ -455,19 +463,92 @@ pub fn update_shell(directory: &Path, shell: Option<&str>) -> std::io::Result<Pa
         }
         Err(e) => return Err(e),
     };
-    let value = shell.map(|s| Value::String(s.to_string()));
-    let edits = crate::jsonc_edit::modify(
-        &text,
-        &[crate::jsonc_edit::Segment::from("shell")],
-        value.as_ref(),
-        &crate::jsonc_edit::ModifyOptions::formatted(),
-    )
-    .map_err(std::io::Error::other)?;
-    let updated = crate::jsonc_edit::apply_edits(&text, &edits).map_err(std::io::Error::other)?;
+    let updated = apply_patch(&text, patch).map_err(std::io::Error::other)?;
     let updated = if updated.ends_with('\n') { updated } else { format!("{updated}\n") };
     if let Some(parent) = file.parent() {
         std::fs::create_dir_all(parent)?;
     }
     std::fs::write(&file, updated)?;
     Ok(file)
+}
+
+/// [`update`] with only `shell`.
+pub fn update_shell(directory: &Path, shell: Option<&str>) -> std::io::Result<PathBuf> {
+    update(directory, &Patch { shell: Some(shell.map(str::to_string)), title_model: None })
+}
+
+/// `applyPatch(text, patch)`
+fn apply_patch(text: &str, patch: &Patch) -> Result<String, String> {
+    let text = match &patch.shell {
+        Some(shell) => edit_config_json(text, &["shell"], shell.clone().map(Value::String).as_ref())?,
+        None => text.to_string(),
+    };
+    match &patch.title_model {
+        None => Ok(text),
+        Some(model) => apply_title_model_patch(&text, model.as_deref()),
+    }
+}
+
+fn parse_loose(text: &str) -> Option<serde_json::Map<String, Value>> {
+    let options = crate::jsonc_edit::ParseOptions { allow_trailing_comma: true, ..Default::default() };
+    match crate::jsonc_edit::parse(text, options).0 {
+        Some(Value::Object(map)) => Some(map),
+        _ => None,
+    }
+}
+
+/// `applyTitleModelPatch(text, model)`: a cleared model keeps an explicit empty native `agents.title` while legacy
+/// V1 keys exist, so normalizing clears the title model without deleting `small_model` or `agent.title.model`.
+fn apply_title_model_patch(text: &str, model: Option<&str>) -> Result<String, String> {
+    const PATH: [&str; 3] = ["agents", "title", "model"];
+    if let Some(model) = model {
+        return edit_config_json(text, &PATH, Some(&Value::String(model.to_string())));
+    }
+    let Some(parsed) = parse_loose(text) else { return Ok(text.to_string()) };
+    let native_title = parsed.get("agents").and_then(Value::as_object).and_then(|a| a.get("title")).and_then(Value::as_object);
+    let without_model = match native_title {
+        Some(title) if title.contains_key("model") => edit_config_json(text, &PATH, None)?,
+        _ => text.to_string(),
+    };
+    if has_legacy_title_model(&parsed) {
+        return match native_title {
+            Some(_) => Ok(without_model),
+            None => edit_config_json(&without_model, &["agents", "title"], Some(&Value::Object(Default::default()))),
+        };
+    }
+    match native_title {
+        Some(_) => prune_empty_object_path(&without_model, "agents", "title"),
+        None => Ok(without_model),
+    }
+}
+
+fn has_legacy_title_model(parsed: &serde_json::Map<String, Value>) -> bool {
+    if parsed.get("small_model").is_some_and(Value::is_string) {
+        return true;
+    }
+    parsed
+        .get("agent")
+        .and_then(Value::as_object)
+        .and_then(|a| a.get("title"))
+        .and_then(Value::as_object)
+        .is_some_and(|t| t.get("model").is_some())
+}
+
+/// `pruneEmptyObjectPath(text, [root, child])`: removes `root.child` when it is `{}`, then `root` when nothing is
+/// left in it.
+fn prune_empty_object_path(text: &str, root_key: &str, child_key: &str) -> Result<String, String> {
+    let Some(parsed) = parse_loose(text) else { return Ok(text.to_string()) };
+    let Some(root) = parsed.get(root_key).and_then(Value::as_object) else { return Ok(text.to_string()) };
+    let empty_child = root.get(child_key).and_then(Value::as_object).is_some_and(|c| c.is_empty());
+    let without_child = if empty_child { edit_config_json(text, &[root_key, child_key], None)? } else { text.to_string() };
+    let remaining = root.keys().filter(|k| k.as_str() != child_key || !empty_child).count();
+    if remaining == 0 { edit_config_json(&without_child, &[root_key], None) } else { Ok(without_child) }
+}
+
+/// `editConfigJson(text, path, value)`: `None` removes the property.
+fn edit_config_json(text: &str, path: &[&str], value: Option<&Value>) -> Result<String, String> {
+    let segments: Vec<crate::jsonc_edit::Segment> = path.iter().map(|p| crate::jsonc_edit::Segment::from(*p)).collect();
+    let edits = crate::jsonc_edit::modify(text, &segments, value, &crate::jsonc_edit::ModifyOptions::formatted())
+        .map_err(|e| e.to_string())?;
+    crate::jsonc_edit::apply_edits(text, &edits).map_err(|e| e.to_string())
 }

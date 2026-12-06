@@ -100,12 +100,52 @@ pub(crate) fn is_pairing_connect(path: &str) -> bool {
     PAIRING_PATH.is_match(path)
 }
 
+/// `MACHINE_FILE_READ_PATH` (2.4.5).
+pub(crate) const MACHINE_FILE_READ_PATH: &str = "/api/experimental/machine/file/read";
+
+/// `singleSearchParam`: the value of a query key given exactly once and not empty.
+pub(crate) fn single_search_param<'a>(query: &'a [(String, String)], key: &str) -> Option<&'a str> {
+    let mut values = query.iter().filter(|(k, _)| k == key);
+    let (_, value) = values.next()?;
+    (values.next().is_none() && !value.is_empty()).then_some(value.as_str())
+}
+
+/// `rawRequestURL` (2.4.5, #68279): a request target that may take a ticket bypass. Parsing before the router must
+/// not normalize `..` or `//host`, nor allow `;`, `#` or `\` in the path, where the router splits differently from a
+/// WHATWG URL; such a target never skips the credential check.
+pub(crate) fn raw_request_url_ok(target: &str) -> bool {
+    if !target.starts_with('/') || target.starts_with("//") {
+        return false;
+    }
+    let pathname = target.split_once('?').map_or(target, |(p, _)| p);
+    if pathname.contains([';', '#', '\\']) {
+        return false;
+    }
+    !pathname.split('/').any(|segment| {
+        let lower = segment.to_ascii_lowercase();
+        matches!(lower.as_str(), "." | ".." | "%2e" | "%2e%2e" | ".%2e" | "%2e.")
+    })
+}
+
 /// A ticketed PTY or client MCP connect (`hasPtyConnectTicketURL`, `hasPersistentPtyConnectTicketURL`,
 /// `hasMcpClientTicketURL`): browsers cannot set headers on WebSocket upgrades, so these skip the credential check and
-/// their handlers consume and validate the ticket.
-pub(crate) fn has_pty_ticket(path: &str, query: &[(String, String)]) -> bool {
-    (PTY_CONNECT_PATH.is_match(path) || PERSISTENT_CONNECT_PATH.is_match(path) || path == MCP_CLIENT_PATH)
-        && query.iter().any(|(k, v)| k == "ticket" && !v.is_empty())
+/// their handlers consume and validate the ticket. 2.4.5: only a GET carrying exactly one non-empty `ticket`.
+pub(crate) fn has_pty_ticket(method: &Method, path: &str, query: &[(String, String)]) -> bool {
+    method == Method::GET
+        && (PTY_CONNECT_PATH.is_match(path) || PERSISTENT_CONNECT_PATH.is_match(path) || path == MCP_CLIENT_PATH)
+        && single_search_param(query, "ticket").is_some()
+}
+
+/// A machine file read whose signed ticket verifies for its exact `path` (2.4.5): media elements cannot send
+/// credentials. With `machines` off no ticket is ever issued.
+pub(crate) fn has_machine_file_ticket(app: &App, method: &Method, path: &str, query: &[(String, String)]) -> bool {
+    if !(method == Method::GET || method == Method::HEAD) || path != MACHINE_FILE_READ_PATH {
+        return false;
+    }
+    match (single_search_param(query, "ticket"), single_search_param(query, "path")) {
+        (Some(ticket), Some(file)) => app.auth.verify_file_ticket(ticket, file),
+        _ => false,
+    }
 }
 
 fn unavailable(status: Status) -> Response {
@@ -152,9 +192,11 @@ pub(crate) async fn gate(State(app): State<Arc<App>>, req: Request, next: Next) 
         }
         return info_response(&app, status);
     }
+    let target = if req.uri().scheme().is_some() { "" } else { req.uri().path_and_query().map_or("", |p| p.as_str()) };
+    let ticket = raw_request_url_ok(target)
+        && (has_pty_ticket(req.method(), &path, &query) || has_machine_file_ticket(&app, req.method(), &path, &query));
     if !is_pairing_connect(&path)
-        && (!ready
-            || (!has_pty_ticket(&path, &query) && !crate::browser_tunnel::has_upgrade(&path, req.method(), req.headers())))
+        && (!ready || (!ticket && !crate::browser_tunnel::has_upgrade(&path, req.method(), req.headers())))
         && !app.auth.authorized_request(&query, req.headers())
     {
         return unauthorized_response(req.headers());
@@ -163,4 +205,47 @@ pub(crate) async fn gate(State(app): State<Arc<App>>, req: Request, next: Next) 
         return next.run(req).await;
     }
     unavailable(status).into_response()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn q(pairs: &[(&str, &str)]) -> Vec<(String, String)> {
+        pairs.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect()
+    }
+
+    /// `rawRequestURL` (2.4.5): targets that never get a ticket bypass.
+    #[test]
+    fn raw_request_urls_that_may_take_a_ticket() {
+        assert!(raw_request_url_ok("/api/pty/pty_1/connect?ticket=t"));
+        assert!(raw_request_url_ok("/api/pty/pty_1/connect?ticket=a;b#c"));
+        for bad in [
+            "http://host/api/pty/pty_1/connect?ticket=t",
+            "//host/api/pty/pty_1/connect",
+            "/api/pty/pty_1/connect;x?ticket=t",
+            "/api/pty/pty_1/connect#x",
+            "/api/pty\\pty_1/connect",
+            "/api/x/../pty/pty_1/connect",
+            "/api/./pty/pty_1/connect",
+            "/api/%2E%2e/pty/pty_1/connect",
+            "/api/.%2e/pty",
+            "/api/%2e/pty",
+        ] {
+            assert!(!raw_request_url_ok(bad), "{bad}");
+        }
+    }
+
+    /// The PTY and client MCP bypass needs a GET with exactly one non-empty `ticket` (#68279).
+    #[test]
+    fn pty_tickets_need_get_and_one_ticket() {
+        let path = "/api/pty/pty_1/connect";
+        assert!(has_pty_ticket(&Method::GET, path, &q(&[("ticket", "t")])));
+        assert!(has_pty_ticket(&Method::GET, MCP_CLIENT_PATH, &q(&[("name", "x"), ("ticket", "t")])));
+        assert!(!has_pty_ticket(&Method::POST, path, &q(&[("ticket", "t")])));
+        assert!(!has_pty_ticket(&Method::HEAD, path, &q(&[("ticket", "t")])));
+        assert!(!has_pty_ticket(&Method::GET, path, &q(&[("ticket", "t"), ("ticket", "u")])));
+        assert!(!has_pty_ticket(&Method::GET, path, &q(&[("ticket", "")])));
+        assert!(!has_pty_ticket(&Method::GET, "/api/pty/pty_1", &q(&[("ticket", "t")])));
+    }
 }

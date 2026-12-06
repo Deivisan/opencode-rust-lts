@@ -47,6 +47,16 @@ const MIN_PROMPT_INTERVAL: f64 = MINUTE as f64;
 const MIN_CODE_INTERVAL: f64 = 15_000.0;
 /// A run this far past its due time is marked late.
 const LATE_AFTER: i64 = MINUTE;
+
+tokio::task_local! {
+    /// Set while `runNow` runs an automation: a manual run is due now and leaves the schedule alone.
+    static MANUAL: bool;
+}
+
+fn manual() -> bool {
+    MANUAL.try_with(|m| *m).unwrap_or(false)
+}
+
 /// The loop re-reads the table at least this often, so clock jumps and missed doorbells are caught.
 pub const MAX_SLEEP: i64 = 30_000;
 pub const LEADER_KEY: &str = "automation:leader";
@@ -754,6 +764,10 @@ impl Automations {
     /// `advance(row, ended, done, event?)`: a successful run's cursor or next timer. A slow timer skips slots it missed
     /// while running.
     fn advance(row: &Row, ended: i64, done: bool, event: Option<&event::Message>) -> Values<'static> {
+        // A manual run leaves the schedule alone.
+        if manual() {
+            return if done { vec![("status", text("done")), ("next_due_at", Sql::Null)] } else { Vec::new() };
+        }
         if let (Some(event), Some(Value::Object(position))) = (event, &row.event_position) {
             let mut position = position.clone();
             position.insert("cursor".into(), json!(event.cursor));
@@ -1021,7 +1035,7 @@ impl Automations {
         if kind(action) == "shell" {
             return self.run_shell(row, now, event).await;
         }
-        let due = row.next_due_at.unwrap_or(now);
+        let due = if manual() { now } else { row.next_due_at.unwrap_or(now) };
         let late = now - due >= LATE_AFTER;
 
         if kind(action) == "prompt" {
@@ -1693,6 +1707,36 @@ impl Automations {
             )
         });
         self.doorbell.open();
+        Ok(self.find(id)?.info())
+    }
+
+    /// `runNow(id)` (2.4.5): runs an active timer automation once now, leaving its schedule as it was. Event watches
+    /// can't run now. A run that fails is recorded on the automation; a missing folder pauses it.
+    pub async fn run_now(&self, id: &str) -> Result<Value, AutomationError> {
+        let row = self.find_visible(id).await?;
+        if row.status != "active" {
+            return Err(AutomationError::Invalid("Resume the automation before running it".into()));
+        }
+        // An event watch's action expects the event that triggered it.
+        if row.trigger_type() == "event" {
+            return Err(AutomationError::Invalid("An event automation runs only when its event arrives".into()));
+        }
+        let now = self.clock.now();
+        match MANUAL.scope(true, self.run_action(&row, now, None)).await {
+            Ok(()) => {}
+            Err(AutomationError::DirectoryNotFound(directory)) => {
+                self.pause_with(&row, now, &format!("Directory no longer exists: {directory}"));
+            }
+            Err(error) => self.settle(
+                &row,
+                &[
+                    ("last_outcome", text("failed")),
+                    ("last_output", Sql::Text(code::bounded_output(&error.message()))),
+                    ("time_updated", Sql::Integer(now)),
+                ],
+                false,
+            ),
+        }
         Ok(self.find(id)?.info())
     }
 

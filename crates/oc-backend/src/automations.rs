@@ -1,19 +1,18 @@
-//! `automation.*`, `generate.video.*` and `blob.get` in the `server.experimental` group.
+//! `automation.*` and `generate.video.*` in the `server.experimental` group.
 //!
 //! Automations (`server/src/handlers/automation.ts`) are on by default; `automations: false` in the config of an
 //! automation's directory turns its routes into `403`s. An automation whose folder is gone stays manageable, so it can
 //! be inspected and deleted. The checks live in the core service (2.4.1, #65747), which plugins call too.
 //! This module also gives the automation service its prompt path (the session API) and starts its loop. Video
-//! generation (`handlers/generate.ts`) is on by default since 2.4.1 (`oc_core::video`). Blobs (`handlers/blob.ts`,
-//! `core/src/blob-store.ts`, `oc_core::blob`) are files under `<data>/blobs/` named `blob_<id>`, served without a
-//! flag; the server deletes blobs a week after they were written, at startup and hourly.
+//! generation (`handlers/generate.ts`) is on by default since 2.4.1 (`oc_core::video`); its videos are stored as blobs
+//! (`crate::blobs`).
 
 use std::sync::{Arc, Weak};
 
 use futures::future::BoxFuture;
 use oc_core::automation::{AutomationError, CreateInput, ListInput};
 use oc_server::generated as api;
-use oc_server::{ApiError, BlobFile};
+use oc_server::ApiError;
 use rusqlite::OptionalExtension;
 use serde_json::{Map, Value};
 
@@ -25,18 +24,6 @@ pub const AUTOMATIONS_DISABLED: &str = oc_core::automation::DISABLED;
 /// What `machine.list`, `machine.add` and `machine.remove` answer while the `machines` flag is off (2.4.1
 /// `handlers/machine.ts`). ocd has no machines yet, so it answers this whatever the flag says.
 pub const MACHINES_DISABLED: &str = "Machines are disabled; enable experimental.machines";
-/// `BlobStore.layer`'s cleanup, which belongs to the server: at startup and hourly, blobs (`blob_*`) are deleted a
-/// week after they were written (`oc_core::blob::cleanup`).
-pub(crate) fn start_blob_cleanup(engine: &std::sync::Arc<Engine>) {
-    let data = engine.app.global.data.clone();
-    tokio::spawn(async move {
-        loop {
-            oc_core::blob::cleanup(&data).await;
-            tokio::time::sleep(std::time::Duration::from_secs(3600)).await;
-        }
-    });
-}
-
 /// `sessions.prompt` for an automation run: the session API's prompt (plugin activation, the `session.prompt` hook,
 /// admission and the wake), delivered as a steer.
 struct EnginePrompter(Weak<Engine>);
@@ -182,13 +169,17 @@ impl Engine {
         info(self.automations.resume(id).await.map_err(|e| managed(e, id))?)
     }
 
-    pub async fn automation_delete(&self, id: &str) -> Result<(), ApiError> {
-        self.automations.remove(id).await.map_err(|e| managed(e, id))
+    /// `run` (2.4.5): runs an active timer automation once now. An automation that isn't active, or that waits for
+    /// an event, is an invalid request.
+    pub async fn automation_run(&self, id: &str) -> Result<api::AutomationInfo, ApiError> {
+        match self.automations.run_now(id).await {
+            Ok(value) => info(value),
+            Err(AutomationError::Invalid(message)) => Err(invalid(message)),
+            Err(error) => Err(managed(error, id)),
+        }
     }
 
-    /// `BlobStore.read`: the file named by the ID, its size, and the type read from its first 64 bytes.
-    pub async fn blob_read(&self, id: &str) -> Result<BlobFile, ApiError> {
-        let blob = oc_core::blob::read(&self.app.global.data, id).await.ok_or_else(|| ApiError::blob_not_found(id))?;
-        Ok(BlobFile { path: blob.path, mime: blob.mime, bytes: blob.bytes })
+    pub async fn automation_delete(&self, id: &str) -> Result<(), ApiError> {
+        self.automations.remove(id).await.map_err(|e| managed(e, id))
     }
 }

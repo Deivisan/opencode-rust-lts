@@ -1,5 +1,5 @@
-//! opencode 2.4.3 API behaviour in a release build: the flag route, skill files, routes that bring an archived
-//! session back, and the routes later batches fill in. Bodies were checked against the 2.4.3 binary.
+//! opencode 2.4.3 API behaviour in a release build: the flag route, skill files, archived sessions that input
+//! leaves archived (2.4.5), and the routes later batches fill in. Bodies were checked against the 2.4.3 binary.
 
 mod common;
 
@@ -59,10 +59,10 @@ async fn archive(h: &Harness, id: &str) {
     assert!(archived(h, id).await);
 }
 
-/// `session-unarchive.test.ts` (#66348): a person's prompt (and command and skill) brings an archived session back;
-/// synthetic input, the app's own, leaves it archived.
+/// `session-unarchive.test.ts`: 2.4.5 reverted #66348 (#67365), so no input brings an archived session back: a
+/// prompt, command, skill or synthetic message leaves it archived.
 #[tokio::test]
-async fn user_input_unarchives_a_session() {
+async fn input_leaves_an_archived_session_archived() {
     let h = harness();
     let id = h.session().await;
     archive(&h, &id).await;
@@ -71,28 +71,18 @@ async fn user_input_unarchives_a_session() {
     assert!(archived(&h, &id).await);
     let r = h.post(&format!("/api/session/{id}/prompt"), json!({ "text": "hello", "resume": false })).await;
     assert_eq!(r.status, 200, "{}", String::from_utf8_lossy(&r.body));
-    assert!(!archived(&h, &id).await);
-
-    archive(&h, &id).await;
+    assert!(archived(&h, &id).await);
     let r = h.post(&format!("/api/session/{id}/command"), json!({ "name": "init", "text": "" })).await;
     assert_eq!(r.status, 204, "{}", String::from_utf8_lossy(&r.body));
-    assert!(!archived(&h, &id).await);
-
-    archive(&h, &id).await;
+    assert!(archived(&h, &id).await);
     let r = h.post(&format!("/api/experimental/session/{id}/skill"), json!({ "id": "opencode", "resume": false })).await;
     assert_eq!(r.status, 204, "{}", String::from_utf8_lossy(&r.body));
-    assert!(!archived(&h, &id).await);
-
-    // A failed prompt leaves it archived.
-    archive(&h, &id).await;
-    let r = h.post(&format!("/api/session/{id}/command"), json!({ "name": "nope", "text": "" })).await;
-    assert_eq!(r.status, 404);
     assert!(archived(&h, &id).await);
 }
 
-/// "a user shell command unarchives an archived session": the shell route brings it back as the command starts.
+/// "a shell command leaves an archived session archived".
 #[tokio::test]
-async fn a_user_shell_command_unarchives_a_session() {
+async fn a_shell_command_leaves_an_archived_session_archived() {
     let root = tempfile::tempdir().unwrap();
     let root_path = oc_util::fs::canonicalize(root.path()).unwrap();
     let cwd = root_path.join("work");
@@ -107,7 +97,7 @@ async fn a_user_shell_command_unarchives_a_session() {
     archive(&h, &id).await;
     let r = h.post(&format!("/api/session/{id}/shell"), json!({ "command": "echo hi" })).await;
     assert_eq!(r.status, 204, "{}", String::from_utf8_lossy(&r.body));
-    assert!(!archived(&h, &id).await);
+    assert!(archived(&h, &id).await);
 }
 
 /// The browser plugin's stream tunnel route: without `browser_stream_tunnel` no ticket exists, so an upgrade that

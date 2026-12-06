@@ -8,6 +8,7 @@ pub mod client_key;
 pub mod http;
 pub mod jsonc;
 pub mod log;
+pub mod media_type;
 pub mod panic;
 pub mod proxy;
 pub mod qr;

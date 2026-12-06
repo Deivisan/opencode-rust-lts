@@ -64,7 +64,7 @@ fn basename(path: &str) -> &str {
 }
 
 /// `ContentHeaders.download({path, mime})`: raw file bytes are always a download, never rendered as a page on the
-/// server's origin.
+/// server's origin; 2.4.5 sends no referrer from them.
 fn download(h: &mut HeaderMap, path: &str, mime: &str) {
     if let Ok(v) = HeaderValue::from_str(download_type(mime)) {
         h.insert(header::CONTENT_TYPE, v);
@@ -73,6 +73,7 @@ fn download(h: &mut HeaderMap, path: &str, mime: &str) {
         h.insert(header::CONTENT_DISPOSITION, v);
     }
     h.insert(header::CONTENT_SECURITY_POLICY, HeaderValue::from_static(CONTENT_SECURITY_POLICY));
+    h.insert(header::REFERRER_POLICY, HeaderValue::from_static("no-referrer"));
     h.insert(header::X_CONTENT_TYPE_OPTIONS, HeaderValue::from_static("nosniff"));
 }
 
@@ -168,7 +169,9 @@ pub async fn serve(method: &Method, headers: &HeaderMap, file: FsFile, path: &st
     let etag = etag(file.size, file.mtime_ms);
     let last_modified = file.mtime_ms.map(http_date);
     let validators = |h: &mut HeaderMap| {
-        h.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-cache, no-transform"));
+        // Clients must revalidate after agent edits; private keeps shared proxies from caching ticketed or
+        // authenticated files, and no-transform keeps compression from changing Content-Length.
+        h.insert(header::CACHE_CONTROL, HeaderValue::from_static("private, no-cache, no-transform"));
         if let Ok(v) = HeaderValue::from_str(&etag) {
             h.insert(header::ETAG, v);
         }
@@ -195,6 +198,7 @@ pub async fn serve(method: &Method, headers: &HeaderMap, file: FsFile, path: &st
         res.extensions_mut().insert(crate::webui::Bodiless);
         let h = res.headers_mut();
         h.insert(header::ACCEPT_RANGES, HeaderValue::from_static("bytes"));
+        h.insert(header::CACHE_CONTROL, HeaderValue::from_static("private, no-store"));
         if let Ok(v) = HeaderValue::from_str(&format!("bytes */{}", file.size)) {
             h.insert(header::CONTENT_RANGE, v);
         }
@@ -224,13 +228,14 @@ pub async fn serve(method: &Method, headers: &HeaderMap, file: FsFile, path: &st
     res
 }
 
-/// `makeBlobGet`: one immutable blob named by its ID, always a download, with a strong ETag, a week of private
-/// caching, `If-None-Match` (304), and a single `bytes=` range that only a strong `If-Range` match allows.
-pub async fn serve_blob(headers: &HeaderMap, id: &str, blob: crate::backend::BlobFile) -> Response {
+/// `blob.content` (2.4.5): one immutable blob named by its ID, always a download, with a strong ETag, a year of
+/// private immutable caching, `If-None-Match` (304), and a single `bytes=` range that only a strong `If-Range` match
+/// allows.
+pub async fn serve_blob(headers: &HeaderMap, id: &str, blob: crate::backend::BlobContent) -> Response {
     let etag = format!("\"{id}\"");
     let common = |h: &mut HeaderMap| {
         download(h, "", &blob.mime);
-        h.insert(header::CACHE_CONTROL, HeaderValue::from_static("private, max-age=604800, immutable"));
+        h.insert(header::CACHE_CONTROL, HeaderValue::from_static("private, max-age=31536000, immutable"));
         if let Ok(v) = HeaderValue::from_str(&etag) {
             h.insert(header::ETAG, v);
         }
@@ -264,7 +269,7 @@ pub async fn serve_blob(headers: &HeaderMap, id: &str, blob: crate::backend::Blo
     let body = match body(&FsSource::Path(blob.path.clone()), offset, length).await {
         Ok(b) => b,
         Err(e) => {
-            return crate::error::ApiError::defect(format!("blob.get failed to open file: {e}")).into_response();
+            return crate::error::ApiError::defect(format!("blob.content failed to open file: {e}")).into_response();
         }
     };
     let mut res = (status, body).into_response();

@@ -155,9 +155,9 @@ fn a_database_migrated_from_2_1_4_matches_a_fresh_database() {
         })
         .unwrap()
     };
-    assert_eq!(ids(&migrated).len(), 65);
+    assert_eq!(ids(&migrated).len(), 70);
     assert_eq!(ids(&migrated), ids(&fresh));
-    assert_eq!(ids(&fresh).last().unwrap(), "20261123115523_space");
+    assert_eq!(ids(&fresh).last().unwrap(), "20261203211648_session_parent_time_updated");
 
     let mut expected = tables(&fresh);
     expected.retain(|t| t != "migration");
@@ -193,8 +193,8 @@ fn py_opt(s: &Option<String>) -> String {
     s.as_deref().map(py_str).unwrap_or_else(|| "None".into())
 }
 
-/// The schema dump `tests/fixtures/schema-2.4.3.txt` holds, taken from a 2.1.4 database that the real
-/// opencode 2.4.3 binary migrated: migration ids, every table's columns and foreign keys, every index.
+/// The schema dump `tests/fixtures/schema-2.4.5.txt` holds, taken from a 2.1.4 database that the real
+/// opencode 2.4.5 binary migrated: migration ids, every table's columns and foreign keys, every index.
 fn schema_dump(db: &Database) -> String {
     db.with(|c| {
         let mut out = Vec::new();
@@ -234,11 +234,11 @@ fn schema_dump(db: &Database) -> String {
     .unwrap()
 }
 
-/// A 2.1.4 database migrated by ocd, and a fresh one, have exactly the schema the real 2.4.1 binary gives a
+/// A 2.1.4 database migrated by ocd, and a fresh one, have exactly the schema the real 2.4.5 binary gives a
 /// migrated 2.1.4 database.
 #[test]
-fn schema_matches_the_one_the_2_4_3_binary_migrates_to() {
-    let expected = include_str!("fixtures/schema-2.4.3.txt");
+fn schema_matches_the_one_the_2_4_5_binary_migrates_to() {
+    let expected = include_str!("fixtures/schema-2.4.5.txt");
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("opencode.db");
     {
@@ -988,7 +988,7 @@ fn a_fresh_database_imports_legacy_credentials() {
         .unwrap();
     assert_eq!(rows, [("openai".to_string(), "OAuth".to_string())]);
     let n: i64 = db.with(|c| c.query_row("SELECT count(*) FROM migration", [], |r| r.get(0))).unwrap();
-    assert_eq!(n, 65);
+    assert_eq!(n, 70);
 }
 
 /// `database-migration.test.ts` "leaves legacy credentials out of in-memory databases" (2.3.1): only a database file
@@ -1127,8 +1127,8 @@ fn the_automation_table_has_no_session_foreign_key() {
 }
 
 /// 2.4.1's machine migrations (`20261119211416_machine`, `20261120004954_machine-key`) run whatever the `machines`
-/// flag says: a database as opencode 2.3.2 left it (62 migrations) gets the `machine` table with a unique `key` (and
-/// 2.4.3's `space` table), and matches a fresh one.
+/// flag says: a database as opencode 2.3.2 left it gets the `machine` table with a unique `key` (and 2.4.3's `space`
+/// table), and matches a fresh one. (Built from the fresh schema, so later migrations count as run: 67 of 70.)
 #[test]
 fn a_2_3_2_database_gets_the_machine_table() {
     let dir = tempfile::tempdir().unwrap();
@@ -1153,7 +1153,7 @@ fn a_2_3_2_database_gets_the_machine_table() {
             c.execute("INSERT INTO migration (id, time_completed) VALUES (?, 0)", [id]).unwrap();
         }
         let n: i64 = c.query_row("SELECT count(*) FROM migration", [], |r| r.get(0)).unwrap();
-        assert_eq!(n, 62);
+        assert_eq!(n, 67);
     }
     let db = Database::open(&path, dir.path()).unwrap();
     assert_eq!(schema_dump(&db), schema_dump(&Database::memory().unwrap()));
@@ -1167,8 +1167,8 @@ fn a_2_3_2_database_gets_the_machine_table() {
     db.with(|c| c.execute_batch("INSERT INTO machine (id, time_created) VALUES ('a', 3), ('b', 4)")).unwrap();
 }
 
-/// 2.4.3's `20261123115523_space` runs whatever the flags say: a database as opencode 2.4.1 left it (64 migrations)
-/// gets the `space` table, keyed by space and key, with its revision and the live and tombstone indexes, and matches
+/// 2.4.3's `20261123115523_space` runs whatever the flags say: a database as opencode 2.4.1 left it (here 69 of the
+/// 70 migrations, built from the fresh schema) gets the `space` table, keyed by space and key, with its revision and the live and tombstone indexes, and matches
 /// a fresh one.
 #[test]
 fn a_2_4_1_database_gets_the_space_table() {
@@ -1194,7 +1194,7 @@ fn a_2_4_1_database_gets_the_space_table() {
             c.execute("INSERT INTO migration (id, time_completed) VALUES (?, 0)", [id]).unwrap();
         }
         let n: i64 = c.query_row("SELECT count(*) FROM migration", [], |r| r.get(0)).unwrap();
-        assert_eq!(n, 64);
+        assert_eq!(n, 69);
     }
     let db = Database::open(&path, dir.path()).unwrap();
     assert_eq!(schema_dump(&db), schema_dump(&Database::memory().unwrap()));

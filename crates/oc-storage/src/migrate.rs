@@ -170,6 +170,31 @@ fn run_migration(c: &Connection, id: &str, sql: &str, data_dir: Option<&Path>) -
                 import_legacy_credentials(c, &dir.join("auth.json"))?;
             }
         }
+        "20261130201611_blob_catalog" => {
+            for st in stmts {
+                c.execute_batch(st)?;
+            }
+            if let Some(dir) = data_dir {
+                crate::blob_migration::adopt_legacy_blobs(c, &dir.join(crate::blob_migration::DIRECTORY))?;
+            }
+        }
+        "20261202041631_blob_hash" => {
+            let (create, rest) = stmts.split_first().ok_or_else(|| anyhow::anyhow!("blob_hash has no statements"))?;
+            c.execute_batch(create)?;
+            let directory = data_dir.map(|d| d.join(crate::blob_migration::DIRECTORY));
+            let hashed = crate::blob_migration::hash_rows(c, directory.as_deref())?;
+            for st in rest {
+                c.execute_batch(st)?;
+            }
+            if let Some(directory) = &directory {
+                crate::blob_migration::link_hashed(directory, &hashed)?;
+            }
+        }
+        "20261202051500_blob_hash_cleanup" => {
+            if let Some(dir) = data_dir {
+                crate::blob_migration::remove_old_names(c, &dir.join(crate::blob_migration::DIRECTORY))?;
+            }
+        }
         _ => {
             for st in stmts {
                 c.execute_batch(st)?;

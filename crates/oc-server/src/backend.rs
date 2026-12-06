@@ -271,15 +271,35 @@ pub struct SkillFile {
     pub data: Bytes,
 }
 
-// ---- experimental.blob.get -------------------------------------------------------------------
+// ---- experimental.blob.content / experimental.blob.create -------------------------------------
 
-/// A stored blob (`BlobStore.read`): the file under `<data>/blobs/`, its size and the type sniffed from its first
-/// bytes. The server answers `If-None-Match`, `Range` and `If-Range` and streams the file.
+/// A stored blob's bytes (`BlobStore.content`, 2.4.5): the file `<data>/blobs/<sha256>`, the blob's size and type.
+/// The ETag is the blob's ID. The server answers `If-None-Match`, `Range` and `If-Range` and streams the file.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct BlobFile {
+pub struct BlobContent {
     pub path: std::path::PathBuf,
     pub mime: String,
     pub bytes: u64,
+}
+
+/// `POST /api/experimental/blob` (2.4.5 `handlers/blob.ts`, raw): the decoded query, the request's `content-type`
+/// as sent (the store's type hint) and the body as a stream, so it is never held in memory. An `Err` item means the
+/// upload broke off before its body ended.
+pub struct BlobCreateRequest {
+    pub name: Option<String>,
+    pub session_id: Option<String>,
+    pub content_type: Option<String>,
+    pub body: futures::stream::BoxStream<'static, Result<Bytes, String>>,
+}
+
+impl std::fmt::Debug for BlobCreateRequest {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("BlobCreateRequest")
+            .field("name", &self.name)
+            .field("session_id", &self.session_id)
+            .field("content_type", &self.content_type)
+            .finish_non_exhaustive()
+    }
 }
 
 // ---- pty.connect -------------------------------------------------------------------------------

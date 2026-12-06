@@ -220,19 +220,15 @@ impl Backend for Engine {
     }
 
     async fn session_prompt(&self, _ctx: &RequestContext, req: SessionPromptRequest) -> Result<SessionInboxUser, ApiError> {
-        let data = self.prompt(&req.session_id, req.body).await?;
-        self.unarchive_on_user_input(&req.session_id)?;
-        Ok(data)
+        self.prompt(&req.session_id, req.body).await
     }
 
     async fn session_command(&self, _ctx: &RequestContext, req: SessionCommandRequest) -> Result<(), ApiError> {
-        self.command(&req.session_id, req.body).await?;
-        self.unarchive_on_user_input(&req.session_id)
+        self.command(&req.session_id, req.body).await
     }
 
     async fn experimental_session_skill(&self, _ctx: &RequestContext, req: ExperimentalSessionSkillRequest) -> Result<(), ApiError> {
-        self.activate_skill(&req.session_id, &req.body.id, req.body.resume).await?;
-        self.unarchive_on_user_input(&req.session_id)
+        self.activate_skill(&req.session_id, &req.body.id, req.body.resume).await
     }
 
     async fn session_synthetic(&self, _ctx: &RequestContext, req: SessionSyntheticRequest) -> Result<SessionInboxSynthetic, ApiError> {
@@ -241,8 +237,6 @@ impl Backend for Engine {
 
     async fn session_shell(&self, _ctx: &RequestContext, req: SessionShellRequest) -> Result<(), ApiError> {
         self.session_scope(&req.session_id).await?;
-        // The shell call returns when the command ends, so the session comes back as it starts (2.4.3).
-        self.unarchive_on_user_input(&req.session_id)?;
         let Some(runner) = &self.runner else {
             return Err(ApiError::defect("session shell requires the session runner"));
         };
@@ -775,6 +769,10 @@ impl Backend for Engine {
         self.automation_resume(&req.automation_id).await
     }
 
+    async fn experimental_automation_run(&self, _ctx: &RequestContext, req: ExperimentalAutomationRunRequest) -> Result<AutomationInfo, ApiError> {
+        self.automation_run(&req.automation_id).await
+    }
+
     async fn experimental_automation_delete(&self, _ctx: &RequestContext, req: ExperimentalAutomationDeleteRequest) -> Result<(), ApiError> {
         self.automation_delete(&req.automation_id).await
     }
@@ -793,7 +791,7 @@ impl Backend for Engine {
         let Some(runner) = &self.runner else { return Err(unavailable("generate")) };
         let body = serde_json::to_value(&req.body).map_err(|e| defect(e.to_string()))?;
         let input = oc_core::generate::VideoInput::from_request(&body).map_err(generate_error)?;
-        match runner.videos.start(input, None).await {
+        match runner.videos.start(input, None, oc_core::video::Label::default()).await {
             Ok(id) => from_json(json!({ "data": { "id": id, "status": "running" } })),
             Err(e) => Err(generate_error(e)),
         }
@@ -815,8 +813,32 @@ impl Backend for Engine {
         }
     }
 
-    async fn experimental_blob_get(&self, _ctx: &RequestContext, req: ExperimentalBlobGetRequest) -> Result<oc_server::BlobFile, ApiError> {
-        self.blob_read(&req.id).await
+    async fn experimental_blob_list(&self, _ctx: &RequestContext, req: ExperimentalBlobListRequest) -> Result<BlobListResponse, ApiError> {
+        self.blob_list(req).await
+    }
+
+    async fn experimental_blob_create(&self, _ctx: &RequestContext, req: oc_server::BlobCreateRequest) -> Result<BlobInfo, ApiError> {
+        self.blob_create(req).await
+    }
+
+    async fn experimental_blob_get(&self, _ctx: &RequestContext, req: ExperimentalBlobGetRequest) -> Result<BlobInfo, ApiError> {
+        self.blob_get(&req.blob_id).await
+    }
+
+    async fn experimental_blob_update(&self, _ctx: &RequestContext, req: ExperimentalBlobUpdateRequest) -> Result<BlobInfo, ApiError> {
+        self.blob_update(&req.blob_id, req.body).await
+    }
+
+    async fn experimental_blob_remove(&self, _ctx: &RequestContext, req: ExperimentalBlobRemoveRequest) -> Result<(), ApiError> {
+        self.blob_remove(&req.blob_id).await
+    }
+
+    async fn experimental_blob_content(
+        &self,
+        _ctx: &RequestContext,
+        req: ExperimentalBlobContentRequest,
+    ) -> Result<oc_server::BlobContent, ApiError> {
+        self.blob_content(&req.blob_id).await
     }
 
     // ---- machines (2.4.1 `handlers/machine.ts`; not ported, answered as with the `machines` flag off) ----
@@ -836,6 +858,34 @@ impl Backend for Engine {
     }
 
     async fn experimental_machine_remove(&self, _ctx: &RequestContext, _req: ExperimentalMachineRemoveRequest) -> Result<(), ApiError> {
+        Err(ApiError::forbidden(crate::automations::MACHINES_DISABLED))
+    }
+
+    async fn experimental_machine_update(&self, _ctx: &RequestContext, _req: ExperimentalMachineUpdateRequest) -> Result<MachineUpdateResult, ApiError> {
+        Err(ApiError::forbidden(crate::automations::MACHINES_DISABLED))
+    }
+
+    async fn experimental_machine_file_ticket(
+        &self,
+        _ctx: &RequestContext,
+        _req: ExperimentalMachineFileTicketRequest,
+    ) -> Result<MachineFileTicket, ApiError> {
+        Err(ApiError::forbidden(crate::automations::MACHINES_DISABLED))
+    }
+
+    async fn experimental_machine_file_read(
+        &self,
+        _ctx: &RequestContext,
+        _req: ExperimentalMachineFileReadRequest,
+    ) -> Result<oc_server::FsFile, ApiError> {
+        Err(ApiError::forbidden(crate::automations::MACHINES_DISABLED))
+    }
+
+    async fn experimental_machine_file_list(
+        &self,
+        _ctx: &RequestContext,
+        _req: ExperimentalMachineFileListRequest,
+    ) -> Result<Vec<MachineFileEntry>, ApiError> {
         Err(ApiError::forbidden(crate::automations::MACHINES_DISABLED))
     }
 
@@ -894,6 +944,10 @@ impl Backend for Engine {
             Ok(s) => self.session_api(&s),
             Err(oc_core::transfer::ImportError::Conflict(id)) => {
                 Err(ApiError::conflict(format!("Session already exists: {id}"), Some(id)))
+            }
+            // Only the message IDs conflict; the session row was never created.
+            Err(oc_core::transfer::ImportError::MessageConflict(id)) => {
+                Err(ApiError::conflict(format!("Session messages already exist: {id}"), Some(id)))
             }
             Err(oc_core::transfer::ImportError::Session(e)) => Err(crate::sessions::session_error(e)),
             Err(oc_core::transfer::ImportError::Other(e)) => Err(defect_chain(e)),
@@ -1260,7 +1314,10 @@ impl Backend for Engine {
             source: b.source.map(conv).transpose()?,
             agent: b.agent,
         };
-        let (id, effect) = self.app.permissions.ask(input).await;
+        let (id, effect) = self.app.permissions.ask(input).await.map_err(|e| {
+            let message = e.to_string();
+            ApiError::conflict(message, Some(e.request_id))
+        })?;
         Ok(SessionPermissionCreateData { id, effect: conv(effect)? })
     }
 
@@ -2055,8 +2112,11 @@ impl Backend for Engine {
     async fn experimental_config_update(&self, ctx: &RequestContext, req: ExperimentalConfigUpdateRequest) -> Result<(), ApiError> {
         self.locations.get(&ctx.location.directory).await?;
         let dir = self.app.global.config.clone();
-        let shell = req.body.shell;
-        tokio::task::spawn_blocking(move || oc_config::load::update_shell(&dir, shell.as_deref()))
+        let patch = oc_config::load::Patch {
+            shell: req.body.shell,
+            title_model: req.body.agents.and_then(|a| a.title).and_then(|t| t.model),
+        };
+        tokio::task::spawn_blocking(move || oc_config::load::update(&dir, &patch))
             .await
             .map_err(defect)?
             .map_err(defect)?;

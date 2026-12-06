@@ -529,13 +529,14 @@ async fn fs_read_validators_and_ranges() {
     assert_eq!(&r.body[..], b"0123456789");
     let etag = r.header("etag").unwrap().to_string();
     assert_eq!(etag, format!("W/\"a-{:x}\"", 1_760_000_000_000i64));
-    assert_eq!(r.header("cache-control"), Some("no-cache, no-transform"));
+    assert_eq!(r.header("cache-control"), Some("private, no-cache, no-transform"));
     assert_eq!(r.header("accept-ranges"), Some("bytes"));
     assert_eq!(r.header("content-type"), Some("text/plain"));
     assert_eq!(r.header("last-modified"), Some("Thu, 09 Oct 2025 08:53:20 GMT"));
     assert_eq!(r.header("content-disposition"), Some("attachment; filename=\"hello.txt\"; filename*=UTF-8''hello.txt"));
     assert_eq!(r.header("content-security-policy"), Some("default-src 'none'; img-src 'self'; media-src 'self'; sandbox"));
     assert_eq!(r.header("x-content-type-options"), Some("nosniff"));
+    assert_eq!(r.header("referrer-policy"), Some("no-referrer"));
 
     let send = |hdr: &'static str, val: String| {
         Request::get("/api/fs/read/hello.txt").header("authorization", basic(PASSWORD)).header(hdr, val).body(Body::empty()).unwrap()
@@ -557,6 +558,7 @@ async fn fs_read_validators_and_ranges() {
     let r = h.send(send("range", "bytes=20-".into())).await;
     assert_eq!(r.status, StatusCode::RANGE_NOT_SATISFIABLE);
     assert_eq!(r.header("content-range"), Some("bytes */10"));
+    assert_eq!(r.header("cache-control"), Some("private, no-store"));
     // Upstream's empty 416 goes out chunked, without a content-length.
     assert_eq!(r.header("content-length"), None);
 
@@ -872,7 +874,7 @@ async fn json_responses_are_compressed() {
 
 #[test]
 fn every_operation_is_routed_once() {
-    assert_eq!(oc_server::OPS.len(), 195);
+    assert_eq!(oc_server::OPS.len(), 205);
     let mut seen = std::collections::HashSet::new();
     for op in oc_server::OPS {
         assert!(seen.insert((op.method, op.path)), "{} {}", op.method, op.path);

@@ -3,6 +3,7 @@
 
 pub mod automations;
 pub mod backend;
+pub mod blobs;
 pub mod catalog;
 mod client_mcp;
 pub mod engine;
@@ -73,7 +74,6 @@ pub async fn start(
     start_v1_import(&engine);
     start_models_refresh(&engine);
     start_project_sweep(&engine);
-    automations::start_blob_cleanup(&engine);
     // Durable video jobs: every server checks them, and the one holding the lease polls the running ones.
     if let Some(runner) = &engine.runner {
         runner.videos.run();

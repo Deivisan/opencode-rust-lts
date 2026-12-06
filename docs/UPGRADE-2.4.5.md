@@ -2,7 +2,7 @@
 
 [← Compatibility](COMPATIBILITY.md)
 
-Status: planned (2026-12-05). ocd tracks opencode 2.4.3 ([UPGRADE-2.4.3.md](UPGRADE-2.4.3.md)) until this is done.
+Status: in progress (planned 2026-12-05; S0 and S1 done 2026-12-06). ocd tracks opencode 2.4.3 ([UPGRADE-2.4.3.md](UPGRADE-2.4.3.md)) until this is done.
 Upstream released 2.4.4 (commit `5b84793`) on Dec 2 and 2.4.5 (commit `891bb1b`) on Dec 4.
 
 How it was planned: six read-only reviews of the tree diff `v2.4.3..v2.4.5` (436 commits), one each for core, Code
@@ -96,3 +96,28 @@ days if upstream wires it up).
 ## Checks
 
 Filled in as batches land.
+
+- **S0 and S1** (done): the flag registry follows 2.4.5 (`recommended_api` gone, `google_ai_plan` local-only and so
+  never on, three descriptions reworded). The 5 migrations apply (70); an upgrade gives each file the old store wrote
+  a `blob_v2` row, names it by its SHA-256 (hard-linked, copied where links fail), drops the old names and the table,
+  and the schema matches a database the 2.4.5 binary made and one it migrated. The OpenAPI document is regenerated
+  (205 operations, 579 schemas). The 4 machine routes answer as a release build: 403, with a file read refused for
+  missing auth (401) before its ticket is looked at. `automation.run` is wired: an active timer automation runs once
+  now through its normal action, without moving its schedule (a paused one is a 400, an event one runs only when its
+  event arrives); the rest of its 2.4.5 behaviour comes with S4. The built-in plugin list has
+  `opencode.provider.google-ai-plan` and `opencode.tool.cancel` (104), the default agent no longer asks before a
+  versioned skill, prompt, command, skill and shell no longer unarchive a session, an import whose message IDs repeat
+  or already exist and a permission request whose ID is pending are 409s, the config patch sets and clears
+  `agents.title.model` (keeping comments and siblings, and writing an empty title over a legacy `small_model`), the
+  server's auth exemptions and file download headers follow 2.4.5, `ocd machine list` shows a worker's version and
+  `ocd machine update` asks workers to update (help, completions and errors captured from the 2.4.5 binary). Blob
+  store v2: create (streamed, its session checked when given), list (newest first, by session and MIME prefix,
+  base64url cursors both ways), get, content (ranges, `If-Range`, `If-None-Match`, `immutable` caching, a sandboxing
+  CSP), patch (name, metadata of at most 100 KB) and delete, one file per hash shared by blobs with the same bytes and
+  removed with the last of them, no 7-day sweep, generated videos labelled with their session and name. Upstream's
+  blob store, migration, config patch, permission and import tests are ported. Side by side with the 2.4.5 binary
+  (56 requests over blobs, machine routes, `automation.run`, duplicate permission and import IDs, the config patch and
+  health): all 56 identical once the two runs' folder names are allowed for. Left to later batches: agents a plugin
+  adds still ask before a versioned skill until the plugin helper is rebuilt (S17); `-p` and the other CLI changes
+  (S7); the rest of `automation.run` (S4); `session.tool.durable` is in the event list but nothing emits it yet (S4,
+  S9); machines themselves (S15).

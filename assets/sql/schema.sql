@@ -49,6 +49,20 @@ CREATE TABLE `automation` (
           `time_created` integer NOT NULL,
           `time_updated` integer NOT NULL
         );
+CREATE TABLE `blob_v2` (
+          `id` text PRIMARY KEY,
+          `session_id` text,
+          `hash` text NOT NULL,
+          `mime` text NOT NULL,
+          `bytes` integer NOT NULL,
+          `name` text,
+          `width` integer,
+          `height` integer,
+          `duration_ms` integer,
+          `metadata` text,
+          `time_created` integer NOT NULL,
+          `time_updated` integer NOT NULL
+        );
 CREATE TABLE `credential` (
           `id` text PRIMARY KEY,
           `integration_id` text,
@@ -179,6 +193,7 @@ CREATE TABLE `session_inbox` (
           `type` text NOT NULL,
           `payload` text NOT NULL,
           `delivery` text NOT NULL,
+          `wake_on_restart` integer DEFAULT false NOT NULL,
           `enqueued_seq` integer NOT NULL,
           `time_created` integer NOT NULL,
           CONSTRAINT `fk_session_inbox_session_id_session_v2_id_fk` FOREIGN KEY (`session_id`) REFERENCES `session_v2`(`id`) ON DELETE CASCADE
@@ -271,6 +286,8 @@ CREATE TABLE `worktree` (
 CREATE INDEX `automation_project_idx` ON `automation` (`project_id`);
 CREATE INDEX `automation_session_idx` ON `automation` (`session_id`);
 CREATE INDEX `automation_active_idx` ON `automation` (`next_due_at`) WHERE "automation"."status" = 'active';
+CREATE INDEX `blob_v2_hash_idx` ON `blob_v2` (`hash`);
+CREATE INDEX `blob_v2_session_idx` ON `blob_v2` (`session_id`,`time_created`) WHERE "blob_v2"."session_id" is not null;
 CREATE UNIQUE INDEX `event_aggregate_seq_idx` ON `event` (`aggregate_id`,`seq`);
 CREATE INDEX `event_aggregate_type_seq_idx` ON `event` (`aggregate_id`,`type`,`seq`);
 CREATE INDEX `job_session_idx` ON `job` (`session_id`);
@@ -289,7 +306,7 @@ CREATE INDEX `session_message_time_created_idx` ON `session_message` (`time_crea
 CREATE INDEX `session_part_session_message_idx` ON `session_part` (`session_id`,`message_id`,`ordinal`);
 CREATE INDEX `session_v2_project_idx` ON `session_v2` (`project_id`);
 CREATE INDEX `session_v2_workspace_idx` ON `session_v2` (`workspace_id`);
-CREATE INDEX `session_v2_parent_idx` ON `session_v2` (`parent_id`);
+CREATE INDEX `session_v2_parent_time_updated_idx` ON `session_v2` (`parent_id`,`time_updated`);
 CREATE INDEX `session_v2_time_suspended_idx` ON `session_v2` (`time_suspended`) WHERE "session_v2"."time_suspended" is not null;
 CREATE INDEX `space_revision_idx` ON `space` (`space`,`revision`);
 CREATE INDEX `space_live_idx` ON `space` (`space`,`revision`) WHERE "space"."value" is not null;

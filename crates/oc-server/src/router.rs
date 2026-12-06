@@ -32,6 +32,8 @@ pub(crate) struct Call {
     pub headers: HeaderMap,
     pub method: Method,
     pub body: Bytes,
+    /// The unread body of an operation that streams it (`experimental.blob.create`); `body` is then empty.
+    pub stream: Mutex<Option<axum::body::Body>>,
 }
 
 static PATTERNS: LazyLock<Mutex<HashMap<&'static str, Regex>>> = LazyLock::new(|| Mutex::new(HashMap::new()));
@@ -395,9 +397,14 @@ async fn handle_op(app: Arc<App>, meta: &'static OpMeta, req: Request) -> Respon
     } else {
         None
     };
-    let body = match axum::body::to_bytes(body, BODY_LIMIT).await {
-        Ok(b) => b,
-        Err(_) => return StatusCode::PAYLOAD_TOO_LARGE.into_response(),
+    // A blob upload streams into the store, so it has no size limit and is never held in memory.
+    let (body, stream) = if meta.op == Op::ExperimentalBlobCreate {
+        (Bytes::new(), Some(body))
+    } else {
+        match axum::body::to_bytes(body, BODY_LIMIT).await {
+            Ok(b) => (b, None),
+            Err(_) => return StatusCode::PAYLOAD_TOO_LARGE.into_response(),
+        }
     };
     let query = parse_query(parts.uri.query());
     let location: LocationRef = request_ref(&query, &parts.headers, &app.meta.cwd);
@@ -416,6 +423,7 @@ async fn handle_op(app: Arc<App>, meta: &'static OpMeta, req: Request) -> Respon
         headers: parts.headers,
         method: parts.method,
         body,
+        stream: Mutex::new(stream),
     };
     if let Err(e) = check_scope(&app, meta, &call) {
         return e.into_response();

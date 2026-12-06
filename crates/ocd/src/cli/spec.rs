@@ -637,6 +637,13 @@ pub fn root() -> Cmd {
                 ]),
                 cmd("list", "List machines", vec![]),
                 cmd("remove", "Remove a machine", vec![arg("name", "name", "Name of the machine", ArgMode::Required)]),
+                cmd("update", "Update a machine's worker", vec![
+                    arg("name", "name", "Name of the machine", ArgMode::Optional),
+                    boolean("all", "all").desc("Update every online machine").p(),
+                    string("to", "to").desc("Worker version to update to, such as 0.2.0 (default: the one this server recommends)").p(),
+                    boolean("force", "force").desc("Stop running commands and port forwards instead of waiting for them").p(),
+                    boolean("wait", "wait").desc("Wait until each machine reconnects on the new version").p(),
+                ]),
             ],
         )
         .globals(server_flags()),
