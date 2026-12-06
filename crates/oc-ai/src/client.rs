@@ -265,7 +265,7 @@ impl Client {
     async fn open_stream(&self, request: LLMRequest, cancel: CancellationToken, options: StreamOptions) -> Result<LLMStream, AIError> {
         let hook = options.http;
         if let Some(prepared) = request.model.route.stream.clone() {
-            // `compile` then `route.streamPrepared`: no HTTP transport, no terminal-event rule.
+            // `compile` then the prepared stream: no HTTP transport (the stream applies the terminal-event rule itself).
             crate::compile::reject_local_file_references(&request)?;
             let resolved = prepare_request(&request);
             let body = resolved.model.route.protocol.body(&resolved)?;

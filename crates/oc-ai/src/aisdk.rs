@@ -545,11 +545,15 @@ struct AiSdkStream {
 }
 
 impl PreparedStream for AiSdkStream {
-    fn stream(&self, _request: LLMRequest, body: Value, hook: Option<Arc<dyn HttpHook>>, cancel: CancellationToken) -> LLMStream {
+    fn stream(&self, request: LLMRequest, body: Value, hook: Option<Arc<dyn HttpHook>>, cancel: CancellationToken) -> LLMStream {
         let bridge = self.bridge.clone();
         let info = self.info.clone();
+        // 2.4.5 runs the AI SDK through the route client, so its terminal-event rule applies: a stream that ends
+        // before `finish` fails as an incomplete (retryable) stream.
+        let label = crate::protocols::route_label(&request);
         let stream = async_stream::stream! {
             let mut state = StreamState::default();
+            let mut terminal = false;
             yield Ok(LLMEvent::StepStart { index: state.step });
             let call = StreamCall { model: info, options: body, hook, cancel: cancel.clone() };
             let started = tokio::select! {
@@ -575,7 +579,12 @@ impl PreparedStream for AiSdkStream {
                     next = parts.next() => next,
                 };
                 match next {
-                    None => break,
+                    None => {
+                        if !terminal {
+                            yield Err(AIError::incomplete_stream(&label, "The provider response ended unexpectedly."));
+                        }
+                        break;
+                    }
                     Some(Err(error)) => {
                         yield Err(bridge_error(error, TransportOperation::Read));
                         return;
@@ -583,6 +592,7 @@ impl PreparedStream for AiSdkStream {
                     Some(Ok(part)) => match state.events(&part) {
                         Ok(events) => {
                             for event in events {
+                                terminal |= matches!(event, LLMEvent::Finish { .. });
                                 yield Ok(event);
                             }
                         }
@@ -1061,5 +1071,45 @@ mod tests {
         assert_eq!(net.tag(), "Transport");
         let retryable = error_from_shape(&json!({ "kind": "api", "message": "conn", "url": "http://x", "isRetryable": true }), TransportOperation::Read);
         assert_eq!(retryable.tag(), "Transport");
+    }
+
+    struct Parts(Vec<Value>);
+    impl AiSdkBridge for Parts {
+        fn load(&self, _model: Value) -> BoxFuture<'static, Result<(), Option<String>>> {
+            Box::pin(async { Ok(()) })
+        }
+        fn stream(&self, _call: StreamCall) -> BoxFuture<'static, Result<PartStream, BridgeError>> {
+            let parts: Vec<Result<Value, BridgeError>> = self.0.iter().cloned().map(Ok).collect();
+            Box::pin(async move { Ok(Box::pin(futures::stream::iter(parts)) as PartStream) })
+        }
+    }
+
+    /// 2.4.5's route client applies its terminal-event rule to the AI SDK too: a stream cut before `finish` fails
+    /// as a retryable incomplete stream instead of ending quietly.
+    #[tokio::test]
+    async fn a_stream_cut_before_finish_is_incomplete() {
+        use futures::StreamExt;
+        let text = [
+            json!({ "type": "text-start", "id": "t" }),
+            json!({ "type": "text-delta", "id": "t", "delta": "partial" }),
+        ];
+        let finish = json!({ "type": "finish", "finishReason": { "unified": "stop", "raw": "stop" },
+                              "usage": { "inputTokens": { "total": 1 }, "outputTokens": { "total": 1 } } });
+        for (parts, complete) in [(text.to_vec(), false), ([&text[..], &[finish]].concat(), true)] {
+            let model = language_model(&info("aisdk:my-provider"), Arc::new(NoBridge));
+            let request = LLMRequest::new(model);
+            let stream = AiSdkStream { bridge: Arc::new(Parts(parts)), info: json!({}) };
+            let events: Vec<_> = stream.stream(request, json!({}), None, CancellationToken::new()).collect().await;
+            let last = events.last().unwrap();
+            if complete {
+                assert!(matches!(last, Ok(LLMEvent::Finish { .. })), "{last:?}");
+                assert!(events.iter().all(|e| e.is_ok()));
+            } else {
+                let error = last.as_ref().unwrap_err();
+                assert!(error.is_retryable(), "{error:?}");
+                assert_eq!(error.message, "The provider response ended unexpectedly.");
+                assert!(events[..events.len() - 1].iter().all(|e| e.is_ok()));
+            }
+        }
     }
 }
