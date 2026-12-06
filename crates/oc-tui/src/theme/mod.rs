@@ -788,6 +788,22 @@ mod tests {
         assert_eq!(t.text.selection.hex(), "#0a0a0a");
     }
 
+    /// Find in session's colors (`theme/src/tui/resolve.ts`, 2.4.3): unset ones fall back to the highest raised
+    /// surface (other matches) and the focused primary action (the current match); a theme may set each.
+    #[test]
+    fn find_colors_default_to_raised_and_focused_tokens() {
+        let t = opencode(Mode::Dark);
+        assert_eq!(t.find.background_match, t.background.raised.max);
+        assert_eq!(t.find.background_current, t.background.action.primary.focused);
+        assert_eq!(t.find.text_current, t.text.action.primary.focused);
+        let mut doc: Value = serde_json::from_str(OPENCODE_V2).unwrap();
+        doc["base"]["find"] = serde_json::json!({ "text": { "current": "#123456" }, "background": { "match": "#abcdef" } });
+        let explicit = resolve::resolve_document(&doc, Mode::Dark).unwrap();
+        assert_eq!(explicit.find.text_current.hex(), "#123456");
+        assert_eq!(explicit.find.background_match.hex(), "#abcdef");
+        assert_eq!(explicit.find.background_current, explicit.background.action.primary.focused);
+    }
+
     /// `resolve.test.ts` "resolves an opaque text selection in every built-in theme, readable in the default ones".
     #[test]
     fn every_builtin_selection_is_opaque_and_the_defaults_readable() {

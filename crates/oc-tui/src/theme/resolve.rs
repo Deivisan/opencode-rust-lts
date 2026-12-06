@@ -258,6 +258,18 @@ pub struct SyntaxTokens {
     pub punctuation: Rgba,
 }
 
+/// `find` (find in session, 2.4.3): optional in every theme. Other matches sit on the highest raised surface; the
+/// current match looks like a focused action.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct FindTokens {
+    /// `find.text.current` (default `text.action.primary.$focused`).
+    pub text_current: Rgba,
+    /// `find.background.match` (default `background.raised.max`).
+    pub background_match: Rgba,
+    /// `find.background.current` (default `background.action.primary.$focused`).
+    pub background_current: Rgba,
+}
+
 #[derive(Clone, Copy, Debug, Default)]
 pub struct MarkdownTokens {
     pub text: Rgba,
@@ -288,6 +300,7 @@ pub struct Theme {
     pub diff: DiffTokens,
     pub syntax: SyntaxTokens,
     pub markdown: MarkdownTokens,
+    pub find: FindTokens,
     pub dialog: Option<Box<Theme>>,
     /// `surface("dialog.footer")` (set on the dialog view when the theme overrides `@dialog["@footer"]`).
     pub footer: Option<Box<Theme>>,
@@ -660,6 +673,11 @@ fn build_view(tokens: &Value, hues: &[(String, [Rgba; 9])], categorical: &[[Rgba
             image: g("markdown.image")?,
             image_text: g("markdown.imageText")?,
             code_block: g("markdown.codeBlock")?,
+        },
+        find: FindTokens {
+            text_current: flat.get("find.text.current").copied().unwrap_or(stateful("text.action.primary")?.focused),
+            background_match: flat.get("find.background.match").copied().unwrap_or(g("background.raised.max")?),
+            background_current: flat.get("find.background.current").copied().unwrap_or(stateful("background.action.primary")?.focused),
         },
         dialog: None,
         footer: None,

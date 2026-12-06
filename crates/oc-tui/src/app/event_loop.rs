@@ -155,7 +155,7 @@ where
             // The location shown changed (another session's folder, a moved session): sync it.
             app.reconcile_location();
             hooks.draw(app)?;
-            app.dirty = false;
+            app.dirty = std::mem::take(&mut app.redraw);
             animate = false;
             last_draw = Some(Instant::now());
         }

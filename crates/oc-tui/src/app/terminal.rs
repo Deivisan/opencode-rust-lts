@@ -299,10 +299,65 @@ impl App {
         let s = sid.to_string();
         self.spawn(async move { c.terminals(&s).await.map(|l| (s, l)) }, |app, r| {
             if let Ok((sid, list)) = r {
-                app.terminal_lists.insert(sid, list);
-                app.dirty = true;
+                app.set_terminal_list(&sid, list);
             }
         });
+    }
+
+    /// A session's refreshed terminal list (`terminals.refresh`): a selected terminal that is gone is unselected.
+    pub fn set_terminal_list(&mut self, sid: &str, list: Vec<Value>) {
+        let selected = self.keyed.get("session-terminal-selection").and_then(|v| v.pointer(&format!("/sessions/{sid}")).and_then(|s| s.as_str()).map(str::to_string));
+        let gone = selected.is_some_and(|id| !list.iter().any(|t| t.get("id").and_then(|x| x.as_str()) == Some(id.as_str())));
+        self.terminal_lists.insert(sid.to_string(), list);
+        if gone {
+            let sid = sid.to_string();
+            self.keyed.update("session-terminal-selection", move |v| {
+                if let Some(s) = v.get_mut("sessions").and_then(|s| s.as_object_mut()) {
+                    s.insert(sid, Value::Null);
+                }
+            });
+        }
+        self.dirty = true;
+    }
+
+    /// `selectTerminal(sessionID, ptyID, { focus: false })`: show a terminal the user didn't open without moving the
+    /// keyboard focus into it. For the routed session its pane opens (giving way to a panel or an opened sidebar,
+    /// like a selection does) and attaches.
+    pub fn select_terminal_unfocused(&mut self, sid: &str, pty: &str) {
+        if !self.terminal_lists.get(sid).is_some_and(|l| l.iter().any(|t| t.get("id").and_then(|x| x.as_str()) == Some(pty))) {
+            return;
+        }
+        let (s, p) = (sid.to_string(), pty.to_string());
+        self.keyed.update("session-terminal-selection", move |v| {
+            if !v.is_object() {
+                *v = serde_json::json!({});
+            }
+            if !v.get("sessions").is_some_and(|s| s.is_object()) {
+                v["sessions"] = serde_json::json!({});
+            }
+            v["sessions"][s] = Value::String(p);
+        });
+        if self.session_id() == Some(sid) {
+            if self.panel.as_ref().is_some_and(|p| p.session_id == sid) {
+                self.close_panel();
+            }
+            if let Some(v) = self.views.get_mut(sid)
+                && v.sidebar_open == Some(true)
+            {
+                v.sidebar_open = Some(false);
+            }
+            self.terminal_open = true;
+            self.attach_terminal(pty);
+        }
+        self.dirty = true;
+    }
+
+    /// `terminals.write`: input for a terminal, held until its pane attaches and its replay completes.
+    pub fn terminal_write(&mut self, pty: &str, data: &[u8]) {
+        match self.terminal_states.get_mut(pty) {
+            Some(st) => st.input(data),
+            None => self.terminal_pending.entry(pty.to_string()).or_default().push(data.to_vec()),
+        }
     }
 
     pub fn select_terminal(&mut self, sid: &str, pty: Option<&str>) {
@@ -362,7 +417,9 @@ impl App {
         if self.terminal_states.contains_key(pty) {
             return;
         }
-        self.terminal_states.insert(pty.to_string(), TermState::new(pty));
+        let mut state = TermState::new(pty);
+        state.pending = self.terminal_pending.remove(pty).unwrap_or_default();
+        self.terminal_states.insert(pty.to_string(), state);
         let Ok(handle) = tokio::runtime::Handle::try_current() else { return };
         let c = self.client.clone();
         let tx = self.tx.clone();
@@ -450,6 +507,10 @@ impl App {
         fill(buf, area, t.background.raised.base.tui_or_reset());
         let dark = self.themes.effective_mode() == crate::theme::Mode::Dark;
         let focused = self.right_focus;
+        // The pane attaches when it first shows (a terminal selected for a session that was not routed yet).
+        if !self.terminal_states.contains_key(pty) {
+            self.attach_terminal(pty);
+        }
         let st = self.terminal_states.get_mut(pty)?;
         if let Some(f) = &st.failure {
             put(buf, area.x, area.y, f, fg(t.text.feedback.error.base).bg(t.background.raised.base.tui_or_reset()), area.width as usize);

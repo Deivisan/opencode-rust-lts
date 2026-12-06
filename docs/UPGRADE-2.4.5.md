@@ -397,3 +397,29 @@ Filled in as batches land.
   tiers (needs a sign-in), the TUI pickers (unit tests only) and skills over a pooled connection (an oc-mcp test).
   An invalid read result is reported in ocd's words (`Invalid result for resources/read: ttlMs and cacheScope are
   required`) rather than as the SDK's schema issues. Left: mini mode has no speed selector.
+- **S13** (done): the TUI's two 2.4.5 experiments, each off unless set to `true` under `experimental` in the TUI
+  config. Find in session (`session-find`): `/find`, `<leader>f` or `super+f` puts a find bar in the prompt's place
+  (the query, `Find · i of n` or `No matches`, and `enter next  shift+enter previous  esc close`, the first two only
+  from 50 columns); Enter or Down goes to the next match and Shift+Enter or Up to the previous one, wrapping, and Esc,
+  a permission, a form, the composer or leaving the session closes it. Matching is plain and case-insensitive with
+  upstream's folding, without overlaps, over prompts, assistant text and compaction summaries, and Markdown counts
+  what it shows. Matches take `find.background.match` and the current one `find.text.current` on
+  `find.background.current` (new theme keys, defaulting to `background.raised.max` and the focused primary action's
+  colours). The current match is centred, a short transcript gets navigation slack below it (so "Jump to latest"
+  shows, which it now also does for message navigation's slack), and a match streaming in is counted and followed.
+  While a query is set every row renders, so each part can count what it shows (upstream's `ensureAllRows`). TUI
+  tools (`client-mcp`): the TUI hosts an MCP server named `tui` over `/api/experimental/client-mcp` with
+  `tui_open_terminal` and `tui_write_terminal`, reconnecting after 0.5 s and doubling to 10 s (reset once
+  initialized) and starting again when the server URL, its auth or the location changes. A call acts on the routed
+  session when it shares the caller's root, else on the caller's root when it is open as a tab, otherwise it fails
+  with "session not open in this TUI"; opening reuses the session's selected or newest terminal or creates one and
+  shows it without taking the keyboard, and writes wait in a queue until the pane is attached. Upstream lists both
+  in its Experiments dialog, which only its DevTools bar opens; ocd draws neither and keeps the list as data. A draw
+  can now ask for one more frame (`redraw`), which the find counter and centring need. Tests: upstream's find tests
+  (`session-find.test.tsx`: matching, folding, counting what Markdown shows, painting, moving, closing, the gate, the
+  bar's shape, streaming), its client MCP tests (`mcp.test.ts`: the socket URL, the handshake, tools, errors,
+  close, reconnect and backoff against a local socket) and its TUI tools tests (`client-mcp.test.tsx`: opening,
+  writing, routing, queued writes, the gate) against a stand-in server. Side by side with the 2.4.5 binary in a pty:
+  see docs/PARITY.md (S13). Nothing is changed outside `oc-tui`. Left: Shift+Enter was not compared in the pty (it
+  needs the kitty keyboard protocol there); "Jump to latest" after centring a match in a transcript longer than the
+  window (upstream keeps it while the navigated message is set; ocd shows it only when scrolled up or with slack).

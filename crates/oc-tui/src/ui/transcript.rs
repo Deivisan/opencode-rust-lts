@@ -400,6 +400,9 @@ pub struct RCtx<'a> {
     pub tool_images: std::cell::Cell<bool>,
     /// `Group`'s `imagesOutside`: the group's tool images are shown by an enclosing group.
     pub images_outside: std::cell::Cell<bool>,
+    /// Find in session, while its bar is open with a query: prompts, assistant text and compaction summaries paint
+    /// their matches and report how many they show.
+    pub find: Option<&'a crate::ui::find::FindCtx>,
 }
 
 impl RCtx<'_> {
@@ -1298,6 +1301,12 @@ pub fn switch_label(model: &ModelRef, models: &[ModelInfo], previous: Option<&Mo
 /// `<markdown>`: an answer or a compaction summary in the Markdown colors, or (`thinking`) reasoning in the reasoning
 /// colors (`ReasoningBody`: the thinking syntax, every group in `text.muted`). `streaming` while more may come.
 fn md_lines(ctx: &RCtx, text: &str, width: usize, thinking: bool, streaming: bool) -> Vec<SLine> {
+    md_lines_found(ctx, text, width, thinking, streaming, None)
+}
+
+/// [`md_lines`] for a searchable part (`useFindHighlight`): with Find open, `part` (message id, part id) paints and
+/// counts its matches.
+fn md_lines_found(ctx: &RCtx, text: &str, width: usize, thinking: bool, streaming: bool, part: Option<(&str, &str)>) -> Vec<SLine> {
     let o = MdOpts {
         theme: ctx.t(),
         syntax: if thinking { ctx.thinking_syntax } else { ctx.syntax },
@@ -1312,6 +1321,12 @@ fn md_lines(ctx: &RCtx, text: &str, width: usize, thinking: bool, streaming: boo
     // `ReasoningBody`: source mode keeps a code view of the reasoning's Markdown source.
     if thinking && !o.conceal {
         return markdown::source(text, width, &o);
+    }
+    if let (Some(find), Some((message, part))) = (ctx.find, part) {
+        let paint = find.part(message, part);
+        let lines = markdown::render_found(text, width, &o, &paint);
+        paint.done();
+        return lines;
     }
     markdown::render(text, width, &o)
 }
@@ -1345,7 +1360,8 @@ fn render_part(ctx: &RCtx, r: &PartRef) -> Vec<SLine> {
             if t.is_empty() {
                 return vec![];
             }
-            md_lines(ctx, t, ctx.width.saturating_sub(3), false, m.time.completed.is_none()).into_iter().map(|l| l.prefixed(&[pad(3)])).collect()
+            let part = (m.kind == "assistant").then_some((m.id.as_str(), r.part.as_str()));
+            md_lines_found(ctx, t, ctx.width.saturating_sub(3), false, m.time.completed.is_none(), part).into_iter().map(|l| l.prefixed(&[pad(3)])).collect()
         }
         Content::Reasoning { text, time, .. } => {
             // thinking = "show": header + body with left bars.
@@ -1681,6 +1697,16 @@ fn render_message(ctx: &RCtx, id: &str, light: bool) -> Vec<SLine> {
             // http(s) URLs are links (2.4.3): `markdown.link`, underlined, opened by a click.
             let link = Style::default().fg(th.markdown.link.tui()).add_modifier(Modifier::UNDERLINED);
             let text = crate::ui::text::linked_text(m.text_str(), Style::default().fg(th.text.base.tui()), link);
+            // `FindText`: the prompt's matches, counted in its text.
+            let text = match ctx.find {
+                Some(find) if !m.text_str().is_empty() => {
+                    let paint = find.part(id, "message");
+                    let painted = paint.paint(&text);
+                    paint.done();
+                    painted
+                }
+                _ => text,
+            };
             for l in wrap(&text, w.saturating_sub(5).max(1), Wrap::Word) {
                 out.push(SLine::new(l).prefixed(&bar));
             }
@@ -1809,7 +1835,7 @@ fn render_message(ctx: &RCtx, id: &str, light: bool) -> Vec<SLine> {
             let content = content.trim();
             if !content.is_empty() {
                 out.push(SLine::blank());
-                out.extend(md_lines(ctx, content, w.saturating_sub(3), false, status == "running").into_iter().map(|l| l.prefixed(&[pad(3)])));
+                out.extend(md_lines_found(ctx, content, w.saturating_sub(3), false, status == "running", Some((id, "message"))).into_iter().map(|l| l.prefixed(&[pad(3)])));
             }
             out
         }

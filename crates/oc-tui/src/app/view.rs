@@ -792,15 +792,22 @@ impl App {
             dock.extend(self.form_lines(t, width));
         } else if let Some(dir) = self.location_missing() {
             dock.extend(self.location_missing_lines(t, width, &dir));
+        } else if self.find.is_some() {
+            prompt_lines = Some(self.find_lines(t, width));
         } else {
             prompt_lines = Some(self.prompt_lines(t, width));
+        }
+        // Find lives in the prompt's place, so a permission, form or composer that replaces the prompt closes it.
+        if prompt_lines.is_none() {
+            self.find_close();
         }
         let prompt_h = prompt_lines.as_ref().map(|p| p.0.len()).unwrap_or(0);
         let max_dock = (inner.height as usize).saturating_sub(4);
         let dock_h = (dock.len() + prompt_h).min(max_dock) as u16;
         // Status strip: the busy rows (ocd addition) between blank rows, so they never touch the transcript or the
         // prompt box, or (idle) one row for "Jump to latest".
-        let away = self.views.get(sid).is_some_and(|v| v.scroll_from_bottom > 0);
+        // Navigation slack below a short transcript also counts as away (`isAwayFromBottom`).
+        let away = self.views.get(sid).is_some_and(|v| v.scroll_from_bottom > 0 || v.nav_slack > 0);
         let jump = "Jump to latest ↓";
         let busy_w = if away { width.saturating_sub(sw(jump) + 1) } else { width };
         let busy = self.busy_lines(t, busy_w, self.highlight(t));
@@ -933,7 +940,14 @@ impl App {
         let slack = self.views.get(sid).map(|v| v.nav_slack).unwrap_or(0);
         let h = area.height as usize;
         let from_bottom = self.views.get(sid).map(|v| v.scroll_from_bottom).unwrap_or(0);
-        self.transcript_sync_need(sid, width, Some((from_bottom + h).saturating_sub(slack)));
+        // While Find has a query every row renders, so each part counts what it shows (`ensureAllRows`).
+        let need = if self.find_pattern().is_some() { None } else { Some((from_bottom + h).saturating_sub(slack)) };
+        self.transcript_sync_need(sid, width, need);
+        if self.find.is_some() {
+            self.find_after_sync(sid);
+        }
+        let slack = self.views.get(sid).map(|v| v.nav_slack).unwrap_or(0);
+        let from_bottom = self.views.get(sid).map(|v| v.scroll_from_bottom).unwrap_or(0);
         if !self.tcache.is_complete() {
             // The rows above the window are still being rendered: the total is not known yet, so
             // the window is addressed from the bottom (it lies entirely in the rendered part).

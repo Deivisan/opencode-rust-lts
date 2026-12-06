@@ -1,6 +1,7 @@
 //! Application state, event loop and data synchronization (`src/app.tsx`).
 
 pub mod busy;
+pub mod client_mcp;
 pub mod commands;
 pub mod config_watch;
 pub mod composer;
@@ -13,6 +14,7 @@ pub mod stats;
 pub mod input;
 pub mod migration;
 pub mod execute;
+pub mod find;
 pub mod highlights;
 pub mod images;
 pub mod integration;
@@ -338,6 +340,8 @@ pub struct App {
     pub transcript_lines: usize,
     pub frame: u64,
     pub dirty: bool,
+    /// Another frame wanted by something laid out during a draw (`dirty` is cleared after each draw).
+    pub redraw: bool,
     pub suspend_requested: bool,
     pub editor_requested: bool,
     pub dialog_rect: Option<Rect>,
@@ -360,11 +364,20 @@ pub struct App {
     pub terminal_states: HashMap<String, terminal::TermState>,
     pub terminal_open: bool,
     pub terminals_available: bool,
+    /// Whether the latest terminal support check finished (`terminals.checked()`): false until the first connection
+    /// and while a reconnect's check runs.
+    pub terminal_check: tokio::sync::watch::Sender<bool>,
+    /// Input for terminals whose pane has not attached yet (TUI tools).
+    pub terminal_pending: HashMap<String, Vec<Vec<u8>>>,
+    /// The TUI tools' connection and the key it was opened for (`client-mcp` experiment).
+    pub client_mcp: Option<(String, client_mcp::Connection)>,
     pub right_focus: bool,
     pub pane_pref: Option<u16>,
     pub terminal_rect: Rect,
     pub composer: Option<composer::Composer>,
     pub subagents_active: bool,
+    /// Find in session's bar, while open (`session-find` experiment).
+    pub find: Option<find::FindState>,
     /// Incremental transcript render cache (see `tcache`).
     pub tcache: tcache::TranscriptCache,
     /// Sessions looked up because a message links them (each once).
@@ -514,6 +527,7 @@ impl App {
             transcript_lines: 0,
             frame: 0,
             dirty: true,
+            redraw: false,
             update: Default::default(),
             suspend_requested: false,
             editor_requested: false,
@@ -535,11 +549,15 @@ impl App {
             terminal_states: HashMap::new(),
             terminal_open: true,
             terminals_available: false,
+            terminal_check: tokio::sync::watch::channel(false).0,
+            terminal_pending: HashMap::new(),
+            client_mcp: None,
             right_focus: false,
             pane_pref: None,
             terminal_rect: Rect::default(),
             composer: None,
             subagents_active: true,
+            find: None,
             tcache: tcache::TranscriptCache::default(),
             link_lookups: HashSet::new(),
             style_epoch: 0,
@@ -1003,6 +1021,8 @@ impl App {
         self.editor = Editor::new();
         self.history.reset();
         self.autocomplete = None;
+        // Find belongs to the session view it was opened in.
+        self.find = None;
         self.permission_ui = None;
         self.form_ui = None;
         self.interrupt = 0;
@@ -1625,12 +1645,15 @@ impl App {
     fn on_connected(&mut self) {
         self.sync_location();
         self.goal_reconnected();
+        self.client_mcp_sync();
         let c = self.client.clone();
+        self.terminal_check.send_replace(false);
         self.spawn(async move { c.info().await }, |app, r| {
             app.terminals_available = match r {
                 Ok(info) => info.pointer("/capabilities/persistentPty") != Some(&Value::Bool(false)),
                 Err(_) => false,
             };
+            app.terminal_check.send_replace(true);
             if app.terminals_available {
                 if let Some(sid) = app.session_id().map(|s| s.to_string()) {
                     app.refresh_terminals(&sid);
@@ -1752,6 +1775,7 @@ impl App {
     pub fn tick(&mut self) {
         self.frame += 1;
         self.watch_config();
+        self.client_mcp_sync();
         self.usage_tick();
         self.goal_tick();
         self.startup_submit_tick();
@@ -1937,3 +1961,5 @@ mod speed_tests;
 mod opentui094_tests;
 #[cfg(test)]
 mod new_designs_tests;
+#[cfg(test)]
+mod find_tests;

@@ -32,6 +32,7 @@ use super::App;
 use crate::api::types::*;
 use crate::ui::text::*;
 use crate::ui::markdown::SessionLinks;
+use crate::ui::find::{FindMatch, FindPart};
 use crate::ui::transcript::{self, Entry, Node, RCtx, Row};
 use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};
@@ -73,7 +74,11 @@ struct DepSnap {
     shells: HashSet<String>,
     shell_output: HashMap<String, String>,
     running: HashSet<String>,
+    find: Option<FindDep>,
 }
+
+/// Find in session as rows read it: the pattern's source and the current match.
+type FindDep = (String, Option<FindMatch>);
 
 /// The same state, borrowed from the app for this frame.
 struct DepView<'a> {
@@ -83,6 +88,7 @@ struct DepView<'a> {
     shells: HashSet<String>,
     shell_output: &'a HashMap<String, String>,
     running: HashSet<String>,
+    find: Option<FindDep>,
 }
 
 impl DepView<'_> {
@@ -93,6 +99,7 @@ impl DepView<'_> {
             && self.shells == s.shells
             && self.running == s.running
             && *self.shell_output == s.shell_output
+            && self.find == s.find
     }
     fn snapshot(&self) -> DepSnap {
         DepSnap {
@@ -102,6 +109,7 @@ impl DepView<'_> {
             shells: self.shells.clone(),
             shell_output: self.shell_output.clone(),
             running: self.running.clone(),
+            find: self.find.clone(),
         }
     }
 }
@@ -117,6 +125,8 @@ struct RowInfo {
     groups: Vec<String>,
     /// `retry.at` of footers with a scheduled retry (time-dependent).
     retries: Vec<i64>,
+    /// Searchable parts (`findParts`): (message id, part id), in transcript order.
+    finds: Vec<(String, String)>,
 }
 
 struct CRow {
@@ -134,9 +144,28 @@ struct CRow {
     cand: Option<(String, bool)>,
     /// Index of the row's leading blank line in the flattened transcript (valid when complete).
     start: usize,
+    /// Find in session, as of the last render: the matches each searchable part showed (message id, part id, count),
+    /// and the line of the row that shows the current match's start.
+    found: Vec<(String, String, usize)>,
+    mark: Option<(FindMatch, usize)>,
+}
+
+/// A rendered row: its lines, the session links they mention and what Find saw.
+struct Rendered {
+    lines: Vec<SLine>,
+    links: Vec<(String, Option<String>)>,
+    found: Vec<(String, String, usize)>,
+    mark: Option<(FindMatch, usize)>,
 }
 
 impl CRow {
+    fn set(&mut self, out: Rendered) {
+        self.lines = Some(out.lines);
+        self.links = out.links;
+        self.found = out.found;
+        self.mark = out.mark;
+    }
+
     /// Lines the row occupies (a blank separator plus its lines; 0 when it renders nothing).
     fn span(&self) -> usize {
         match &self.lines {
@@ -358,6 +387,7 @@ impl App {
             image_height: self.session_image_height(),
             tool_images: std::cell::Cell::new(true),
             images_outside: std::cell::Cell::new(false),
+            find: None,
         }
     }
 
@@ -465,6 +495,58 @@ impl App {
 }
 
 impl TranscriptCache {
+    /// `findParts`: the searchable parts in transcript order (prompts, assistant text and compaction summaries; not
+    /// reasoning or tool output), each with the matches it showed when it last rendered (`None` before it renders).
+    pub fn find_parts(&self, messages: &[Message]) -> Vec<(FindPart, Option<usize>)> {
+        let by_id: HashMap<&str, &Message> = messages.iter().map(|m| (m.id.as_str(), m)).collect();
+        let mut out = Vec::new();
+        for c in &self.rows {
+            for (mid, pid) in &c.info.finds {
+                let Some(m) = by_id.get(mid.as_str()) else { continue };
+                let text = match (m.kind.as_str(), pid.as_str()) {
+                    ("user", _) => m.text_str().to_string(),
+                    ("compaction", _) => {
+                        // `CompactionMessage` shows the trimmed summary, or the error of a compaction that failed but
+                        // was not cancelled.
+                        let status = m.status.as_deref().unwrap_or("running");
+                        let text = if status != "failed" {
+                            m.summary.clone().unwrap_or_default()
+                        } else if m.error.as_ref().is_some_and(|e| e.kind == "aborted") {
+                            String::new()
+                        } else {
+                            m.error.as_ref().map(|e| e.message.clone()).unwrap_or_default()
+                        };
+                        text.trim().to_string()
+                    }
+                    _ => match transcript::resolve_part(m, pid) {
+                        Some(Content::Text { text, .. }) => text.trim().to_string(),
+                        _ => continue,
+                    },
+                };
+                if text.is_empty() {
+                    continue;
+                }
+                let shown = c.lines.as_ref().and_then(|_| c.found.iter().find(|(m, p, _)| m == mid && p == pid).map(|(_, _, n)| *n));
+                out.push((FindPart { message_id: mid.clone(), part_id: pid.clone(), text }, shown));
+            }
+        }
+        out
+    }
+
+    /// The transcript line that shows `m`'s start, once the row holding it rendered it as the current match (valid
+    /// when complete).
+    pub fn find_line(&self, m: &FindMatch) -> Option<usize> {
+        self.rows.iter().find_map(|c| match &c.mark {
+            Some((at, line)) if at == m && c.lines.as_ref().is_some_and(|l| !l.is_empty()) => Some(c.start + 1 + line),
+            _ => None,
+        })
+    }
+
+    /// The first transcript line of the row that shows a searchable part (valid when complete).
+    pub fn part_line(&self, message: &str, part: &str) -> Option<usize> {
+        self.rows.iter().find(|c| c.span() > 0 && c.info.finds.iter().any(|(m, p)| m == message && p == part)).map(|c| c.start + 1)
+    }
+
     /// Number of transcript lines (valid when [`TranscriptCache::is_complete`]).
     pub fn len(&self) -> usize {
         self.body + self.extra.len()
@@ -623,6 +705,7 @@ impl TranscriptCache {
             shells: app.shell_ids(),
             shell_output: &app.shell_output,
             running: app.running_ids(),
+            find: app.find_dep(),
         };
         let deps_changed = self.deps.as_ref().is_none_or(|d| !view.matches(d));
         if deps_changed {
@@ -749,9 +832,8 @@ impl TranscriptCache {
                     i -= 1;
                     if self.rows[i].lines.is_none() {
                         let row = self.rows[i].row.clone();
-                        let (lines, links) = cx.render(&row);
-                        self.rows[i].lines = Some(lines);
-                        self.rows[i].links = links;
+                        let out = cx.render(&row);
+                        self.rows[i].set(out);
                         lowest = lowest.min(i);
                     }
                     covered += self.rows[i].span();
@@ -763,9 +845,8 @@ impl TranscriptCache {
                         break;
                     }
                     let row = self.rows[i].row.clone();
-                    let (lines, links) = cx.render(&row);
-                    self.rows[i].lines = Some(lines);
-                    self.rows[i].links = links;
+                    let out = cx.render(&row);
+                    self.rows[i].set(out);
                     lowest = lowest.min(i);
                 }
                 self.pending.pop();
@@ -905,12 +986,18 @@ impl Cx<'_, '_> {
                         if let Some(s) = &self.vis[i].shell_id {
                             info.tokens.push(s.clone());
                         }
+                        if matches!(self.vis[i].kind.as_str(), "user" | "compaction") {
+                            info.finds.push((id.clone(), "message".into()));
+                        }
                     }
                 }
                 Entry::Part(r) => {
                     info.tokens.push(r.part.clone());
                     if let Some(i) = self.pos(&r.message) {
                         info.msgs.push(i);
+                        if self.vis[i].kind == "assistant" && r.part.starts_with("text:") {
+                            info.finds.push((r.message.clone(), r.part.clone()));
+                        }
                         if let Some(Content::Tool(t)) = transcript::resolve_part(&self.vis[i], &r.part)
                             && let Some(meta) = &t.state.metadata
                         {
@@ -964,6 +1051,15 @@ impl Cx<'_, '_> {
             v.shells.contains(t).hash(&mut h);
             v.shell_output.get(t).hash(&mut h);
             v.running.contains(t).hash(&mut h);
+        }
+        // Find in session: a searchable part paints the pattern's matches and the current one.
+        if let Some((source, current)) = &v.find
+            && !info.finds.is_empty()
+        {
+            source.hash(&mut h);
+            for (m, p) in &info.finds {
+                current.as_ref().filter(|c| c.message_id == *m && c.part_id == *p).map(|c| c.occurrence).hash(&mut h);
+            }
         }
         h.finish()
     }
@@ -1055,16 +1151,22 @@ impl Cx<'_, '_> {
         if user || self.pos(&id).is_some_and(|i| self.vis[i].kind == "assistant" && has_text(&self.vis[i])) { Some((id, user)) } else { None }
     }
 
-    fn render(&mut self, row: &Row) -> (Vec<SLine>, Vec<(String, Option<String>)>) {
+    fn render(&mut self, row: &Row) -> Rendered {
         self.stats.rendered += 1;
         let app = self.app;
         let env = self.env.get_or_init(|| app.transcript_env(self.sid));
         let label = |id: &str| app.session_link_label(id);
         let links = SessionLinks::new(&label);
+        let find = app.find_ctx();
         let mut ctx = app.transcript_ctx(env, self.vis, self.width, Some(self.index), Some(self.legacy));
         ctx.links = Some(&links);
-        let lines = transcript::render_row(&ctx, row, self.light);
-        (lines, links.take())
+        ctx.find = find.as_ref();
+        let mut lines = transcript::render_row(&ctx, row, self.light);
+        let (found, mark) = match &find {
+            Some(f) => (std::mem::take(&mut *f.counts.borrow_mut()), crate::ui::find::take_mark(lines.iter_mut()).and_then(|line| Some((f.current.clone()?, line)))),
+            None => (Vec::new(), None),
+        };
+        Rendered { lines, links: links.take(), found, mark }
     }
 
     fn label(&self, id: &str) -> Option<String> {
@@ -1074,13 +1176,10 @@ impl Cx<'_, '_> {
     /// A kept row that shows a session whose label changed: render it again. Returns whether its
     /// lines changed.
     fn relink(&mut self, c: &mut CRow) -> bool {
-        let (lines, links) = self.render(&c.row);
-        c.links = links;
-        if c.lines.as_ref() == Some(&lines) {
-            return false;
-        }
-        c.lines = Some(lines);
-        true
+        let out = self.render(&c.row);
+        let same = c.lines.as_ref() == Some(&out.lines);
+        c.set(out);
+        !same
     }
 
     /// A row of a rebuilt part of the list: reuse an old row by fingerprint or content key.
@@ -1095,9 +1194,9 @@ impl Cx<'_, '_> {
         }
         let key = self.content_key(&row, &info, deps, time);
         // Rendering is deferred (see `sync`); identical content keeps its lines.
-        let (lines, links) = pool.by_key(key).map(|c| (c.lines, c.links)).unwrap_or_default();
+        let (lines, links, found, mark) = pool.by_key(key).map(|c| (c.lines, c.links, c.found, c.mark)).unwrap_or_default();
         let cand = self.candidate(&row);
-        CRow { row, info, links, fp, key, deps, time, lines, cand, start: 0 }
+        CRow { row, info, links, fp, key, deps, time, lines, cand, start: 0, found, mark }
     }
 
     /// A kept row: re-render it when its per-row state or countdown changed. Returns whether its

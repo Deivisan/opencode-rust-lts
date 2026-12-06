@@ -306,6 +306,9 @@ impl App {
         if in_session {
             v.push(cmd("session.rename", "Rename session", "Session").slash("rename").args());
             v.push(cmd("session.timeline", "Jump to message", "Session").slash("timeline"));
+            if self.find_available() {
+                v.push(cmd("session.find", "Find in session", "Session").slash("find"));
+            }
             v.push(cmd("session.fork", "Fork session", "Session").slash("fork"));
             v.push(cmd("session.compact", "Compact session", "Session").slash("compact"));
             v.push(cmd("session.undo", "Undo previous message", "Session").slash("undo"));
@@ -665,6 +668,12 @@ impl App {
                 }
             }
             "session.timeline" => self.open_timeline(),
+            "session.find" => {
+                if !self.find_available() {
+                    return false;
+                }
+                self.find_open();
+            }
             "session.fork" => self.open_fork(None),
             "session.compact" => {
                 let Some(s) = sid else { return false };

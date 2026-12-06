@@ -5,6 +5,7 @@ pub mod dialog;
 #[cfg(test)]
 mod dialog_nd_tests;
 pub mod diff;
+pub mod find;
 #[cfg(test)]
 pub mod fixture;
 pub mod form;

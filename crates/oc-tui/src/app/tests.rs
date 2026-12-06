@@ -287,7 +287,7 @@ fn leader_sequences() {
     assert_eq!(a.editor.text, "probe-");
     a.on_key(Stroke::key("z"));
     assert_eq!(a.editor.text, "probe-z");
-    // `session.find` is a known name, but Find in session is opt-in: `<leader>f` does nothing.
+    // Find in session is off without `experimental["session-find"]`: `<leader>f` does nothing.
     a.on_key(Stroke::ctrl("x"));
     a.on_key(Stroke::key("f"));
     assert_eq!(a.editor.text, "probe-z");

@@ -5,6 +5,15 @@ use std::path::PathBuf;
 
 pub const SCHEMA_URL: &str = "https://opencode.ai/v2/cli.json";
 
+/// The TUI experiments (`component/dialog-experiments.tsx`): id under `experimental`, title, description, and whether
+/// it is on when the config leaves it unset. Upstream lists them in its Experiments dialog, which only the developer
+/// tools bar opens; ocd draws neither, so a config file is how to turn one on.
+pub const EXPERIMENTS: &[(&str, &str, &str, bool)] = &[
+    ("new-designs", "New designs", "Preview the new TUI designs", true),
+    ("client-mcp", "TUI tools", "Let the agent open terminals in this TUI (requires server support)", false),
+    ("session-find", "Find in session", "Search the open session's messages with /find or <leader>f", false),
+];
+
 #[derive(Clone, Debug)]
 pub struct Config {
     pub raw: Value,
@@ -178,6 +187,14 @@ impl Config {
     pub fn new_designs(&self) -> bool {
         self.get("experimental").and_then(|e| e.get("new-designs")) != Some(&Value::Bool(false))
     }
+    /// `useSessionFindExperiment()`: find in session, on only when `experimental["session-find"]` is `true` (2.4.3).
+    pub fn session_find(&self) -> bool {
+        self.get("experimental").and_then(|e| e.get("session-find")) == Some(&Value::Bool(true))
+    }
+    /// `useClientMcpExperiment()`: TUI tools, on only when `experimental["client-mcp"]` is `true` (2.4.3).
+    pub fn client_mcp(&self) -> bool {
+        self.get("experimental").and_then(|e| e.get("client-mcp")) == Some(&Value::Bool(true))
+    }
     pub fn theme_mode(&self) -> &str {
         self.str("theme.mode").unwrap_or("system")
     }
@@ -333,6 +350,22 @@ mod tests {
         assert_eq!(c.verbosity(), "low");
         assert!(c.tps());
         assert_eq!(c.volume(), 0.4);
+    }
+
+    /// `useSessionFindExperiment()` and `useClientMcpExperiment()` (2.4.3): only `true` turns either on; the new
+    /// designs are the one experiment on by default.
+    #[test]
+    fn experiments_are_off_unless_set_to_true() {
+        let off = Config::from_value(serde_json::json!({}));
+        assert!(!off.session_find() && !off.client_mcp() && off.new_designs());
+        let odd = Config::from_value(serde_json::json!({ "experimental": { "session-find": "true", "client-mcp": 1 } }));
+        assert!(!odd.session_find() && !odd.client_mcp());
+        let on = Config::from_value(serde_json::json!({ "experimental": { "session-find": true, "client-mcp": true } }));
+        assert!(on.session_find() && on.client_mcp());
+        let ids: Vec<&str> = EXPERIMENTS.iter().map(|e| e.0).collect();
+        assert_eq!(ids, ["new-designs", "client-mcp", "session-find"]);
+        assert_eq!(EXPERIMENTS[2].2, "Search the open session's messages with /find or <leader>f");
+        assert!(EXPERIMENTS.iter().all(|e| e.3 == (e.0 == "new-designs")));
     }
 
     #[test]

@@ -54,6 +54,7 @@ const BASE: &[&str] = &[
     "prompt.editor",
     "prompt.images.view",
     "session.timeline",
+    "session.find",
     "session.rename",
     "session.compact",
     "session.undo",
@@ -143,7 +144,9 @@ impl App {
     }
 
     pub(super) fn prompt_active(&self) -> bool {
-        !self.panel_has_focus()
+        // Find in session's bar takes the prompt's place (the prompt keeps its draft underneath).
+        self.find.is_none()
+            && !self.panel_has_focus()
             && !self.composer_open()
             && self.dialogs.is_empty() && self.permission_ui.is_none() && self.form_ui.is_none() && self.active_permission().is_none() && self.active_form().is_none()
             && self.location_missing().is_none()
@@ -269,6 +272,11 @@ impl App {
         if self.pending_keys.is_empty() && self.dialogs.is_empty() && self.session_id().is_some() && self.composer_key(&s) {
             return;
         }
+        // Find in session's bar (the `find` keymap mode): its own keys, then only the global bindings.
+        let finding = self.find.is_some() && self.dialogs.is_empty() && !self.panel_has_focus();
+        if finding && self.pending_keys.is_empty() && self.find_key(&s) {
+            return;
+        }
         if self.pending_keys.is_empty() && self.dialogs.is_empty() {
             // Autocomplete layer.
             if self.autocomplete.is_some() && self.autocomplete_key(&s) {
@@ -326,7 +334,7 @@ impl App {
         }
         // Keybinding dispatch.
         let mut ids: Vec<&str> = GLOBAL.to_vec();
-        if self.dialogs.is_empty() {
+        if self.dialogs.is_empty() && !finding {
             ids.extend_from_slice(BASE);
             for i in 1..=10 {
                 ids.push(Box::leak(format!("session.tab.select.{i}").into_boxed_str()));
@@ -743,6 +751,10 @@ impl App {
             && f.editing
         {
             f.text.push_str(text);
+            return;
+        }
+        if self.find.is_some() && self.dialogs.is_empty() {
+            self.find_paste(&crate::util::locale::strip_ansi(text));
             return;
         }
         if !self.prompt_active() {
@@ -1240,7 +1252,9 @@ impl App {
         if let Some(s) = sid.clone()
             && !self.config.submit_keeps_scroll()
         {
-            self.view(&s).scroll_from_bottom = 0;
+            let v = self.view(&s);
+            v.scroll_from_bottom = 0;
+            v.nav_slack = 0;
         }
         let variant = self.current_variant();
         let model_ref = model.map(|mut m| {
@@ -2648,11 +2662,15 @@ impl App {
             Click::Navigate(id) => self.navigate(Route::Session(id)),
             Click::Execute(message, tool) => self.open_execute(&message, &tool),
             Click::RevertClear => self.redo(sid),
-            Click::JumpBottom => self.view(&sid).scroll_from_bottom = 0,
+            Click::JumpBottom => {
+                let v = self.view(&sid);
+                v.scroll_from_bottom = 0;
+                v.nav_slack = 0;
+            }
             Click::QueuedDialog => {
                 self.run_command("session.queued_prompts", None);
             }
-            Click::ShellOutput(_) | Click::SessionLink(_) | Click::Url(_) => {}
+            Click::ShellOutput(_) | Click::SessionLink(_) | Click::Url(_) | Click::FindMark(_) => {}
             Click::Custom(x) => {
                 self.run_command(&x, None);
             }

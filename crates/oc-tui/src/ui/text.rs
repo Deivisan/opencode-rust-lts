@@ -78,6 +78,9 @@ pub enum Click {
     /// An http(s) URL in a user message (2.4.3, `<a href>`): a plain click opens it in the browser.
     Url(String),
     Custom(String),
+    /// Find in session: the current match's pieces while a row renders, holding the piece's own click. The transcript
+    /// takes the row it is on and restores the click, so a drawn line never carries it.
+    FindMark(Option<Box<Click>>),
 }
 
 /// One rendered row. `bg` fills the whole line width when set.

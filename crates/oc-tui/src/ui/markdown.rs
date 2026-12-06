@@ -16,6 +16,7 @@ use super::highlight::{highlight, token_style};
 use super::markdown_blocks::{self, fence_filetype};
 pub use super::markdown_blocks::Blocks;
 use super::mdoc::{self, Align, Block, Item, Row, Scope, Span};
+use super::find::FindPaint;
 use super::text::{Click, SLine, Seg, Wrap, wrap};
 use crate::mini::cell::{Color as CellColor, StyledChunk};
 use crate::mini::text::{WrapMode, layout};
@@ -75,6 +76,8 @@ type Rows = Vec<Vec<Seg>>;
 struct Lay<'a> {
     o: &'a MdOpts<'a>,
     table: TableOpts,
+    /// Find in session: paints the part's matches into what it shows (`useFindHighlight`).
+    find: Option<&'a FindPaint<'a>>,
 }
 
 /// The table options (`MarkdownTableOptions`): `full` fills the width (`widthMode: "full"`, else `"content"`), `pad`
@@ -219,8 +222,8 @@ impl<'a> Lay<'a> {
     fn block(&self, b: &Block, width: usize, base: Base) -> Rows {
         let width = width.max(1);
         match b {
-            Block::Paragraph(spans) | Block::Heading { spans, .. } => word(&self.segs(spans, base, true), width),
-            Block::Html(text) => word(&[Seg::new(text.clone(), base.style)], width),
+            Block::Paragraph(spans) | Block::Heading { spans, .. } => word(&self.found(self.segs(spans, base, true)), width),
+            Block::Html(text) => word(&self.found(vec![Seg::new(text.clone(), base.style)]), width),
             Block::Code { lang, text, closed } => self.code_block(lang, text, *closed, width),
             Block::Rule => vec![vec![Seg::new("─".repeat(width), Style::default().fg(self.o.fg.tui()))]],
             Block::Table { aligns, rows } => self.table(aligns, rows, width),
@@ -268,9 +271,17 @@ impl<'a> Lay<'a> {
         };
         let mut out = Vec::new();
         for l in lines {
-            out.extend(word(&l, width));
+            out.extend(word(&self.found(l), width));
         }
         out
+    }
+
+    /// A piece of shown text with its Find matches painted.
+    fn found(&self, segs: Vec<Seg>) -> Vec<Seg> {
+        match self.find {
+            Some(f) => f.paint(&segs),
+            None => segs,
+        }
     }
 
     /// `updateList`: markers are `-` or numbers aligned on their right, then the task box; a loose list puts a row
@@ -348,7 +359,7 @@ impl<'a> Lay<'a> {
                                 s.style = st;
                             }
                         }
-                        if segs.is_empty() { vec![Seg::new(" ", base.style)] } else { segs }
+                        if segs.is_empty() { vec![Seg::new(" ", base.style)] } else { self.found(segs) }
                     })
                     .collect()
             })
@@ -539,13 +550,23 @@ pub fn render(text: &str, width: usize, o: &MdOpts) -> Vec<SLine> {
 /// Markdown shown as its source in a code view (`<code filetype="markdown" conceal={false}>`, reasoning in source
 /// mode): the text as written, highlighted, its plain text in `o.fg`, wrapped by word.
 pub fn source(text: &str, width: usize, o: &MdOpts) -> Vec<SLine> {
-    Lay { o, table: TableOpts { full: true, pad: 1 } }.code("markdown", text, width.max(1)).into_iter().map(SLine::new).collect()
+    Lay { o, table: TableOpts { full: true, pad: 1 }, find: None }.code("markdown", text, width.max(1)).into_iter().map(SLine::new).collect()
 }
 
 /// [`render`] with other table options.
 pub fn render_with(text: &str, width: usize, o: &MdOpts, table: TableOpts) -> Vec<SLine> {
+    lay_out(text, width, o, table, None)
+}
+
+/// [`render`] painting the part's Find matches (`useFindHighlight`): paragraphs, headings, table cells and code
+/// lines, counted in the order they show; drawn math and diagrams have none.
+pub fn render_found(text: &str, width: usize, o: &MdOpts, find: &FindPaint) -> Vec<SLine> {
+    lay_out(text, width, o, TableOpts { full: true, pad: 1 }, Some(find))
+}
+
+fn lay_out(text: &str, width: usize, o: &MdOpts, table: TableOpts, find: Option<&FindPaint>) -> Vec<SLine> {
     let doc = mdoc::parse_with(text, o.conceal, o.streaming, o.blocks.math);
-    let lay = Lay { o, table };
+    let lay = Lay { o, table, find };
     lay.blocks(&doc, width.max(1), lay.root(), 1).into_iter().map(SLine::new).collect()
 }
 
