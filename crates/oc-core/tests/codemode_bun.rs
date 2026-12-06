@@ -11,7 +11,7 @@ use oc_schema::Metadata;
 use oc_tools::host::{PermissionError, PermissionRequest, ToolHost};
 use oc_tools::registry::NoHooks;
 use oc_tools::tool::ToolConfig;
-use oc_tools::{Registry, Tool, ToolContext, ToolResult};
+use oc_tools::{Registry, ToolContext, ToolResult};
 use serde_json::{Value, json};
 
 /// Records every permission ask, and blocks the asks for `deny`.
@@ -60,7 +60,7 @@ async fn execute(dir: &Path, code: &str, host: Arc<Host>, full: bool) -> ToolRes
 async fn execute_with(dir: &Path, code: &str, host: Arc<Host>, full: bool, progress: Arc<Mutex<Vec<Metadata>>>) -> ToolResult {
     let mut snapshot = Registry::new().snapshot(&[]);
     snapshot.full = full;
-    let tool = ExecuteTool(snapshot, Arc::new(NoHooks), full);
+    let tool = ExecuteTool(snapshot, Arc::new(NoHooks), full, None);
     oc_tools::registry::execute_tool(&tool, "execute", json!({ "code": code }), context(dir, host, progress), &NoHooks).await.unwrap()
 }
 

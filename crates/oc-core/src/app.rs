@@ -43,6 +43,9 @@ pub struct App {
     pub project_activity: crate::project::Activity,
     /// MCP connections shared across this process's Locations (`McpPool`, servers with `pool: true`).
     pub mcp_pool: oc_mcp::McpPool,
+    /// `ServerHandoff`: raised while this server hands its Code Mode scripts to the next one (2.4.5); only
+    /// `full_codemode` reads it.
+    pub server_handoff: Arc<crate::handoff::ServerHandoff>,
 }
 
 /// Moves a session to an absolute directory; the error is the move's failure message.
@@ -203,6 +206,7 @@ impl App {
             session_mover: OnceLock::new(),
             project_activity: Default::default(),
             mcp_pool: oc_mcp::McpPool::new(),
+            server_handoff: Arc::default(),
         })
     }
 

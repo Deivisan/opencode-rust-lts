@@ -7,53 +7,15 @@
 //! handoff has no time cap, so neither is modelled here. Only `full_codemode` reads the signal (S9).
 
 use std::future::Future;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-/// The process daemon's ticket lifetime; a Code Mode handoff lasts as long as the ticket it replaces.
-pub const TTL: Duration = Duration::from_secs(120);
-
-/// `ServerHandoff`: "this server is handing its Code Mode scripts to the next one". Separate from the PTY service's
-/// `handoff_prepared`, which only says a daemon ticket was issued.
-pub struct ServerHandoff {
-    ttl: Duration,
-    epoch: Instant,
-    /// Milliseconds after `epoch` the signal expires at; 0 when cleared.
-    expires_at: AtomicU64,
-}
-
-impl Default for ServerHandoff {
-    fn default() -> Self {
-        ServerHandoff::new(TTL)
-    }
-}
-
-impl ServerHandoff {
-    pub fn new(ttl: Duration) -> Self {
-        ServerHandoff { ttl, epoch: Instant::now(), expires_at: AtomicU64::new(0) }
-    }
-
-    fn now(&self) -> u64 {
-        self.epoch.elapsed().as_millis() as u64 + 1
-    }
-
-    /// Starts a handoff whose signal stays active until it expires or is cleared.
-    pub fn begin(&self) {
-        self.expires_at.store(self.now() + self.ttl.as_millis() as u64, Ordering::SeqCst);
-    }
-
-    pub fn clear(&self) {
-        self.expires_at.store(0, Ordering::SeqCst);
-    }
-
-    pub fn active(&self) -> bool {
-        self.now() < self.expires_at.load(Ordering::SeqCst)
-    }
-}
+pub use oc_core::handoff::{ServerHandoff, TTL};
 
 /// The endpoint: one shared run, cached for [`TTL`].
 pub struct Endpoint<T> {
-    pub signal: ServerHandoff,
+    /// The server's Code Mode handoff signal, shared with the session runner (the App's).
+    pub signal: Arc<ServerHandoff>,
     ttl: Duration,
     cache: tokio::sync::Mutex<Option<(Instant, T)>>,
 }
@@ -66,7 +28,12 @@ impl<T: Clone> Default for Endpoint<T> {
 
 impl<T: Clone> Endpoint<T> {
     pub fn new(ttl: Duration) -> Self {
-        Endpoint { signal: ServerHandoff::new(ttl), ttl, cache: tokio::sync::Mutex::new(None) }
+        Endpoint::with_signal(Arc::new(ServerHandoff::new(ttl)), ttl)
+    }
+
+    /// An endpoint that raises `signal`, the one the session runner reads.
+    pub fn with_signal(signal: Arc<ServerHandoff>, ttl: Duration) -> Self {
+        Endpoint { signal, ttl, cache: tokio::sync::Mutex::new(None) }
     }
 
     /// `persistentPty.handoff`: the cached answer while it is fresh, otherwise a new run of `prepare` (the daemon's
@@ -109,8 +76,7 @@ impl<T: Clone> Endpoint<T> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::sync::atomic::AtomicUsize;
-    use std::sync::Arc;
+    use std::sync::atomic::{AtomicUsize, Ordering};
 
     // persistent-pty-handoff.test.ts (2.4.5)
 

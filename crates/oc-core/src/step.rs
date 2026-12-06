@@ -110,6 +110,9 @@ pub struct Input<'a> {
     /// Records that the route rejects empty thinking signatures, so the retry drops unsigned thinking; returns
     /// whether to retry (2.4.5, #68182).
     pub recover_signature: Box<dyn FnOnce() -> bool + Send + 'a>,
+    /// Whether this server is handing its work to the next one (`handingOff`, 2.4.5, #68329): with `full_codemode`, a
+    /// planned Code Mode handoff is in flight. An interrupted step then ends unsettled, as a crash would.
+    pub handing_off: Option<Arc<dyn Fn() -> bool + Send + Sync>>,
 }
 
 fn aborted(m: &str) -> SessionError {
@@ -420,6 +423,16 @@ pub async fn attempt(input: Input<'_>) -> Result<Outcome, StepError> {
                 tool_defect.get_or_insert(m);
             }
         }
+    }
+
+    // A server handing its Code Mode scripts over leaves the step as a crash would: unsettled calls and no step end.
+    // The next server settles them when the session resumes. Any other interrupt settles the calls here.
+    if (stream_interrupted || tools_interrupted)
+        && declines.is_empty()
+        && !user_stop()
+        && input.handing_off.as_ref().is_some_and(|handing_off| handing_off())
+    {
+        return Err(StepError::Interrupted);
     }
 
     // An interrupted stream is not a provider failure: upstream's stream exit is an interruption, not an

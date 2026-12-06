@@ -25,10 +25,33 @@ pub struct CoreHost {
     /// The background Code Mode job the tools run inside (`Job.BlockingParent`): their own waits don't hold the
     /// session.
     pub blocking_parent: Option<String>,
+    /// `full_codemode` at the session's location: direct durable calls save their data (`session.tool.durable`).
+    pub durable: bool,
+    /// The calls run inside an automation's code.
+    pub automation: bool,
 }
 
 #[async_trait]
 impl ToolHost for CoreHost {
+    async fn tool_durable(&self, session_id: &str, message_id: &str, call_id: &str, data: Value) {
+        if !self.durable {
+            return;
+        }
+        let event = oc_schema::event::SessionEvent::ToolDurable {
+            session_id: session_id.into(),
+            assistant_message_id: message_id.into(),
+            id: call_id.into(),
+            data,
+        };
+        if let Err(error) = self.app.bus.commit_one(event) {
+            tracing::warn!(sessionID = session_id, callID = call_id, error = %error, "failed to save a durable call's data");
+        }
+    }
+
+    fn automation(&self) -> bool {
+        self.automation
+    }
+
     fn websearch(&self) -> Option<Arc<oc_tools::websearch::WebSearch>> {
         self.app.plugins.websearch_for(self.location.as_deref()?)
     }

@@ -96,7 +96,7 @@ impl Engine {
             file_watch: Arc::new(crate::file_watch::FileWatch::new(app_ref.bus.clone())),
             persistent: tokio::sync::OnceCell::new(),
             persistent_options: Mutex::new(None),
-            pty_handoff: Default::default(),
+            pty_handoff: crate::pty_handoff::Endpoint::with_signal(app_ref.server_handoff.clone(), crate::pty_handoff::TTL),
             spaces: crate::spaces::SpaceStore::new(app_ref.db.clone()),
             push: oc_core::push::Push::for_app(&app_ref),
         });
@@ -132,7 +132,7 @@ impl Engine {
             file_watch: Arc::new(crate::file_watch::FileWatch::new(app_ref.bus.clone())),
             persistent: tokio::sync::OnceCell::new(),
             persistent_options: Mutex::new(None),
-            pty_handoff: Default::default(),
+            pty_handoff: crate::pty_handoff::Endpoint::with_signal(app_ref.server_handoff.clone(), crate::pty_handoff::TTL),
             spaces: crate::spaces::SpaceStore::new(app_ref.db.clone()),
             push: oc_core::push::Push::for_app(&app_ref),
         });

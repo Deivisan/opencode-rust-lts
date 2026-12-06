@@ -474,7 +474,10 @@ impl Tool for ShellTool {
         let stops = background || ctx.codemode;
         // A direct call's foreground timeout of 0 falls back to the default, so it can't block until the command exits.
         let timeout = if stops { input.timeout.unwrap_or(0) } else { input.timeout.filter(|t| *t > 0).unwrap_or(DEFAULT_TIMEOUT_MS) };
-        let timeout_backgrounds = !stops;
+        // An automation's code has nobody to hear how a backgrounded command ends. There a timeout stops the command
+        // and fails the call, and the command gets no job (2.4.3, #65626).
+        let automation = ctx.host.automation();
+        let timeout_backgrounds = !stops && !automation;
         let shell = Self::compatible_shell(&ctx);
         let base_env: HashMap<String, String> = if ctx.workspace_id.is_some() {
             HashMap::new()
@@ -541,9 +544,21 @@ impl Tool for ShellTool {
             .await
             .map_err(|m| ToolError::with_cause(leaf.clone(), ErrorCause::Error(m)))?;
         ctx.progress(meta(vec![("shellID", json!(info.id))]));
+        // A direct durable call saves what a restarted server needs to know about it (`full_codemode` only).
+        if !ctx.codemode && ctx.parent_call_id.is_none() {
+            let data = json!({
+                "shellID": info.id,
+                "command": input.command,
+                "timeout": final_timeout,
+                "background": background,
+                "automation": automation,
+                "timeoutBackgrounds": timeout_backgrounds,
+            });
+            ctx.host.tool_durable(&ctx.session_id, &ctx.message_id, &ctx.call_id, data).await;
+        }
         // Settled or not, the call ends here unless it is dropped (interrupted) first.
         let mut interrupted = StopOnDrop { service: self.service.clone(), id: info.id.clone(), armed: true, job: None };
-        let mode = Mode { background, timeout_backgrounds };
+        let mode = Mode { background, timeout_backgrounds, automation };
         let ended = self.started(info, mode, final_timeout, leaf, listener.as_ref(), &mut interrupted, ctx).await;
         interrupted.armed = false;
         ended
@@ -556,6 +571,8 @@ struct Mode {
     background: bool,
     /// Its timeout moves it to the background (a direct foreground command), rather than stopping it.
     timeout_backgrounds: bool,
+    /// Started by an automation's code: no job, and the call waits until the command exits.
+    automation: bool,
 }
 
 impl ShellTool {
@@ -582,6 +599,23 @@ impl ShellTool {
         let final_timeout = Arc::new(AtomicU64::new(final_timeout));
         let ShellJob { run, settled: settled_rx } =
             job(self.service.clone(), info.clone(), ctx.config.max_lines(), ctx.config.max_bytes(), Some(final_timeout.clone()));
+        if mode.automation {
+            // The command runs until it exits (or its timeout stops it); an interrupt drops the run, which stops it.
+            let ran = tokio::select! {
+                ran = run => ran,
+                _ = ctx.cancel.cancelled() => return Err(ToolError::interrupted()),
+            };
+            let output = settled_rx.borrow().clone();
+            let timeout = Some(final_timeout.load(Ordering::SeqCst));
+            return match (ran, output) {
+                (Ok(_), Some(output)) if output.base.timeout == Some(true) => {
+                    Err(ToolError::new(result_messages(&output, timeout).join("\n\n")))
+                }
+                (Ok(_), Some(output)) => Ok(tool_result(output, timeout)),
+                (Err(m), _) => Err(ToolError::with_cause(leaf, ErrorCause::Error(m))),
+                (Ok(_), None) => Err(ToolError::with_cause(leaf, ErrorCause::Error("Command failed".into()))),
+            };
+        }
         let job = ctx
             .host
             .job_start(JobStart {

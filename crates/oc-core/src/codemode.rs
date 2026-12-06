@@ -853,7 +853,9 @@ pub async fn check(
 
 /// The `execute` tool over a request snapshot, so it runs through the same hooks and normalization as direct tools.
 /// The flag is `full_codemode`, which gives programs the `path` global for the call's directory.
-pub struct ExecuteTool(pub Snapshot, pub Arc<dyn ExecuteHooks>, pub bool);
+/// The execute tool: the request's snapshot, the hooks its calls run through, whether `full_codemode` is on, and
+/// with it, for a call the model made, what its durable run needs.
+pub struct ExecuteTool(pub Snapshot, pub Arc<dyn ExecuteHooks>, pub bool, pub Option<crate::codemode_runs::Durable>);
 
 #[async_trait::async_trait]
 impl Tool for ExecuteTool {
@@ -865,8 +867,26 @@ impl Tool for ExecuteTool {
             ToolDefinition::new(execute_tool::NAME, execute_tool::description(self.0.full), execute_tool::input_schema_for(self.0.full))
         })
     }
-    async fn execute(&self, input: Value, ctx: ToolContext) -> Result<ToolResult, ToolError> {
+    async fn execute(&self, input: Value, mut ctx: ToolContext) -> Result<ToolResult, ToolError> {
         let path = self.2.then(|| ctx.directory.to_string_lossy().into_owned());
-        execute_in(&self.0, input, ctx, self.1.clone(), path).await
+        // A direct call runs durably (`runDurable`); nested and Code Mode calls run the execute itself.
+        let Some(durable) = self.3.as_ref().filter(|_| !ctx.codemode && ctx.parent_call_id.is_none()) else {
+            return execute_in(&self.0, input, ctx, self.1.clone(), path).await;
+        };
+        // start: the run is registered under its ID, which the running part saves.
+        let run_id = crate::codemode_runs::run_id(durable.job.as_deref());
+        ctx.cancel = ctx.cancel.child_token();
+        let _registered = crate::codemode_runs::register(&run_id, &ctx.session_id, ctx.cancel.clone());
+        let (session_id, host) = (ctx.session_id.clone(), ctx.host.clone());
+        host.tool_durable(&session_id, &ctx.message_id, &ctx.call_id, serde_json::json!({ "runID": run_id })).await;
+        // wait: the run settles here. One that ends without a result is cancelled, unless a planned handoff
+        // interrupted it: then its saved run is left for the next server.
+        let result = execute_in(&self.0, input, ctx, self.1.clone(), path).await;
+        if let Err(error) = &result
+            && !(error.kind == oc_tools::tool::ToolErrorKind::Interrupted && durable.handing_off(&session_id))
+        {
+            crate::codemode_runs::cancel(&durable.app.global.cache, &run_id, &session_id);
+        }
+        result
     }
 }

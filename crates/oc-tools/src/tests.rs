@@ -33,6 +33,12 @@ struct MockHost {
     shell_timeouts: Mutex<Vec<u64>>,
     /// The agent's and session's configured rules.
     rules: Mutex<Vec<PermissionRule>>,
+    /// The data durable calls saved (`session.tool.durable`), by call ID.
+    durable: Mutex<Vec<(String, Value)>>,
+    /// Whether the calls run inside an automation's code.
+    automation: bool,
+    /// The jobs started, by ID.
+    started_jobs: Mutex<Vec<String>>,
 }
 
 #[async_trait]
@@ -58,6 +64,31 @@ impl ToolHost for MockHost {
     async fn job_cancel(&self, id: &str) -> Result<(), String> {
         self.cancelled_jobs.lock().push(id.to_string());
         Ok(())
+    }
+
+    async fn tool_durable(&self, _session_id: &str, _message_id: &str, call_id: &str, data: Value) {
+        self.durable.lock().push((call_id.to_string(), data));
+    }
+
+    fn automation(&self) -> bool {
+        self.automation
+    }
+
+    async fn job_start(&self, start: crate::host::JobStart) -> Result<crate::host::JobInfo, String> {
+        self.started_jobs.lock().push(start.id.clone());
+        let info = crate::host::JobInfo {
+            id: start.id,
+            kind: start.kind,
+            title: start.title,
+            status: crate::host::JobStatus::Running,
+            started_at: 0,
+            completed_at: None,
+            output: None,
+            error: None,
+            notification_id: None,
+        };
+        tokio::spawn(start.run);
+        Ok(info)
     }
 
     async fn job_background(&self, id: &str) -> Result<Option<crate::host::JobInfo>, String> {
@@ -1198,7 +1229,53 @@ async fn code_mode_shell_has_no_timeout_or_background() {
     assert_eq!(output.as_object().unwrap().keys().collect::<Vec<_>>(), ["exitCode", "wallTimeSeconds", "output"]);
     assert_eq!(output["output"], json!("fore"));
     assert_eq!(*host.shell_timeouts.lock(), [0, 0, 0]);
+    // A Code Mode call saves no durable data.
+    assert!(host.durable.lock().is_empty());
     // Called directly, the same tool keeps the direct 2-minute default.
     run(tool.as_ref(), json!({"command": "printf direct"}), ctx.clone()).await.unwrap();
     assert_eq!(host.shell_timeouts.lock().last(), Some(&120_000));
+    // A direct call saves what a restarted server needs to know about its command (2.4.5).
+    let durable = host.durable.lock().clone();
+    assert_eq!(durable.len(), 1);
+    let (call, data) = &durable[0];
+    assert_eq!(call, &ctx.call_id);
+    assert!(data["shellID"].as_str().is_some_and(|id| id.starts_with("sh")), "{data}");
+    assert_eq!(
+        data,
+        &json!({
+            "shellID": data["shellID"],
+            "command": "printf direct",
+            "timeout": 120_000,
+            "background": false,
+            "automation": false,
+            "timeoutBackgrounds": true,
+        })
+    );
+}
+
+/// tool-shell.test.ts (2.4.3, #65626): "stops an automation's command at its timeout and fails the call" and "keeps
+/// an automation's command out of reach of the session's move to the background": a command started by an
+/// automation's code gets no job, and its timeout stops it and fails the call.
+#[cfg(unix)]
+#[tokio::test]
+async fn automation_shell_has_no_job_and_fails_at_its_timeout() {
+    let dir = tempfile::tempdir().unwrap();
+    let host = Arc::new(MockHost { automation: true, ..MockHost::default() });
+    let mut ctx = context(dir.path(), host.clone());
+    ctx.config = Arc::new(ToolConfig { shell: Some("/bin/sh".into()), ..ToolConfig::default() });
+    ctx.codemode = true;
+    ctx.parent_call_id = Some("call_execute".into());
+    let service = crate::shell::service::ShellService::new(dir.path().join(".data"), None);
+    let shell = tools::shell::ShellTool::new(service.clone());
+    let error = run(&shell, json!({"command": "sleep 5", "timeout": 50}), ctx.clone()).await.unwrap_err();
+    assert!(
+        error.message.contains("Command timed out after 0.05 seconds. ") && error.message.contains("\nExit code: "),
+        "{}",
+        error.message
+    );
+    assert!(service.list().iter().all(|info| info.status != oc_schema::message::ShellStatus::Running));
+    let ok = run(&shell, json!({"command": "printf done", "timeout": 10_000}), ctx.clone()).await.unwrap();
+    assert_eq!(ok.output.unwrap()["exitCode"], json!(0));
+    assert!(host.started_jobs.lock().is_empty());
+    assert!(host.durable.lock().is_empty());
 }

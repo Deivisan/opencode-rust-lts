@@ -81,6 +81,14 @@ fn tool_part(app: &App, session: &str, call: &str) -> Option<AssistantContent> {
     })
 }
 
+/// The data a running call saved (`session.tool.durable`), or `None` when it saved none.
+fn running_data(part: Option<AssistantContent>) -> Option<Value> {
+    match part {
+        Some(AssistantContent::Tool { state: ToolState::Running { data, .. }, .. }) => data,
+        other => panic!("not running: {other:?}"),
+    }
+}
+
 fn completed_text(part: Option<AssistantContent>) -> String {
     match part {
         Some(AssistantContent::Tool { state: ToolState::Completed { content, .. }, .. }) => content
@@ -358,6 +366,12 @@ async fn full_codemode_end_to_end() {
     // A fast script returns normally.
     let id = launch(on.clone(), vec![tool_call("call_fast", "execute", script.clone()), text("Finished the step")]).await;
     started.recv().await.unwrap();
+    // A direct execute call saves its run on its running part (2.4.5): inside its job, the run is the job.
+    let data = running_data(tool_part(&app, &id, "call_fast")).expect("the call's durable data");
+    let run = data["runID"].as_str().unwrap().to_string();
+    assert!(run.starts_with("cm_"), "{data}");
+    assert_eq!(data, json!({ "runID": run }));
+    assert!(oc_core::codemode_runs::is_live(&run));
     release.add_permits(1);
     idle(&app, &id).await;
     assert_eq!(completed_text(tool_part(&app, &id, "call_fast")), "result: done");
@@ -366,6 +380,8 @@ async fn full_codemode_end_to_end() {
     // With the flag off a script is no job: a session-wide background request leaves it in the foreground.
     let id = launch(off.clone(), vec![tool_call("call_off", "execute", script.clone()), text("Finished the step")]).await;
     started.recv().await.unwrap();
+    // Nor does it save durable data.
+    assert_eq!(running_data(tool_part(&app, &id, "call_off")), None);
     assert!(app.jobs.background_all(&id, None).is_empty());
     release.add_permits(1);
     idle(&app, &id).await;
@@ -392,6 +408,8 @@ async fn full_codemode_end_to_end() {
         .await;
         started.recv().await.unwrap();
         if by_request {
+            let data = running_data(tool_part(&app, &id, call)).expect("the call's durable data");
+            assert!(data["runID"].as_str().is_some_and(|run| run.starts_with("cm_")), "{data}");
             let moved = app.jobs.background_all(&id, None);
             assert_eq!(moved.len(), 1);
             assert_eq!(moved[0].kind, "codemode");
@@ -403,6 +421,8 @@ async fn full_codemode_end_to_end() {
         let job = pending[0]["id"].as_str().unwrap().to_string();
         assert!(job.starts_with("cm_"), "{job}");
         assert_eq!(pending[0]["status"], json!("running"));
+        // The script's run is its job.
+        assert!(oc_core::codemode_runs::is_live(&job));
         assert_eq!(pending[0]["recovery"], json!({ "kind": "codemode", "sessionID": id, "jobID": job }));
         let receipt = match case {
             "background" => format!(

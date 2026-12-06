@@ -206,10 +206,17 @@ impl Engine {
             // Hourly retention sweeps (`tool-output.ts`, `shell.ts`).
             let data = self.app.global.data.clone();
             let shell = Arc::downgrade(&self.shell);
+            let me = self.me.clone();
             tokio::spawn(async move {
                 let mut tick = tokio::time::interval(std::time::Duration::from_secs(3600));
                 loop {
                     tick.tick().await;
+                    // The Code Mode snapshot sweep repeats hourly while a location has full Code Mode on.
+                    if let Some(engine) = me.upgrade()
+                        && engine.locations.lock().values().any(|l| full_codemode(&l.entries))
+                    {
+                        engine.sweep_codemode_snapshots();
+                    }
                     let d = data.clone();
                     let _ = tokio::task::spawn_blocking(move || oc_tools::tool_output::cleanup(&d)).await;
                     // Keeps the files of commands the process daemon still runs.
@@ -218,6 +225,12 @@ impl Engine {
                 }
             });
         }
+    }
+
+    /// `CodeModeSnapshotSweep.sweep`: deletes the Code Mode snapshots no running call or job refers to.
+    fn sweep_codemode_snapshots(&self) {
+        let (db, cache) = (self.app.db.clone(), self.app.global.cache.clone());
+        tokio::task::spawn_blocking(move || crate::codemode_snapshots::sweep(&db, &cache));
     }
 
     pub async fn location(&self, directory: &str) -> anyhow::Result<Arc<Location>> {
@@ -253,6 +266,10 @@ impl Engine {
             }
         };
         self.app.plugins.ensure(&loc);
+        // `CodeModeSnapshotSweep.node`: a location with full Code Mode boots one snapshot sweep (2.4.5).
+        if inserted && full_codemode(&loc.entries) {
+            self.sweep_codemode_snapshots();
+        }
         // The goal plugin's activation pauses goals an earlier process left active.
         if inserted && self.app.plugins.builtin_enabled(&loc.key, crate::goal::PLUGIN_ID) {
             self.goal_scan();
@@ -1449,6 +1466,12 @@ impl Engine {
                         enabled
                     })
                 },
+                // The daemon ticket's handoff is not modelled; with `full_codemode`, a planned Code Mode handoff.
+                handing_off: full_codemode(&loaded.sel.location.entries).then(|| {
+                    let app = self.app.clone();
+                    let handing_off: Arc<dyn Fn() -> bool + Send + Sync> = Arc::new(move || app.server_handoff.active());
+                    handing_off
+                }),
             })
             .await;
             match outcome {
@@ -1737,6 +1760,9 @@ impl Engine {
             location: Some(env.location.key.clone()),
             engine: Some(self.me.clone()),
             blocking_parent: None,
+            durable: false,
+            // `Tool.check` runs automation code (`context.automation`).
+            automation: true,
         });
         let ctx = ToolContext {
             codemode: false,
@@ -1802,6 +1828,8 @@ impl LocalTools {
             location: Some(self.key.clone()),
             engine: Some(Arc::downgrade(&self.engine)),
             blocking_parent,
+            durable: self.full_codemode,
+            automation: false,
         })
     }
 }
@@ -1898,7 +1926,10 @@ impl ToolRunner for LocalTools {
                             oc_tools::registry::execute_tool(tool.as_ref(), &id, input, ctx, hooks.as_ref()).await
                         }
                     } else if real == oc_codemode::execute_tool::NAME && execute_enabled {
-                        let tool = crate::codemode::ExecuteTool(self.snapshot.clone(), hooks.clone(), self.full_codemode);
+                        let durable = |job: Option<String>| {
+                            self.full_codemode.then(|| crate::codemode_runs::Durable { app: self.engine.app.clone(), job })
+                        };
+                        let mut tool = crate::codemode::ExecuteTool(self.snapshot.clone(), hooks.clone(), self.full_codemode, durable(None));
                         // Decoded as the tool will and prepared before a job starts, so bad code or invalid input fails
                         // on this call and starts no job (2.4.5).
                         let prepared = || {
@@ -1913,6 +1944,8 @@ impl ToolRunner for LocalTools {
                                 if self.snapshot.full { crate::codemode_job::Options::of(&input) } else { Default::default() };
                             // `CodeModeJob.Current`: only a session drain hands a slow script to the background.
                             let id = crate::codemode_job::id();
+                            // Inside the job the run is the job (`CodeModeJob.RunID`).
+                            tool.3 = durable(Some(id.clone()));
                             let mut ctx = ctx;
                             ctx.host = self.host(Some(id.clone()));
                             let output = crate::codemode_job::Output { max_lines, max_bytes, data: data.clone() };
@@ -2110,7 +2143,7 @@ impl CoreHooks {
             return Some(crate::plugins::tool_json(name, tool.as_ref()));
         }
         if name == oc_codemode::execute_tool::NAME {
-            let tool = crate::codemode::ExecuteTool(self.snapshot.clone(), Arc::new(oc_tools::registry::NoHooks), false);
+            let tool = crate::codemode::ExecuteTool(self.snapshot.clone(), Arc::new(oc_tools::registry::NoHooks), false, None);
             return Some(crate::plugins::tool_json(name, &tool));
         }
         let tool = self.snapshot.direct_tool(name)?;

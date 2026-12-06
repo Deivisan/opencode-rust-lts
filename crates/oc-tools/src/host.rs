@@ -437,6 +437,16 @@ pub trait ToolHost: Send + Sync {
         Ok(())
     }
 
+    /// `session.tool.durable` (2.4.5): saves on a running direct call what a restarted server needs to know about
+    /// it (`state.data`). Only `full_codemode` saves anything.
+    async fn tool_durable(&self, _session_id: &str, _message_id: &str, _call_id: &str, _data: Value) {}
+
+    /// Whether the calls run inside an automation's code (`context.automation`): a shell command there gets no job
+    /// and a timeout stops it (2.4.3, #65626).
+    fn automation(&self) -> bool {
+        false
+    }
+
     /// Session environment variables (`SessionEnvironment.get`); `None` → process env.
     async fn session_environment(&self, _session_id: &str) -> Option<HashMap<String, String>> {
         None
