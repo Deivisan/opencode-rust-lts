@@ -185,3 +185,41 @@ async fn updates_a_connected_machine_and_maps_each_failure() {
     assert_eq!((status, refused), (409, json!({ "_tag": "ConflictError", "message": "cpu's worker did not update: refused: disabled", "resource": "cpu" })));
     server.shutdown().await;
 }
+
+/// The driver against the stand-in worker over the real link: files, and on POSIX hosts a process with its output,
+/// stdin and exit code.
+#[tokio::test]
+async fn the_driver_reads_files_and_runs_processes_on_a_linked_worker() {
+    let (h, server) = machines_on(None).await;
+    let _worker = linked(&h, &server, "gpu", 9, UpdateAnswer::default()).await;
+    let machine = h.app.machines().ready("gpu").unwrap();
+    let file = h.root.path().join("note.txt");
+    let path = file.display().to_string();
+    machine.write(&path, b"hello machine".to_vec()).await.unwrap();
+    let (info, bytes) = machine.read(&path, Some((6, 7))).await.unwrap();
+    assert_eq!((info.size, bytes.as_slice()), (13, &b"machine"[..]));
+    let names: Vec<String> = machine.list(&h.root.path().display().to_string()).await.unwrap().into_iter().map(|e| e.name).collect();
+    assert!(names.contains(&"note.txt".to_string()));
+    assert!(matches!(machine.stat(&format!("{path}.missing")).await, Err(oc_machine::driver::FileError::NotFound { .. })));
+    #[cfg(unix)]
+    {
+        use oc_machine::driver::Spawn;
+        let spawn = Spawn {
+            argv: vec!["sh".into(), "-c".into(), "read line; echo \"got $line\"; echo err >&2; exit 3".into()],
+            cwd: h.root.path().display().to_string(),
+            stdin: true,
+            ..Default::default()
+        };
+        let mut process = machine.spawn(spawn).await.unwrap();
+        process.write_stdin(Some(b"ping\n")).await.unwrap();
+        process.write_stdin(None).await.unwrap();
+        let mut out = Vec::new();
+        while let Some(chunk) = process.output().await {
+            out.extend(chunk.unwrap().data);
+        }
+        let text = String::from_utf8(out).unwrap();
+        assert!(text.contains("got ping") && text.contains("err"), "{text}");
+        assert_eq!(process.exit().await.unwrap().code, Some(3));
+    }
+    server.shutdown().await;
+}

@@ -1,0 +1,386 @@
+//! The machine driver (2.4.5 `core/test/machine.test.ts`), with a scripted worker on a channel connection.
+
+use std::sync::Arc;
+use std::time::Duration;
+
+use oc_machine::driver::{Connection, Inbound, LostReason, Machine, MachineError, Offline, Spawn, UpdateError};
+use oc_machine::frames::Outbox;
+use oc_machine::link::Refusal;
+use oc_machine::wire::Hello;
+use serde_json::{Value, json};
+use tokio::sync::mpsc;
+use tokio_util::sync::CancellationToken;
+
+struct Worker {
+    to_home: mpsc::UnboundedSender<Value>,
+    from_home: mpsc::UnboundedReceiver<Vec<u8>>,
+    ended: CancellationToken,
+}
+
+impl Worker {
+    async fn next(&mut self) -> Value {
+        let bytes = tokio::time::timeout(Duration::from_secs(10), self.from_home.recv()).await.expect("a message").expect("open");
+        serde_json::from_slice(&bytes).unwrap()
+    }
+
+    fn send(&self, message: Value) {
+        self.to_home.send(message).unwrap();
+    }
+
+    /// Loses the connection.
+    fn lose(&self) {
+        self.ended.cancel();
+    }
+}
+
+fn hello(instance: &str, processes: Value, extra: Value) -> Value {
+    let mut hello = json!({ "type": "hello", "protocol": 3, "os": "linux", "arch": "x64", "home": "/home/w", "instance": instance, "processes": processes });
+    for (k, v) in extra.as_object().unwrap() {
+        hello[k] = v.clone();
+    }
+    hello
+}
+
+fn connect(machine: &Arc<Machine>, hello: Value) -> Worker {
+    let (to_home, inbound) = mpsc::unbounded_channel();
+    let (out_tx, from_home) = mpsc::unbounded_channel();
+    let ended = CancellationToken::new();
+    let connection = Connection {
+        hello: Hello::decode(&hello).expect("hello"),
+        outbox: Outbox::channel(out_tx, ended.clone()),
+        inbound: Inbound::Channel(inbound),
+        describe: None,
+    };
+    let m = machine.clone();
+    tokio::spawn(async move { m.connect(connection).await });
+    Worker { to_home, from_home, ended }
+}
+
+async fn settle() {
+    tokio::time::sleep(Duration::from_millis(20)).await;
+}
+
+fn echo() -> Spawn {
+    Spawn { argv: vec!["echo".into(), "hi".into()], cwd: "/".into(), ..Default::default() }
+}
+
+#[tokio::test]
+async fn runs_a_command_and_reports_its_output_and_exit_code_then_releases_it() {
+    let machine = Machine::new("gpu");
+    let mut worker = connect(&machine, hello("one", json!([]), json!({})));
+    settle().await;
+    let spawn = tokio::spawn({
+        let machine = machine.clone();
+        async move { machine.spawn(echo()).await }
+    });
+    let start = worker.next().await;
+    assert_eq!(start["type"], "start");
+    assert_eq!(start["argv"], json!(["echo", "hi"]));
+    let id = start["id"].as_str().unwrap().to_string();
+    // The schema's key order, as the worker reads it.
+    let keys: Vec<&String> = start.as_object().unwrap().keys().collect();
+    assert_eq!(keys, ["type", "id", "argv", "cwd", "env", "stdin"]);
+    worker.send(json!({ "type": "started", "id": id, "pid": 42 }));
+    let mut process = spawn.await.unwrap().unwrap();
+    assert_eq!(process.pid, 42);
+    worker.send(json!({ "type": "output", "id": id, "offset": 0, "stream": "stdout", "data": "aGkK" }));
+    worker.send(json!({ "type": "exit", "id": id, "bytes": 3, "code": 0 }));
+    assert_eq!(process.output().await.unwrap().unwrap().data, b"hi\n");
+    assert_eq!(process.exit().await.unwrap().code, Some(0));
+    assert_eq!(worker.next().await, json!({ "type": "release", "id": id }));
+    assert!(!machine.busy());
+}
+
+#[tokio::test]
+async fn resumes_output_after_a_lost_connection_with_no_gap_and_no_repeat() {
+    let machine = Machine::new("gpu");
+    let mut worker = connect(&machine, hello("one", json!([]), json!({})));
+    settle().await;
+    let spawn = tokio::spawn({
+        let machine = machine.clone();
+        async move { machine.spawn(echo()).await }
+    });
+    let id = worker.next().await["id"].as_str().unwrap().to_string();
+    worker.send(json!({ "type": "started", "id": id, "pid": 1 }));
+    let mut process = spawn.await.unwrap().unwrap();
+    worker.send(json!({ "type": "output", "id": id, "offset": 0, "stream": "stdout", "data": "YWI=" }));
+    assert_eq!(process.output().await.unwrap().unwrap().data, b"ab");
+    worker.lose();
+    settle().await;
+    let mut worker = connect(&machine, hello("one", json!([{ "id": id, "pid": 1, "bytes": 4, "state": "running" }]), json!({})));
+    assert_eq!(worker.next().await, json!({ "type": "attach", "id": id, "from": 2 }));
+    // Overlapping replay: only the new bytes are delivered.
+    worker.send(json!({ "type": "output", "id": id, "offset": 1, "stream": "stdout", "data": "YmNk" }));
+    assert_eq!(process.output().await.unwrap().unwrap().data, b"cd");
+    // An exit counting bytes that never arrived attaches again from the gap.
+    worker.send(json!({ "type": "exit", "id": id, "bytes": 6, "code": 0 }));
+    assert_eq!(worker.next().await, json!({ "type": "attach", "id": id, "from": 4 }));
+    worker.send(json!({ "type": "output", "id": id, "offset": 4, "stream": "stderr", "data": "ZWY=" }));
+    worker.send(json!({ "type": "exit", "id": id, "bytes": 6, "code": 3 }));
+    let chunk = process.output().await.unwrap().unwrap();
+    assert_eq!((chunk.stream, chunk.data), (oc_machine::wire::Stream::Stderr, b"ef".to_vec()));
+    assert_eq!(process.exit().await.unwrap().code, Some(3));
+}
+
+#[tokio::test]
+async fn fails_at_once_with_not_sent_when_there_is_no_connection() {
+    let machine = Machine::new("gpu");
+    let error = machine.spawn(echo()).await.err().unwrap();
+    assert_eq!(error, MachineError::NotSent { machine: "gpu".into(), offline: Offline::Disconnected });
+    assert_eq!(error.to_string(), "gpu is offline, command not sent");
+    machine.refuse(Refusal::ProtocolMismatch { worker: 2, server: 3 });
+    assert_eq!(
+        machine.spawn(echo()).await.err().unwrap().to_string(),
+        "gpu is offline, command not sent: worker speaks protocol 2, this server needs 3; update opencode-worker on that machine"
+    );
+}
+
+#[tokio::test]
+async fn fails_a_running_process_as_lost_when_the_worker_restarts_and_stops_unknown_ones() {
+    let machine = Machine::new("gpu");
+    let mut worker = connect(&machine, hello("one", json!([]), json!({})));
+    settle().await;
+    let spawn = tokio::spawn({
+        let machine = machine.clone();
+        async move { machine.spawn(echo()).await }
+    });
+    let id = worker.next().await["id"].as_str().unwrap().to_string();
+    worker.send(json!({ "type": "started", "id": id, "pid": 1 }));
+    let process = spawn.await.unwrap().unwrap();
+    worker.lose();
+    settle().await;
+    let mut worker = connect(&machine, hello("two", json!([{ "id": "stray", "pid": 9, "bytes": 0, "state": "running" }]), json!({})));
+    assert_eq!(worker.next().await, json!({ "type": "kill", "id": "stray", "signal": "SIGKILL" }));
+    assert_eq!(worker.next().await, json!({ "type": "release", "id": "stray" }));
+    let error = process.exit().await.unwrap_err();
+    assert_eq!(error, MachineError::ProcessLost { machine: "gpu".into(), reason: LostReason::Restarted });
+    assert_eq!(error.to_string(), "gpu's worker restarted, the process was lost");
+}
+
+#[tokio::test]
+async fn fails_a_process_at_once_when_the_worker_refuses_to_attach_to_it() {
+    let machine = Machine::new("gpu");
+    let mut worker = connect(&machine, hello("one", json!([]), json!({})));
+    settle().await;
+    let spawn = tokio::spawn({
+        let machine = machine.clone();
+        async move { machine.spawn(echo()).await }
+    });
+    let id = worker.next().await["id"].as_str().unwrap().to_string();
+    worker.send(json!({ "type": "started", "id": id, "pid": 1 }));
+    let process = spawn.await.unwrap().unwrap();
+    worker.lose();
+    settle().await;
+    let mut worker = connect(&machine, hello("one", json!([{ "id": id, "pid": 1, "bytes": 0, "state": "running" }]), json!({})));
+    assert_eq!(worker.next().await["type"], "attach");
+    worker.send(json!({ "type": "failed", "id": id, "request": "attach", "message": "output buffer overflowed" }));
+    assert_eq!(worker.next().await, json!({ "type": "kill", "id": id, "signal": "SIGKILL" }));
+    assert_eq!(worker.next().await, json!({ "type": "release", "id": id }));
+    assert_eq!(process.exit().await.unwrap_err().to_string(), "gpu's worker refused to resume the process: output buffer overflowed");
+}
+
+#[tokio::test]
+async fn kills_a_running_process_and_sends_a_lost_kill_again_on_the_next_connection() {
+    let machine = Machine::new("gpu");
+    let mut worker = connect(&machine, hello("one", json!([]), json!({})));
+    settle().await;
+    let spawn = tokio::spawn({
+        let machine = machine.clone();
+        async move { machine.spawn(echo()).await }
+    });
+    let id = worker.next().await["id"].as_str().unwrap().to_string();
+    worker.send(json!({ "type": "started", "id": id, "pid": 1 }));
+    let process = Arc::new(spawn.await.unwrap().unwrap());
+    let killing = tokio::spawn({
+        let process = process.clone();
+        async move { process.kill(Some("SIGINT"), None).await }
+    });
+    assert_eq!(worker.next().await, json!({ "type": "kill", "id": id, "signal": "SIGINT" }));
+    worker.lose();
+    settle().await;
+    let mut worker = connect(&machine, hello("one", json!([{ "id": id, "pid": 1, "bytes": 0, "state": "running" }]), json!({})));
+    let mut seen = vec![worker.next().await, worker.next().await];
+    seen.sort_by_key(|m| m["type"].as_str().unwrap().to_string());
+    assert_eq!(seen, [json!({ "type": "attach", "id": id, "from": 0 }), json!({ "type": "kill", "id": id, "signal": "SIGINT" })]);
+    worker.send(json!({ "type": "exit", "id": id, "bytes": 0, "code": null, "signal": "SIGINT" }));
+    killing.await.unwrap();
+    assert_eq!(process.exit().await.unwrap().signal.as_deref(), Some("SIGINT"));
+}
+
+#[tokio::test]
+async fn round_trips_the_file_operations_and_fails_a_waiting_call_when_the_link_is_lost() {
+    let machine = Machine::new("gpu");
+    let mut worker = connect(&machine, hello("one", json!([]), json!({})));
+    settle().await;
+    let read = tokio::spawn({
+        let machine = machine.clone();
+        async move { machine.read("/etc/hostname", Some((0, 4))).await }
+    });
+    let call = worker.next().await;
+    assert_eq!(call, json!({ "type": "fs", "req": 1, "call": "read", "path": "/etc/hostname", "range": { "offset": 0, "length": 4 } }));
+    worker.send(json!({ "type": "fs", "req": 1, "ok": true, "result": { "info": { "type": "file", "size": 4, "mtimeMs": 5 }, "bytes": "Z3B1Cg==" } }));
+    let (info, bytes) = read.await.unwrap().unwrap();
+    assert_eq!((info.size, bytes), (4, b"gpu\n".to_vec()));
+    let list = tokio::spawn({
+        let machine = machine.clone();
+        async move { machine.list("/nope").await }
+    });
+    let call = worker.next().await;
+    worker.send(json!({ "type": "fs", "req": call["req"], "ok": false, "error": { "kind": "not_found", "message": "ENOENT" } }));
+    assert!(matches!(list.await.unwrap(), Err(oc_machine::driver::FileError::NotFound { .. })));
+    let write = tokio::spawn({
+        let machine = machine.clone();
+        async move { machine.write("/a", b"x".to_vec()).await }
+    });
+    assert_eq!(worker.next().await, json!({ "type": "fs", "req": 3, "call": "write", "path": "/a", "bytes": "eA==" }));
+    worker.lose();
+    let error = write.await.unwrap().unwrap_err();
+    assert!(error.is_transient());
+    assert_eq!(error.to_string(), "Lost connection to gpu. The command may or may not have started.");
+    // Offline: failed at once, transient.
+    settle().await;
+    assert!(machine.stat("/a").await.unwrap_err().is_transient());
+}
+
+#[tokio::test]
+async fn output_file_needs_the_capability_and_no_start_is_sent_without_it() {
+    let machine = Machine::new("gpu");
+    let worker = connect(&machine, hello("one", json!([]), json!({ "version": "0.1.0" })));
+    settle().await;
+    let spawn = Spawn { output_file: Some("/tmp/out".into()), ..echo() };
+    assert_eq!(
+        machine.spawn(spawn.clone()).await.err().unwrap().to_string(),
+        "gpu's worker does not support output-file; update opencode-worker on that machine"
+    );
+    worker.lose();
+    settle().await;
+    let mut worker = connect(&machine, hello("one", json!([]), json!({ "capabilities": ["output-file"] })));
+    settle().await;
+    let spawned = tokio::spawn({
+        let machine = machine.clone();
+        async move { machine.spawn(spawn).await }
+    });
+    let start = worker.next().await;
+    assert_eq!(start["outputFile"], "/tmp/out");
+    let id = start["id"].as_str().unwrap().to_string();
+    worker.send(json!({ "type": "started", "id": id, "pid": 3 }));
+    let process = spawned.await.unwrap().unwrap();
+    worker.send(json!({ "type": "exit", "id": id, "bytes": 10, "code": 0, "lines": 2 }));
+    let exit = process.exit().await.unwrap();
+    assert_eq!((exit.bytes, exit.lines), (10, Some(2)));
+}
+
+#[tokio::test]
+async fn writes_stdin_in_acknowledged_chunks_and_closes_it() {
+    let machine = Machine::new("gpu");
+    let mut worker = connect(&machine, hello("one", json!([]), json!({})));
+    settle().await;
+    let spawn = tokio::spawn({
+        let machine = machine.clone();
+        async move { machine.spawn(Spawn { stdin: true, ..echo() }).await }
+    });
+    let id = worker.next().await["id"].as_str().unwrap().to_string();
+    worker.send(json!({ "type": "started", "id": id, "pid": 1 }));
+    let process = Arc::new(spawn.await.unwrap().unwrap());
+    let writing = tokio::spawn({
+        let process = process.clone();
+        async move {
+            process.write_stdin(Some(&vec![b'a'; 64 * 1024 + 1])).await?;
+            process.write_stdin(None).await
+        }
+    });
+    for expected in [64 * 1024, 1] {
+        let message = worker.next().await;
+        use base64::Engine;
+        assert_eq!(base64::engine::general_purpose::STANDARD.decode(message["data"].as_str().unwrap()).unwrap().len(), expected);
+        worker.send(json!({ "type": "stdin", "id": id, "req": message["req"], "ok": true }));
+    }
+    let close = worker.next().await;
+    assert_eq!(close["data"], Value::Null);
+    worker.send(json!({ "type": "stdin", "id": id, "req": close["req"], "ok": true }));
+    writing.await.unwrap().unwrap();
+}
+
+#[tokio::test(start_paused = true)]
+async fn updates_send_the_version_and_mode_and_fail_as_upstream_words_it() {
+    let machine = Machine::new("gpu");
+    assert!(matches!(machine.update(None, None).await, Err(UpdateError::Machine(MachineError::NotSent { .. }))));
+    assert_eq!(machine.update(Some("1.02.0"), None).await.unwrap_err().to_string(), "\"1.02.0\" is not a worker version. Use major.minor.patch, such as 0.2.0.");
+    let worker = connect(&machine, hello("one", json!([]), json!({})));
+    settle().await;
+    assert_eq!(
+        machine.update(None, None).await.unwrap_err().to_string(),
+        "gpu's worker did not update: worker predates remote updates; update opencode-worker on that machine manually once"
+    );
+    worker.lose();
+    settle().await;
+    let mut worker = connect(&machine, hello("one", json!([]), json!({ "version": "0.2.0" })));
+    settle().await;
+    // Already on the recommended version: nothing is sent.
+    assert_eq!(machine.update(None, None).await.unwrap().state, "up-to-date");
+    let updating = tokio::spawn({
+        let machine = machine.clone();
+        async move { machine.update(Some("0.3.0"), Some("force")).await }
+    });
+    let ask = worker.next().await;
+    assert_eq!(ask, json!({ "type": "update", "req": 1, "version": "0.3.0", "mode": "force" }));
+    assert!(machine.busy());
+    worker.send(json!({ "type": "update", "req": 1, "ok": true, "state": "draining", "runningProcesses": 2 }));
+    let result = updating.await.unwrap().unwrap();
+    assert_eq!((result.version.as_str(), result.state.as_str(), result.running_processes), ("0.3.0", "draining", Some(2)));
+    let refused = tokio::spawn({
+        let machine = machine.clone();
+        async move { machine.update(Some("0.3.0"), None).await }
+    });
+    let ask = worker.next().await;
+    worker.send(json!({ "type": "update", "req": ask["req"], "ok": false, "reason": "busy" }));
+    assert_eq!(refused.await.unwrap().unwrap_err().to_string(), "gpu's worker did not update: busy");
+    let silent = tokio::spawn({
+        let machine = machine.clone();
+        async move { machine.update(Some("0.3.0"), None).await }
+    });
+    worker.next().await;
+    assert_eq!(silent.await.unwrap().unwrap_err().to_string(), "gpu's worker did not answer the update within 30 seconds.");
+}
+
+#[tokio::test]
+async fn takes_its_path_rules_and_shell_from_each_hello_and_keeps_them_while_offline() {
+    let machine = Machine::new("win");
+    assert!(!machine.rules().windows);
+    assert_eq!(machine.rules().shell, "sh");
+    assert_eq!(machine.case_insensitive(), None);
+    let worker = connect(&machine, hello("one", json!([]), json!({ "os": "win32", "home": "C:\\Users\\kit", "shell": "pwsh" })));
+    settle().await;
+    worker.lose();
+    settle().await;
+    let rules = machine.rules();
+    assert!(rules.windows && rules.case_insensitive);
+    assert_eq!(rules.shell, "pwsh");
+}
+
+#[test]
+fn matches_the_shared_v3_messages_byte_for_byte() {
+    use oc_machine::wire::{FromWorker, to_worker};
+    let fixture: Value = serde_json::from_str(include_str!("fixtures/machine-v3.json")).expect("fixture");
+    let to: Vec<String> = fixture["to_worker"].as_array().unwrap().iter().map(|m| m.to_string()).collect();
+    // The messages this home sends (peer requests need iroh and are never sent).
+    assert_eq!(to_worker::start("p1", &["cat".into()], "/", &[], true, None).to_string(), to[0]);
+    assert_eq!(to_worker::start("p2", &["true".into()], "/", &[], false, None).to_string(), to[1]);
+    assert_eq!(to_worker::stdin("p1", 1, Some(b"hi")).to_string(), to[2]);
+    assert_eq!(to_worker::stdin("p1", 2, None).to_string(), to[3]);
+    assert_eq!(to_worker::attach("p1", 1).to_string(), to[4]);
+    for message in fixture["from_worker"].as_array().unwrap() {
+        if message["type"] == "hello" {
+            assert!(Hello::decode(message).is_some());
+        } else {
+            assert!(FromWorker::decode(message).is_some(), "{message}");
+        }
+    }
+    // A second hello is not a message the link accepts after the first.
+    assert!(FromWorker::decode(&json!({ "type": "hello" })).is_none());
+    assert_eq!(
+        to_worker::hello_refused(2, 3).to_string(),
+        r#"{"type":"hello-refused","reason":"protocol-mismatch","minProtocol":3,"maxProtocol":3,"recommendedVersion":"0.2.0"}"#
+    );
+    assert_eq!(to_worker::update(1, "0.2.0", "drain").to_string(), r#"{"type":"update","req":1,"version":"0.2.0","mode":"drain"}"#);
+}
