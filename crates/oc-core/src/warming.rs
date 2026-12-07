@@ -303,8 +303,8 @@ impl Warming {
                 let me = Arc::downgrade(self);
                 let (key, session_id) = (hook.key.clone(), hook.session_id.clone());
                 let sent = Instant::now();
-                // The loop is forked from the request's hook, so its pings stay in that request's trace.
-                let handle = tokio::spawn(oc_util::trace::inherit(async move {
+                // The loop is forked from the request's hook but leaves its trace (`withoutParentSpan`, 2.4.5).
+                let handle = tokio::spawn(async move {
                     warm(me.clone(), &key, &session_id, settings, sent).await;
                     // A loop that ended by itself leaves the map, like a fiber that completes leaves its FiberMap.
                     if let Some(warming) = me.upgrade()
@@ -313,7 +313,7 @@ impl Warming {
                     {
                         instance.loops.remove(&session_id);
                     }
-                }))
+                })
                 .abort_handle();
                 instance.loops.insert(hook.session_id.clone(), Loop { run, handle });
             }
@@ -381,7 +381,8 @@ async fn warm(warming: std::sync::Weak<Warming>, key: &str, session_id: &str, se
         tracing::info!(sessionID = session_id, "warming session");
         let Some(generator) = me.generator.read().clone() else { return };
         drop(me);
-        match generator.generate(session_id.to_string(), settings.prompt.clone()).await {
+        // 2.4.5 runs the loop without a parent span, so each ping starts a trace of its own.
+        match oc_util::trace::root(generator.generate(session_id.to_string(), settings.prompt.clone())).await {
             Err(cause) => tracing::warn!(sessionID = session_id, cause = %cause, "failed to warm session"),
             // A ping that wrote more than it read rebuilt the cache instead of keeping it, so later pings would keep
             // paying for that. Providers that report no cache usage never count as a miss.

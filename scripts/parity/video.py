@@ -94,9 +94,11 @@ def video_http_generate(ctx):
         _, job = ctx.call("video.get", "GET", f"{url}/{vid}")
         blobs = job.get("data", {}).get("blobs", []) if isinstance(job, dict) else []
         for blob in blobs:
-            status, ctype, data = ctx.server.request("GET", f"/api/experimental/blob/{blob['id']}")
-            ctx.rec("blob", {"status": status, "content-type": ctype,
-                             "body": base64.b64encode(data if isinstance(data, bytes) else str(data).encode()).decode()})
+            # 2.4.5: the blob route answers its metadata as JSON, and its bytes come from `/content`.
+            ctx.call("blob", "GET", f"/api/experimental/blob/{blob['id']}")
+            status, ctype, data = ctx.server.request("GET", f"/api/experimental/blob/{blob['id']}/content")
+            ctx.rec("blob.content", {"status": status, "content-type": ctype,
+                                     "body": base64.b64encode(data if isinstance(data, bytes) else str(data).encode()).decode()})
     ctx.call("blob.unknown", "GET", "/api/experimental/blob/blob_0123456789abABCDEFGHIJKLMN")
     record_wire(ctx)
 

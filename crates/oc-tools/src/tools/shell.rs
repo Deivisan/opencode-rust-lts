@@ -664,11 +664,16 @@ impl Tool for ShellTool {
             }),
             waited: timeout_backgrounds,
         };
-        // The call in the transcript that started the command, so clients can tell whose it is (2.4.3, #66402).
-        let metadata = meta(vec![
+        // The call in the transcript that started the command, so clients can tell whose it is (2.4.3, #66402), and
+        // (2.4.5, #67039) whether it started in the background.
+        let mut fields = vec![
             ("sessionID", json!(ctx.session_id)),
             ("callID", json!(ctx.parent_call_id.as_deref().unwrap_or(&ctx.call_id))),
-        ]);
+        ];
+        if background {
+            fields.push(("background", json!(true)));
+        }
+        let metadata = meta(fields);
         let working_local = placed.as_ref().is_none_or(|(_, _, working)| working.is_local());
         let created = match &machine {
             // On a paired machine, its worker writes the output file there.

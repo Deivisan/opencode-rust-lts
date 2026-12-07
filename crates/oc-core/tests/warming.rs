@@ -403,3 +403,35 @@ async fn retries_after_a_failed_ping() {
     }
     assert_eq!(w.warms(), [4.0, 8.0]);
 }
+
+/// 2.4.5 runs the loop without a parent span (`withoutParentSpan`): each ping starts a trace of its own rather than
+/// joining the trace of the request that scheduled it.
+#[tokio::test(start_paused = true)]
+async fn each_ping_starts_its_own_trace() {
+    struct Traced(Arc<Mutex<Vec<Option<String>>>>);
+    impl Generator for Traced {
+        fn generate(&self, _: String, _: String) -> BoxFuture<'static, anyhow::Result<CacheUsage>> {
+            let traces = self.0.clone();
+            Box::pin(async move {
+                traces.lock().push(oc_util::trace::current().map(|c| c.trace_id.to_string()));
+                Ok(HIT)
+            })
+        }
+    }
+    let traces = Arc::new(Mutex::new(vec![]));
+    let w = run(json!(true), None, &[], NONE);
+    w.warming.set_generator(Arc::new(Traced(traces.clone())));
+    let request = oc_util::trace::root(async {
+        w.turn().await;
+        oc_util::trace::current_trace_id()
+    })
+    .await;
+    for m in [4.0, 8.0] {
+        w.at(m).await;
+    }
+    let traces = traces.lock().clone();
+    assert_eq!(traces.len(), 2, "{traces:?}");
+    let [first, second] = [traces[0].clone().expect("a trace"), traces[1].clone().expect("a trace")];
+    assert_ne!(first, second);
+    assert!(first != request && second != request, "{request} {traces:?}");
+}

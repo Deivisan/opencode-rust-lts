@@ -549,12 +549,13 @@ impl PreparedStream for AiSdkStream {
         let bridge = self.bridge.clone();
         let info = self.info.clone();
         // 2.4.5 runs the AI SDK through the route client, so its terminal-event rule applies: a stream that ends
-        // before `finish` fails as an incomplete (retryable) stream.
+        // before `finish` fails as an incomplete (retryable) stream. The step starts with the first event the SDK
+        // streams, as on the other routes, so a call that fails before any (a 400, say) never starts one.
         let label = crate::protocols::route_label(&request);
         let stream = async_stream::stream! {
             let mut state = StreamState::default();
             let mut terminal = false;
-            yield Ok(LLMEvent::StepStart { index: state.step });
+            let mut step_started = false;
             let call = StreamCall { model: info, options: body, hook, cancel: cancel.clone() };
             let started = tokio::select! {
                 _ = cancel.cancelled() => {
@@ -592,6 +593,10 @@ impl PreparedStream for AiSdkStream {
                     Some(Ok(part)) => match state.events(&part) {
                         Ok(events) => {
                             for event in events {
+                                if !step_started {
+                                    step_started = true;
+                                    yield Ok(LLMEvent::StepStart { index: state.step });
+                                }
                                 terminal |= matches!(event, LLMEvent::Finish { .. });
                                 yield Ok(event);
                             }

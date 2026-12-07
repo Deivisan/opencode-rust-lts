@@ -986,6 +986,7 @@ async fn shell_tool_flow() {
     let ok = run(&tool, json!({"command": "printf started; sleep 1; printf ' done'", "timeout": 10}), ctx.clone()).await.unwrap();
     let metadata = ok.metadata.clone().unwrap();
     let id = metadata["shellID"].as_str().unwrap().to_string();
+    let moved = id.clone();
     let pid = metadata["pid"].as_u64().unwrap();
     assert_eq!((metadata["status"].clone(), metadata["truncated"].clone()), (json!("running"), json!(false)));
     assert!(metadata.get("timeout").is_none());
@@ -1022,6 +1023,11 @@ async fn shell_tool_flow() {
     let pid = metadata["pid"].as_u64().unwrap();
     assert!(pid > 0);
     assert_eq!((metadata["status"].clone(), metadata["truncated"].clone()), (json!("running"), json!(false)));
+    // The command says it started in the background (2.4.5, #67039); one a timeout moved there does not.
+    let started = service.get(metadata["shellID"].as_str().unwrap()).unwrap().metadata;
+    assert_eq!(started.keys().collect::<Vec<_>>(), ["sessionID", "callID", "background"]);
+    assert_eq!(started["background"], json!(true));
+    assert_eq!(service.get(&moved).unwrap().metadata.get("background"), None);
     let output = ok.output.clone().unwrap();
     let file = output["fullOutputPath"].as_str().unwrap().to_string();
     assert_eq!(output.as_object().unwrap().keys().collect::<Vec<_>>(), ["shellID", "exitCode", "fullOutputPath", "pid", "wallTimeSeconds", "output"]);

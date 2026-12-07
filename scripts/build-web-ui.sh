@@ -6,7 +6,8 @@
 #   (or set OPENCODE_UPSTREAM). The checkout must be the pinned upstream commit (tag v2.4.5, 891bb1b) with its
 #   dependencies installed (`bun install` at its root). BUN selects the bun binary (default: `bun`
 #   on PATH; upstream v2.4.5 pins bun 1.4.4). OPENCODE_CHANNEL selects the channel the app is built for
-#   (default `latest`, ocd's default channel, which the app reads as `prod`).
+#   (default `latest`, ocd's default channel, which the app reads as `prod`). OPENCODE_VERSION selects the
+#   version the app reports (default: the checkout's `packages/cli/package.json` version, as a release build).
 #
 # Like upstream's `packages/cli/script/build.ts`, this runs the app's own `vite build`, which writes
 # `packages/app/dist` in the checkout (git-ignored there), then packs every file but source maps
@@ -55,7 +56,7 @@ unset SENTRY_AUTH_TOKEN SENTRY_ORG SENTRY_PROJECT
 mkdir -p "$(dirname "$output")"
 tmp="$output.tmp.$$"
 trap 'rm -f "$tmp"' EXIT
-echo "building web UI with bun $("$bun" --version) (channel $channel) from $upstream"
+echo "building web UI with bun $("$bun" --version) (channel $channel, version ${OPENCODE_VERSION:-from the checkout}) from $upstream"
 (cd "$upstream" && "$bun" "$root/scripts/build-web-ui.ts" "$upstream" "$tmp" "$channel")
 
 # The archive is embedded in the binary: it must not carry local paths. Prebuilt .wasm files come

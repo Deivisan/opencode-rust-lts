@@ -295,6 +295,8 @@ async fn provider_errors_and_initialization_failures() {
     let messages = s.messages(&session);
     let failed = messages.iter().filter(|m| m["type"] == "assistant").last().expect("assistant");
     assert_eq!(failed["error"]["message"], "bad request from mock", "{failed}");
+    // The SDK streamed nothing, so the step never started streaming (2.4.5 starts it with the first event).
+    assert!(failed["time"].get("streamed").is_none(), "{failed}");
 
     // A package that cannot be loaded fails model initialization.
     let r = s.h.post(&format!("/api/session/{session}/model"), json!({ "model": { "providerID": "broken", "id": "m1" } })).await;

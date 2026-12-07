@@ -120,15 +120,18 @@ archive is ~24 MB (1 690 files, 87 MB unpacked: the Office preview engines and f
 so it is **not committed**:
 
 ```sh
-scripts/build-web-ui.sh <upstream-checkout>     # BUN=<bun 1.4.4>, OPENCODE_CHANNEL (default latest)
+scripts/build-web-ui.sh <upstream-checkout>     # BUN=<bun 1.4.4>, OPENCODE_CHANNEL (default latest),
+                                                # OPENCODE_VERSION (default: the checkout's packages/cli version)
 cargo build -p ocd                              # embeds crates/ocd/web-ui/app-archive.bin
 ```
 
 The script calls upstream's own `buildAppArchive` (`packages/cli/script/app-assets.ts`): `vite
-build` of `packages/app` with `OPENCODE_CHANNEL` and `VITE_OPENCODE_SERVER_MODE=origin` (written
-to the checkout's git-ignored `packages/app/dist`, as upstream's build does), every file but
-source maps brotli-compressed at quality 11, sorted, in `app-archive.ts`'s format. The result is
-byte-identical to the archive upstream's `script/build.ts` embeds for the same channel; the script
+build` of `packages/app` with `OPENCODE_CHANNEL`, `VITE_OPENCODE_SERVER_MODE=origin` and
+`VITE_OPENCODE_VERSION`, the version a release build passes (written to the checkout's
+git-ignored `packages/app/dist`, as upstream's build does), every file but source maps
+brotli-compressed at quality 11, sorted, in `app-archive.ts`'s format. The result is
+byte-identical to the archive upstream's `script/build.ts` embeds for the same channel and
+version (the 2.4.5 release serves the same index page, which names the hashed assets); the script
 refuses output that mentions the checkout, the repo or `$HOME`. `build.rs` embeds
 `OCD_WEB_UI_ARCHIVE` (build-time env) or `crates/ocd/web-ui/app-archive.bin` with
 `include_bytes!` after checking that its index decodes (a bad file is skipped with a cargo
