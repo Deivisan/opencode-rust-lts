@@ -276,6 +276,8 @@ pub fn tool_plugin(tool: &dyn Tool) -> Option<&'static str> {
         }
         _ if crate::console_watches::is_watch_tool(tool) => crate::console_config::PLUGIN_ID,
         _ if crate::session_interrupt_tool::is_interrupt_tool(tool) => crate::session_interrupt_tool::PLUGIN_ID,
+        "cd" if tool.options().namespace.is_none() => oc_tools::tools::machine::CD_PLUGIN_ID,
+        _ if oc_tools::tools::machine::is_machine_tool(tool) => oc_tools::tools::machine::MACHINE_PLUGIN_ID,
         crate::cancel_tool::NAME if tool.options().namespace.is_none() && !tool.options().codemode => crate::cancel_tool::PLUGIN_ID,
         _ if crate::session_search::tools::is_search_tool(tool) => crate::session_search::tools::PLUGIN_ID,
         _ if matches!(tool.options().namespace.as_deref(), Some("opencode" | "opencode.session")) => "opencode.tools",

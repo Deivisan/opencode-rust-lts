@@ -998,3 +998,11 @@ tests (ported as Rust tests) and its pinned fixtures: `noise-xx-vectors.json` an
 reproduce byte for byte, and the driver's messages match `machine-v3.json`. Every worker in those tests is a
 stand-in written in Rust that speaks the link protocol on 127.0.0.1; no public host, model provider or local model
 server is reached.
+
+The environment layer, the `cd` and `machine` tools and the machine instructions (S15, second part) were checked the
+same way: against upstream's source (`file-access.ts`, `environment/`, `shell.ts`, `shell/capture.ts`,
+`session/instructions.ts`, `session/cwd-instructions.ts`, `instructions/builtins.ts`, `machine/instructions.ts`,
+`tool/plugin/cd.ts`, `tool/plugin/machine.ts`, `server/src/handlers/shell.ts`) and its tests, ported as Rust tests.
+The `cd` and `machine` tool schemas were generated with upstream's own `tool/runtime.ts` from the same Schema structs.
+`crates/oc-backend/tests/machine_tools.rs` drives the mock provider against a stand-in worker on 127.0.0.1: the file
+tools, the shell, `cd`, copy and move, and `/api/shell` on `gpu:` paths.

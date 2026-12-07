@@ -8,6 +8,7 @@ pub mod image_generate;
 pub mod video_generate;
 pub mod mcp;
 pub mod mcp_resource;
+pub mod machine;
 pub mod opencode;
 pub mod patch;
 pub mod question;

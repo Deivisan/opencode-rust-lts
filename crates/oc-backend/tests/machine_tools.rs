@@ -345,8 +345,110 @@ async fn api_shell_runs_a_command_in_a_machine_cwd() {
     let _ = s.base.clone();
 }
 
+/// The system prompt of the request the model was sent `n`th (from 0).
+fn system_of(body: &Value) -> String {
+    body["messages"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|m| m["role"] == "system" || m["role"] == "user")
+        .map(|m| match &m["content"] {
+            Value::String(text) => text.clone(),
+            other => other.to_string(),
+        })
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
 #[tokio::test]
-async fn without_the_flag_a_machine_path_is_a_plain_path() {
+async fn cd_moves_the_session_onto_a_machine_from_the_next_step() {
+    let s = setup().await;
+    std::fs::write(s.remote.join("AGENTS.md"), "Machine folder rules.\n").unwrap();
+    std::fs::write(s.remote.join("notes.txt"), "remote notes\n").unwrap();
+    let to = s.on("");
+    let cd = format!("return await tools.cd({{ path: {} }})", serde_json::to_string(&to).unwrap());
+    s.script(vec![
+        Turn::Tool("execute", json!({ "code": cd })),
+        // A relative path now resolves on the machine.
+        Turn::Tool("read", json!({ "path": "notes.txt" })),
+        Turn::Tool("execute", json!({ "code": "return await tools.cd({ path: null })" })),
+        Turn::Tool("execute", json!({ "code": "return await tools.cd({ path: \"   \" })" })),
+        Turn::Text("done"),
+    ]);
+    let session = s.session().await;
+    s.run(&session, "go to the machine").await;
+    let results = s.results();
+    assert_eq!(results.len(), 4, "{results:#?}");
+    // Code Mode returns the tool's structured output.
+    assert!(results[0].contains(&format!("\"cwd\":{}", serde_json::to_string(&to).unwrap())) && results[0].contains("\"environment\":\"gpu\""), "{}", results[0]);
+    assert!(results[1].contains("1: remote notes"), "{}", results[1]);
+    assert!(results[2].contains("\"cwd\":null"), "{}", results[2]);
+    assert!(results[3].contains("Working directory path must not be empty."), "{}", results[3]);
+
+    // The step after the cd told the model where it is now, and loaded the machine folder's AGENTS.md.
+    let bodies = s.bodies.lock().clone();
+    let after_cd = system_of(&bodies[1]);
+    // A change reaches the model as a system update, whose text is escaped.
+    assert!(after_cd.contains(&format!("<system-update>\nThe environment you are running in is now:\n&lt;env&gt;\n  Working directory: {to}\n  Machine: gpu\n  Commands and relative paths run on gpu, not on this server.\n&lt;/env&gt;")), "{after_cd}");
+    assert!(after_cd.contains(&format!("Instructions from: {}\nMachine folder rules.", s.on("AGENTS.md"))), "{after_cd}");
+    assert!(after_cd.contains("Other machines are available: gpu."), "{after_cd}");
+    // Once reset, the working directory instructions no longer apply.
+    let after_reset = system_of(&bodies[3]);
+    assert!(after_reset.contains("The previous working directory instructions no longer apply."), "{after_reset}");
+    // The session's public metadata never shows where the cwd is kept.
+    let info = s.h.get(&format!("/api/session/{session}")).await.json();
+    assert!(!info.to_string().contains("$opencode_experimental_cwd"), "{info}");
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn the_shell_runs_in_a_machine_cwd_by_default() {
+    let s = setup().await;
+    let cd = format!("return await tools.cd({{ path: {} }})", serde_json::to_string(&s.on("")).unwrap());
+    s.script(vec![Turn::Tool("execute", json!({ "code": cd })), Turn::Tool("shell", json!({ "command": "pwd" })), Turn::Text("done")]);
+    let session = s.session().await;
+    s.run(&session, "where").await;
+    let results = s.results();
+    assert!(results[1].contains(&s.remote.display().to_string()), "{}", results[1]);
+}
+
+#[tokio::test]
+async fn copies_and_moves_a_file_between_this_server_and_a_machine() {
+    let s = setup().await;
+    std::fs::write(s.h.cwd.join("local.txt"), "payload\n").unwrap();
+    std::fs::write(s.remote.join("there.bin"), vec![7u8; 5 * 1024 * 1024 + 3]).unwrap();
+    let call = |tool: &str, from: &str, to: &str| {
+        json!({ "code": format!("return await tools.machine.{tool}({{ from: {}, to: {} }})", serde_json::to_string(from).unwrap(), serde_json::to_string(to).unwrap()) })
+    };
+    let here = s.h.cwd.join("back.bin").display().to_string();
+    s.script(vec![
+        Turn::Tool("execute", call("copy", "local.txt", &s.on("copied.txt"))),
+        Turn::Tool("execute", call("move", &s.on("there.bin"), &here)),
+        Turn::Tool("execute", call("copy", "local.txt", "other.txt")),
+        Turn::Tool("execute", call("copy", "local.txt", &s.on("missing/dir/x.txt"))),
+        Turn::Tool("execute", json!({ "code": "return await tools.machine.list({})" })),
+        Turn::Text("done"),
+    ]);
+    let session = s.session().await;
+    s.run(&session, "transfer").await;
+    let results = s.results();
+    assert_eq!(results.len(), 5, "{results:#?}");
+    assert_eq!(std::fs::read_to_string(s.remote.join("copied.txt")).unwrap(), "payload\n");
+    assert!(results[0].contains("copied.txt"), "{}", results[0]);
+    // The move streamed more than one chunk through this server and removed the source.
+    assert_eq!(std::fs::read(&here).unwrap().len(), 5 * 1024 * 1024 + 3);
+    assert!(!s.remote.join("there.bin").exists());
+    assert!(results[2].contains("At least one path must be on a machine, such as `gpu:~/file`."), "{}", results[2]);
+    assert!(results[3].contains("Destination directory for gpu:"), "{}", results[3]);
+    assert!(results[3].contains("does not exist."), "{}", results[3]);
+    assert!(results[4].contains("\"gpu\"") && results[4].contains("online"), "{}", results[4]);
+    // No temporary file is left next to the destinations.
+    let leftovers = |dir: &std::path::Path| std::fs::read_dir(dir).unwrap().filter(|e| e.as_ref().unwrap().file_name().to_string_lossy().starts_with(".opencode-copy-")).count();
+    assert_eq!(leftovers(&s.remote) + leftovers(&s.h.cwd), 0);
+}
+
+#[tokio::test]
+async fn without_the_flag_there_is_no_cd_and_a_machine_path_is_a_plain_path() {
     let s = setup_with(json!({ "*": "allow" }), false).await;
     s.script(vec![Turn::Tool("write", json!({ "path": "gpu:/x.txt", "content": "plain" })), Turn::Text("done")]);
     let session = s.session().await;
@@ -359,4 +461,47 @@ async fn without_the_flag_a_machine_path_is_a_plain_path() {
     if cfg!(unix) {
         assert_eq!(std::fs::read_to_string(written).unwrap(), "plain");
     }
+}
+
+/// file-access.test.ts "skips remote stat RPCs when resolving inside a paired machine's working directory" and
+/// environments.test.ts "routes explicit local:/ paths back to the host from a foreign cwd and refuses non-rooted
+/// prefixes": with a cwd on the machine, a path inside it needs no external approval, one outside it is the machine's
+/// `gpu:/dir/*`, and `local:` names this server again.
+#[cfg(unix)]
+#[tokio::test]
+async fn a_machine_cwd_is_the_boundary_for_external_directories() {
+    let s = setup_with(json!({ "*": "allow" }), true).await;
+    let app = s.remote.join("app");
+    std::fs::create_dir_all(app.join("sub")).unwrap();
+    std::fs::create_dir_all(s.remote.join("outside")).unwrap();
+    std::fs::write(app.join("inside.txt"), "inside\n").unwrap();
+    std::fs::write(s.remote.join("outside").join("o.txt"), "outside\n").unwrap();
+    std::fs::write(s.h.cwd.join("l.txt"), "local\n").unwrap();
+    // Only the machine's app folder may be entered; nothing else outside the project.
+    let config_path = s.h.cwd.join("opencode.json");
+    let mut config: Value = serde_json::from_str(&std::fs::read_to_string(&config_path).unwrap()).unwrap();
+    config["permission"] = json!({ "*": "allow", "external_directory": { "*": "deny", format!("{}/*", s.on("app")): "allow" } });
+    std::fs::write(&config_path, config.to_string()).unwrap();
+    let cd = format!("return await tools.cd({{ path: {} }})", serde_json::to_string(&s.on("app")).unwrap());
+    let local = format!("local:{}", s.h.cwd.join("l.txt").display());
+    s.script(vec![
+        Turn::Tool("execute", json!({ "code": cd })),
+        Turn::Tool("read", json!({ "path": "inside.txt" })),
+        Turn::Tool("read", json!({ "path": s.on("app/sub") })),
+        Turn::Tool("read", json!({ "path": s.on("outside/o.txt") })),
+        Turn::Tool("read", json!({ "path": local })),
+        Turn::Tool("write", json!({ "path": "new.txt", "content": "made in the cwd\n" })),
+        Turn::Text("done"),
+    ]);
+    let session = s.session().await;
+    s.run(&session, "go").await;
+    let results = s.results();
+    assert_eq!(results.len(), 6, "{results:#?}");
+    assert!(results[0].contains("\"environment\":\"gpu\""), "{}", results[0]);
+    assert!(results[1].contains("1: inside"), "{}", results[1]);
+    assert!(!results[2].contains("denied"), "{}", results[2]);
+    assert!(results[3].contains("external_directory"), "{}", results[3]);
+    assert!(results[4].contains("1: local"), "{}", results[4]);
+    // A relative write lands in the machine cwd.
+    assert_eq!(std::fs::read_to_string(app.join("new.txt")).unwrap(), "made in the cwd\n");
 }

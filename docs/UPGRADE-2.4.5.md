@@ -440,9 +440,27 @@ Filled in as batches land.
   provider. The pinned link transcript and the published Noise vectors reproduce byte for byte, and the v3 messages
   match upstream's `machine-v3.json`. Tested against a stand-in worker written in Rust that speaks the link protocol
   on 127.0.0.1 (crates/oc-machine `worker` feature): `oc-machine` tests identity, noise, link, driver and path;
-  `oc-backend` tests/machines.rs. Left: the environment layer, so the file and shell tools can act on a machine;
-  `/api/shell` with a machine cwd; the `cd` and `machine` tools and machine instructions; copy/move between this
-  server and a machine. Still excluded: iroh (QUIC/UDP), peer links between two machines and port forwards, worker
+  `oc-backend` tests/machines.rs. The environment layer (second part): with the flag on and the session on this
+  server's own Location, typed paths are placed as `FileAccess.place` does (a known machine's prefix, `local:`, the
+  `NotAbsolute` and unknown-machine refusals, Windows drives and shares by the machine's own rules, `~/` against the
+  machine's home), and a target is external unless it is inside the session's cwd on that machine, its approval
+  `gpu:/dir/*` and "always" `gpu:*`. read (files, folders, media, the missing-file hints by the machine's rules),
+  write, edit and patch go through the machine's files, with locks keyed by machine, no formatter and no
+  `files_changed` there; reading inside a machine folder loads its AGENTS.md as `gpu:/…/AGENTS.md` (#67038); glob and
+  grep refuse with "Search is not available on gpu yet."; the shell runs in its working directory's environment, on
+  a machine through the worker's `output-file` start, the output at `~/.cache/opencode/shell/<id>.out` there (or
+  upstream's `/tmp` and Windows fallbacks), mirrored into this server's output folder for `shell.output` and results,
+  deleted there with the command, and swept hourly; `info.file` names the machine, or `local:` while the cwd is on
+  one; the workdir check says "Working directory does not exist on gpu: …"; `/api/shell` with a machine cwd (#68368)
+  answers 503 `{service: "shell"}` when the machine is unknown or offline, and a user `!` command runs in the session's
+  cwd. The `cd` tool keeps the cwd in `$opencode_experimental_cwd`, read once per step; the environment block and
+  `core/cwd-instructions` follow it; `core/machines/v2` lists the usable machines and those that need someone;
+  `machine.list`, `machine.copy` and `machine.move` between this server and a machine stream through the server in
+  4 MiB chunks into a sibling `.opencode-copy-<uuid>.tmp` (#68199). Flag off, every path is this server's as before.
+  Tested in `oc-backend` tests/machine_tools.rs (the mock provider against a stand-in worker) and unit tests in
+  `oc-tools` (placement, the remote shell scan and output path) and `oc-core` instructions. Not compared side by side (see docs/PARITY.md). Left, so S15 stays "part": Code Mode's Bun file
+  and glob API on machine paths (#67035), and image and video references on a machine (#67632). A transfer between
+  two machines is refused, since it needs a peer link. Still excluded: iroh (QUIC/UDP), peer links between two machines and port forwards, worker
   pull mode, the worker's self-update. New crates: `x25519-dalek` 2.0.1 (BSD-3-Clause) with `curve25519-dalek` 4.1.3,
   `curve25519-dalek-derive`, `fiat-crypto` and `zeroize_derive`.
 - **S10** (done): opt-in `codemode_agents` as 2.4.5 has it, without interpreter snapshots. With the flag (and the

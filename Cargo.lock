@@ -2857,6 +2857,7 @@ dependencies = [
  "unicode-normalization",
  "unicode-segmentation",
  "url",
+ "uuid",
  "which",
  "windows-sys 0.61.2",
 ]

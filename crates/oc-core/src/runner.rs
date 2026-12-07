@@ -724,7 +724,8 @@ impl Engine {
         snapshot.direct.retain(|(name, _)| !hidden.contains(&name.as_str()));
         snapshot.codemode.retain(|(name, _)| !hidden.contains(&name.as_str()));
         let skills = self.app.plugins.skills(&location, &self.app.global, &self.app.version).await;
-        let mut sources = self.sources(&session, &location, &permissions, &skills)?;
+        let (cwd, cwd_instructions) = self.session_cwd(&session, &location).await;
+        let mut sources = self.sources(&session, &location, &permissions, &skills, cwd.as_ref(), cwd_instructions)?;
         // MCP guidance comes first ("most to least shared").
         let summaries = instructions::mcp_summaries(mcp.instructions(), &mcp.tools(), &permissions);
         sources.insert(0, instructions::mcp_source(summaries));
@@ -863,6 +864,23 @@ impl Engine {
         {
             crate::plugins::insert_tools(&mut registry, crate::cancel_tool::PLUGIN_ID, vec![crate::cancel_tool::CancelTool::new(&self.app)]);
         }
+        // `opencode.tool.cd` adds `cd`, and `opencode.tool.machine` the `machine` tools, while `machines` is on (2.4.5).
+        // The machine tools are registered even with no machines, so adding the first one mid-session leaves the tool
+        // catalog as it was.
+        if oc_config::flag::enabled(&location.entries, "machines") {
+            let enabled = |id: &str| self.app.plugins.enabled(key).is_none_or(|enabled| enabled.iter().any(|e| e == id));
+            if enabled(oc_tools::tools::machine::CD_PLUGIN_ID) {
+                crate::plugins::insert_tools(&mut registry, oc_tools::tools::machine::CD_PLUGIN_ID, vec![Arc::new(oc_tools::tools::machine::CdTool)]);
+            }
+            if enabled(oc_tools::tools::machine::MACHINE_PLUGIN_ID) {
+                let _ = registry.namespace(oc_tools::tools::machine::namespace());
+                crate::plugins::insert_tools(
+                    &mut registry,
+                    oc_tools::tools::machine::MACHINE_PLUGIN_ID,
+                    oc_tools::tools::machine::machine_tools(self.app.machines()),
+                );
+            }
+        }
         // `opencode.tool.session-interrupt` adds `opencode.session.interrupt` only with `full_codemode`.
         if full_codemode(&location.entries)
             && self.app.plugins.enabled(key).is_none_or(|enabled| enabled.iter().any(|e| e == crate::session_interrupt_tool::PLUGIN_ID))
@@ -919,6 +937,8 @@ impl Engine {
         location: &Location,
         permissions: &[oc_schema::types::PermissionRule],
         all_skills: &[oc_config::sources::Skill],
+        cwd: Option<&instructions::Cwd>,
+        cwd_instructions: Source,
     ) -> anyhow::Result<Vec<Source>> {
         let g = &self.app.global;
         let skills: Vec<instructions::SkillSummary> = all_skills
@@ -955,17 +975,22 @@ impl Engine {
             Some(vec![])
         };
         let discovery = discovery.map(|files| console.into_iter().chain(files).collect());
+        // `MachineInstructions`: the machines a tool path can name, while `machines` is on at this server's own
+        // Location.
+        let machines = if machines_on(&location.entries, session) { instructions::machine_entries(&self.app.machines().list()) } else { Vec::new() };
         let mut list = vec![
             instructions::skill_source(skills),
-            instructions::machine_source(),
+            instructions::machine_source(machines),
             instructions::discovery_source(discovery),
             instructions::date_source(),
-            instructions::environment_source(
+            instructions::environment_source_at(
+                cwd,
                 &session.location.directory,
                 &location.project.canonical.display().to_string(),
                 matches!(location.project.vcs, Some(crate::project::Vcs::Git { .. })),
                 &g.tmp.display().to_string(),
             ),
+            cwd_instructions,
         ];
         let entries: Vec<(String, Option<String>)> = self.app.db.with(|c| {
             let mut s = c.prepare("SELECT key, value FROM instruction_entry WHERE session_id = ? ORDER BY key")?;
@@ -976,6 +1001,75 @@ impl Engine {
             list.push(instructions::entry_source(&key, value.and_then(|v| serde_json::from_str(&v).ok())));
         }
         Ok(list)
+    }
+
+    /// `SessionCwd.current` as the model writes it (`SessionCwd.describe`), and `SessionCwdInstructions.load`: the
+    /// working directory's own AGENTS.md (or the CLAUDE.md standing in for it), unless discovery already covers it.
+    async fn session_cwd(&self, session: &SessionInfo, location: &Location) -> (Option<instructions::Cwd>, Source) {
+        let removed = || instructions::cwd_source(Some(Vec::new()));
+        if !machines_on(&location.entries, session) {
+            return (None, removed());
+        }
+        let Some(cwd) = self.app.db.session_cwd(&session.id).ok().flatten().and_then(|p| oc_tools::environment::Place::from_json(&p)) else {
+            return (None, removed());
+        };
+        let described = instructions::Cwd {
+            path: oc_tools::environment::format_in(&cwd.environment, &cwd.absolute),
+            machine: (!cwd.is_local()).then(|| cwd.environment.clone()),
+        };
+        if oc_config::discovery::Options::from_env().project == Some(false) {
+            return (Some(described), removed());
+        }
+        let names = oc_tools::tools::read::instruction_filenames(oc_config::discovery::instructions_claude());
+        const MAX_BYTES: u64 = 512 * 1024;
+        let directory = std::path::Path::new(&session.location.directory);
+        if cwd.is_local() {
+            let absolute = std::path::Path::new(&cwd.absolute);
+            let covered = absolute == directory
+                || (oc_tools::util::contains(&location.project.canonical, absolute) && oc_tools::util::contains(absolute, directory));
+            if covered {
+                return (Some(described), removed());
+            }
+            let found = names.iter().find_map(|name| {
+                let path = absolute.join(name);
+                let meta = std::fs::metadata(&path).ok().filter(|m| m.is_file() && m.len() <= MAX_BYTES)?;
+                let _ = meta;
+                let content = std::fs::read(&path).ok()?;
+                Some(instructions::File { path: path.display().to_string(), content: String::from_utf8_lossy(&content).into_owned() })
+            });
+            return (Some(described), instructions::cwd_source(Some(found.into_iter().collect())));
+        }
+        let machines = self.app.machines();
+        let stored = || crate::instruction_state::current(&self.app.bus, &session.id).ok().flatten().is_some_and(|v| v.contains_key("core/cwd-instructions"));
+        let Some(driver) = machines.get(&cwd.environment) else { return (Some(described), removed()) };
+        // Do not wait on an offline machine just to probe for AGENTS.md before the model calls a tool.
+        if machines.ready(&cwd.environment).is_err() {
+            let source = if stored() { instructions::cwd_source(None) } else { removed() };
+            return (Some(described), source);
+        }
+        let rules = oc_machine::path::Rules { windows: driver.rules().windows };
+        let mut unavailable = false;
+        let mut found = None;
+        for name in names {
+            let target = rules.join(&cwd.absolute, name);
+            match driver.read(&target, Some((0, MAX_BYTES + 1))).await {
+                Ok((info, bytes)) if info.size <= MAX_BYTES && bytes.len() as u64 <= MAX_BYTES => {
+                    found = Some(instructions::File {
+                        path: oc_machine::path::format(&cwd.environment, &target),
+                        content: String::from_utf8_lossy(&bytes).into_owned(),
+                    });
+                    break;
+                }
+                Ok(_) => {}
+                Err(oc_machine::driver::FileError::Failed { .. }) => unavailable = true,
+                Err(_) => {}
+            }
+        }
+        // On a transient error, keep what was loaded before; otherwise nothing blocks the first step.
+        if found.is_none() && unavailable && stored() {
+            return (Some(described), instructions::cwd_source(None));
+        }
+        (Some(described), instructions::cwd_source(Some(found.into_iter().collect())))
     }
 
     /// `context.load`

@@ -211,16 +211,40 @@ pub fn js_platform() -> &'static str {
 }
 
 pub fn environment_source(directory: &str, project_directory: &str, is_git: bool, tmp: &str) -> Source {
-    let env = [
-        "<env>".to_string(),
-        format!("  Working directory: {directory}"),
-        format!("  Workspace root folder: {project_directory}"),
-        format!("  Is directory a git repo: {}", if is_git { "yes" } else { "no" }),
-        format!("  Platform: {}", js_platform()),
-        format!("  Prefer {tmp} over generic system temporary directories such as /tmp; it is pre-created and approved for external access."),
-        "</env>".to_string(),
-    ]
-    .join("\n");
+    environment_source_at(None, directory, project_directory, is_git, tmp)
+}
+
+/// A session's working directory as the model writes it (`InstructionBuiltIns.Cwd`): a path here, or `machine:/path`
+/// with the machine holding it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Cwd {
+    pub path: String,
+    pub machine: Option<String>,
+}
+
+/// [`environment_source`] with the session's working directory, when it set one (2.4.5): a cwd on a paired machine
+/// is a different computer, so this server's workspace, repository and platform are left out rather than claimed
+/// for it.
+pub fn environment_source_at(cwd: Option<&Cwd>, directory: &str, project_directory: &str, is_git: bool, tmp: &str) -> Source {
+    let prefer = format!("  Prefer {tmp} over generic system temporary directories such as /tmp; it is pre-created and approved for external access.");
+    let lines: Vec<String> = match cwd {
+        Some(Cwd { path, machine: Some(machine) }) => vec![
+            format!("  Working directory: {path}"),
+            format!("  Machine: {machine}"),
+            format!("  Commands and relative paths run on {machine}, not on this server."),
+        ],
+        Some(Cwd { path, machine: None }) if path != directory => {
+            vec![format!("  Working directory: {path}"), format!("  Platform: {}", js_platform()), prefer]
+        }
+        _ => vec![
+            format!("  Working directory: {directory}"),
+            format!("  Workspace root folder: {project_directory}"),
+            format!("  Is directory a git repo: {}", if is_git { "yes" } else { "no" }),
+            format!("  Platform: {}", js_platform()),
+            prefer,
+        ],
+    };
+    let env = std::iter::once("<env>".to_string()).chain(lines).chain(std::iter::once("</env>".to_string())).collect::<Vec<_>>().join("\n");
     Source::new(
         "core/environment",
         Read::Value(Value::String(env)),
@@ -368,52 +392,120 @@ pub fn skill_source(mut skills: Vec<SkillSummary>) -> Source {
     }
 }
 
-/// `MachineInstructions` (2.4.1 `machine/instructions.ts`): the machines a tool path can name, behind the `machines`
-/// flag. ocd has no machines (it answers the machine routes as a release build with the flag off), so the source always
-/// reads `removed` and adds nothing to a prompt. It still renders what upstream stored, so a session an upstream server
-/// with machines on listed them in replays the same text, and is told once that they are gone.
-pub fn machine_source() -> Source {
-    fn render(names: &[String]) -> String {
-        let first = names.first().map(String::as_str).unwrap_or("undefined");
-        [
-            format!("Other machines are available: {}.", names.join(", ")),
-            format!(
-                "Name one in a path, as in {first}:/work/file, for the read, write, edit and patch tools, and as the shell tool's workdir to run a command there. A machine path is absolute or starts with ~/ for that machine's home. grep and glob cannot search another machine; run a search command there with the shell tool instead. A machine may be offline; the tool says so when it is."
-            ),
-        ]
-        .join("\n")
+/// One machine in the list a tool path can name (`MachineInstructions.Entry`): `usable` (online or offline: a call says
+/// when it is offline), or `needs-you` (not yet joined, or refused).
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct MachineEntry {
+    pub name: String,
+    pub availability: String,
+}
+
+const NEEDS_YOU: &str = "can't be used until someone acts on that machine or this server";
+const MACHINES_REPLACED: &str = "The available machines have changed. This list supersedes the previous available machines list.";
+
+/// `MachineInstructions` (2.4.5 `machine/instructions.ts`): the machines a tool path can name, while `machines` is on
+/// and the session is on this server's own Location (`entries` sorted by name; empty otherwise, which reads
+/// `removed`). Key `core/machines/v2`: the stored value went from names to entries.
+pub fn machine_source(entries: Vec<MachineEntry>) -> Source {
+    fn named(entries: &[MachineEntry], availability: &str) -> Vec<String> {
+        entries.iter().filter(|e| e.availability == availability).map(|e| e.name.clone()).collect()
     }
-    let decode = |v: &Value| serde_json::from_value::<Vec<String>>(v.clone()).ok();
+    fn render(entries: &[MachineEntry]) -> String {
+        let usable = named(entries, "usable");
+        let blocked = named(entries, "needs-you");
+        let mut lines = Vec::new();
+        if !usable.is_empty() {
+            lines.push(format!("Other machines are available: {}.", usable.join(", ")));
+            lines.push(format!(
+                "Name one in a path, as in {}:/work/file, for the read, write, edit and patch tools, and as the shell tool's workdir to run a command there. Only these listed machines can be named in paths; use the shell tool (such as ssh) for any other host. A machine path is absolute or starts with ~/ for that machine's home. grep and glob cannot search another machine; run a search command there with the shell tool instead. A machine may be offline; the tool says so when it is.",
+                usable[0]
+            ));
+        }
+        if !blocked.is_empty() {
+            lines.push(format!("These machines {NEEDS_YOU}: {}.", blocked.join(", ")));
+        }
+        lines.join("\n")
+    }
+    fn entries_text(entries: &[&MachineEntry]) -> Vec<String> {
+        entries.iter().map(|e| if e.availability == "usable" { e.name.clone() } else { format!("{} ({NEEDS_YOU})", e.name) }).collect()
+    }
+    // `Instructions.listUpdate`, except that a session that had no usable machine was never told how to name one in
+    // a path, so the first usable machine restates the whole list.
+    fn update(previous: &[MachineEntry], current: &[MachineEntry]) -> String {
+        if named(previous, "usable").is_empty() && !named(current, "usable").is_empty() {
+            return format!("{MACHINES_REPLACED}\n{}", render(current));
+        }
+        let (added, removed, changed) =
+            diff_by_key(previous, current, |e| e.name.clone(), |a, b| a.availability != b.availability);
+        if added.is_empty() && changed.is_empty() && removed.is_empty() {
+            return format!("{MACHINES_REPLACED}\n{}", render(current));
+        }
+        let mut lines = Vec::new();
+        if !added.is_empty() {
+            lines.push("New machines are available in addition to those previously listed:".to_string());
+            lines.extend(entries_text(&added));
+        }
+        if !changed.is_empty() {
+            lines.push("The following machines have changed. Each entry replaces the previously listed machine with the same name:".to_string());
+            lines.extend(entries_text(&changed.iter().map(|(_, c)| *c).collect::<Vec<_>>()));
+        }
+        if !removed.is_empty() {
+            lines.push(format!(
+                "The following machines are no longer available and must not be used: {}.",
+                removed.iter().map(|e| e.name.as_str()).collect::<Vec<_>>().join(", ")
+            ));
+        }
+        lines.join("\n")
+    }
+    let decode = |v: &Value| serde_json::from_value::<Vec<MachineEntry>>(v.clone()).ok();
+    let read = if entries.is_empty() { Read::Removed } else { Read::Value(serde_json::to_value(&entries).unwrap()) };
     Source {
-        key: "core/machines".into(),
-        read: Read::Removed,
-        initial: Box::new(move |v| decode(v).map(|names| render(&names))),
-        changed: Box::new(move |p, c| {
-            let current = decode(c)?;
-            let Some(previous) = decode(p) else { return Some(render(&current)) };
-            let (added, removed, _) = diff_by_key(&previous, &current, |n| n.clone(), |_, _| false);
-            if added.is_empty() && removed.is_empty() {
-                return Some(format!(
-                    "The available machines have changed. This list supersedes the previous available machines list.\n{}",
-                    render(&current)
-                ));
-            }
-            let mut lines = Vec::new();
-            if !added.is_empty() {
-                lines.push("New machines are available in addition to those previously listed:".to_string());
-                lines.push(added.iter().map(|n| n.as_str()).collect::<Vec<_>>().join(", "));
-            }
-            if !removed.is_empty() {
-                lines.push(format!(
-                    "The following machines are no longer available and must not be used: {}.",
-                    removed.iter().map(|n| n.as_str()).collect::<Vec<_>>().join(", ")
-                ));
-            }
-            Some(lines.join("\n"))
-        }),
-        removed: Box::new(move |p| {
-            decode(p).map(|_| "Other machines are no longer available. Do not use any previously listed machine.".into())
-        }),
+        key: "core/machines/v2".into(),
+        read,
+        initial: Box::new(move |v| decode(v).map(|entries| render(&entries))),
+        changed: Box::new(move |p, c| Some(update(&decode(p)?, &decode(c)?))),
+        removed: Box::new(|_| Some("Other machines are no longer available. Do not use any previously listed machine.".into())),
+    }
+}
+
+/// The machine entries of the machines service's list (`machines.list()`), sorted by name.
+pub fn machine_entries(list: &[Value]) -> Vec<MachineEntry> {
+    let mut entries: Vec<MachineEntry> = list
+        .iter()
+        .filter_map(|m| {
+            let name = m["id"].as_str()?.to_string();
+            let status = m["status"]["type"].as_str().unwrap_or_default();
+            let availability = if status == "unpaired" || status == "incompatible" { "needs-you" } else { "usable" };
+            Some(MachineEntry { name, availability: availability.into() })
+        })
+        .collect();
+    entries.sort_by(|a, b| locale_compare(&a.name, &b.name));
+    entries
+}
+
+/// `SessionCwdInstructions` (2.4.5 `session/cwd-instructions.ts`): the working directory's own instruction files
+/// (AGENTS.md, or the CLAUDE.md that stands in for it), one or several, while a session's cwd is set and not
+/// already covered by discovery. `files = None` when the directory's environment could not be read and something
+/// was loaded before (`unavailable`).
+pub fn cwd_source(files: Option<Vec<File>>) -> Source {
+    let read = match files {
+        None => Read::Unavailable,
+        Some(f) if f.is_empty() => Read::Removed,
+        Some(f) if f.len() == 1 => Read::Value(serde_json::to_value(&f[0]).unwrap()),
+        Some(f) => Read::Value(serde_json::to_value(f).unwrap()),
+    };
+    fn decode(v: &Value) -> Option<Vec<File>> {
+        match v {
+            Value::Array(_) => serde_json::from_value(v.clone()).ok(),
+            other => serde_json::from_value::<File>(other.clone()).ok().map(|f| vec![f]),
+        }
+    }
+    Source {
+        key: "core/cwd-instructions".into(),
+        read,
+        initial: Box::new(|v| decode(v).map(|f| render_files(&f))),
+        changed: Box::new(|_, c| decode(c).map(|f| render_files(&f))),
+        removed: Box::new(|_| Some("The previous working directory instructions no longer apply.".into())),
     }
 }
 
@@ -527,39 +619,111 @@ mod tests {
             .join("\n")
         );
     }
-    // 2.4.1 machine/instructions.ts with the `machines` flag off (ocd has no machines): nothing is added to a new
-    // session's prompt, and machines an upstream server listed are rendered as stored and then removed once.
-    #[test]
-    fn machine_instructions_add_nothing_and_remove_what_upstream_listed() {
-        use serde_json::json;
-        let sources = vec![machine_source()];
-        assert!(matches!(sources[0].read, Read::Removed));
-        let fresh = diff(&sources, None).unwrap();
-        assert!(fresh.delta.is_empty() && fresh.blobs.is_empty());
-        let unrelated: Map<String, Value> = [("core/date".to_string(), json!("h"))].into_iter().collect();
-        assert!(diff(&sources, Some(&unrelated)).unwrap().delta.is_empty());
+    const NAME_ONE: &str = "Name one in a path, as in {}:/work/file, for the read, write, edit and patch tools, and as the shell tool's workdir to run a command there. Only these listed machines can be named in paths; use the shell tool (such as ssh) for any other host. A machine path is absolute or starts with ~/ for that machine's home. grep and glob cannot search another machine; run a search command there with the shell tool instead. A machine may be offline; the tool says so when it is.";
 
-        let names = json!(["gpu", "laptop"]);
+    fn machine_list(entries: &[(&str, &str)]) -> Vec<MachineEntry> {
+        let list: Vec<Value> = entries.iter().map(|(id, status)| serde_json::json!({ "id": id, "status": { "type": status } })).collect();
+        machine_entries(&list)
+    }
+
+    fn rendered(source: &Source) -> Option<(Value, String)> {
+        let Read::Value(value) = &source.read else { return None };
+        Some((value.clone(), (source.initial)(value).unwrap()))
+    }
+
+    // machine-instructions.test.ts (2.4.5): nothing while the flag is off or there are no machines (the source reads
+    // `removed`), the machines sorted with the first in the example path, deltas as they come and go, and the first
+    // usable machine restating the list.
+    #[test]
+    fn machine_instructions_name_the_machines_and_announce_changes() {
+        use serde_json::json;
+        let off = machine_source(Vec::new());
+        assert_eq!(off.key, "core/machines/v2");
+        assert!(matches!(off.read, Read::Removed));
+        let fresh = diff(&[machine_source(Vec::new())], None).unwrap();
+        assert!(fresh.delta.is_empty() && fresh.blobs.is_empty());
+
+        let (value, text) = rendered(&machine_source(machine_list(&[("pro", "offline"), ("box", "online")]))).unwrap();
+        assert_eq!(value, json!([{ "name": "box", "availability": "usable" }, { "name": "pro", "availability": "usable" }]));
+        assert_eq!(text, format!("Other machines are available: box, pro.\n{}", NAME_ONE.replace("{}", "box")));
+
+        let gpu = rendered(&machine_source(machine_list(&[("gpu", "offline")]))).unwrap().0;
+        let both = rendered(&machine_source(machine_list(&[("gpu", "offline"), ("pro", "offline")]))).unwrap().0;
+        let source = machine_source(Vec::new());
+        assert_eq!((source.changed)(&gpu, &both).unwrap(), "New machines are available in addition to those previously listed:\npro");
+        let pro = rendered(&machine_source(machine_list(&[("pro", "offline")]))).unwrap().0;
+        assert_eq!((source.changed)(&both, &pro).unwrap(), "The following machines are no longer available and must not be used: gpu.");
+        let stored: Map<String, Value> = [("core/machines/v2".to_string(), pro.clone())].into_iter().collect();
         assert_eq!(
-            render_initial(&sources, &[("core/machines".to_string(), names.clone())].into_iter().collect()),
-            "Other machines are available: gpu, laptop.\nName one in a path, as in gpu:/work/file, for the read, write, edit and patch tools, and as the shell tool's workdir to run a command there. A machine path is absolute or starts with ~/ for that machine's home. grep and glob cannot search another machine; run a search command there with the shell tool instead. A machine may be offline; the tool says so when it is."
-        );
-        let previous: Map<String, Value> = [("core/machines".to_string(), json!("hash"))].into_iter().collect();
-        assert_eq!(diff(&sources, Some(&previous)).unwrap().delta.get("core/machines"), Some(&json!(REMOVED)));
-        let stored: Map<String, Value> = [("core/machines".to_string(), names.clone())].into_iter().collect();
-        assert_eq!(
-            render_update(&sources, &stored, &[("core/machines".to_string(), None)]),
+            render_update(&[source], &stored, &[("core/machines/v2".to_string(), None)]),
             "Other machines are no longer available. Do not use any previously listed machine."
         );
-        let source = &sources[0];
+
+        // Waiting machines need someone; the first usable one restates the list.
+        let (waiting, text) = rendered(&machine_source(machine_list(&[("pro", "unpaired"), ("gpu", "incompatible")]))).unwrap();
+        assert_eq!(text, "These machines can't be used until someone acts on that machine or this server: gpu, pro.");
+        let joined = rendered(&machine_source(machine_list(&[("pro", "unpaired"), ("gpu", "online")]))).unwrap().0;
+        let source = machine_source(Vec::new());
         assert_eq!(
-            (source.changed)(&names, &json!(["gpu", "worker"])).unwrap(),
-            "New machines are available in addition to those previously listed:\nworker\nThe following machines are no longer available and must not be used: laptop."
+            (source.changed)(&waiting, &joined).unwrap(),
+            [
+                "The available machines have changed. This list supersedes the previous available machines list.",
+                "Other machines are available: gpu.",
+                &NAME_ONE.replace("{}", "gpu"),
+                "These machines can't be used until someone acts on that machine or this server: pro.",
+            ]
+            .join("\n")
         );
-        assert!((source.changed)(&names, &json!(["laptop", "gpu"])).unwrap().starts_with(
-            "The available machines have changed. This list supersedes the previous available machines list.\nOther machines are available: laptop, gpu."
-        ));
-        assert_eq!((source.removed)(&json!({ "not": "names" })), None);
+        // An online machine going offline is the same entry: the value does not change.
+        let offline = rendered(&machine_source(machine_list(&[("pro", "unpaired"), ("gpu", "offline")]))).unwrap().0;
+        assert_eq!(hash(&joined), hash(&offline));
+        // A machine that starts to need someone is a changed entry.
+        let refused = rendered(&machine_source(machine_list(&[("pro", "unpaired"), ("gpu", "incompatible"), ("box", "online")]))).unwrap().0;
+        let before = rendered(&machine_source(machine_list(&[("pro", "unpaired"), ("gpu", "online"), ("box", "online")]))).unwrap().0;
+        assert_eq!(
+            (source.changed)(&before, &refused).unwrap(),
+            "The following machines have changed. Each entry replaces the previously listed machine with the same name:\ngpu (can't be used until someone acts on that machine or this server)"
+        );
+    }
+
+    // session-cwd-instructions.test.ts: one file is stored as itself, several as a list; the removal text.
+    #[test]
+    fn cwd_instructions_render_the_directory_files() {
+        let file = |path: &str, content: &str| File { path: path.into(), content: content.into() };
+        let one = cwd_source(Some(vec![file("gpu:/work/AGENTS.md", "Remote")]));
+        assert_eq!(one.key, "core/cwd-instructions");
+        let (value, text) = rendered(&one).unwrap();
+        assert_eq!(value, serde_json::json!({ "path": "gpu:/work/AGENTS.md", "content": "Remote" }));
+        assert_eq!(text, "Instructions from: gpu:/work/AGENTS.md\nRemote");
+        let two = cwd_source(Some(vec![file("/a/AGENTS.md", "A"), file("/AGENTS.md", "B")]));
+        let (value, text) = rendered(&two).unwrap();
+        assert!(value.is_array());
+        assert_eq!(text, "Instructions from: /a/AGENTS.md\nA\n\nInstructions from: /AGENTS.md\nB");
+        assert_eq!((two.changed)(&Value::Null, &value).unwrap(), text);
+        assert!(matches!(cwd_source(Some(Vec::new())).read, Read::Removed));
+        assert!(matches!(cwd_source(None).read, Read::Unavailable));
+        assert_eq!((one.removed)(&Value::Null).unwrap(), "The previous working directory instructions no longer apply.");
+    }
+
+    // builtins.test.ts (2.4.5): the environment block for a cwd on this server and on a paired machine.
+    #[test]
+    fn the_environment_block_follows_the_session_cwd() {
+        let block = |cwd: Option<Cwd>| {
+            let source = environment_source_at(cwd.as_ref(), "/work", "/work", true, "/tmp/oc");
+            rendered(&source).unwrap().1
+        };
+        let prefer = "  Prefer /tmp/oc over generic system temporary directories such as /tmp; it is pre-created and approved for external access.";
+        let full = block(None);
+        assert!(full.contains("  Workspace root folder: /work\n  Is directory a git repo: yes"));
+        assert_eq!(block(Some(Cwd { path: "/work".into(), machine: None })), full);
+        assert_eq!(
+            block(Some(Cwd { path: "/elsewhere".into(), machine: None })),
+            format!("Here is some useful information about the environment you are running in:\n<env>\n  Working directory: /elsewhere\n  Platform: {}\n{prefer}\n</env>", js_platform())
+        );
+        assert_eq!(
+            block(Some(Cwd { path: "gpu:/srv".into(), machine: Some("gpu".into()) })),
+            "Here is some useful information about the environment you are running in:\n<env>\n  Working directory: gpu:/srv\n  Machine: gpu\n  Commands and relative paths run on gpu, not on this server.\n</env>"
+        );
     }
 
     // mcp-instructions.test.ts "lists Code Mode servers as direct tools when the agent cannot use execute".
