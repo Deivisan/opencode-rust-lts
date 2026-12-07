@@ -241,16 +241,20 @@ The connector replays what upstream's `WebSocketConstructor` layer and Bun 1.4.4
 
 ## models.dev catalog (2.2)
 
-`catalog::models_dev` reads models.dev's v2 API (`<source>/experimental/v2.0/api.json?type=chat,decision,image`,
-bundled as `assets/models-dev/snapshot.txt`): providers without `npm`, models with a `type`, MIME modalities, a
+`catalog::models_dev` reads models.dev's v2 API (`<source>/experimental/v2.0/api.json?type=chat,decision,image`):
+providers without `npm`, models with a `type`, MIME modalities, a
 `capabilities.reasoning` object and an ordered `api` map. Each model is decoded on its own (a failure is skipped and
 logged), routed to its first API with a loadable package (`CATALOG_PACKAGES`, upstream's full builtin set including
 the image and decision entrypoints, for catalog listings only), priced from per-token text prices with context
 overrides as tiers and service-tier multipliers for modes. The provider package and base URL are the most common ones
 of its models. v1 catalogs (`OPENCODE_MODELS_PATH`, or a custom `OPENCODE_MODELS_URL` mirror that answers 404 for the
 v2 path) are converted first (`models_dev_v1`). Refreshes revalidate with the stored `ETag` and treat a 304 or an
-identical digest as unchanged. `tests/catalog_models_dev_upstream.rs` compares the normalization of the bundled
-snapshot, the v1 fixture and edge cases with upstream's own `decodeSnapshot` (run with Bun on the 2.2.2 checkout).
+identical digest as unchanged. The catalog a fresh install boots from is `assets/models-dev/compiled.json`, the
+compiled snapshot the 2.4.5 release binary embeds (#67369: the catalog its build fetched, normalized with and without
+speeds and gzipped, with the dated prices applied for the current UTC day); `assets/models-dev/snapshot.txt`, a raw
+catalog, stays as the normalization tests' input. `tests/catalog_models_dev_upstream.rs` compares the normalization
+of that snapshot, the v1 fixture and edge cases with upstream's own `decodeSnapshot`, and the decoding of the compiled
+catalog with its `decodeCompiledSnapshot` (run with Bun on the 2.4.5 checkout).
 
 `catalog::transforms::ProviderTransforms` holds the provider transforms of the Amazon Bedrock (ambient AWS
 configuration enables the provider; `region` and `endpoint`), Google Vertex (project, location, `${GOOGLE_VERTEX_*}`

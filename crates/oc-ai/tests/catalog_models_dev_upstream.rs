@@ -4,7 +4,7 @@
 
 #![recursion_limit = "256"]
 
-use oc_ai::catalog::models_dev::{decode_snapshot_with, Snapshot, SNAPSHOT};
+use oc_ai::catalog::models_dev::{decode_compiled_snapshot, decode_snapshot_with, CompiledSnapshot, Snapshot, COMPILED, SNAPSHOT};
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
 
@@ -100,6 +100,67 @@ fn compare_with(catalog: &str, speeds: bool) {
         );
         for (m, u) in am.iter().zip(em) {
             assert_eq!(m, u, "model {}/{}", e["info"]["id"], u["id"]);
+        }
+    }
+}
+
+/// `ModelsDev.decodeCompiledSnapshot(compiled, speeds, today)` run with Bun on the upstream checkout.
+fn upstream_compiled(core: &Path, bun: &Path, speeds: bool, today: &str) -> Value {
+    let dir = tempfile::tempdir_in(core.parent().unwrap()).unwrap();
+    let script = dir.path().join("compiled.ts");
+    std::fs::write(
+        &script,
+        format!(
+            r#"import {{ Effect }} from "effect"
+import {{ readFileSync, writeFileSync }} from "node:fs"
+const {{ ModelsDev }} = await import({core:?} + "/models-dev.ts")
+const compiled = JSON.parse(readFileSync(process.argv[2], "utf8"))
+const result = await Effect.runPromise(ModelsDev.decodeCompiledSnapshot(compiled, process.argv[4] === "1", process.argv[5]))
+writeFileSync(process.argv[3], JSON.stringify(result))
+"#,
+            core = core.display().to_string()
+        ),
+    )
+    .unwrap();
+    let input = dir.path().join("compiled.json");
+    std::fs::write(&input, COMPILED).unwrap();
+    let output = std::process::Command::new(bun)
+        .arg("run")
+        .arg("--no-install")
+        .arg(&script)
+        .arg(&input)
+        .arg(dir.path().join("out.json"))
+        .arg(if speeds { "1" } else { "0" })
+        .arg(today)
+        .current_dir(core.parent().unwrap())
+        .output()
+        .unwrap();
+    assert!(output.status.success(), "bun failed: {}", String::from_utf8_lossy(&output.stderr));
+    serde_json::from_slice(&std::fs::read(dir.path().join("out.json")).unwrap()).unwrap()
+}
+
+/// The bundled catalog is the compiled snapshot the 2.4.5 release binary embeds (#67369): ocd decodes it, merges the
+/// speeds and applies the dated prices exactly as upstream's `decodeCompiledSnapshot`, on a day before and a day
+/// after an introductory price ends.
+#[test]
+fn bundled_compiled_snapshot_decodes_like_upstream() {
+    let Some((core, bun)) = upstream_core() else {
+        eprintln!("upstream 2.4.5 checkout or bun not found (set OCD_SCRATCH and OCD_BUN_PATH); skipping");
+        return;
+    };
+    let compiled: CompiledSnapshot = serde_json::from_str(COMPILED).unwrap();
+    for speeds in [false, true] {
+        for today in ["2026-12-07", "2027-03-01"] {
+            let expected = numbers(upstream_compiled(&core, &bun, speeds, today));
+            let actual = numbers(ours(&decode_compiled_snapshot(&compiled, speeds, today).unwrap()));
+            let (a, e) = (actual.as_array().unwrap(), expected.as_array().unwrap());
+            assert_eq!(a.len(), e.len(), "providers (speeds {speeds}, {today})");
+            for (a, e) in a.iter().zip(e) {
+                // Upstream's `voices` (realtime models) are not ported: ocd has no voice routes.
+                let mut e = e.clone();
+                e.as_object_mut().unwrap().remove("voices");
+                assert_eq!(*a, e, "provider {} (speeds {speeds}, {today})", e["info"]["id"]);
+            }
         }
     }
 }

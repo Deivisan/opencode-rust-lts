@@ -132,15 +132,16 @@ async fn codex_sign_in_routes_to_codex_with_its_headers_and_eligible_models() {
     assert_eq!(headers["chatgpt-account-id"], "acct_123");
     assert_eq!(headers["x-codex-beta-features"], "remote_compaction_v2");
     let enabled: Vec<&str> = catalog.available_models().into_iter().filter(|m| m.provider_id == "openai").map(|m| m.id.as_str()).collect();
-    assert!(enabled.contains(&"gpt-6.1-sol") && enabled.contains(&"gpt-5.6-sol"));
-    for id in ["gpt-5.5", "gpt-5.6", "gpt-5.4", "gpt-4.1", "gpt-5.5-pro", "gpt-5.3-codex-spark"] {
+    // The 2.4.5 catalog's Codex list no longer has gpt-5.6-sol; gpt-5.6-luna stays on the plan's older window.
+    assert!(enabled.contains(&"gpt-6.1-sol") && enabled.contains(&"gpt-5.6-luna"));
+    for id in ["gpt-5.6-sol", "gpt-5.5", "gpt-5.6", "gpt-5.4", "gpt-4.1", "gpt-5.5-pro", "gpt-5.3-codex-spark"] {
         assert!(!enabled.contains(&id), "{id}");
     }
     // Costs are zeroed and the plan's input caps apply.
     let sol = catalog.model("openai", "gpt-6.1-sol").unwrap();
     assert!(sol.cost.is_empty());
     assert_eq!((sol.limit.input, sol.limit.context), (Some(500_000), 628_000));
-    let older = catalog.model("openai", "gpt-5.6-sol").unwrap();
+    let older = catalog.model("openai", "gpt-5.6-luna").unwrap();
     assert_eq!((older.limit.input, older.limit.context), (Some(272_000), 400_000));
 
     let req = request(&env, &config, "openai", "gpt-6.1-sol", Kind::Primary).await;

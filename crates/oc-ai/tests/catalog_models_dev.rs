@@ -993,16 +993,17 @@ fn bundled_snapshot_normalizes() {
     let anthropic = data.iter().find(|s| s.info.id == "anthropic").unwrap();
     assert_eq!(anthropic.info.package, "@opencode/ai/providers/anthropic");
     assert_eq!(anthropic.info.base_url(), Some("https://api.anthropic.com/v1"));
-    // The snapshot the 2.4.3 release binary embeds (a release build fetches models.dev when it is built) normalizes to
-    // what upstream's `decodeSnapshot` gives (checked with the 2.4.3 source).
+    // The compiled catalog the 2.4.5 release binary embeds (a release build fetches models.dev when it is built and
+    // normalizes it then); `bundled_compiled_snapshot_decodes_like_upstream` checks the decoding against the 2.4.5
+    // source.
     assert_eq!(data.len(), 330);
-    assert_eq!(data.iter().map(|s| s.models.len()).sum::<usize>(), 10526);
+    assert_eq!(data.iter().map(|s| s.models.len()).sum::<usize>(), 10307);
     assert!(data.iter().all(|s| s.info.id != "openai-codex" && s.info.id != "openai-chatgpt"));
     let codex = Snapshot::subscription(&data, "openai-codex").unwrap();
-    assert_eq!(codex.len(), 25);
-    assert_eq!(codex[0], "gpt-6-astra");
+    assert_eq!(codex.len(), 21);
+    assert_eq!(codex[0], "gpt-6.2-astra");
     assert!(codex.contains(&"gpt-image-2".to_string()));
-    assert_eq!(Snapshot::subscription(&data, "openai-chatgpt").unwrap().len(), 20);
+    assert_eq!(Snapshot::subscription(&data, "openai-chatgpt").unwrap().len(), 16);
     let deepseek = data.iter().find(|s| s.info.id == "deepseek").unwrap();
     assert_eq!(deepseek.info.package, "@opencode/ai/providers/deepseek");
     assert_eq!(deepseek.info.settings.as_ref().and_then(|s| s.get("baseURL")).and_then(Value::as_str), Some("https://api.deepseek.com"));

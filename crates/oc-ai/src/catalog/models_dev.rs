@@ -17,7 +17,7 @@ use async_trait::async_trait;
 use indexmap::{IndexMap, IndexSet};
 use serde_json::{json, Value};
 use std::path::PathBuf;
-use std::sync::{Arc, OnceLock};
+use std::sync::Arc;
 use std::time::Duration;
 
 /// Default catalog source.
@@ -30,8 +30,16 @@ pub const TTL: Duration = Duration::from_secs(5 * 60);
 /// Fetch timeout (covers retries).
 pub const FETCH_TIMEOUT: Duration = Duration::from_secs(10);
 
-/// Bundled snapshot of the catalog at [`CATALOG_PATH`].
+/// A raw snapshot of the catalog at [`CATALOG_PATH`] (the one the 2.4.3 release fetched), the input of the
+/// normalization tests and parity scenarios. Upstream keeps such a text in its tree for development and tests too
+/// (`models-dev/snapshot.txt`); the catalog ocd boots from is [`COMPILED`].
 pub const SNAPSHOT: &str = include_str!("../../../../assets/models-dev/snapshot.txt");
+
+/// The bundled catalog: the `ModelsDev.CompiledSnapshot` the 2.4.5 release binary embeds (#67369), byte for byte as
+/// JSON. A release build fetches models.dev, normalizes it with and without speeds and gzips the result, so boot
+/// skips normalization: `base` is the base64 of the gzipped snapshots, `speeds` those that differ with speeds on (or
+/// `""`), and `dateCosts` the dated prices, applied for the current UTC day.
+pub const COMPILED: &str = include_str!("../../../../assets/models-dev/compiled.json");
 
 /// One normalized provider (`ModelsDev.Snapshot`).
 #[derive(Debug, Clone, PartialEq)]
@@ -1292,18 +1300,169 @@ pub fn filter_snapshots(data: &[Snapshot]) -> Vec<Snapshot> {
         .collect()
 }
 
-static BUNDLED: [OnceLock<Arc<Vec<Snapshot>>>; 2] = [OnceLock::new(), OnceLock::new()];
+/// `ModelsDev.CompiledSnapshot`.
+#[derive(Debug, Clone, serde::Deserialize)]
+pub struct CompiledSnapshot {
+    /// Base64 of the gzipped JSON of the snapshots normalized without speeds.
+    pub base: String,
+    /// Base64 of the gzipped JSON of the providers that differ with speeds on, or `""` when none do.
+    pub speeds: String,
+    #[serde(rename = "dateCosts")]
+    pub date_costs: CompiledDateCosts,
+}
 
-/// The bundled snapshot, decoded and normalized once per process.
+/// `CompiledSnapshot.dateCosts`.
+#[derive(Debug, Clone, serde::Deserialize)]
+pub struct CompiledDateCosts {
+    pub base: Vec<DateCost>,
+    pub speeds: Vec<DateCost>,
+}
+
+/// `ModelsDev.DateCost`: a model whose price depends on the day. Its compiled cost is the fallback; the first case
+/// with no date, or whose dates hold today, replaces it.
+#[derive(Debug, Clone, serde::Deserialize)]
+pub struct DateCost {
+    #[serde(rename = "providerID")]
+    pub provider_id: String,
+    #[serde(rename = "modelID")]
+    pub model_id: String,
+    pub cases: Vec<DateCase>,
+}
+
+/// One case of a [`DateCost`].
+#[derive(Debug, Clone, serde::Deserialize)]
+pub struct DateCase {
+    #[serde(default)]
+    pub date: Option<DateRange>,
+    pub cost: Vec<Cost>,
+}
+
+/// ISO dates (`YYYY-MM-DD`), which compare as strings.
+#[derive(Debug, Clone, Default, serde::Deserialize)]
+pub struct DateRange {
+    #[serde(default)]
+    pub lt: Option<String>,
+    #[serde(default)]
+    pub lte: Option<String>,
+    #[serde(default)]
+    pub gt: Option<String>,
+    #[serde(default)]
+    pub gte: Option<String>,
+}
+
+impl DateRange {
+    /// `matchesDate(date, today)`.
+    fn matches(&self, today: &str) -> bool {
+        self.lt.as_deref().is_none_or(|d| today < d)
+            && self.lte.as_deref().is_none_or(|d| today <= d)
+            && self.gt.as_deref().is_none_or(|d| today > d)
+            && self.gte.as_deref().is_none_or(|d| today >= d)
+    }
+}
+
+/// A normalized snapshot as JSON (`ModelsDev.Snapshot`).
+#[derive(serde::Deserialize)]
+struct SnapshotJson {
+    info: ProviderInfo,
+    models: Vec<ModelInfo>,
+    environment: Vec<String>,
+    #[serde(default)]
+    subscriptions: Option<IndexMap<String, Vec<String>>>,
+}
+
+fn gunzip_json(input: &str) -> Result<Vec<Snapshot>, String> {
+    use base64::Engine;
+    use std::io::Read;
+    let bytes = base64::engine::general_purpose::STANDARD.decode(input).map_err(|e| e.to_string())?;
+    let mut text = String::new();
+    flate2::read::GzDecoder::new(bytes.as_slice()).read_to_string(&mut text).map_err(|e| e.to_string())?;
+    let items: Vec<SnapshotJson> = serde_json::from_str(&text).map_err(|e| e.to_string())?;
+    Ok(items
+        .into_iter()
+        .map(|s| Snapshot { info: s.info, models: s.models, environment: s.environment, subscriptions: s.subscriptions })
+        .collect())
+}
+
+/// `applyDateCosts(snapshots, overrides, today)`.
+fn apply_date_costs(mut snapshots: Vec<Snapshot>, overrides: &[DateCost], today: &str) -> Vec<Snapshot> {
+    for item in overrides {
+        let Some(matched) = item.cases.iter().find(|c| c.date.as_ref().is_none_or(|d| d.matches(today))) else { continue };
+        for snapshot in snapshots.iter_mut().filter(|s| s.info.id == item.provider_id) {
+            for model in snapshot.models.iter_mut().filter(|m| m.id == item.model_id) {
+                model.cost = matched.cost.clone();
+            }
+        }
+    }
+    snapshots
+}
+
+/// `decodeCompiledSnapshot(compiled, speeds, today)`: the base snapshots, with speeds the providers that differ put
+/// in their place (and any new ones after them), and the dated prices for `today` (`YYYY-MM-DD`).
+pub fn decode_compiled_snapshot(compiled: &CompiledSnapshot, speeds: bool, today: &str) -> Result<Vec<Snapshot>, String> {
+    let base = gunzip_json(&compiled.base)?;
+    if !speeds || compiled.speeds.is_empty() {
+        let overrides = if speeds { &compiled.date_costs.speeds } else { &compiled.date_costs.base };
+        return Ok(apply_date_costs(base, overrides, today));
+    }
+    let diff = gunzip_json(&compiled.speeds)?;
+    let seen: IndexSet<String> = base.iter().map(|s| s.info.id.clone()).collect();
+    let mut overrides: IndexMap<String, Snapshot> = IndexMap::new();
+    let mut added = vec![];
+    for snapshot in diff {
+        if !seen.contains(&snapshot.info.id) {
+            added.push(snapshot.clone());
+        }
+        overrides.insert(snapshot.info.id.clone(), snapshot);
+    }
+    let merged: Vec<Snapshot> =
+        base.into_iter().map(|s| overrides.get(&s.info.id).cloned().unwrap_or(s)).chain(added).collect();
+    Ok(apply_date_costs(merged, &compiled.date_costs.speeds, today))
+}
+
+/// The current UTC day (`utcDay()`).
+fn utc_day() -> String {
+    chrono::Utc::now().format("%Y-%m-%d").to_string()
+}
+
+/// The decoded bundled catalog for each speeds value, for one UTC day (dated prices change at midnight UTC).
+static BUNDLED: std::sync::Mutex<Option<(String, [Option<Arc<Vec<Snapshot>>>; 2])>> = std::sync::Mutex::new(None);
+
+/// The bundled catalog ([`COMPILED`]), decoded once per UTC day.
 pub fn bundled() -> Arc<Vec<Snapshot>> {
     bundled_with(false)
 }
 
-/// [`bundled`] normalized with or without speeds, each once per process.
+/// [`bundled`] with or without speeds, each decoded once per UTC day (`bundledSnapshot(speeds)`).
 pub fn bundled_with(speeds: bool) -> Arc<Vec<Snapshot>> {
-    BUNDLED[speeds as usize]
-        .get_or_init(|| Arc::new(decode_catalog(SNAPSHOT).map(|c| normalize_with(&c, speeds)).unwrap_or_default()))
-        .clone()
+    let day = utc_day();
+    {
+        let cache = BUNDLED.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some((cached_day, values)) = cache.as_ref() {
+            if *cached_day == day {
+                if let Some(value) = &values[speeds as usize] {
+                    return value.clone();
+                }
+            }
+        }
+    }
+    // Decoded outside the lock: two callers racing both decode, and the second result is kept.
+    let decoded = Arc::new(
+        serde_json::from_str::<CompiledSnapshot>(COMPILED)
+            .map_err(|e| e.to_string())
+            .and_then(|compiled| decode_compiled_snapshot(&compiled, speeds, &day))
+            .unwrap_or_else(|e| {
+                tracing::warn!(cause = %e, "Failed to decode the bundled models.dev catalog");
+                vec![]
+            }),
+    );
+    let mut cache = BUNDLED.lock().unwrap_or_else(|e| e.into_inner());
+    if cache.as_ref().is_none_or(|(cached_day, _)| *cached_day != day) {
+        *cache = Some((day, [None, None]));
+    }
+    if let Some((_, values)) = cache.as_mut() {
+        values[speeds as usize] = Some(decoded.clone());
+    }
+    decoded
 }
 
 /// Runs catalog decoding or normalizing on the blocking pool. The catalog is megabytes of JSON: on a runtime
