@@ -1,8 +1,10 @@
 # Differential parity: upstream opencode v2 vs ocd
 
-Upstream reference: since the 2.4.3 catch-up, the official opencode 2.4.3 release binary for Linux x64 (tag
-`v2.4.3`, commit `4e517ca`, checksum-verified; reports `2.4.3`, channel `latest`, and serves its web UI). Port:
-`target/debug/ocd` (workspace version 2.4.3, channel `latest`). From 2026-11-26 to 2026-11-30 the reference was a local
+Upstream reference: since the 2.4.5 catch-up (2026-12-06), the official opencode 2.4.5 release binary for Linux x64
+(tag `v2.4.5`, commit `891bb1b`, checksum-verified; reports `2.4.5`, channel `latest`, and serves its web UI). Port:
+`target/debug/ocd` (workspace version 2.4.5, channel `latest`, with the 2.4.5 release's web UI embedded). From
+2026-12-01 to 2026-12-05 the reference was the official 2.4.3 release binary (tag `v2.4.3`, commit `4e517ca`).
+From 2026-11-26 to 2026-11-30 the reference was a local
 build of `anomalyco/opencode` at tag `v2.4.1` (commit `6f05140`, built in `packages/cli` with
 `OPENCODE_CHANNEL=detached bun run script/build.ts --single`; reports `0.0.0-detached-<timestamp>`, channel
 `detached`, and serves its web UI). From 2026-11-22 to 2026-11-25 the reference was the same kind of build at tag `v2.3.2`
@@ -125,7 +127,7 @@ are also 2.4.5's. The replay corpora above stay as recorded (2.2.2, 2.3.0, 2.3.1
 to theirs, and the records whose result a later version changed are in the skip lists, most of them naming the
 2.4.5 recording that holds the new result.
 
-## Scenarios (361)
+## Scenarios (381)
 
 | group | scenarios |
 |---|---|
@@ -155,7 +157,9 @@ to theirs, and the records whose result a later version changed are in the skip 
 | automation | automations, on by default since 2.4.1 (`scripts/parity/automation.py`; `OPENCODE_FLAGS=automations` against 2.3.1): the automation API and its errors (triggers, targets, sessionless automations, shell actions, list filters, the command list), unattended creation over HTTP, `automations: false` turning them off while the removed `experimental` keys don't, automations whose folder is gone staying manageable where they are off, a prompt automation firing into its session and into a new subagent child, `/automation` and the `automation` tools through Code Mode (`tools.automation.create`) and directly (`automation_create`; summaries, input errors), code actions (programs refused at creation, state, sends to the creator and to a child, an invalid result recorded as a failed run (2.4.3; it paused before), failures), shell actions (`automation_shell`: exit codes and output recorded, refused asks, no prompt), two servers on one data directory running an automation once (KV `automation:leader`) |
 | image | image generation and decisions over HTTP (with the one-shot retry), the image tool by default (called through Code Mode since 2.4.3), edits, model choice, turned off, failures, restart recovery, the plugin API, background jobs at the idle boundary |
 | claude241 | 2.4.1's local agent CLI provider changes (`scripts/parity/claude241.py`, on the `claude` group's stand-in, every config folder under the isolated HOME): `claude_config_dir`, a provider `configDir: "~/.claude-work"` (the login check and chats in that folder, the transcript written there) and a model's own logged-out folder (the chat fails before any prompt with the command that logs in to it; the provider's status stays); `claude_config_dir_default`, `configDir: "~/.claude"` run without naming it; `claude_accounts`, a two-folder list: a plan-limit refusal retried unseen on the next folder, the next turn staying there, a turn refused on both showing one error with the reset time, then a web search on the folder chats used last; `claude_session_deleted`, the CLI process stopping when its session is deleted; `claude_renamed_models`, a model listed under a new ID keeping the one it was offered under and the IDs no longer listed `deprecated`; `claude_websearch`, the web search provider listed only once connected, a query's one-off CLI (spawn arguments, environment, `initialize` and prompt) and its results with the summary on the first link, a refusal and a reply without a search failing, and no default provider |
-| video | 2.4.1 video generation (`scripts/parity/video.py`, an xAI video model on the mock): `POST /generate/video` at the base config (the submit body, typed errors for unknown and chat models and unknown jobs), the server polling the job and storing the video as a `blob_` blob, `GET /generate/video/{id}` and `/blob/{id}`; the `generate_video` tool offered with a video model (in the Code Mode catalog and called through `execute` since 2.4.3), its background job saving the file and the `<background-result kind="video">` notice resuming the session; `experimental.video_generate: false` |
+| video | 2.4.1 video generation (`scripts/parity/video.py`, an xAI video model on the mock): `POST /generate/video` at the base config (the submit body, typed errors for unknown and chat models and unknown jobs), the server polling the job and storing the video as a `blob_` blob, `GET /generate/video/{id}`, `/blob/{id}` (its metadata since 2.4.5) and `/blob/{id}/content`; the `generate_video` tool offered with a video model (in the Code Mode catalog and called through `execute` since 2.4.3), its background job saving the file and the `<background-result kind="video">` notice resuming the session; `experimental.video_generate: false` |
+| session241 | 2.4.1 session and tool changes the model sees (`scripts/parity/session241.py`): misplaced tool calls run under their tool with a `<tool-repair>` note, small fields before large output in structured tool results, a command the shell scanner can't analyze asking for approval, the `<background-result>` block a background shell reports in, and the job cancel route with `experimental.job.updated` |
+| wire241 | 2.4.1 provider wire changes (`scripts/parity/wire241.py`): a Google Interactions response continued across two requests, an undeclared replayed tool name in provider-safe form, OpenAI's `cyber_policy` and Gemini's terms-of-use refusals as content policy, and the ChatGPT workspace usage limit's own error type |
 | api243 | 2.4.3 foundation (`scripts/parity/api243.py`): the OpenAPI document (operation and schema lists), `GET /api/experimental/flag` and the four new flag keys, skill files (bodies, dot segments, unsafe, missing and undecodable paths), the browser stream tunnel route with no tickets (credentials, upgrades, origins), `server.connected`'s stream ID, the default agent rules, the built-in plugin ids, and the routes that bring an archived session back |
 | session243 | 2.4.3 session and tools (`scripts/parity/session243.py`): Plan mode as agent instructions (a session started in plan, switching to and from it, switching away and back, the agent list's `instructions`), `read`'s whole lines and oversized-line excerpt, grep's match window and note, a patch's final empty `+` line, "Allow always" on a webfetch saving the site, a Markdown agent's `name`, an unborn git repository's project ID and branch lists with `/HEAD` names and symbolic refs |
 | cli243 | 2.4.3 CLI (`scripts/parity/cli243.py`): an invalid `service.json` (bad JSON, a wrong type, every issue at once, a remote without a route, a legacy boolean `remote` with a bad port, not an object) refused by `service get/set/unset`, `serve --service` on a free port and `models`, and left as it was, while `service status`, `service stop` and `debug heap-dump` read only the registration file; a legacy `remote: false` still repaired; `run` in the process's directory with `PWD` naming another one (the project's config and a relative `--file` found, a file beside `PWD` not) |
@@ -201,6 +205,31 @@ to theirs, and the records whose result a later version changed are in the skip 
 | cma245 | 2.4.5 opt-in `codemode_agents` (`scripts/parity/codemodeagents245.py`): the globals' shape and the argument errors a script catches; `agent()` with a schema, its first answer corrected and the second returned, the child marked closed and refusing a prompt with a 409; a worker's two asks answered in call order (one with a wrapped string schema), `jobs()`, `close()` and the closed handle's errors; `llm()` with a schema (forced `respond`, the system text and the identity, a retry naming what was wrong) and without; an `agent()` call the script never yields after starting nothing while an unawaited `llm()` is sent; and the script's end closing two workers and stopping an `agent()` child while their turns hang |
 
 ## Results
+
+**Run after the 2.4.5 catch-up (batch S17; debug build, 2026-12-07):** 380 of the 381 scenarios against the official
+2.4.5 binary (`fcm231_all_flags` left out: `experimental.all_flags` turns on `machines`, which opens an iroh endpoint,
+not plain HTTP; no scenario registers a phone with a real relay, so the push watcher never sends): **364 of 380
+identical**. The run (two parallel shards, then every difference rerun alone) found four differences that are fixed:
+on the AI SDK route a step now starts with the first event the SDK streams, so a request that fails before streaming
+(`plugin_aisdk`'s 400) publishes no `session.step.streamed`; a shell command the tool starts in the background carries
+`background: true` in its metadata (`tools227_job_list`, `stop_background_shell`, `daemon231_restart_background_shell`,
+`subagent_report_running_work`); session warming pings each start a trace of their own (`warming231_cycle`,
+`warming231_anthropic_miss`); and the web UI is built with the release's version, so ocd serves the same pages as the
+2.4.5 binary and `errors_not_found` no longer needs the harness's empty web UI. `video_http_generate` now reads a
+blob's bytes from `/content`, since 2.4.5's blob route answers its metadata. `stop_shell_keeps_output`,
+`image_tool_models`, `automation_command`, `fcm245_background_input`, `mcp243_legacy_http_quirks`,
+`session241_background_result` and `subagent_run_waits_for_report` differed only in the loaded shard run. Left, 16:
+- a foreground job's `experimental.job.updated` arriving before the step's `session.usage.updated` (2.4.5 publishes it
+  after resuming the call): the shell scenarios `loop_shell_tool`, `tools227_shell`, `tools22_repair_builtin`,
+  `session225_tool_misses`, `session241_tool_repair`, `stop_long_run_compaction`, and the full Code Mode scenarios
+  `fcm231_tools`, `fcm231_env_flag`, `fcm245_bun`, `session241_structured_order`;
+- timing: `run227_signal` (the SIGTERM after 1 s reaches the debug build before it prints that it waits for the
+  background job), `stop_retry_exhausted` (upstream's extra ephemeral `project.updated`), `stop_shell_keeps_output`
+  (2.4.5 itself settles the stopped command's job `cancelled` or `completed` depending on which fiber sees the exit
+  first; ocd always waits for the exit, so `completed`);
+- `readonly_fs` (two directories with the same fuzzy score);
+- `cli_help` (the renames and `upgrade`'s own help);
+- `push243_devices` (each server's push key is random).
 
 **Find in session and TUI tools (batch S13; debug build, 2026-12-06):** TUI changes, so checked in a pty with `scripts/tui_capture.py` rather than this suite, against the official 2.4.5 binary with both experiments on (`{"experimental":{"session-find":true,"client-mcp":true}}` in `cli.json`), 100x30. Find: a seeded session (a prompt, then an answer with bold text, a code block, a table and concealed markers), `<leader>f`, a query, Enter three times, Up, Esc, with the screen taken every 2 s and replayed with its colours: for the queries `needle` (4 matches), `foobar` (1, across `**foo**bar`) and `e` (21, none in the fence's language), all six screens of each are identical in text and colours (the current match, the other matches keeping their own foreground, the bar, the counter, the keys, "Jump to latest" over the slack, and the prompt back after Esc) apart from the turn's duration and the work directory's name. TUI tools: a session where the mock calls `tools.tui.open_terminal({})` through Code Mode, then, after a second prompt typed into the TUI, `tools.tui.write_terminal({ text: "echo hi-from-tool\n" })`: both open the session's terminal beside the transcript without taking the keyboard (the second prompt goes to the prompt) and run the line in it; the final screens are identical apart from the work directory's name and durations (ocd's debug build, on a loaded machine, finished the first turn later). ocd's server took `@opencode/pty` from a local copy (`OPENCODE_PTY_BIN`), since the network is fenced. Not compared: Shift+Enter (the pty sends no kitty keyboard protocol), the Experiments dialog (upstream opens it from its DevTools bar, which ocd does not draw).
 
@@ -922,7 +951,7 @@ classified below; none is an unexplained behavioral difference.
 | The GitHub Copilot plugin's own HTTP calls (the `/models` sync, the utility title) are sent by ocd's Rust HTTP client: lowercase header names, `accept-encoding: gzip,br`, no `Connection: keep-alive` (upstream: Bun's `fetch`); the first catalog build of a location waits for the initial model sync (at most 5 s), where upstream syncs in the background after activation and then reloads the providers (core/src/plugin/provider/github-copilot.ts:172-251) | same URLs, header values and bodies; the model requests go through Bun in both (AI SDK routes) or the native routes as for every provider |
 | `--version`, report-skill diagnostics, User-Agent channel/version | local build `0.0.0-detached-…`/channel `detached` (before: `0.0.0-v2-…`/`v2`) vs port 2.1.4/`latest`; masked |
 | `debug paths` db `opencode-detached.db` (before: `opencode-v2.db`) vs `opencode.db`; service config file name | derived from the channel of the local build |
-| Web UI | the local upstream build is made with `--skip-web-ui` (404 for web pages); ocd embeds the UI, so the harness points ocd at an empty web UI directory (`OCD_WEB_UI`, unless already set) |
+| Web UI | until 2.4.1 the local upstream build was made with `--skip-web-ui` (404 for web pages), so the harness pointed ocd at an empty web UI directory; since 2.4.5 both serve the same release's app (ocd built with `scripts/build-web-ui.sh`), and the harness leaves `OCD_WEB_UI` alone |
 | Program name `ocd`: help `DESCRIPTION` reads `ocd command line interface` (upstream `OpenCode command line interface`), completion function names | rename; masked where it is just the name |
 | `upgrade` help: ocd's description ("Upgrade ocd to the latest GitHub release, or to the given version"), the `--method` description ("Ignored: ocd installs only from its GitHub releases") and the extra `--yes, -y` flag | ocd upgrades from its own GitHub releases, not through upstream's install methods |
 | `pair --yes` parses but has nothing to accept | ocd has no OpenTunnel, so `pair --remote` stops before upstream's consent prompt |
@@ -935,7 +964,7 @@ classified below; none is an unexplained behavioral difference.
 | behavior | upstream reference |
 |---|---|
 | Title rename vs first step: commit order depends on which LLM call finishes first | core/src/session/runner/llm.ts:174 forks `title.generate` |
-| On the AI SDK route the step starts before the provider request goes out, so title vs first step is a race even with the mock's title hold (ocd's title round trip through the sidecar is slower than upstream's in-process call); the `plugin_aisdk*` scenarios use titled sessions | core/src/aisdk.ts `streamLanguage` (`stepStart` first) |
+| Until 2.4.3, on the AI SDK route the step started before the provider request went out (since 2.4.5 it starts with the first streamed event, like the other routes), so title vs first step is a race even with the mock's title hold (ocd's title round trip through the sidecar is slower than upstream's in-process call); the `plugin_aisdk*` scenarios use titled sessions | core/src/aisdk.ts `streamLanguage` (`stepStart` first) |
 | Location services are built lazily and filled by asynchronously activated plugins: the first `agent.list` of a location answers `[]` (so `ocd debug agents` prints agents where upstream prints `[]`), early permission asks evaluate to `deny`, the plan plugin misses an agent switch right after boot, config agents/commands/skills appear only after the config plugins' debounced reload | core/src/state.ts, core/src/plugin.ts `activate`, core/src/config/plugin/agent.ts reload |
 | First `vcs.get` of a location answers `{"branch": {}}` while the forked refresh runs | core/src/vcs.ts `refresh` via `State.reconcile` |
 | `location.reload` boots the replacement location's plugins asynchronously; an evict right after it cancels that (no boot notifications) | core/src/location-service-map.ts `reload` |

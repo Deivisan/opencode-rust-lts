@@ -2,7 +2,8 @@
 
 [← Compatibility](COMPATIBILITY.md)
 
-Status: in progress (planned 2026-12-05; S0 and S1 done 2026-12-06). ocd tracks opencode 2.4.3 ([UPGRADE-2.4.3.md](UPGRADE-2.4.3.md)) until this is done.
+Status: done (2026-12-07); ocd now reports 2.4.5, and its releases, web UI and plugin helper are built from the
+`v2.4.5` tag (commit `891bb1b`). Before, ocd tracked opencode 2.4.3 ([UPGRADE-2.4.3.md](UPGRADE-2.4.3.md)).
 Upstream released 2.4.4 (commit `5b84793`) on Dec 2 and 2.4.5 (commit `891bb1b`) on Dec 4.
 
 How it was planned: six read-only reviews of the tree diff `v2.4.3..v2.4.5` (436 commits), one each for core, Code
@@ -532,3 +533,54 @@ Filled in as batches land.
   capacity, the private-LAN variable; nor flow control at volume, heartbeats, the server-wide limits or the close on
   a location's shutdown (timing and scale). The ported tests cover these with an injected resolver and connector.
   Left: the desktop's half of the mux and its local proxy are the desktop app's.
+- **S17** (done): ocd reports 2.4.5 (`--version`, the service registration, the User-Agent); the release workflows,
+  the web UI build and `host.js` use the `v2.4.5` tag. The web UI is now built with the version a release build
+  passes (`buildAppArchive(channel, version)` hands it to the app as `VITE_OPENCODE_VERSION`), so ocd serves the same
+  pages as the 2.4.5 binary, asset hashes included. The plugin helper bundles 2.4.5's plugin package: Promise plugins
+  get `ctx.experimental.push` (`hook`, `send`, which checks the session ID first, and `clear`) and `ctx.session.form`
+  (`list`, `create`, `get`, `reply`, `cancel`) (S3's carry-over), a `tools.update` that leaves `execute` alone keeps
+  the tool's own executor (#68028), an agent a plugin adds starts from 2.4.5's `Agent.Info.default` without the
+  versioned-skill ask (#67384, S0's carry-over), and a tool's `options.codemode.idempotent` reaches the plugin. bun
+  1.4.4 bundled the helper differently from run to run once 2.4.5's tool runtime imports core's permission module (its
+  database import cycles start in varying order), so the build swaps that module for a shim with the two error
+  classes the runtime uses, and `host.js` (2.6 MiB) is reproducible again. The AI SDK host waits 10 minutes for headers
+  on Gemini and DeepSeek models (`Provider.timeouts(settings, family)`, S5's carry-over) and 15 minutes between chunks
+  by default, as upstream has since 2.3 (it waited 5). The bundled models.dev catalog is the compiled one the 2.4.5
+  release binary embeds (`assets/models-dev/compiled.json`: the normalized snapshot, the speeds diff, and prices
+  dated per UTC day), decoded as upstream's `decodeCompiledSnapshot` does (330 providers, 10,307 models), so the
+  free OpenCode model a session falls back to is 2.4.5's (`s245_default_model` is now identical, S2's carry-over).
+  Fixed after the side-by-side run: an AI SDK step starts with the first event the SDK streams (2.4.5 runs the AI SDK
+  through the route client), so a request that fails before streaming publishes no `session.step.streamed`; a shell
+  command the tool starts in the background has `background: true` in its metadata (#67039); and session warming runs
+  without a parent span, so each ping starts its own trace. Tests: upstream's compiled-catalog decode, compared with
+  upstream's own code under Bun for both speed settings and two days; the push and form adapters, the tool update and
+  the plugin agent default against the real helper (`oc-backend/tests/plugins.rs`, `oc-plugin/tests/sidecar.rs`); the
+  AI SDK 400, the background metadata and the warming traces. The AI SDK host's timeouts are checked against
+  upstream's code rather than by test (a test would wait 5 minutes or more). Side by side with the 2.4.5 binary, every
+  group (380 scenarios; `fcm231_all_flags` is not run, since `all_flags` turns on `machines`, whose iroh endpoint is
+  not plain HTTP), shards rerun alone where they differed: **364 of 380 identical**. Left, 16, recorded in
+  [PARITY.md](PARITY.md): the order of a foreground job's `experimental.job.updated` against the step's usage update
+  (`loop_shell_tool`, `tools227_shell`, `tools22_repair_builtin`, `session225_tool_misses`, `session241_tool_repair`,
+  `stop_long_run_compaction`, and with full Code Mode `fcm231_tools`, `fcm231_env_flag`, `fcm245_bun`,
+  `session241_structured_order`); timing (`run227_signal`, `stop_retry_exhausted`, and `stop_shell_keeps_output`,
+  whose stopped job 2.4.5 itself settles as cancelled or completed); tied fuzzy matches (`readonly_fs`); the renames
+  (`cli_help`); and the random push key (`push243_devices`). Tests: 4,259 passed, none failed (14 ignored).
+
+## Left after the catch-up
+
+- **Opt-in in a release build, ported in part:** interpreter suspend/resume and its snapshot codec (no Code Mode
+  script or durable `agent()` wait resumes after a restart or handoff; unreachable in a release build), the shell's
+  `retain`/`release` around a durable call, the compaction collect step for `agent()` marker children, Code Mode's
+  `Bun` file and glob API and image or video references on a machine path, and mini mode's speed selector.
+  `opencode_api` and `google_ai_plan` are never on in a release build.
+- **Excluded:** iroh (QUIC/UDP) and peer links between two machines (copy, move and port forwards between machines),
+  worker pull mode, the worker's self-update, real push relays.
+- **Not compared side by side:** sending push notifications (upstream would post to its relays; a local
+  mock relay stands in for the tests), the ChatGPT account's speed tiers (they need a sign-in), the TUI's speed and
+  model pickers (unit tests), skills over a pooled MCP connection (an oc-mcp test), the AI SDK host's family timeouts
+  (read against upstream), and the TUI changes, which are compared in a pty instead ([PARITY.md](PARITY.md)).
+- **Small known differences:** a formula or diagram wider than the Markdown is cut at its edge where upstream scrolls
+  it, Shift+Enter was not compared in the pty, an invalid MCP resource read is reported in ocd's words, `llm()`'s
+  call that a script returns before awaiting is never sent (2.4.5 sends it and aborts it), the Code Mode number
+  formats of `es-AR`, `es-419`, `ar-EG`, `hi-IN` and `tr-TR`, upstream's lazy read of an iterator's `next`, and the
+  event-order and timing differences above.
