@@ -10,6 +10,7 @@ use oc_schema::ToolContent;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
+use crate::environment::Place;
 use crate::file_access::{self, Kind};
 use crate::host::{JobBlockResult, JobRecovery, JobStart, JobStatus, ShellInvocation, SyntheticMessage};
 use crate::shell::result::{self as shell_result, Output};
@@ -310,6 +311,100 @@ impl ShellTool {
     }
 }
 
+impl ShellTool {
+    /// [`ShellTool::prepare`] with `machines` on: the command runs in the environment of its resolved working
+    /// directory, possibly a paired machine, whose paths follow that machine's own rules and home.
+    async fn prepare_at(
+        &self,
+        invocation: &mut ShellInvocation,
+        ctx: &ToolContext,
+        leaf: &str,
+        requested: (&str, &file_access::Target),
+        working: &Place,
+    ) -> Result<u64, ToolError> {
+        // Resolved before the hooks ran; only a hook that moved the working directory needs it resolved again. It
+        // always resolves from a base, so a moved path is a plain path on the machine the command was asked for.
+        let target = if invocation.cwd == requested.0 {
+            requested.1.clone()
+        } else {
+            let base = if requested.1.environment() == working.environment { working.clone() } else { place_of(requested.1) };
+            file_access::resolve_at(ctx, &invocation.cwd, Some(Kind::Directory), Some(&base))
+                .await
+                .map_err(|failed| failed.into_tool_error(leaf))?
+        };
+        invocation.cwd = target.path();
+        let timeout = invocation.timeout;
+        let scanned = match &target.machine {
+            None => parse::scan(&invocation.command, &invocation.shell, &invocation.cwd, &ctx.global.home),
+            Some(_) => parse::scan_remote(&invocation.command, &invocation.shell, &invocation.cwd),
+        };
+        let parsed = match scanned {
+            Ok(parsed) => parsed,
+            Err(opaque) => {
+                unanalyzable(ctx, &invocation.command, &opaque, leaf).await?;
+                return working_directory_at(&target).await.map(|()| timeout).map_err(|e| workdir_error(leaf, e));
+            }
+        };
+        // Directory arguments are relative to the command's working directory on the same machine.
+        let base = place_of(&target);
+        let mut directories = Vec::new();
+        for dir in &parsed.directories {
+            let resolved = file_access::resolve_at(ctx, dir, Some(Kind::Directory), Some(&base))
+                .await
+                .map_err(|failed| failed.into_tool_error(leaf))?;
+            directories.push(resolved);
+        }
+        let mut targets = vec![&target];
+        targets.extend(directories.iter());
+        file_access::authorize_external(ctx, &targets, None).await.map_err(super::perm(leaf))?;
+        if !parsed.commands.is_empty() {
+            super::assert(
+                ctx,
+                "shell",
+                parsed.commands.iter().map(|c| c.resource.clone()).collect(),
+                Some(parsed.commands.iter().map(|c| c.save.clone()).collect()),
+                None,
+            )
+            .await
+            .map_err(super::perm(leaf))?;
+        }
+        working_directory_at(&target).await.map_err(|e| workdir_error(leaf, e))?;
+        Ok(timeout)
+    }
+}
+
+/// A target as a place, the base its sibling paths resolve from.
+fn place_of(target: &file_access::Target) -> Place {
+    Place { absolute: target.path(), environment: target.environment().to_string() }
+}
+
+/// [`working_directory`] in the target's environment: a machine's is asked of the machine.
+async fn working_directory_at(target: &file_access::Target) -> Result<(), crate::environment::Failed> {
+    let Some(machine) = &target.machine else {
+        return working_directory(&target.absolute).map_err(|message| crate::environment::Failed { message, machine: false });
+    };
+    let abs = target.path();
+    match machine.type_following(&abs).await {
+        Ok(None) => Err(plain(format!("Working directory does not exist on {}: {abs}", machine.id))),
+        Ok(Some(oc_machine::wire::FileType::Directory)) => Ok(()),
+        Ok(Some(_)) => Err(plain(format!("Working directory is not a directory: {abs}"))),
+        Err(error) => Err(crate::environment::Failed::file(&error)),
+    }
+}
+
+/// A working directory that can't be used: a machine's failure says why, anything else is the call's cause.
+fn workdir_error(leaf: &str, failed: crate::environment::Failed) -> ToolError {
+    if failed.machine {
+        return failed.into_tool_error(leaf);
+    }
+    ToolError::with_cause(leaf, ErrorCause::Error(failed.message))
+}
+
+/// A failure whose message is the tool's own, as [`working_directory`]'s is.
+fn plain(message: String) -> crate::environment::Failed {
+    crate::environment::Failed { message, machine: false }
+}
+
 /// Approval can outlive the directory, so validate it immediately before spawning.
 fn working_directory(path: &std::path::Path) -> Result<(), String> {
     let abs = path.to_string_lossy();
@@ -486,8 +581,31 @@ impl Tool for ShellTool {
         // and fails the call, and the command gets no job (2.4.3, #65626).
         let automation = ctx.host.automation();
         let timeout_backgrounds = !stops && !automation;
-        let shell = Self::compatible_shell(&ctx);
-        let base_env: HashMap<String, String> = if ctx.workspace_id.is_some() {
+        // With `machines` on, the command runs in the environment of its resolved working directory: the session's
+        // cwd by default, which may be on a paired machine (2.4.5).
+        let environments = ctx.host.environments();
+        let placed = match &environments {
+            None => None,
+            Some(envs) => {
+                let working = envs.cwd.clone().unwrap_or_else(|| Place::local(ctx.directory.to_string_lossy()));
+                let cwd = input.workdir.clone().unwrap_or_else(|| working.absolute.clone());
+                let base = input.workdir.is_none().then_some(&working);
+                let target = tokio::select! {
+                    biased;
+                    _ = stopped() => return Err(ToolError::new("Command interrupted by the user before it started.")),
+                    target = file_access::resolve_at(&ctx, &cwd, Some(Kind::Directory), base) => {
+                        target.map_err(|failed| failed.into_tool_error(leaf.clone()))?
+                    }
+                };
+                Some((cwd, target, working))
+            }
+        };
+        let machine = placed.as_ref().and_then(|(_, target, _)| target.machine.clone());
+        let shell = match &machine {
+            Some(machine) => machine.shell(),
+            None => Self::compatible_shell(&ctx),
+        };
+        let base_env: HashMap<String, String> = if ctx.workspace_id.is_some() || machine.is_some() {
             HashMap::new()
         } else {
             match ctx.host.session_environment(&ctx.session_id).await {
@@ -497,7 +615,10 @@ impl Tool for ShellTool {
         };
         let mut invocation = ShellInvocation {
             command: input.command.clone(),
-            cwd: input.workdir.clone().unwrap_or_else(|| ctx.directory.to_string_lossy().into_owned()),
+            cwd: match &placed {
+                Some((cwd, _, _)) => cwd.clone(),
+                None => input.workdir.clone().unwrap_or_else(|| ctx.directory.to_string_lossy().into_owned()),
+            },
             timeout,
             shell,
             env: base_env,
@@ -513,14 +634,19 @@ impl Tool for ShellTool {
         invocation.env.insert("OPENCODE_SESSION_ID".into(), ctx.session_id.clone());
         // The rg the grep and glob tools use, if already there (the shell never downloads it), appended so an rg
         // already on the user's PATH still wins (2.4.5, #67392). Only in the server's own environment.
-        if let Some(rg) = self.ripgrep.as_ref().filter(|_| ctx.workspace_id.is_none()).and_then(|r| r.installed()) {
+        if let Some(rg) = self.ripgrep.as_ref().filter(|_| ctx.workspace_id.is_none() && machine.is_none()).and_then(|r| r.installed()) {
             append_path(&mut invocation.env, &rg);
         }
         // Asking for permission can take a while; a stop then ends the call before any command starts.
         let final_timeout = tokio::select! {
             biased;
             _ = stopped() => return Err(ToolError::new("Command interrupted by the user before it started.")),
-            prepared = self.prepare(&mut invocation, &ctx, &leaf) => prepared?,
+            prepared = async {
+                match &placed {
+                    None => self.prepare(&mut invocation, &ctx, &leaf).await,
+                    Some((cwd, target, working)) => self.prepare_at(&mut invocation, &ctx, &leaf, (cwd, target), working).await,
+                }
+            } => prepared?,
         };
         // A direct foreground timeout moves the command to the background instead of stopping it.
         if timeout_backgrounds {
@@ -538,19 +664,20 @@ impl Tool for ShellTool {
             }),
             waited: timeout_backgrounds,
         };
-        let info = self
-            .service
-            // The call in the transcript that started the command, so clients can tell whose it is (2.4.3, #66402).
-            .create(
-                &invocation,
-                meta(vec![
-                    ("sessionID", json!(ctx.session_id)),
-                    ("callID", json!(ctx.parent_call_id.as_deref().unwrap_or(&ctx.call_id))),
-                ]),
-                &placement,
-            )
-            .await
-            .map_err(|m| ToolError::with_cause(leaf.clone(), ErrorCause::Error(m)))?;
+        // The call in the transcript that started the command, so clients can tell whose it is (2.4.3, #66402).
+        let metadata = meta(vec![
+            ("sessionID", json!(ctx.session_id)),
+            ("callID", json!(ctx.parent_call_id.as_deref().unwrap_or(&ctx.call_id))),
+        ]);
+        let working_local = placed.as_ref().is_none_or(|(_, _, working)| working.is_local());
+        let created = match &machine {
+            // On a paired machine, its worker writes the output file there.
+            Some(machine) => self.service.spawn_remote(&invocation, metadata, &ctx.project_id, machine).await,
+            // A local command while the session's cwd is on a machine: its output path says it is this server's.
+            None if !working_local => self.service.spawn_prefixed(&invocation, metadata, &ctx.project_id, crate::environment::LOCAL).await,
+            None => self.service.create(&invocation, metadata, &placement).await,
+        };
+        let info = created.map_err(|m| ToolError::with_cause(leaf.clone(), ErrorCause::Error(m)))?;
         ctx.progress(meta(vec![("shellID", json!(info.id))]));
         // A direct durable call saves what a restarted server needs to know about it (`full_codemode` only).
         if !ctx.codemode && ctx.parent_call_id.is_none() {

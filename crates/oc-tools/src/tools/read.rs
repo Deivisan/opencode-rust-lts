@@ -8,6 +8,7 @@ use oc_schema::ToolContent;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
+use crate::environment::MachineEnv;
 use crate::file_access::{self, Target};
 use crate::tool::{DefinitionContext, ErrorCause, Tool, ToolContext, ToolDefinition, ToolError, ToolOptions, ToolResult, decode, meta};
 use crate::util::{self, js};
@@ -84,6 +85,8 @@ impl ReadOutput {
 pub enum ReadError {
     NotFound,
     Failed(String),
+    /// A machine's own failure: its message is what the model sees.
+    Machine(String),
     Binary { resource: String },
     MediaLimit { resource: String },
     PathKind { resource: String, expected: &'static str },
@@ -94,7 +97,7 @@ impl ReadError {
     pub fn message(&self) -> String {
         match self {
             ReadError::NotFound => "File not found".into(),
-            ReadError::Failed(m) => m.clone(),
+            ReadError::Failed(m) | ReadError::Machine(m) => m.clone(),
             ReadError::Binary { resource } => format!("Cannot read binary file: {resource}"),
             ReadError::MediaLimit { resource } => {
                 format!("Media exceeds {MAX_MEDIA_INGEST_BYTES} byte ingestion limit: {resource}")
@@ -367,25 +370,94 @@ pub fn read(path: &Path, resource: &str, page: Page) -> Result<ReadOutput, ReadE
     let file = std::fs::File::open(path).map_err(io_error)?;
     let name = FileName { uri: file_uri(path), name: path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default() };
     let mut file = file;
-    read_file(|length| read_range(&mut file, length), metadata.len(), || std::fs::read(path).map_err(io_error), name, resource, page)
+    // Every read here completes at once, so the pages are settled without a runtime.
+    futures::executor::block_on(read_file(
+        |length| std::future::ready(read_range(&mut file, length)),
+        metadata.len(),
+        || std::future::ready(std::fs::read(path).map_err(io_error)),
+        name,
+        resource,
+        page,
+    ))
+}
+
+/// `ReadToolFileSystem.read` over a machine's files: the first chunk is read first, and a directory is listed instead.
+pub async fn read_remote(machine: &crate::environment::MachineEnv, path: &str, resource: &str, page: Page) -> Result<ReadOutput, ReadError> {
+    use oc_machine::driver::FileError as Remote;
+    use oc_machine::wire::FileType;
+    let remote = |error: Remote| match error {
+        Remote::NotFound { .. } => ReadError::NotFound,
+        Remote::Failed { cause: Some(cause), .. } => ReadError::Machine(cause.to_string()),
+        Remote::Failed { message, .. } => ReadError::Failed(message),
+        Remote::WrongKind { .. } => ReadError::PathKind { resource: resource.to_string(), expected: "a file or directory" },
+    };
+    let (info, first) = match machine.driver.read(path, Some((0, FIRST_CHUNK as u64))).await {
+        Ok(read) => read,
+        Err(Remote::WrongKind { actual: FileType::Directory, .. }) => {
+            if page.offset.is_some_and(|o| o < 0) {
+                return Err(ReadError::DirectoryOffset { resource: resource.to_string() });
+            }
+            let entries = machine.driver.list(path).await.map_err(remote)?;
+            let items = entries
+                .into_iter()
+                .filter_map(|entry| {
+                    let kind = match entry.kind {
+                        FileType::File => ListType::File,
+                        FileType::Directory => ListType::Directory,
+                        FileType::Symlink => ListType::Symlink,
+                        FileType::Other => return None,
+                    };
+                    Some((entry.name, kind))
+                })
+                .collect();
+            // Entries end in this server's separator, as upstream lists with its own `path.sep`.
+            return Ok(list(items, page, std::path::MAIN_SEPARATOR));
+        }
+        Err(error) => return Err(remote(error)),
+    };
+    let rules = machine.rules();
+    let name = FileName { uri: file_uri(Path::new(path)), name: rules.basename(path) };
+    let offset = std::sync::Arc::new(std::sync::atomic::AtomicU64::new(first.len() as u64));
+    let mut first = Some(first);
+    let driver = machine.driver.clone();
+    let file = path.to_string();
+    let range = |length: usize| {
+        let first = first.take();
+        let (driver, file, offset) = (driver.clone(), file.clone(), offset.clone());
+        async move {
+            if let Some(first) = first {
+                return Ok(first);
+            }
+            let at = offset.load(std::sync::atomic::Ordering::SeqCst);
+            let (_, bytes) = driver.read(&file, Some((at, length as u64))).await.map_err(|e| std::io::Error::other(e.to_string()))?;
+            offset.fetch_add(bytes.len() as u64, std::sync::atomic::Ordering::SeqCst);
+            Ok(bytes)
+        }
+    };
+    let whole = || async { machine.read_all(path).await.map_err(remote) };
+    read_file(range, info.size, whole, name, resource, page).await
 }
 
 /// The file half of `ReadToolFileSystem.read`: `range(length)` reads the next `length` bytes of the file in order
 /// and `size` is its length.
-fn read_file(
-    mut range: impl FnMut(usize) -> std::io::Result<Vec<u8>>,
+async fn read_file<R, W>(
+    mut range: impl FnMut(usize) -> R,
     size: u64,
-    whole: impl FnOnce() -> Result<Vec<u8>, ReadError>,
+    whole: impl FnOnce() -> W,
     name: FileName,
     resource: &str,
     page: Page,
-) -> Result<ReadOutput, ReadError> {
-    let first = range(FIRST_CHUNK).map_err(io_error)?;
+) -> Result<ReadOutput, ReadError>
+where
+    R: std::future::Future<Output = std::io::Result<Vec<u8>>>,
+    W: std::future::Future<Output = Result<Vec<u8>, ReadError>>,
+{
+    let first = range(FIRST_CHUNK).await.map_err(io_error)?;
     if let Some(media) = crate::mime::detect_media(&first).filter(|media| MEDIA_MIMES.contains(media)) {
         if size > MAX_MEDIA_INGEST_BYTES {
             return Err(ReadError::MediaLimit { resource: resource.to_string() });
         }
-        return Ok(ReadOutput::Media { uri: name.uri, mime: media.to_string(), name: name.name, bytes: whole()? });
+        return Ok(ReadOutput::Media { uri: name.uri, mime: media.to_string(), name: name.name, bytes: whole().await? });
     }
     let paged = size as usize > MAX_READ_BYTES || page.offset.is_some() || page.limit.is_some();
     if !paged {
@@ -443,7 +515,7 @@ fn read_file(
         } else {
             FIRST_CHUNK.max((chunk * 4).min(MAX_SCAN_CHUNK))
         };
-        let next = range(length.min(size.saturating_sub(bytes.len() as u64) as usize)).map_err(io_error)?;
+        let next = range(length.min(size.saturating_sub(bytes.len() as u64) as usize)).await.map_err(io_error)?;
         if next.is_empty() {
             ended = true;
             continue;
@@ -518,7 +590,14 @@ impl VirtualFiles {
             let name = FileName { uri: resource.to_string(), name: base.to_string() };
             let whole = bytes.clone();
             let mut reader = std::io::Cursor::new(bytes.as_slice());
-            return read_file(|length| read_range(&mut reader, length), bytes.len() as u64, move || Ok(whole), name, resource, page);
+            return futures::executor::block_on(read_file(
+                |length| std::future::ready(read_range(&mut reader, length)),
+                bytes.len() as u64,
+                move || std::future::ready(Ok(whole)),
+                name,
+                resource,
+                page,
+            ));
         }
         let Some(items) = self.list(rel) else { return Err(ReadError::NotFound) };
         if page.offset.is_some_and(|o| o < 0) {
@@ -790,6 +869,129 @@ async fn reroot(ctx: &ToolContext, input: &str, requested: &Target) -> Vec<Strin
     vec![if is_absolute(input) || input.starts_with("~/") { target.absolute.to_string_lossy().into_owned() } else { target.resource }]
 }
 
+/// `alternatePath` on a machine: the one file in the same folder whose name differs only in look-alike characters.
+async fn alternate_remote(machine: &MachineEnv, absolute: &str) -> Option<String> {
+    let rules = machine.rules();
+    let base = canonical(&rules.basename(absolute));
+    let dir = rules.dirname(absolute);
+    let entries = machine.driver.list(&dir).await.ok()?;
+    let matches: Vec<String> = entries
+        .into_iter()
+        .filter(|entry| entry.kind == oc_machine::wire::FileType::File && canonical(&entry.name) == base)
+        .map(|entry| entry.name)
+        .collect();
+    if matches.len() != 1 {
+        return None;
+    }
+    Some(rules.join(&dir, &matches[0]))
+}
+
+/// `listing` through a machine's files: a missing folder, its names, or unknown.
+async fn listing_remote(machine: &MachineEnv, path: &str) -> Listing {
+    match machine.driver.list(path).await {
+        Ok(entries) => Listing::Found(entries.into_iter().map(|entry| entry.name).collect()),
+        Err(oc_machine::driver::FileError::NotFound { .. }) => Listing::Missing,
+        Err(_) => Listing::Unknown,
+    }
+}
+
+/// `missing` for a machine's path: its folders are the machine's, by its own path rules, and nothing is rerooted.
+async fn missing_remote(machine: &MachineEnv, input: &str, absolute: &str) -> ToolError {
+    let rules = machine.rules();
+    let folder = rules.dirname(absolute);
+    match listing_remote(machine, &folder).await {
+        Listing::Missing => {
+            let mut child = folder.clone();
+            let mut parent = rules.dirname(&folder);
+            while parent != child {
+                match listing_remote(machine, &parent).await {
+                    Listing::Unknown => break,
+                    Listing::Found(names) => {
+                        let suggestions: Vec<String> =
+                            similar(&names, &rules.basename(&child)).into_iter().map(|entry| rules.join(&parent, &entry)).collect();
+                        let mut parts = vec![
+                            format!("File not found: {input}"),
+                            format!("The folder {child} does not exist. The nearest folder that does is {parent}."),
+                        ];
+                        parts.extend(did_you_mean(&suggestions));
+                        return ToolError::new(parts.join("\n\n"));
+                    }
+                    Listing::Missing => {
+                        child = parent.clone();
+                        parent = rules.dirname(&parent);
+                    }
+                }
+            }
+            ToolError::new(format!("File not found: {input}"))
+        }
+        listing => {
+            let suggestions: Vec<String> = match listing {
+                Listing::Found(names) => {
+                    similar(&names, &rules.basename(input)).into_iter().map(|entry| rules.join(&rules.dirname(input), &entry)).collect()
+                }
+                _ => Vec::new(),
+            };
+            let mut parts = vec![format!("File not found: {input}")];
+            parts.extend(did_you_mean(&suggestions));
+            ToolError::new(parts.join("\n\n"))
+        }
+    }
+}
+
+/// The largest instruction file loaded; anything larger is not guidance (`SessionInstructions.MAX_BYTES`).
+pub const MAX_INSTRUCTION_BYTES: u64 = 512 * 1024;
+
+/// `SessionInstructions.discover` for a machine's read: walks up the machine's folders from the read target, stopping
+/// before the session's cwd there and at the machine's home when the target is inside it, and loads the first
+/// instruction file of each folder through the machine's files (2.4.5, #67038).
+async fn discover_remote(ctx: &ToolContext, machine: &MachineEnv, absolute: &str, is_directory: bool) {
+    let rules = machine.rules();
+    let names = instruction_filenames(ctx.config.instructions_claude);
+    let resolved = rules.resolve(absolute, "");
+    let start = if is_directory { resolved.clone() } else { rules.dirname(&resolved) };
+    let exclusive = ctx.host.environments().and_then(|envs| envs.cwd).filter(|cwd| cwd.environment == machine.id).map(|cwd| cwd.absolute);
+    let inclusive = machine.home().ok().filter(|home| rules.contains(home, &start));
+    let mut walked = Vec::new();
+    let mut current = start;
+    loop {
+        if exclusive.as_ref().is_some_and(|stop| rules.contains(&current, stop)) {
+            break;
+        }
+        walked.push(current.clone());
+        if inclusive.as_ref().is_some_and(|home| rules.contains(home, &current) && rules.contains(&current, home)) {
+            break;
+        }
+        let parent = rules.dirname(&current);
+        if parent == current {
+            break;
+        }
+        current = parent;
+    }
+    let mut files = Vec::new();
+    for dir in walked {
+        // The read file itself, when it is the folder's own instructions, is neither loaded again nor replaced.
+        if !is_directory && rules.join(&dir, names[0]) == resolved {
+            continue;
+        }
+        for name in names {
+            let candidate = rules.join(&dir, name);
+            if !is_directory && candidate == resolved {
+                continue;
+            }
+            match machine.driver.read(&candidate, Some((0, MAX_INSTRUCTION_BYTES + 1))).await {
+                Ok((info, bytes)) if info.size <= MAX_INSTRUCTION_BYTES && bytes.len() as u64 <= MAX_INSTRUCTION_BYTES => {
+                    files.push((oc_machine::path::format(&machine.id, &candidate), String::from_utf8_lossy(&bytes).into_owned()));
+                    break;
+                }
+                _ => continue,
+            }
+        }
+    }
+    if !files.is_empty() {
+        let _ = ctx.host.load_instruction_files(&ctx.session_id, files).await;
+    }
+}
+
 fn did_you_mean(suggestions: &[String]) -> Option<String> {
     (!suggestions.is_empty()).then(|| format!("Did you mean one of these?\n{}", suggestions.iter().take(3).cloned().collect::<Vec<_>>().join("\n")))
 }
@@ -854,6 +1056,9 @@ async fn missing(ctx: &ToolContext, input: &str, requested: &Target) -> ToolErro
 }
 
 fn map_read_error(error: ReadError, input_path: &str) -> ToolError {
+    if let ReadError::Machine(message) = error {
+        return crate::environment::machine_error(format!("Unable to read {input_path}"), crate::environment::Failed::machine(message));
+    }
     match &error {
         ReadError::Binary { .. } | ReadError::MediaLimit { .. } | ReadError::PathKind { .. } | ReadError::DirectoryOffset { .. } => {
             let message = error.message();
@@ -951,6 +1156,38 @@ fn result(shown: &str, offset: Option<i64>, output: ReadOutput, codemode: bool) 
 }
 
 impl ReadTool {
+    /// A read of a machine's file (`machines` on): through the machine's own files and path rules, recovering a
+    /// look-alike name in the same folder, and then the AGENTS.md files above it on that machine.
+    async fn read_on(&self, ctx: &ToolContext, input: &Input, page: Page, requested: Target, machine: &MachineEnv) -> Result<ToolResult, ToolError> {
+        let leaf = format!("Unable to read {}", input.path);
+        let rules = machine.rules();
+        let (output, target, shown) = match read_remote(machine, &requested.path(), &requested.resource, page).await {
+            Ok(output) => (output, requested.clone(), input.path.clone()),
+            Err(ReadError::NotFound) => {
+                let Some(alternate) = alternate_remote(machine, &requested.path()).await else {
+                    return Err(missing_remote(machine, &input.path, &requested.path()).await);
+                };
+                let target = file_access::authorize_read_at(ctx, &alternate, Some(&requested)).await.map_err(|e| e.into_tool_error(leaf.clone()))?;
+                let read_again = match &target.machine {
+                    Some(machine) => read_remote(machine, &target.path(), &target.resource, page).await,
+                    None => read(&target.absolute, &target.resource, page),
+                };
+                match read_again {
+                    Ok(ReadOutput::Directory { .. }) | Err(ReadError::NotFound) => return Err(missing_remote(machine, &input.path, &requested.path()).await),
+                    // Shown as written, by the rules of the machine the file is on.
+                    Ok(output) => (output, target, rules.join(&rules.dirname(&input.path), &rules.basename(&alternate))),
+                    Err(error) => return Err(map_read_error(error, &input.path)),
+                }
+            }
+            Err(error) => return Err(map_read_error(error, &input.path)),
+        };
+        // Discovery failures never fail the read.
+        if let Some(machine) = &target.machine {
+            discover_remote(ctx, machine, &target.path(), matches!(output, ReadOutput::Directory { .. })).await;
+        }
+        result(&shown, input.offset, output, ctx.codemode)
+    }
+
     /// A `skill://` URI reads the skill's in-memory files after the `skill` and `read` approvals; nothing is
     /// discovered around it.
     async fn read_skill(&self, input: &Input, ctx: &ToolContext, page: Page) -> Result<ToolResult, ToolError> {
@@ -1014,17 +1251,24 @@ impl Tool for ReadTool {
             return self.read_skill(&input, &ctx, page).await;
         }
         let leaf = format!("Unable to read {}", input.path);
-        let requested = file_access::authorize_read(&ctx, &input.path, None).await.map_err(super::perm(leaf.clone()))?;
+        let requested = file_access::authorize_read_at(&ctx, &input.path, None).await.map_err(|e| e.into_tool_error(leaf.clone()))?;
+        if let Some(machine) = requested.machine.clone() {
+            return self.read_on(&ctx, &input, page, requested, &machine).await;
+        }
         let (output, target, shown): (ReadOutput, Target, String) = match read(&requested.absolute, &requested.resource, page) {
             Ok(output) => (output, requested.clone(), input.path.clone()),
             Err(ReadError::NotFound) => {
                 let Some(alternate) = alternate_path(&requested.absolute) else {
                     return Err(missing(&ctx, &input.path, &requested).await);
                 };
-                let target = file_access::authorize_read(&ctx, &alternate.to_string_lossy(), Some(&requested))
+                let target = file_access::authorize_read_at(&ctx, &alternate.to_string_lossy(), Some(&requested))
                     .await
-                    .map_err(super::perm(leaf.clone()))?;
-                match read(&target.absolute, &target.resource, page) {
+                    .map_err(|e| e.into_tool_error(leaf.clone()))?;
+                let read_again = match &target.machine {
+                    None => read(&target.absolute, &target.resource, page),
+                    Some(machine) => read_remote(machine, &target.path(), &target.resource, page).await,
+                };
+                match read_again {
                     Ok(ReadOutput::Directory { .. }) | Err(ReadError::NotFound) => return Err(missing(&ctx, &input.path, &requested).await),
                     Ok(output) => {
                         let shown = util::join_str(&util::dirname_str(&input.path), &util::basename(&alternate.to_string_lossy()));
@@ -1257,20 +1501,21 @@ mod tests {
         let mut calls = Vec::new();
         let mut position = 0;
         let name = FileName { uri: "file:///synthetic.txt".into(), name: "synthetic.txt".into() };
-        let output = read_file(
+        let read = read_file(
             |length| {
                 calls.push((position, length));
                 let bytes = slice(position, length.min(maximum).min(size - position));
                 position += bytes.len();
-                Ok(bytes)
+                std::future::ready(Ok(bytes))
             },
             size as u64,
-            || unreachable!("no media"),
+            // Never called: a synthetic text file has no media.
+            std::future::pending,
             name,
             "synthetic.txt",
             page,
-        )
-        .unwrap();
+        );
+        let output = tokio::runtime::Builder::new_current_thread().build().unwrap().block_on(read).unwrap();
         (output, calls)
     }
 

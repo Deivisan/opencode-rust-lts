@@ -62,6 +62,8 @@ pub enum FileError {
     Failed(String),
     /// `FileMutation.InvalidUtf8Error`: a file that would be rewritten as text is not valid UTF-8 (2.4.1).
     InvalidUtf8,
+    /// A machine's own failure (offline, removed): its message is what the model sees, however the tool wrapped it.
+    Machine(String),
 }
 
 /// `FileMutation.InvalidUtf8Error`'s message.
@@ -90,6 +92,169 @@ impl FileError {
             FileError::WrongKind(kind) => format!("path is {kind}"),
             FileError::Failed(message) => message.clone(),
             FileError::InvalidUtf8 => INVALID_UTF8.into(),
+            FileError::Machine(message) => message.clone(),
+        }
+    }
+
+    /// From a machine's file call: a machine-level cause says why the machine could not be asked; a refusal the worker
+    /// gave keeps its message, as a local failure does.
+    pub fn from_machine(error: oc_machine::driver::FileError) -> Self {
+        use oc_machine::driver::FileError as Remote;
+        match error {
+            Remote::NotFound { .. } => FileError::NotFound,
+            Remote::WrongKind { actual, .. } => FileError::WrongKind(actual.as_str().into()),
+            Remote::Failed { cause: Some(cause), .. } => FileError::Machine(cause.to_string()),
+            Remote::Failed { message, .. } => FileError::Failed(message),
+        }
+    }
+
+    /// The tool failure `leaf` caused by this, when the tool has no message of its own for it: a machine's failure says
+    /// why, a local failure gives its message.
+    pub fn into_tool_error(self, leaf: impl Into<String>) -> crate::tool::ToolError {
+        use crate::tool::{ErrorCause, ToolError};
+        match self {
+            FileError::Machine(message) => crate::environment::machine_error(leaf, crate::environment::Failed::machine(message)),
+            FileError::NotFound | FileError::WrongKind(_) => ToolError::with_cause(leaf, ErrorCause::Error(String::new())),
+            FileError::Failed(message) => ToolError::with_cause(leaf, ErrorCause::Error(message)),
+            FileError::InvalidUtf8 => ToolError::with_cause(leaf, ErrorCause::Error(INVALID_UTF8.into())),
+        }
+    }
+}
+
+/// `FileAccess.key`: the same path in two environments is two files; this server's keep the resolved path.
+pub fn key_of(place: &crate::environment::Place) -> String {
+    if place.is_local() {
+        fs_resolve(Path::new(&place.absolute))
+    } else {
+        format!("{}:{}:{}", place.environment.len(), place.environment, place.absolute)
+    }
+}
+
+/// The mutation lock of one resolved target: its resolved path here, its machine and path on a machine.
+pub async fn lock_target(target: &crate::file_access::Target) -> TransactionGuard {
+    match &target.machine {
+        None => with_lock(std::slice::from_ref(&target.absolute)).await,
+        Some(machine) => with_lock_places(&[crate::environment::Place { absolute: target.path(), environment: machine.id.clone() }]).await,
+    }
+}
+
+/// [`with_lock`] over places that may be on machines (`machines` on).
+pub async fn with_lock_places(places: &[crate::environment::Place]) -> TransactionGuard {
+    let mut keys: Vec<String> = places.iter().map(key_of).collect();
+    keys.sort();
+    keys.dedup();
+    let mut guards = Vec::with_capacity(keys.len());
+    for key in keys {
+        guards.push(lock_for(&TRANSACTION_LOCKS, &key).lock_owned().await);
+    }
+    TransactionGuard { _guards: guards }
+}
+
+/// The files of a target's environment (`target.environment.files`): this server's, through the functions here, or a
+/// machine's, through its worker.
+#[derive(Clone, Copy)]
+pub enum Files<'a> {
+    Local,
+    Machine(&'a crate::environment::MachineEnv),
+}
+
+impl<'a> Files<'a> {
+    pub fn of(target: &'a crate::file_access::Target) -> Self {
+        match &target.machine {
+            Some(machine) => Files::Machine(machine),
+            None => Files::Local,
+        }
+    }
+
+    fn text(path: &Path) -> String {
+        path.to_string_lossy().into_owned()
+    }
+
+    pub async fn read_bytes(&self, path: &Path) -> Result<Vec<u8>, FileError> {
+        match self {
+            Files::Local => read_bytes(path),
+            Files::Machine(machine) => machine.read_all(&Self::text(path)).await.map_err(FileError::from_machine),
+        }
+    }
+
+    pub async fn read_text(&self, path: &Path) -> Result<bom::Split, FileError> {
+        match self {
+            Files::Local => read_text(path),
+            Files::Machine(_) => Ok(bom::decode_bytes(&self.read_bytes(path).await?)),
+        }
+    }
+
+    pub async fn read_editable_text(&self, path: &Path) -> Result<bom::Split, FileError> {
+        match self {
+            Files::Local => read_editable_text(path),
+            Files::Machine(_) => {
+                let bytes = self.read_bytes(path).await?;
+                if std::str::from_utf8(&bytes).is_err() {
+                    return Err(FileError::InvalidUtf8);
+                }
+                Ok(bom::decode_bytes(&bytes))
+            }
+        }
+    }
+
+    /// `FileMutation.write`: whether the file existed, then its new bytes.
+    pub async fn write(&self, absolute: &Path, resource: &str, content: &[u8]) -> Result<WriteResult, FileError> {
+        match self {
+            Files::Local => write(absolute, resource, content).await,
+            Files::Machine(machine) => {
+                let key = Self::text(absolute);
+                let _guard = lock_for(&TARGET_LOCKS, &format!("{}:{}:{key}", machine.id.len(), machine.id)).lock_owned().await;
+                let existed = match machine.driver.stat(&key).await {
+                    Ok(_) => true,
+                    Err(oc_machine::driver::FileError::NotFound { .. }) => false,
+                    Err(error) => return Err(FileError::from_machine(error)),
+                };
+                machine.write_all(&key, content).await.map_err(FileError::from_machine)?;
+                Ok(WriteResult { target: key, resource: resource.to_string(), existed })
+            }
+        }
+    }
+
+    /// `FileMutation.writeTextPreservingBom`.
+    pub async fn write_text_preserving_bom(&self, absolute: &Path, resource: &str, content: &str) -> Result<WriteResult, FileError> {
+        match self {
+            Files::Local => write_text_preserving_bom(absolute, resource, content).await,
+            Files::Machine(machine) => {
+                let key = Self::text(absolute);
+                let _guard = lock_for(&TARGET_LOCKS, &format!("{}:{}:{key}", machine.id.len(), machine.id)).lock_owned().await;
+                let next = bom::split(content);
+                let current = match machine.driver.read(&key, Some((0, 3))).await {
+                    Ok((_, bytes)) => Some(bytes),
+                    Err(oc_machine::driver::FileError::NotFound { .. }) => None,
+                    Err(error) => return Err(FileError::from_machine(error)),
+                };
+                let keep = current.as_deref().is_some_and(bom::has) || next.bom;
+                machine.write_all(&key, bom::join(&next.text, keep).as_bytes()).await.map_err(FileError::from_machine)?;
+                Ok(WriteResult { target: key, resource: resource.to_string(), existed: current.is_some() })
+            }
+        }
+    }
+
+    pub async fn remove(&self, path: &Path) -> Result<(), FileError> {
+        match self {
+            Files::Local => remove(path),
+            Files::Machine(machine) => machine.driver.remove(&Self::text(path)).await.map_err(FileError::from_machine),
+        }
+    }
+
+    /// `files.move`.
+    pub async fn rename(&self, from: &Path, to: &Path) -> Result<(), FileError> {
+        match self {
+            Files::Local => rename(from, to),
+            Files::Machine(machine) => machine.driver.rename(&Self::text(from), &Self::text(to)).await.map_err(FileError::from_machine),
+        }
+    }
+
+    /// Whether the path exists, a final symlink followed (`Environment.exists`).
+    pub async fn exists(&self, path: &Path) -> Result<bool, FileError> {
+        match self {
+            Files::Local => Ok(std::fs::metadata(path).is_ok()),
+            Files::Machine(machine) => machine.type_following(&Self::text(path)).await.map(|t| t.is_some()).map_err(FileError::from_machine),
         }
     }
 }

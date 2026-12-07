@@ -12,7 +12,7 @@ use serde_json::{Value, json};
 
 use crate::file_access::{self, Kind, Target};
 use crate::file_diff::{FileDiff, file_diff};
-use crate::file_mutation::{self, FileError};
+use crate::file_mutation::{self, FileError, Files};
 use crate::formatter::Formatter;
 use crate::patch::{self as grammar, Hunk};
 use crate::tool::{DefinitionContext, Tool, ToolContext, ToolDefinition, ToolError, ToolOptions, ToolResult, decode, meta};
@@ -73,6 +73,56 @@ struct Prepared {
 struct Applied {
     resource: String,
     target: PathBuf,
+    /// On this server, so its watchers hear of it.
+    local: bool,
+}
+
+/// `FileAccess.key`: the same path in two environments is two files.
+fn key(target: &Target) -> String {
+    match &target.machine {
+        None => target.absolute.to_string_lossy().into_owned(),
+        Some(machine) => file_mutation::key_of(&crate::environment::Place { absolute: target.path(), environment: machine.id.clone() }),
+    }
+}
+
+/// Applies one change when either end is on a machine, through each target's own files. The same path in another
+/// environment is another file, so a move there is never a rename.
+async fn apply_through(
+    change: &Prepared,
+    applied: &mut Vec<Applied>,
+    fail: &impl Fn(String, FileError, &Vec<Applied>) -> ToolError,
+) -> Result<(), ToolError> {
+    let source = Files::of(&change.target);
+    let target = change.move_target.as_ref().unwrap_or(&change.target);
+    let recased = match &change.move_target {
+        Some(dest) if dest.environment() == change.target.environment() => {
+            dest.path().to_lowercase() == change.target.path().to_lowercase()
+                && matches!(&change.target.machine, Some(m) if m.driver.stat(&change.target.path()).await.is_ok_and(|i| i.kind == oc_machine::wire::FileType::File))
+                && matches!(&dest.machine, Some(m) if m.driver.stat(&dest.path()).await.is_ok())
+        }
+        _ => false,
+    };
+    if change.op == Op::Delete {
+        source.remove(&change.target.absolute).await.map_err(|e| fail(format!("Failed to delete {}", change.target.resource), e, applied))?;
+    } else {
+        let written = if recased { &change.target } else { target };
+        Files::of(written)
+            .write(&written.absolute, &written.resource, change.content.as_bytes())
+            .await
+            .map_err(|e| fail(format!("Failed to write {}", target.resource), e, applied))?;
+    }
+    if let Some(dest) = &change.move_target {
+        if recased {
+            source.rename(&change.target.absolute, &dest.absolute).await.map_err(|e| fail(format!("Failed to rename {}", change.target.resource), e, applied))?;
+        } else {
+            source
+                .remove(&change.target.absolute)
+                .await
+                .map_err(|e| fail(format!("Wrote {} but failed to remove {}", dest.resource, change.target.resource), e, applied))?;
+        }
+    }
+    applied.push(Applied { resource: target.resource.clone(), target: target.absolute.clone(), local: target.machine.is_none() });
+    Ok(())
 }
 
 pub struct PatchTool {
@@ -137,7 +187,9 @@ fn verification(message: impl Into<String>) -> ToolError {
 
 impl PatchTool {
     async fn resolve_target(&self, ctx: &ToolContext, value: &str) -> Result<Target, ToolError> {
-        let target = file_access::resolve(ctx, value, Some(Kind::File));
+        let target = file_access::resolve_at(ctx, value, Some(Kind::File), None)
+            .await
+            .map_err(|e| e.into_tool_error("Unable to apply patch"))?;
         if let Some(external) = &target.external_directory {
             let metadata = meta(vec![
                 ("filepath", json!(target.absolute.to_string_lossy())),
@@ -154,35 +206,39 @@ impl PatchTool {
         let mut prepared: Vec<Prepared> = Vec::new();
         // Each path's content after the hunks so far (`None`: deleted), in first-touched order
         // (a JS `Map`), so later hunks chain onto files an earlier hunk added, moved or deleted.
-        let mut updates: IndexMap<PathBuf, Option<String>> = IndexMap::new();
+        let mut updates: IndexMap<String, (Target, Option<String>)> = IndexMap::new();
         for hunk in &hunks {
             let target = self.resolve_target(ctx, hunk.path()).await?;
+            let file = key(&target);
+            let files = Files::of(&target);
             match hunk {
                 Hunk::Add { contents, .. } => {
                     let content = contents.clone();
                     let after = bom::split(&content).text;
-                    updates.insert(target.absolute.clone(), Some(content.clone()));
+                    updates.insert(file, (target.clone(), Some(content.clone())));
                     prepared.push(Prepared { op: Op::Add, target, content, before: String::new(), after, move_target: None });
                 }
                 Hunk::Delete { .. } => {
-                    let before = match updates.get(&target.absolute) {
+                    let before = match updates.get(&file).map(|(_, content)| content) {
                         Some(None) => {
                             return Err(verification(format!("Failed to delete {}: file does not exist", target.resource)));
                         }
                         Some(Some(previous)) => bom::split(previous).text,
                         None => {
-                            file_mutation::read_text(&target.absolute)
+                            files
+                                .read_text(&target.absolute)
+                                .await
                                 .map_err(|e| {
                                     verification(format!("Failed to delete {}: {}", target.resource, e.patch_message()))
                                 })?
                                 .text
                         }
                     };
-                    updates.insert(target.absolute.clone(), None);
+                    updates.insert(file, (target.clone(), None));
                     prepared.push(Prepared { op: Op::Delete, target, content: String::new(), before, after: String::new(), move_target: None });
                 }
                 Hunk::Update { path, move_path, chunks } => {
-                    let original = match updates.get(&target.absolute) {
+                    let original = match updates.get(&file).map(|(_, content)| content) {
                         Some(None) => {
                             return Err(verification(format!(
                                 "Failed to read file to update {}: file does not exist",
@@ -191,7 +247,7 @@ impl PatchTool {
                         }
                         Some(Some(previous)) => previous.clone(),
                         None => {
-                            let text = file_mutation::read_editable_text(&target.absolute).map_err(|e| {
+                            let text = files.read_editable_text(&target.absolute).await.map_err(|e| {
                                 verification(format!(
                                     "Failed to read file to update {}: {}",
                                     target.absolute.to_string_lossy(),
@@ -208,15 +264,15 @@ impl PatchTool {
                         None => None,
                     };
                     // A move onto the file itself is a plain update.
-                    let move_target = moved.filter(|dest| dest.absolute != target.absolute);
+                    let move_target = moved.filter(|dest| key(dest) != file);
                     let content = grammar::join_bom(&update.content, update.bom);
                     match &move_target {
                         Some(dest) => {
-                            updates.insert(target.absolute.clone(), None);
-                            updates.insert(dest.absolute.clone(), Some(content.clone()));
+                            updates.insert(file, (target.clone(), None));
+                            updates.insert(key(dest), (dest.clone(), Some(content.clone())));
                         }
                         None => {
-                            updates.insert(target.absolute.clone(), Some(content.clone()));
+                            updates.insert(file, (target.clone(), Some(content.clone())));
                         }
                     }
                     prepared.push(Prepared { op: Op::Update, target, content, before, after: update.content, move_target });
@@ -237,7 +293,14 @@ impl PatchTool {
             ("diff", json!(patch_files.iter().map(|f| format!("{}\n", f.patch)).collect::<String>())),
             ("files", Value::Array(patch_files.iter().map(FileDiff::to_json).collect())),
         ]);
-        super::assert(ctx, "edit", resources, Some(vec!["*".into()]), Some(metadata)).await.map_err(super::perm("Unable to apply patch"))?;
+        let mut save: Vec<String> = Vec::new();
+        for t in &targets {
+            let always = file_access::always(t);
+            if !save.contains(&always) {
+                save.push(always);
+            }
+        }
+        super::assert(ctx, "edit", resources, Some(save), Some(metadata)).await.map_err(super::perm("Unable to apply patch"))?;
 
         let fail = |operation: String, error: FileError, applied: &Vec<Applied>| {
             let completed = applied.iter().map(|a| a.resource.as_str()).collect::<Vec<_>>().join(", ");
@@ -248,11 +311,15 @@ impl PatchTool {
             ))
         };
         for change in &prepared {
+            if change.target.machine.is_some() || change.move_target.as_ref().is_some_and(|t| t.machine.is_some()) {
+                apply_through(change, applied, &fail).await?;
+                continue;
+            }
             match (change.op, &change.move_target) {
                 (Op::Delete, _) => {
                     file_mutation::remove(&change.target.absolute)
                         .map_err(|e| fail(format!("Failed to delete {}", change.target.resource), e, applied))?;
-                    applied.push(Applied { resource: change.target.resource.clone(), target: change.target.absolute.clone() });
+                    applied.push(Applied { resource: change.target.resource.clone(), target: change.target.absolute.clone(), local: true });
                 }
                 (Op::Update, Some(dest)) => {
                     // On macOS and Windows a move that only changes case targets the same file, so the new name
@@ -274,29 +341,30 @@ impl PatchTool {
                             fail(format!("Wrote {} but failed to remove {}", dest.resource, change.target.resource), e, applied)
                         })?;
                     }
-                    applied.push(Applied { resource: dest.resource.clone(), target: dest.absolute.clone() });
+                    applied.push(Applied { resource: dest.resource.clone(), target: dest.absolute.clone(), local: true });
                 }
                 _ => {
                     file_mutation::write_bytes(&change.target.absolute, change.content.as_bytes())
                         .map_err(|e| fail(format!("Failed to write {}", change.target.resource), e, applied))?;
-                    applied.push(Applied { resource: change.target.resource.clone(), target: change.target.absolute.clone() });
+                    applied.push(Applied { resource: change.target.resource.clone(), target: change.target.absolute.clone(), local: true });
                 }
             }
         }
-        let mut formatted: HashMap<PathBuf, String> = HashMap::new();
-        let distinct: Vec<PathBuf> =
-            updates.iter().filter(|(_, value)| value.is_some()).map(|(target, _)| target.clone()).collect();
-        for target in distinct {
-            let display = target.to_string_lossy().into_owned();
-            let current = file_mutation::read_text(&target).map_err(|e| fail(format!("Failed to read {display}"), e, applied))?;
-            let text = if super::format_file(&self.formatter, ctx, &target).await {
-                file_mutation::sync_text_bom(&target, current.bom).map_err(|e| fail(format!("Failed to sync {display}"), e, applied))?
+        let mut formatted: HashMap<String, String> = HashMap::new();
+        let distinct: Vec<(String, Target)> =
+            updates.iter().filter(|(_, (_, value))| value.is_some()).map(|(file, (target, _))| (file.clone(), target.clone())).collect();
+        for (file, target) in distinct {
+            let display = target.absolute.to_string_lossy().into_owned();
+            let current = Files::of(&target).read_text(&target.absolute).await.map_err(|e| fail(format!("Failed to read {display}"), e, applied))?;
+            // A machine's file is never formatted here.
+            let text = if target.machine.is_none() && super::format_file(&self.formatter, ctx, &target.absolute).await {
+                file_mutation::sync_text_bom(&target.absolute, current.bom).map_err(|e| fail(format!("Failed to sync {display}"), e, applied))?
             } else {
                 current.text
             };
-            formatted.insert(target, text);
+            formatted.insert(file, text);
         }
-        let changed: Vec<PathBuf> = applied.iter().map(|a| a.target.clone()).collect();
+        let changed: Vec<PathBuf> = applied.iter().filter(|a| a.local).map(|a| a.target.clone()).collect();
         ctx.host.files_changed(&ctx.session_id, &changed).await;
         Ok(prepared
             .iter()
@@ -305,7 +373,7 @@ impl PatchTool {
                     return patch_file(change, None);
                 }
                 let target = change.move_target.as_ref().unwrap_or(&change.target);
-                patch_file(change, formatted.get(&target.absolute).map(String::as_str))
+                patch_file(change, formatted.get(&key(target)).map(String::as_str))
             })
             .collect())
     }
@@ -333,16 +401,26 @@ impl Tool for PatchTool {
     async fn execute(&self, input: Value, ctx: ToolContext) -> Result<ToolResult, ToolError> {
         let input: Input = decode(input)?;
         let parsed = grammar::parse(&input.patch_text);
-        let mut locks: Vec<PathBuf> = Vec::new();
+        let mut locks: Vec<String> = Vec::new();
         if let Ok(hunks) = &parsed {
             for hunk in hunks {
-                locks.push(file_access::resolve_path(&ctx.directory, hunk.path(), &ctx.global.home));
+                locks.push(hunk.path().to_string());
                 if let Hunk::Update { move_path: Some(dest), .. } = hunk {
-                    locks.push(file_access::resolve_path(&ctx.directory, dest, &ctx.global.home));
+                    locks.push(dest.clone());
                 }
             }
         }
-        let _guard = file_mutation::with_lock(&locks).await;
+        let _guard = if ctx.host.environments().is_none() {
+            let locks: Vec<PathBuf> = locks.iter().map(|p| file_access::resolve_path(&ctx.directory, p, &ctx.global.home)).collect();
+            file_mutation::with_lock(&locks).await
+        } else {
+            // The lock locates each typed path, so one that names a machine locks on that machine.
+            let mut places = Vec::new();
+            for path in &locks {
+                places.push(file_access::locate(&ctx, path, None).map_err(|e| e.into_tool_error("Unable to apply patch"))?);
+            }
+            file_mutation::with_lock_places(&places).await
+        };
         if input.patch_text.is_empty() {
             return Err(ToolError::new("patchText is required"));
         }

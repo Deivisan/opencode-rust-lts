@@ -137,7 +137,11 @@ impl Tool for GrepTool {
     async fn execute(&self, input: Value, ctx: ToolContext) -> Result<ToolResult, ToolError> {
         let input: Input = decode(input)?;
         let leaf = format!("Unable to grep for {}", input.pattern);
-        let target = file_access::resolve(&ctx, input.path.as_deref().unwrap_or("."), None);
+        let target = file_access::resolve_at(&ctx, input.path.as_deref().unwrap_or("."), None, None).await.map_err(|e| e.into_tool_error(leaf.clone()))?;
+        // A search needs a ripgrep the target's environment can start; a machine has none (`ToolSearch.available`).
+        if let Some(machine) = &target.machine {
+            return Err(ToolError::new(format!("Search is not available on {} yet.", machine.id)));
+        }
         file_access::authorize_external(&ctx, &[&target], None).await.map_err(super::perm(leaf.clone()))?;
         let mut metadata = meta(vec![("root", json!("."))]);
         for (key, value) in [

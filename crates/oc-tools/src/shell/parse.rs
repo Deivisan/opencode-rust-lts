@@ -219,6 +219,16 @@ pub fn is_powershell(shell: &str) -> bool {
 /// directories that directory commands change to. `shell` = full shell path; `home` = `os.homedir()`.
 /// `Err` is the model-visible message.
 pub fn scan(command: &str, shell: &str, cwd: &str, home: &Path) -> Result<ScanResult, OpaqueError> {
+    scan_with(command, shell, cwd, Some(home))
+}
+
+/// [`scan`] for a command on a paired machine (`home: null`): its home is not this server's, so `~` is left as
+/// written for locating to resolve there, and a PowerShell word expands only `$PWD`.
+pub fn scan_remote(command: &str, shell: &str, cwd: &str) -> Result<ScanResult, OpaqueError> {
+    scan_with(command, shell, cwd, None)
+}
+
+fn scan_with(command: &str, shell: &str, cwd: &str, home: Option<&Path>) -> Result<ScanResult, OpaqueError> {
     let powershell = is_powershell(shell);
     let name = shell_name(shell);
     let outcome = if powershell {
@@ -683,7 +693,7 @@ fn wildcard_match(input: &str, pattern: &str) -> bool {
 
 /// The directories a directory command changes to, and whether they are all it can change to (a dynamic or
 /// unresolvable operand, `cd -`, `popd`, or a missing operand leaves the command as a permission resource).
-fn directory_args(command: &[Part], powershell: bool, cwd: &str, shell: &str, home: &Path) -> (Vec<String>, bool) {
+fn directory_args(command: &[Part], powershell: bool, cwd: &str, shell: &str, home: Option<&Path>) -> (Vec<String>, bool) {
     let head = command.first().map(|part| part.text.to_lowercase()).unwrap_or_default();
     if head == "popd" || head == "pop-location" {
         return (vec![], false);
@@ -773,7 +783,7 @@ fn directory_argument(
     powershell: bool,
     cwd: &str,
     shell: &str,
-    home: &Path,
+    home: Option<&Path>,
     unquoted_tilde: bool,
 ) -> Option<String> {
     if !powershell {
@@ -787,6 +797,24 @@ fn directory_argument(
             if inner.len() >= 2 { inner[1..inner.len() - 1].iter().collect() } else { String::new() }
         }
         _ => value.to_string(),
+    };
+    // On a non-local environment, whose variables this server does not know, only $PWD expands.
+    let Some(home) = home else {
+        static PWD: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)\$(?:\{PWD\}|PWD)").unwrap());
+        let mut expanded = String::new();
+        let mut last_end = 0;
+        for found in PWD.find_iter(&text) {
+            // `(?=$|[\\/])` after the bare form is checked by hand.
+            let after = &text[found.end()..];
+            if !found.as_str().contains('{') && !(after.is_empty() || after.starts_with('/') || after.starts_with('\\')) {
+                continue;
+            }
+            expanded.push_str(&text[last_end..found.start()]);
+            expanded.push_str(cwd);
+            last_end = found.end();
+        }
+        expanded.push_str(&text[last_end..]);
+        return expand_known_directory(&expanded, true, cwd, None, false);
     };
     // PowerShell exposes environment variables through $env:NAME and provides these
     // automatic directory variables. Expand only values we can determine without executing code.
@@ -817,7 +845,7 @@ fn directory_argument(
         last_end = whole.end();
     }
     expanded.push_str(&text[last_end..]);
-    expand_known_directory(&expanded, true, cwd, home, false)
+    expand_known_directory(&expanded, true, cwd, Some(home), false)
 }
 
 fn dirname(path: &str) -> String {
@@ -832,7 +860,7 @@ fn expand_known_directory(
     value: &str,
     powershell: bool,
     cwd: &str,
-    home: &Path,
+    home: Option<&Path>,
     unquoted_tilde: bool,
 ) -> Option<String> {
     // Unknown shell expressions cannot be resolved safely during permission analysis.
@@ -840,6 +868,14 @@ fn expand_known_directory(
         return None;
     }
     let resolved = value.replace('\0', "$");
+    // A non-local environment's home is not this server's: leave `~` as written so locating resolves it there. A
+    // quoted or escaped `~` is a directory of that name to `sh`, and `./` keeps locating from reading it as a home.
+    let Some(home) = home else {
+        if resolved.starts_with('~') && !(unquoted_tilde || powershell) {
+            return Some(format!("./{resolved}"));
+        }
+        return Some(resolved);
+    };
     let home_text = home.to_string_lossy();
     if resolved == "~" {
         return Some(home_text.into_owned());
@@ -978,6 +1014,16 @@ mod tests {
 
     fn run(command: &str, shell: &str) -> Result<ScanResult, String> {
         scan(command, shell, "/workspace", Path::new("/home/user")).map_err(|error| error.to_string())
+    }
+
+    /// `does not leak host home or host path rules when home is null`: a machine's command keeps `~` for the
+    /// machine to resolve, and PowerShell expands only `$PWD` there.
+    #[test]
+    fn a_machine_command_keeps_its_own_home() {
+        let posix = scan_remote("cd ~/src && cd '~'", "sh", "/workspace").unwrap();
+        assert_eq!(posix.directories, vec!["~/src", "./~"]);
+        let ps = scan_remote("Set-Location \"$PWD/sub\"; Set-Location $HOME; Set-Location $env:USERPROFILE", "pwsh", "C:\\work").unwrap();
+        assert_eq!(ps.directories, vec!["C:\\work/sub"]);
     }
 
     fn cmd(resource: &str, save: &str) -> ScanCommand {

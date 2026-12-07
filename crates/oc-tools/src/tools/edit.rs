@@ -9,7 +9,7 @@ use serde_json::{Value, json};
 
 use crate::file_access::{self, Kind};
 use crate::file_diff::{FileDiff, file_diff};
-use crate::file_mutation::{self, FileError};
+use crate::file_mutation::{self, FileError, Files};
 use crate::formatter::Formatter;
 use crate::patch::normalize_unicode;
 use crate::tool::{DefinitionContext, ErrorCause, Tool, ToolContext, ToolDefinition, ToolError, ToolOptions, ToolResult, decode, meta};
@@ -380,7 +380,10 @@ impl EditTool {
 }
 
 fn file_failure(leaf: &str, error: FileError) -> ToolError {
-    ToolError::with_cause(leaf, ErrorCause::Error(error.patch_message()))
+    match error {
+        FileError::Machine(_) => error.into_tool_error(leaf),
+        error => ToolError::with_cause(leaf, ErrorCause::Error(error.patch_message())),
+    }
 }
 
 impl EditTool {
@@ -392,9 +395,10 @@ impl EditTool {
         if input.old_string.is_empty() {
             return Err(ToolError::new("oldString must not be empty. Use write to create or overwrite a file."));
         }
-        let target = file_access::resolve(ctx, &input.path, Some(Kind::File));
+        let target = file_access::resolve_at(ctx, &input.path, Some(Kind::File), None).await.map_err(|e| e.into_tool_error(leaf.clone()))?;
         file_access::authorize_external(ctx, &[&target], None).await.map_err(super::perm(leaf.clone()))?;
-        let original = match file_mutation::read_editable_text(&target.absolute) {
+        let files = Files::of(&target);
+        let original = match files.read_editable_text(&target.absolute).await {
             Ok(text) => text,
             Err(FileError::NotFound) => return Err(ToolError::new(format!("File not found: {}", input.path))),
             Err(FileError::InvalidUtf8) => {
@@ -417,7 +421,7 @@ impl EditTool {
             ctx,
             "edit",
             vec![target.resource.clone()],
-            Some(vec!["*".into()]),
+            Some(vec![file_access::always(&target)]),
             preview.map(|p| meta(vec![("files", json!([p.to_json()]))])),
         )
         .await
@@ -448,9 +452,12 @@ impl EditTool {
             }));
         }
         let keep_bom = original.bom || replaced.starts_with('\u{FEFF}');
-        let result = file_mutation::write(&target.absolute, &target.resource, bom::join(&replaced, keep_bom).as_bytes())
-            .await
-            .map_err(|e| file_failure(&leaf, e))?;
+        let result = files.write(&target.absolute, &target.resource, bom::join(&replaced, keep_bom).as_bytes()).await.map_err(|e| file_failure(&leaf, e))?;
+        if target.machine.is_some() {
+            // A machine's file is never formatted or watched here.
+            let formatted = files.read_text(&target.absolute).await.map_err(|e| file_failure(&leaf, e))?.text;
+            return Ok((vec![file_diff(&result.resource, source, &formatted, "modified")], replacements));
+        }
         let formatted = if super::format_file(&self.formatter, ctx, &target.absolute).await {
             file_mutation::sync_text_bom(&target.absolute, keep_bom).map_err(|e| file_failure(&leaf, e))?
         } else {
@@ -481,8 +488,14 @@ impl Tool for EditTool {
 
     async fn execute(&self, input: Value, ctx: ToolContext) -> Result<ToolResult, ToolError> {
         let input: Input = decode(input)?;
-        let lock = file_access::resolve_path(&ctx.directory, &input.path, &ctx.global.home);
-        let _guard = file_mutation::with_lock(&[lock]).await;
+        let _guard = match ctx.host.environments() {
+            None => file_mutation::with_lock(&[file_access::resolve_path(&ctx.directory, &input.path, &ctx.global.home)]).await,
+            // A typed path is located first, so it names its machine when the text does.
+            Some(_) => {
+                let place = file_access::locate(&ctx, &input.path, None).map_err(|e| e.into_tool_error(format!("Unable to edit {}", input.path)))?;
+                file_mutation::with_lock_places(&[place]).await
+            }
+        };
         let (files, replacements) = self.run(&input, &ctx).await?;
         let files_json: Vec<Value> = files.iter().map(FileDiff::to_json).collect();
         let text = format!(

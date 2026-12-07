@@ -390,6 +390,19 @@ pub fn unsupported(what: &str) -> String {
 /// Core services a tool may call.
 #[async_trait]
 pub trait ToolHost: Send + Sync {
+    // ---------------------------------------------------------------- environments
+    /// The paired machines and the session's working directory, while the `machines` flag is on and the session is on
+    /// this server's own Location (2.4.5 `Environments`, `Environment.CurrentWorkingDirectory`). `None` keeps every path
+    /// on this server, exactly as with the flag off.
+    fn environments(&self) -> Option<crate::environment::Environments> {
+        None
+    }
+
+    /// `Session.setCwd`: stores (or with `None` clears) the session's working directory (`cd`).
+    async fn set_cwd(&self, _session_id: &str, _cwd: Option<crate::environment::Place>) -> Result<(), String> {
+        Err(unsupported("session cwd"))
+    }
+
     // ---------------------------------------------------------------- permissions & forms
     async fn ask_permission(&self, request: PermissionRequest) -> Result<(), PermissionError>;
 
@@ -421,6 +434,12 @@ pub trait ToolHost: Send + Sync {
     // ---------------------------------------------------------------- instructions (read tool)
     /// `SessionInstructions.load({sessionID, paths})` for nested AGENTS.md files.
     async fn load_instructions(&self, _session_id: &str, _paths: Vec<PathBuf>) -> Result<(), String> {
+        Ok(())
+    }
+
+    /// Instruction files already read from another environment (`machines` on), by the path the model writes for each
+    /// (`gpu:/work/AGENTS.md`): injected like [`ToolHost::load_instructions`], skipping those already in history.
+    async fn load_instruction_files(&self, _session_id: &str, _files: Vec<(String, String)>) -> Result<(), String> {
         Ok(())
     }
 

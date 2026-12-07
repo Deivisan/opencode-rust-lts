@@ -148,6 +148,35 @@ impl Database {
         })
     }
 
+    /// `SessionCwdStore.read`: the working directory `machines` stored for a session (an `Environment.Place`).
+    pub fn session_cwd(&self, id: &str) -> anyhow::Result<Option<Value>> {
+        let raw: Option<Option<String>> =
+            self.with(|c| c.query_row("SELECT metadata FROM session_v2 WHERE id = ?", [id], |r| r.get(0)).optional())?;
+        Ok(read_stored_metadata(json(raw.flatten())).0)
+    }
+
+    /// `SessionCwdStore.write`: stores (or with `None` clears) a session's working directory, keeping the rest of its
+    /// metadata. Unchanged when it is already the same place; a missing session is left alone.
+    pub fn session_cwd_set(&self, id: &str, cwd: Option<&Value>) -> anyhow::Result<()> {
+        self.with(|c| {
+            let Some(raw) = c.query_row("SELECT metadata FROM session_v2 WHERE id = ?", [id], |r| r.get::<_, Option<String>>(0)).optional()? else {
+                return Ok(());
+            };
+            let metadata: Option<serde_json::Map<String, Value>> = json(raw);
+            let (existing, _) = read_stored_metadata(metadata.clone());
+            let same = |a: &Value, b: &Value| a.get("absolute") == b.get("absolute") && a["environment"].get("id") == b["environment"].get("id");
+            match (&existing, cwd) {
+                (None, None) => return Ok(()),
+                (Some(a), Some(b)) if same(a, b) => return Ok(()),
+                _ => {}
+            }
+            let next = write_stored_metadata(metadata.as_ref(), cwd.and_then(decode_place).as_ref());
+            let text = next.map(|m| Value::Object(m).to_string());
+            c.execute("UPDATE session_v2 SET metadata = ? WHERE id = ?", rusqlite::params![text, id])?;
+            Ok(())
+        })
+    }
+
     /// All messages of a session in sequence order.
     pub fn session_messages(&self, session: &str) -> anyhow::Result<Vec<(i64, Message)>> {
         let rows: Vec<(i64, String, String, String)> = self.with(|c| {

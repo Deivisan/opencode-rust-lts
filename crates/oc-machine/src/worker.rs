@@ -268,8 +268,14 @@ async fn start(
                 }
             }
         });
+        // As the worker's `spawnToFile`: the file's directory is made first.
         let mut file = match &to_file {
-            Some(path) => tokio::fs::File::create(path).await.ok(),
+            Some(path) => {
+                if let Some(parent) = std::path::Path::new(path).parent() {
+                    let _ = tokio::fs::create_dir_all(parent).await;
+                }
+                tokio::fs::File::create(path).await.ok()
+            }
             None => None,
         };
         let mut lines = 0u64;

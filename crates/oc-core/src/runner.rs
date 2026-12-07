@@ -1205,6 +1205,7 @@ impl Engine {
             project: loaded.sel.location.project.clone(),
             mcp: loaded.sel.mcp.clone(),
             full_codemode: full_codemode(entries),
+            environments: environments(&self.app, entries, &loaded.sel.session),
             skills: Arc::new(
                 loaded
                     .sel
@@ -1868,6 +1869,7 @@ impl Engine {
             durable: false,
             // `Tool.check` runs automation code (`context.automation`).
             automation: true,
+            environments: environments(&self.app, &env.location.entries, session),
         });
         let ctx = ToolContext {
             codemode: false,
@@ -1922,6 +1924,8 @@ struct LocalTools {
     mcp: Arc<oc_mcp::manager::McpManager>,
     /// `experimental.full_codemode` at the session's location: slow `execute` calls move to the background.
     full_codemode: bool,
+    /// The paired machines and the session's cwd at this step, while `machines` is on.
+    environments: Option<oc_tools::environment::Environments>,
 }
 
 impl LocalTools {
@@ -1935,8 +1939,25 @@ impl LocalTools {
             blocking_parent,
             durable: self.full_codemode,
             automation: false,
+            environments: self.environments.clone(),
         })
     }
+}
+
+/// `machines` is on and the session is on this server's own Location (no workspace).
+fn machines_on(entries: &[oc_config::schema::Entry], session: &SessionInfo) -> bool {
+    session.location.workspace_id.is_none() && oc_config::flag::enabled(entries, "machines")
+}
+
+/// What a session's tools reach other environments through: the paired machines and the session's cwd, read once
+/// per step (`Environment.CurrentWorkingDirectory`), so a `cd` takes effect from the next step. Only while `machines`
+/// is on and the session is on this server's own Location (no workspace).
+fn environments(app: &App, entries: &[oc_config::schema::Entry], session: &SessionInfo) -> Option<oc_tools::environment::Environments> {
+    if !machines_on(entries, session) {
+        return None;
+    }
+    let cwd = app.db.session_cwd(&session.id).ok().flatten().and_then(|place| oc_tools::environment::Place::from_json(&place));
+    Some(oc_tools::environment::Environments { machines: app.machines(), cwd })
 }
 
 #[async_trait]

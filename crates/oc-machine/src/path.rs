@@ -225,6 +225,51 @@ impl Rules {
     }
 }
 
+impl Rules {
+    fn trim_trailing(self, path: String) -> String {
+        let root = self.root(&path).len();
+        let mut path = path;
+        while path.len() > root.max(1) && path.ends_with(|c| self.is_sep(c)) {
+            path.pop();
+        }
+        path
+    }
+
+    /// `path.resolve(origin, path)` for an absolute `origin`: an absolute `path` stands alone, a Windows path rooted
+    /// on the current drive (`\x`) takes `origin`'s drive, anything else is joined to `origin`. No trailing separator.
+    pub fn resolve(self, origin: &str, path: &str) -> String {
+        let joined = if self.is_absolute(path) {
+            path.to_string()
+        } else if self.windows && self.root(path) == "\\" {
+            format!("{}{path}", self.root(origin).trim_end_matches(['\\', '/']))
+        } else if path.is_empty() {
+            origin.to_string()
+        } else {
+            format!("{origin}{}{path}", self.sep())
+        };
+        self.trim_trailing(self.normalize(&joined))
+    }
+
+    /// `FSUtil.contains(parent, child, rules)`: `child` is `parent` or under it, ignoring case on Windows.
+    pub fn contains(self, parent: &str, child: &str) -> bool {
+        let fold = |value: &str| {
+            let value = self.trim_trailing(self.normalize(value));
+            if self.windows { value.to_lowercase() } else { value }
+        };
+        let (parent, child) = (fold(parent), fold(child));
+        if child == parent {
+            return true;
+        }
+        let prefix = if parent.ends_with(|c| self.is_sep(c)) { parent } else { format!("{parent}{}", self.sep()) };
+        child.starts_with(&prefix)
+    }
+
+    /// The length of a path's root (`path.parse(p).root.length`).
+    pub fn root_len(self, path: &str) -> usize {
+        self.root(path).len()
+    }
+}
+
 /// `EnvironmentPath.resource`: Windows drive paths use forward slashes; UNC shares keep backslashes.
 pub fn resource(environment: &str, value: &str, rules: Rules) -> String {
     if !rules.windows {

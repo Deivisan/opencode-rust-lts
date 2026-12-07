@@ -29,9 +29,62 @@ pub struct CoreHost {
     pub durable: bool,
     /// The calls run inside an automation's code.
     pub automation: bool,
+    /// The paired machines and the session's cwd, while `machines` is on and the session is on this server's own
+    /// Location; `None` keeps every path on this server.
+    pub environments: Option<oc_tools::environment::Environments>,
 }
 
 impl CoreHost {
+    /// Injects instruction files not already in the session's history as one synthetic message: each a local path
+    /// read here, or a file already read elsewhere (a paired machine's, `gpu:/work/AGENTS.md`) with its content.
+    fn inject_instructions(&self, session_id: &str, paths: Vec<(String, Option<String>)>) -> Result<(), String> {
+        let session = self.app.sessions.get(session_id).map_err(|e| e.to_string())?;
+        // Dedupe against paths already loaded into current history.
+        let loaded: Vec<String> = self
+            .app
+            .db
+            .session_messages(session_id)
+            .map_err(|e| e.to_string())?
+            .into_iter()
+            .filter_map(|(_, m)| match m {
+                oc_schema::Message::Synthetic { metadata: Some(meta), .. } => meta
+                    .get("instruction")
+                    .and_then(|i| i.get("paths"))
+                    .and_then(Value::as_array)
+                    .map(|a| a.iter().filter_map(|p| p.as_str().map(str::to_string)).collect::<Vec<_>>()),
+                _ => None,
+            })
+            .flatten()
+            .collect();
+        let files: Vec<crate::instructions::File> = paths
+            .into_iter()
+            .filter(|(p, _)| !loaded.contains(p))
+            .filter_map(|(p, content)| match content {
+                Some(content) => Some(crate::instructions::File { path: p, content }),
+                None => std::fs::read_to_string(&p).ok().map(|content| crate::instructions::File { path: p, content }),
+            })
+            .collect();
+        if files.is_empty() {
+            return Ok(());
+        }
+        let project = crate::project::get(&self.app.bus, &session.project_id)
+            .ok()
+            .flatten()
+            .and_then(|p| p.get("canonical").and_then(Value::as_str).map(PathBuf::from))
+            .unwrap_or_else(|| PathBuf::from(&session.location.directory));
+        let (text, description, metadata) = crate::discovery::nested_synthetic(&files, &project);
+        self.app
+            .bus
+            .commit_one(oc_schema::event::SessionEvent::Synthetic {
+                session_id: session_id.into(),
+                text,
+                description: Some(description),
+                metadata: metadata.as_object().cloned(),
+            })
+            .map_err(|e| e.to_string())?;
+        Ok(())
+    }
+
     /// The MCP skills of the session's Location, while `mcp_skills` is on.
     fn mcp_skills(&self) -> Option<Arc<crate::mcp_skills::McpSkills>> {
         crate::mcp_skills::active(&self.app.plugins, self.location.as_deref()?)
@@ -145,49 +198,20 @@ impl ToolHost for CoreHost {
     }
 
     async fn load_instructions(&self, session_id: &str, paths: Vec<PathBuf>) -> Result<(), String> {
-        let session = self.app.sessions.get(session_id).map_err(|e| e.to_string())?;
-        // Dedupe against paths already loaded into current history.
-        let loaded: Vec<String> = self
-            .app
-            .db
-            .session_messages(session_id)
-            .map_err(|e| e.to_string())?
-            .into_iter()
-            .filter_map(|(_, m)| match m {
-                oc_schema::Message::Synthetic { metadata: Some(meta), .. } => meta
-                    .get("instruction")
-                    .and_then(|i| i.get("paths"))
-                    .and_then(Value::as_array)
-                    .map(|a| a.iter().filter_map(|p| p.as_str().map(str::to_string)).collect::<Vec<_>>()),
-                _ => None,
-            })
-            .flatten()
-            .collect();
-        let files: Vec<crate::instructions::File> = paths
-            .into_iter()
-            .map(|p| p.display().to_string())
-            .filter(|p| !loaded.contains(p))
-            .filter_map(|p| std::fs::read_to_string(&p).ok().map(|content| crate::instructions::File { path: p, content }))
-            .collect();
-        if files.is_empty() {
-            return Ok(());
-        }
-        let project = crate::project::get(&self.app.bus, &session.project_id)
-            .ok()
-            .flatten()
-            .and_then(|p| p.get("canonical").and_then(Value::as_str).map(PathBuf::from))
-            .unwrap_or_else(|| PathBuf::from(&session.location.directory));
-        let (text, description, metadata) = crate::discovery::nested_synthetic(&files, &project);
-        self.app
-            .bus
-            .commit_one(oc_schema::event::SessionEvent::Synthetic {
-                session_id: session_id.into(),
-                text,
-                description: Some(description),
-                metadata: metadata.as_object().cloned(),
-            })
-            .map_err(|e| e.to_string())?;
-        Ok(())
+        self.inject_instructions(session_id, paths.into_iter().map(|p| (p.display().to_string(), None)).collect())
+    }
+
+    async fn load_instruction_files(&self, session_id: &str, files: Vec<(String, String)>) -> Result<(), String> {
+        self.inject_instructions(session_id, files.into_iter().map(|(path, content)| (path, Some(content))).collect())
+    }
+
+    fn environments(&self) -> Option<oc_tools::environment::Environments> {
+        self.environments.clone()
+    }
+
+    /// `SessionCwd.write`: kept in the session's metadata under `$opencode_experimental_cwd`.
+    async fn set_cwd(&self, session_id: &str, cwd: Option<oc_tools::environment::Place>) -> Result<(), String> {
+        self.app.db.session_cwd_set(session_id, cwd.map(|c| c.to_json()).as_ref()).map_err(|e| e.to_string())
     }
 
     async fn get_skill(&self, id: &str) -> Result<Option<SkillInfo>, String> {

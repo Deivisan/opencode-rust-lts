@@ -1892,27 +1892,48 @@ impl Backend for Engine {
             .and_then(Value::as_str)
             .filter(|s| s.starts_with("ses"))
             .and_then(|s| self.app.environments.lock().get(s).cloned());
-        let mut env: std::collections::HashMap<String, String> = session_env.unwrap_or_else(|| std::env::vars().collect());
-        env.insert("TERM".into(), "xterm-256color".into());
-        env.insert("OPENCODE_TERMINAL".into(), "1".into());
-        // `FileAccess.resolve({path: cwd, kind: "directory"})` (2.4.5, #68368): a relative cwd is the location's, and
-        // `~` is the home folder.
-        let cwd = b.cwd.filter(|c| !c.is_empty()).unwrap_or_else(|| loc.key.clone());
-        let cwd = oc_tools::file_access::resolve_path(&loc.location.directory, &cwd, &self.app.global.home);
-        let mut invocation = oc_tools::host::ShellInvocation {
-            command: b.command,
-            cwd: cwd.to_string_lossy().into_owned(),
-            timeout: b.timeout.unwrap_or(0).max(0) as u64,
-            shell: oc_tools::shell::select::resolve(
-                oc_tools::shell::select::Priority::Config,
-                oc_config::fold::shell(&loc.location.entries),
-                Some(&self.app.global.bin),
-            ),
-            env,
-        };
         // A command that can't start answers 503 `{service: "shell"}` (2.4.5, #67211), hooks included.
         let unavailable = |message: String| ApiError::service_unavailable(message, Some("shell".into()));
+        // `FileAccess.resolve({path: cwd, kind: "directory"})` (2.4.5, #68368): a relative cwd is the location's, and
+        // `~` is the home folder. With `machines` on, on this server's own Location, a cwd naming a machine
+        // (`gpu:/work`) runs the command there.
+        let cwd = b.cwd.filter(|c| !c.is_empty()).unwrap_or_else(|| loc.key.clone());
+        let machines_on = ctx.location.workspace_id.is_none() && oc_config::flag::enabled(&loc.location.entries, "machines");
+        let (cwd, machine) = if machines_on {
+            let envs = oc_tools::environment::Environments { machines: self.app.machines(), cwd: None };
+            let (place, machine) = oc_tools::file_access::locate_directory(&envs, &loc.location.directory, &self.app.global.home, &cwd)
+                .map_err(|failed| unavailable(failed.message))?;
+            (place.absolute, machine)
+        } else {
+            (oc_tools::file_access::resolve_path(&loc.location.directory, &cwd, &self.app.global.home).to_string_lossy().into_owned(), None)
+        };
+        // A machine's command runs under its worker's own environment and shell.
+        let mut env: std::collections::HashMap<String, String> = match &machine {
+            Some(_) => Default::default(),
+            None => session_env.unwrap_or_else(|| std::env::vars().collect()),
+        };
+        env.insert("TERM".into(), "xterm-256color".into());
+        env.insert("OPENCODE_TERMINAL".into(), "1".into());
+        let mut invocation = oc_tools::host::ShellInvocation {
+            command: b.command,
+            cwd,
+            timeout: b.timeout.unwrap_or(0).max(0) as u64,
+            shell: match &machine {
+                Some(machine) => machine.shell(),
+                None => oc_tools::shell::select::resolve(
+                    oc_tools::shell::select::Priority::Config,
+                    oc_config::fold::shell(&loc.location.entries),
+                    Some(&self.app.global.bin),
+                ),
+            },
+            env,
+        };
         self.app.plugins.shell_before(&loc.key, &mut invocation).await.map_err(unavailable)?;
+        if let Some(machine) = &machine {
+            let info = self.shell().spawn_remote(&invocation, metadata, loc.project_id(), machine).await.map_err(unavailable)?;
+            self.shell_owner.lock().insert(info.id.clone(), loc.key.clone());
+            return conv(info);
+        }
         let placement = oc_tools::shell::daemon::Placement {
             project_id: loc.project_id().to_string(),
             directory: loc.location.directory.to_string_lossy().into_owned(),

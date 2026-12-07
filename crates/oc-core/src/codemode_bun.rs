@@ -162,7 +162,7 @@ fn node_error(error: &FileError, syscall: &str, file: &str) -> HostValue {
         FileError::NotFound => ("ENOENT", "no such file or directory", -2.0),
         FileError::WrongKind(kind) if kind == "directory" => ("EISDIR", "illegal operation on a directory", -21.0),
         FileError::WrongKind(_) => ("ENOTDIR", "not a directory", -20.0),
-        FileError::Failed(message) => return HostValue::error("Error", message.clone()),
+        FileError::Failed(message) | FileError::Machine(message) => return HostValue::error("Error", message.clone()),
         FileError::InvalidUtf8 => return HostValue::error("Error", file_mutation::INVALID_UTF8),
     };
     HostValue::Error {

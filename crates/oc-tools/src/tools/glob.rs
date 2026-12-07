@@ -81,7 +81,11 @@ impl Tool for GlobTool {
         let leaf = format!("Unable to find files matching {}", input.pattern);
         let search_path = input.path.clone().filter(|p| p != "undefined" && p != "null");
         let shown = search_path.clone().unwrap_or_else(|| ".".into());
-        let target = file_access::resolve(&ctx, &shown, Some(Kind::Directory));
+        let target = file_access::resolve_at(&ctx, &shown, Some(Kind::Directory), None).await.map_err(|e| e.into_tool_error(leaf.clone()))?;
+        // A search needs a ripgrep the target's environment can start; a machine has none (`ToolSearch.available`).
+        if let Some(machine) = &target.machine {
+            return Err(ToolError::new(format!("Search is not available on {} yet.", machine.id)));
+        }
         file_access::authorize_external(&ctx, &[&target], None).await.map_err(super::perm(leaf.clone()))?;
         let mut metadata = meta(vec![("root", json!(shown))]);
         if let Some(p) = &search_path {
