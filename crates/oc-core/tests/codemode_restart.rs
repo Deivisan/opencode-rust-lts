@@ -228,10 +228,18 @@ async fn code_mode_runs_are_reported_after_a_restart() {
     assert!(store.read("cmr_0001off").is_none());
 
     // "keeps a resumed script's shell and settles another call's shell after boot": the settled calls' commands
-    // are stopped; a call that may still run (no saved run) and a plain shell call keep theirs.
+    // are stopped; a call that may still run (no saved run) and a plain shell call keep theirs. A stop signals the
+    // command from a task of its own, so a slow machine can still list it for a moment.
     #[cfg(unix)]
     {
-        let running: HashSet<String> = engine.shell.list().into_iter().map(|info| info.id).collect();
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+        let running: HashSet<String> = loop {
+            let running: HashSet<String> = engine.shell.list().into_iter().map(|info| info.id).collect();
+            if !(running.contains(&commands[0]) || running.contains(&commands[1])) || std::time::Instant::now() > deadline {
+                break running;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+        };
         assert!(!running.contains(&commands[0]), "the foreground script's command still runs");
         assert!(!running.contains(&commands[1]), "the job's command still runs");
         assert!(running.contains(&commands[2]), "a running call's command was stopped");

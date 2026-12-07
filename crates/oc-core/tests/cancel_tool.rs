@@ -44,6 +44,8 @@ impl Drop for Dropped {
 
 fn start(jobs: &Arc<Jobs>, id: &str, recovery: JobRecovery, background: bool) -> tokio::sync::oneshot::Receiver<()> {
     let (tx, rx) = tokio::sync::oneshot::channel();
+    // Built outside the future, so a job cancelled before its first poll still reports being dropped.
+    let dropped = Dropped(Some(tx));
     jobs.start_input(StartInput {
         id: id.into(),
         kind: "codemode".into(),
@@ -53,7 +55,7 @@ fn start(jobs: &Arc<Jobs>, id: &str, recovery: JobRecovery, background: bool) ->
         notification_id: None,
         background,
         run: Box::pin(async move {
-            let _dropped = Dropped(Some(tx));
+            let _dropped = dropped;
             futures::future::pending::<()>().await;
             Ok(String::new())
         }),
