@@ -20,7 +20,13 @@ export default Plugin.define({
       })
       // Wrap a native tool: the update replaces its executor with one that calls the original.
       tools.update("read", (tool) => {
+        const original = tool.execute
         tool.description = `${tool.description} (wrapped)`
+        tool.execute = (input, context) => original(input, context)
+      })
+      // Only describe one: since 2.4.5 (#68028) its executor and markers are left as they were.
+      tools.update("glob", (tool) => {
+        tool.description = `${tool.description}, described`
       })
     })
     await ctx.command.transform((editor) => {

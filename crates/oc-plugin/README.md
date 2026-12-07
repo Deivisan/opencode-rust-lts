@@ -487,7 +487,7 @@ provider (`opencode.provider.claude-agent`) never reaches the sidecar: oc-core s
 
 | plugin | hooks | ocd |
 |---|---|---|
-| `opencode.provider.gitlab` | `sdk` for `gitlab-ai-provider`, `language` for provider `gitlab` (agentic/workflow chat) | installs `gitlab-ai-provider@6.24.0`; user agent from `ctx.app` |
+| `opencode.provider.gitlab` | `sdk` for `gitlab-ai-provider`, `language` for provider `gitlab` (agentic/workflow chat) | installs `gitlab-ai-provider@6.25.1`; user agent from `ctx.app` |
 | `opencode.provider.sap.ai.core` | `sdk` / `language` for provider `sap-ai-core` | `loadSDKFactory` of the configured package, service-key environment |
 | `opencode.provider.dynamic` | `sdk` when none set it: the package's first `create*` export | `file://` URLs are imported directly; otherwise `npm.add` (official unversioned `@ai-sdk/x` → `@ai-sdk/x@ai-v6`), then `Bun.resolveSync` + import |
 | `opencode.provider.github.copilot` | none in the sidecar since 2.2.7 | runs in Rust on native packages (oc-ai `catalog/copilot.rs`: OpenAI-compatible Chat, Responses or Messages per advertised endpoint): catalog transforms, the account endpoint from `/copilot_internal/user`, the `/models` sync through a process-wide cache refreshed every 10 minutes (forced on `credential.switched`), Copilot Auto (`auto` model, `/auto` router, per-session pick, `Copilot-Session-Token`), `session.model.request` (`X-Interaction-Type`/`-Id`, `x-initiator: agent` for titles, compaction and subagents), `session.title` (free `gpt-4o-mini` utility title) and `session.http.request` |
@@ -557,16 +557,20 @@ Without an override, Bun 1.4.4 is downloaded from the release for this platform:
 BUN=/path/to/bun-1.4.4 scripts/build-plugin-host.sh /path/to/opencode-checkout
 ```
 
-The checkout must be at upstream's `v2.3.0` tag, with `bun install` run at its root (the committed
-bundle was built that way with Bun 1.4.4, the version the sidecar runs on).
-`host/build.ts` bundles `host/src/main.ts` with `Bun.build` into `host/dist/host.js` (about 2.8 MiB):
+The checkout must be at the pinned upstream commit (`UPSTREAM_COMMIT` in `.github/workflows/release.yml`, now the
+`v2.4.5` tag), with `bun install` run at its root (the committed bundle was built that way with Bun 1.4.4, the
+version the sidecar runs on). `host/build.ts` bundles `host/src/main.ts` with `Bun.build` into `host/dist/host.js`
+(about 2.6 MiB):
 
 - target bun, ESM, minified;
 - bare imports from `host/src` resolve from the checkout's `packages/plugin`, and
   `@upstream-core/*` resolves from `packages/core/src`;
 - `runtime-modules.ts` is replaced with the static specifier map, without `@opencode/plugin/tui*` (2.2's
   discovery already skips the desktop-only `gui/` SDK);
-- the HttpApi Scalar/Swagger assets are stubbed, as in upstream's build.
+- the HttpApi Scalar/Swagger assets are stubbed, as in upstream's build;
+- the tool runtime's import of core's `permission.js` (2.4.5) resolves to `host/src/permission.ts`, which has the
+  two error classes the runtime checks for, so core's config, machines and database layer stay out of the bundle
+  (their import cycles made bun 1.4.4's output differ from run to run).
 
 `host/dist/host.js` is committed and embedded with `include_str!`, so building ocd needs neither
 bun nor the checkout. After rebuilding, run the tests.

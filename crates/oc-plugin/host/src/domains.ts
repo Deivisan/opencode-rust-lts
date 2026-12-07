@@ -410,6 +410,8 @@ function wireOptions(tool: Tool.Info) {
         ...(codemode.description === undefined ? {} : { description: codemode.description }),
         ...(codemode.input === undefined ? {} : { input: overridden.inputSchema }),
         ...(codemode.output === undefined ? {} : { output: overridden.outputSchema }),
+        // 2.4.5: safe to run again on resume. Kept so a transform that leaves the tool alone keeps its marker.
+        ...(codemode.idempotent === undefined ? {} : { idempotent: codemode.idempotent }),
       },
     },
     undefined,

@@ -171,6 +171,13 @@ fn native_tools() -> Value {
             "input": { "type": "object", "properties": { "path": { "type": "string" } } },
             "options": { "codemode": false },
             "execute": { "$fn": "rs:tool.read" },
+        }, {
+            "id": "glob",
+            "name": "glob",
+            "description": "Find files",
+            "input": { "type": "object", "properties": { "pattern": { "type": "string" } } },
+            "options": { "codemode": { "idempotent": true } },
+            "execute": { "$fn": "rs:tool.glob" },
         }],
         "namespaces": [],
     })
@@ -232,6 +239,12 @@ async fn promise_plugin_tool_command_and_hook() {
     assert!(oc_plugin::protocol::is_plugin_handle(&handle));
     let read = tools["tools"].as_array().unwrap().iter().find(|t| t["id"] == "read").unwrap().clone();
     assert_eq!(read["description"], "Read a file (wrapped)");
+    // promise-tool.test.ts (2.4.5, #68028): an update that only changes the description keeps the native executor
+    // and the tool's idempotent marker.
+    let glob = tools["tools"].as_array().unwrap().iter().find(|t| t["id"] == "glob").unwrap().clone();
+    assert_eq!(glob["description"], "Find files, described");
+    assert_eq!(glob["execute"], json!({ "$fn": "rs:tool.glob" }));
+    assert_eq!(glob["options"], json!({ "codemode": { "idempotent": true } }));
 
     let progress = Arc::new(Mutex::new(Vec::new()));
     let sink = progress.clone();
@@ -366,9 +379,10 @@ async fn effect_plugin_transforms_and_hooks() {
     assert_eq!(list[0]["description"], "Build things (from effect plugin)");
     assert_eq!(list[1]["id"], "reviewer");
     assert_eq!(list[1]["mode"], "subagent");
-    // Agent.Info.default permissions for a new agent, with 2.4.3's versioned skill rule.
-    assert_eq!(list[1]["permissions"][1], json!({ "action": "skill", "resource": "*@sha256:*", "effect": "ask" }));
-    assert_eq!(list[1]["permissions"][2], json!({ "action": "read", "resource": "*.env", "effect": "ask" }));
+    // Agent.Info.default permissions for a new agent: 2.4.5 dropped 2.4.3's versioned skill rule (#67384).
+    assert_eq!(list[1]["permissions"][0], json!({ "action": "*", "resource": "*", "effect": "allow" }));
+    assert_eq!(list[1]["permissions"][1], json!({ "action": "read", "resource": "*.env", "effect": "ask" }));
+    assert!(!list[1]["permissions"].as_array().unwrap().iter().any(|rule| rule["action"] == "skill"), "{}", list[1]);
 
     let skills = s.host.transform(&s.location, "skill", json!({ "skills": [] })).await.unwrap();
     assert_eq!(skills["skills"][0]["id"], "fixture-skill");

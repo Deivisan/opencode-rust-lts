@@ -53,6 +53,12 @@ const inside = (dir: string, file: string) => {
 const hostPlugin: BunPlugin = {
   name: "ocd-plugin-host",
   setup(build) {
+    // 2.4.5's tool runtime imports core's whole permission module for two error classes; src/permission.ts has them
+    // without the config, machines and database code that module brings in (whose import cycles bun 1.4.4 bundles
+    // in a different order from run to run).
+    build.onResolve({ filter: /^\.\.\/permission\.js$/ }, (args) =>
+      args.importer === path.join(coreSource, "tool", "runtime.ts") ? { path: path.join(src, "permission.ts") } : undefined,
+    )
     // Our sources live outside the upstream workspace: resolve their bare imports from
     // packages/plugin, and `@upstream-core/*` from packages/core/src.
     build.onResolve({ filter: /^@upstream-core\// }, (args) => ({

@@ -1233,18 +1233,19 @@ async fn nested_tool_calls_ask_on_the_call_the_model_made() {
     s.shutdown().await;
 }
 
-/// opencode 2.4.3 (`schema/src/agent.ts` `Info.default`, #66731): an agent a plugin adds asks before a versioned skill.
+/// opencode 2.4.5 (`schema/src/agent.ts` `Info.default`, #67384): an agent a plugin adds no longer asks before a
+/// versioned skill, as 2.4.3's default did; like the built-in agents it allows MCP skills without asking.
 #[tokio::test]
-async fn plugin_agents_ask_before_a_versioned_skill() {
+async fn plugin_agents_allow_versioned_skills() {
     require_bun!();
     let s = setup(json!([fixture("v243-plugin")]), vec![]).await;
     let agents = s.h.get("/api/agent").await.json();
     let helper = agents["data"].as_array().unwrap().iter().find(|a| a["id"] == "helper").cloned().expect("helper agent");
     assert_eq!(helper["mode"], "subagent");
-    assert!(
-        helper["permissions"].as_array().unwrap().contains(&json!({ "action": "skill", "resource": "*@sha256:*", "effect": "ask" })),
-        "{helper}"
-    );
+    let permissions = helper["permissions"].as_array().unwrap();
+    assert_eq!(permissions[0], json!({ "action": "*", "resource": "*", "effect": "allow" }), "{helper}");
+    assert_eq!(permissions[1], json!({ "action": "read", "resource": "*.env", "effect": "ask" }), "{helper}");
+    assert!(!permissions.iter().any(|rule| rule["resource"] == "*@sha256:*"), "{helper}");
     s.shutdown().await;
 }
 
@@ -1378,6 +1379,78 @@ async fn plugin_push_notifications_go_through_push_hooks() {
 async fn plugin_session_forms() {
     require_bun!();
     let s = setup(json!([fixture("v245-plugin")]), vec![Turn::Tool("forms", json!({})), Turn::Text("done")]).await;
+    let session = s.h.session().await;
+    s.run(&session, "forms").await;
+    let part = &tool_parts(&s, &session)[0];
+    assert_eq!(part["state"]["status"], "completed", "{part}");
+    assert_eq!(
+        part_output(part),
+        json!({ "created": "Pick one", "listed": [true], "state": "pending", "after": "cancelled", "foreign": "refused" }),
+        "{part}"
+    );
+    s.shutdown().await;
+}
+
+/// opencode 2.4.5 (`plugin/src/promise/adapter.ts`, #67460, #67461): a Promise plugin's `experimental.push` sends
+/// through the location's `send` hooks, which it can also register; a hook's `skip` drops a notification, a missing
+/// session fails, and the adapter refuses an ID that isn't a session's before the host sees it. The relay is a local
+/// mock.
+#[tokio::test]
+async fn promise_plugin_push_notifications() {
+    require_bun!();
+    use oc_core::push::crypto::{self, PhoneKey};
+    const DEVICE: &str = "12345678-1234-1234-1234-123456789abd";
+    let relay = Arc::new(PushRelay::default());
+    let s = setup_push(json!([fixture("v245-promise-plugin")]), vec![Turn::Tool("notify", json!({ "body": "hello" })), Turn::Text("sent")], relay.clone()).await;
+    let session = s.h.post("/api/session", json!({ "title": "Fix the login bug" })).await.json()["data"]["id"].as_str().unwrap().to_string();
+    let key = PhoneKey::generate();
+    let register = json!({
+        "callbackURL": "https://relay.example.com/v2/notify/sealed",
+        "expiresAt": oc_schema::id::now_ms() + 86_400_000,
+        "publicKey": key.public,
+        "platform": "android",
+        "name": "Pixel",
+    });
+    let registered = s.h.req("PUT", &format!("/api/experimental/push/device/{DEVICE}"), Some(register)).await;
+    assert_eq!(registered.status, 200, "{:?}", String::from_utf8_lossy(&registered.body));
+    let secret = key.secret(registered.json()["data"]["publicKey"].as_str().unwrap(), DEVICE).unwrap();
+    s.run(&session, "notify me").await;
+
+    let part = &tool_parts(&s, &session)[0];
+    assert_eq!(part["state"]["status"], "completed", "{part}");
+    assert_eq!(part_output(part), json!({ "missing": "Session not found: ses_missing", "invalid": "refused" }), "{part}");
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(30);
+    let opened = loop {
+        let opened: Vec<Value> = relay
+            .posts
+            .lock()
+            .iter()
+            .filter_map(|(_, body)| body["box"].as_str().map(|sealed| serde_json::from_str(&crypto::open(&secret, DEVICE, sealed).unwrap()).unwrap()))
+            .collect();
+        if opened.iter().any(|m: &Value| m["type"] == "plugin") && opened.iter().any(|m: &Value| m["type"] == "turn") {
+            break opened;
+        }
+        assert!(tokio::time::Instant::now() < deadline, "posts: {opened:?}");
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    };
+    let plugin: Vec<&Value> = opened.iter().filter(|m| m["type"] == "plugin").collect();
+    assert_eq!(plugin.len(), 1, "the dropped one was sent: {opened:?}");
+    assert_eq!((plugin[0]["id"].as_str(), plugin[0]["body"].as_str()), (Some("note"), Some("hello")), "{}", plugin[0]);
+    assert!(plugin[0]["title"].as_str().unwrap().starts_with("promised "), "{}", plugin[0]);
+    assert_eq!((plugin[0]["attention"].as_bool(), plugin[0]["data"]["promised"].as_bool()), (Some(true), Some(true)), "{}", plugin[0]);
+    let turn = opened.iter().find(|m| m["type"] == "turn").unwrap();
+    assert!(turn["title"].as_str().unwrap().starts_with("promised "), "{turn}");
+    let pushed = s.h.app.db.kv_get(&kv_key("fixture.v245-promise", "pushed")).unwrap().expect("hook ran");
+    assert!(pushed.as_array().unwrap().iter().any(|e| e["type"] == "plugin" && e["body"] == "drop"), "{pushed}");
+    s.shutdown().await;
+}
+
+/// opencode 2.4.5 (`plugin/src/promise/adapter.ts`, #67863): a Promise plugin's `session.form` reaches the session's
+/// forms as the Effect API does; a form of another session is not found.
+#[tokio::test]
+async fn promise_plugin_session_forms() {
+    require_bun!();
+    let s = setup(json!([fixture("v245-promise-plugin")]), vec![Turn::Tool("forms", json!({})), Turn::Text("done")]).await;
     let session = s.h.session().await;
     s.run(&session, "forms").await;
     let part = &tool_parts(&s, &session)[0];
