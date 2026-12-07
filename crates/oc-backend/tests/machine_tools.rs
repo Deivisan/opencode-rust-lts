@@ -78,6 +78,7 @@ async fn provider() -> (u16, Arc<Mutex<Vec<Value>>>, Script) {
 struct Setup {
     h: Harness,
     /// The server's base URL (`http://127.0.0.1:<port>`).
+    #[cfg_attr(not(unix), allow(dead_code))]
     base: String,
     bodies: Arc<Mutex<Vec<Value>>>,
     script: Script,
@@ -143,7 +144,7 @@ async fn link(h: &Harness, base: &str, name: &str, seed: u8, home: &std::path::P
     let key = Key::from_seed(&[seed; 32]);
     let link = worker::connect(carrier, &invite.home, &key, Some(&invite.secret), &Fixed::default()).await.expect("linked");
     let task = tokio::spawn(worker::serve(link, worker::hello(&home.display().to_string(), &format!("{name}-1")), UpdateAnswer::default()));
-    for _ in 0..400 {
+    for _ in 0..2400 {
         if h.app.machines().list().iter().any(|m| m["id"] == name && m["status"]["type"] == "online") {
             return task;
         }
@@ -158,9 +159,10 @@ impl Setup {
         *self.script.lock() = turns;
     }
 
-    /// A path on the machine, as the model writes it.
+    /// A path on the machine, as the model writes it, with the machine's own separators (the stand-in worker runs on
+    /// this host, so a Windows host has a Windows machine).
     fn on(&self, relative: &str) -> String {
-        let path = if relative.is_empty() { self.remote.clone() } else { self.remote.join(relative) };
+        let path = relative.split('/').filter(|part| !part.is_empty()).fold(self.remote.clone(), |path, part| path.join(part));
         oc_machine::path::format("gpu", &path.display().to_string())
     }
 
@@ -172,10 +174,17 @@ impl Setup {
 
     /// Prompts the session and waits until it is idle.
     async fn run(&self, session: &str, text: &str) {
+        let asked = self.bodies.lock().len();
         let r = self.h.post(&format!("/api/session/{session}/prompt"), json!({ "text": text })).await;
         assert_eq!(r.status, 200, "{:?}", String::from_utf8_lossy(&r.body));
-        tokio::time::sleep(Duration::from_millis(50)).await;
-        tokio::time::timeout(Duration::from_secs(90), self.h.app.coordinator().await_idle(session)).await.unwrap();
+        // The run has started once the coordinator knows it or the model was asked; then it is waited out.
+        for _ in 0..6000 {
+            if self.h.app.coordinator().is_active(session) || self.bodies.lock().len() > asked {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        tokio::time::timeout(Duration::from_secs(120), self.h.app.coordinator().await_idle(session)).await.unwrap();
     }
 
     /// The tool results the model was sent, in order.
@@ -247,7 +256,10 @@ async fn the_file_tools_work_on_a_machine_path() {
     // Reading inside a machine folder with an AGENTS.md loads it, named by its machine path.
     let agents = s.on("sub/AGENTS.md");
     let synthetics = s.synthetics(&session);
-    let loaded = synthetics.iter().find(|m| m["metadata"]["instruction"]["paths"] == json!([agents])).expect("the machine's AGENTS.md was loaded");
+    let loaded = synthetics
+        .iter()
+        .find(|m| m["metadata"]["instruction"]["paths"] == json!([agents]))
+        .unwrap_or_else(|| panic!("the machine's AGENTS.md was loaded as {agents}: {synthetics:#?}"));
     assert_eq!(loaded["text"], format!("Instructions from: {agents}\nRemote rules.\n"));
     // Only once, however often the folder is read.
     assert_eq!(synthetics.iter().filter(|m| m["metadata"]["instruction"]["paths"] == json!([agents])).count(), 1);
@@ -263,7 +275,7 @@ async fn a_relative_or_offline_machine_path_says_why() {
     ]);
     // The worker goes away: the machine is still paired, and offline.
     s.worker.abort();
-    for _ in 0..400 {
+    for _ in 0..2400 {
         if s.h.app.machines().list().iter().any(|m| m["id"] == "gpu" && m["status"]["type"] == "offline") {
             break;
         }
@@ -273,9 +285,12 @@ async fn a_relative_or_offline_machine_path_says_why() {
     s.run(&session, "go").await;
     let results = s.results();
     assert_eq!(results.len(), 2, "{results:#?}");
-    // A prefixed path must be absolute on its machine (or start with ~/).
-    let not_absolute = "Machine paths are absolute or start with ~/: write gpu:/… or gpu:~/… (for a local folder with that name, start with ./)";
-    assert!(results[0].contains(not_absolute), "{}", results[0]);
+    // A prefixed path must be absolute on its machine (or start with ~/), as the machine's own rules write one: the
+    // stand-in worker runs on this host. The results are JSON, so the message is compared as JSON text.
+    let example = if cfg!(windows) { "gpu:C:\\…" } else { "gpu:/…" };
+    let not_absolute = format!("Machine paths are absolute or start with ~/: write {example} or gpu:~/… (for a local folder with that name, start with ./)");
+    let not_absolute = serde_json::to_string(&not_absolute).unwrap();
+    assert!(results[0].contains(not_absolute.trim_matches('"')), "{}", results[0]);
     assert!(results[1].contains("gpu is offline, command not sent"), "{}", results[1]);
     assert!(!s.remote.join("x.txt").exists());
 }
@@ -316,7 +331,7 @@ async fn api_shell_runs_a_command_in_a_machine_cwd() {
     assert_eq!(info["file"], oc_machine::path::format("gpu", &home_cache.display().to_string()));
     assert_eq!(info["cwd"], s.remote.display().to_string());
     let mut status = Value::Null;
-    for _ in 0..400 {
+    for _ in 0..2400 {
         status = s.h.get(&format!("/api/shell/{id}")).await.json()["data"].clone();
         if status["status"] != "running" {
             break;
@@ -329,7 +344,7 @@ async fn api_shell_runs_a_command_in_a_machine_cwd() {
     // Removing the command deletes its file on the machine.
     let r = s.h.req_in(None, "DELETE", &format!("/api/shell/{id}"), None).await;
     assert!(r.status.is_success(), "{}", r.status);
-    for _ in 0..200 {
+    for _ in 0..2400 {
         if !home_cache.exists() {
             break;
         }

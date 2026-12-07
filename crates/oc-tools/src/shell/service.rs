@@ -1128,8 +1128,14 @@ async fn mirror(
                 continue;
             }
             Ok(_) => {
-                // Nothing new: an exited command's file is shorter than it said.
+                // Nothing new although the exit counted more: the machine may not have the last bytes in the file yet,
+                // so the read is tried again a few times before the file is taken as shorter than it said.
                 if total.is_some() {
+                    if failures < RETRIES.len() {
+                        tokio::time::sleep(Duration::from_millis(RETRIES[failures])).await;
+                        failures += 1;
+                        continue;
+                    }
                     break;
                 }
             }

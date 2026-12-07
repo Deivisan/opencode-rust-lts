@@ -297,6 +297,12 @@ async fn start(
                 }
             }
         }
+        // As the real worker, the exit reports a file that holds every byte it counts: a tokio file's write is still
+        // in flight when `write_all` returns, so it is flushed (and closed) first.
+        if let Some(mut f) = file.take() {
+            let _ = f.flush().await;
+            let _ = f.sync_all().await;
+        }
         let status = child.wait().await.ok();
         children.lock().remove(&id);
         let mut exit = json!({ "type": "exit", "id": id, "bytes": total });
