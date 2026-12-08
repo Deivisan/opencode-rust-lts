@@ -1847,5 +1847,27 @@
   "stdout": "DESCRIPTION\n  Start the v2 API and web server\n\nUSAGE\n  ocd serve [flags]\n\nFLAGS\n  --hostname string    \n  --port integer       \n  --cors string        Additional allowed CORS origin (repeat for multiple origins)\n  --service            \n  --stdio              \n\nGLOBAL FLAGS\n  --help, -h                                                          Show help information\n  --version, -v                                                       Show version information\n  --wizard                                                            Start wizard mode for a command\n  --completions <bash|zsh|fish|powershell|sh|pwsh>                    Print shell completion script (choices: bash, zsh, fish, powershell, sh, pwsh)\n  --log-level <all|trace|debug|info|warn|warning|error|fatal|none>    Sets the minimum log level (choices: all, trace, debug, info, warn, warning, error, fatal, none)\n  --print-logs                                                        Print logs to stderr (server logs require --standalone)\n",
   "stderr": "\nERROR\n  Invalid value for flag --port: \"-1\". Expected: Schema validation failed: Expected a value between 0 and 65535\n",
   "code": 1
+ },
+ {
+  "args": [
+   "--server",
+   "ftp://example.com",
+   "session",
+   "list"
+  ],
+  "stdout": "DESCRIPTION\n  List top-level sessions in the current project, newest first\n\nUSAGE\n  ocd session list [flags]\n\nFLAGS\n  --max-count, -n integer    Limit to N most recent sessions (default: 100)\n  --format choice            Output format (choices: table, json)\n\nGLOBAL FLAGS\n  --help, -h                                                          Show help information\n  --version, -v                                                       Show version information\n  --wizard                                                            Start wizard mode for a command\n  --completions <bash|zsh|fish|powershell|sh|pwsh>                    Print shell completion script (choices: bash, zsh, fish, powershell, sh, pwsh)\n  --log-level <all|trace|debug|info|warn|warning|error|fatal|none>    Sets the minimum log level (choices: all, trace, debug, info, warn, warning, error, fatal, none)\n  --print-logs                                                        Print logs to stderr (server logs require --standalone)\n  --standalone                                                        Run with a private server instead of the background service\n  --server string                                                     Connect to a server URL instead of the background service\n",
+  "stderr": "\nERROR\n  Invalid value for flag --server: \"ftp://example.com\". Expected an http(s) server URL or a host such as example.com\n",
+  "code": 1
+ },
+ {
+  "args": [
+   "--server",
+   "exa mple.com",
+   "session",
+   "list"
+  ],
+  "stdout": "DESCRIPTION\n  List top-level sessions in the current project, newest first\n\nUSAGE\n  ocd session list [flags]\n\nFLAGS\n  --max-count, -n integer    Limit to N most recent sessions (default: 100)\n  --format choice            Output format (choices: table, json)\n\nGLOBAL FLAGS\n  --help, -h                                                          Show help information\n  --version, -v                                                       Show version information\n  --wizard                                                            Start wizard mode for a command\n  --completions <bash|zsh|fish|powershell|sh|pwsh>                    Print shell completion script (choices: bash, zsh, fish, powershell, sh, pwsh)\n  --log-level <all|trace|debug|info|warn|warning|error|fatal|none>    Sets the minimum log level (choices: all, trace, debug, info, warn, warning, error, fatal, none)\n  --print-logs                                                        Print logs to stderr (server logs require --standalone)\n  --standalone                                                        Run with a private server instead of the background service\n  --server string                                                     Connect to a server URL instead of the background service\n",
+  "stderr": "\nERROR\n  Invalid value for flag --server: \"exa mple.com\". Expected an http(s) server URL or a host such as example.com\n",
+  "code": 1
  }
 ]

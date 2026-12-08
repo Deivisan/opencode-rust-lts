@@ -34,6 +34,11 @@ pub const BUILD: Option<&str> = match option_env!("OCD_BUILD_VERSION") {
 };
 
 fn main() {
+    // The pane's OSC 7577 program resume token must not reach any child: the service, shells or session
+    // environments (`index.ts`, bb0f639). This process is both client and server, so scrub it before
+    // anything spawns a child or uploads the environment.
+    // SAFETY: nothing else runs yet; this is the first thing the process does.
+    unsafe { std::env::remove_var("OSC7577_TOKEN") };
     // Keep requests to the local service off any proxy (`index.ts`): both spellings get the merged list, which every
     // child process inherits.
     // SAFETY: nothing else runs yet; this is the first thing the process does.

@@ -15,6 +15,8 @@ pub enum Prim {
     NonEmpty,
     /// `serverURLFlag`: `pair --url` and `machine add --url` (`Flag.mapTryCatch(parseServerURL)`).
     ServerUrl,
+    /// The global `--server` flag (`Flag.mapTryCatch(inferServerURL)`): a bare host gets a scheme inferred.
+    InferServerUrl,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -180,7 +182,8 @@ pub fn standalone_flag() -> FlagDef {
 
 /// `Server` (`GlobalFlag.Setting("server")`).
 pub fn server_flag() -> FlagDef {
-    string("server", "server").desc("Connect to a server URL instead of the background service")
+    flag("server", "server", Prim::InferServerUrl, Arity::Optional)
+        .desc("Connect to a server URL instead of the background service")
 }
 
 /// `ServerFlags`: the server settings, accepted anywhere in the commands that declare them (2.2).

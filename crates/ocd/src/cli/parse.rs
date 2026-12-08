@@ -175,7 +175,7 @@ fn is_bool_literal(v: &str) -> bool {
 pub fn type_name(prim: Prim) -> &'static str {
     match prim {
         Prim::Bool => "boolean",
-        Prim::Str | Prim::NonEmpty | Prim::ServerUrl => "string",
+        Prim::Str | Prim::NonEmpty | Prim::ServerUrl | Prim::InferServerUrl => "string",
         Prim::Int(_) => "integer",
         Prim::Choice(_) => "choice",
         Prim::KeyValue => "key=value",
@@ -267,6 +267,9 @@ pub fn parse_prim(prim: Prim, value: &str) -> Result<PVal, String> {
         Prim::ServerUrl => parse_server_url(value)
             .map(PVal::Str)
             .map_err(|_| "Expected an HTTP(S) server URL without credentials, query parameters, or a fragment".to_string()),
+        Prim::InferServerUrl => infer_server_url(value)
+            .map(PVal::Str)
+            .map_err(|_| "Expected an http(s) server URL or a host such as example.com".to_string()),
     }
 }
 
@@ -284,6 +287,36 @@ pub fn parse_server_url(value: &str) -> Result<String, &'static str> {
         return Err(INVALID);
     }
     Ok(url.as_str().trim_end_matches('/').to_string())
+}
+
+/// `inferServerURL` (`services/service-urls.ts`): a value with a scheme is returned unchanged when it is
+/// http(s); a bare host gets `http://` on loopback hosts (local servers rarely have TLS) and `https://`
+/// otherwise — guessing `http://` for a remote host would send the server password in cleartext. Checking
+/// for `://` matters because a URL parser reads `localhost:4096` as the scheme `localhost:`.
+pub fn infer_server_url(value: &str) -> Result<String, &'static str> {
+    const INVALID: &str = "Invalid server URL";
+    if value.contains("://") {
+        let url = url::Url::parse(value).map_err(|_| INVALID)?;
+        if !matches!(url.scheme(), "http" | "https") {
+            return Err(INVALID);
+        }
+        return Ok(value.to_string());
+    }
+    let url = url::Url::parse(&format!("http://{value}")).map_err(|_| INVALID)?;
+    let hostname = url.host_str().filter(|h| !h.is_empty()).ok_or(INVALID)?;
+    // `url.host_str()` gives an IPv6 host without brackets; `is_loopback` accepts both spellings.
+    let scheme = if is_loopback(hostname) { "http" } else { "https" };
+    Ok(format!("{scheme}://{value}"))
+}
+
+/// `isLoopback(hostname)` (`services/service-urls.ts`): a trailing dot is ignored, bare `::1` counts, and
+/// `127.` only as an IPv4 address.
+fn is_loopback(hostname: &str) -> bool {
+    let normalized = hostname.strip_suffix('.').unwrap_or(hostname);
+    if normalized == "localhost" || normalized.ends_with(".localhost") || normalized == "::1" || normalized == "[::1]" {
+        return true;
+    }
+    normalized.parse::<std::net::Ipv4Addr>().is_ok() && normalized.starts_with("127.")
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -910,6 +943,34 @@ mod tests {
         }
         assert_eq!(parse_prim(Prim::Int(IntCheck::None), ".5").unwrap_err(), "Expected an integer");
         assert_eq!(parse_prim(Prim::Int(IntCheck::None), "1e3").unwrap(), PVal::Int(1000));
+    }
+
+    // server-connection.test.ts (283d590): the global --server flag infers a scheme for a bare host.
+    #[test]
+    fn server_url_scheme_is_inferred() {
+        for (value, expected) in [
+            ("example.com", "https://example.com"),
+            ("example.com:8443/base", "https://example.com:8443/base"),
+            ("localhost:4096", "http://localhost:4096"),
+            ("127.0.0.1:4096", "http://127.0.0.1:4096"),
+            ("[::1]:4096", "http://[::1]:4096"),
+            ("http://example.com", "http://example.com"),
+        ] {
+            assert_eq!(infer_server_url(value).unwrap(), expected, "{value}");
+            assert_eq!(parse_prim(Prim::InferServerUrl, value).unwrap(), PVal::Str(expected.into()), "{value}");
+        }
+        for value in ["ftp://example.com", "exa mple.com"] {
+            assert_eq!(infer_server_url(value).unwrap_err(), "Invalid server URL", "{value}");
+            assert_eq!(
+                parse_prim(Prim::InferServerUrl, value).unwrap_err(),
+                "Expected an http(s) server URL or a host such as example.com",
+                "{value}"
+            );
+        }
+        // The strict primitive behind `--url` flags is unchanged.
+        assert_eq!(parse_server_url("example.com").unwrap_err(), "Invalid server URL");
+        assert_eq!(parse_server_url("ftp://example.com").unwrap_err(), "Invalid server URL");
+        assert_eq!(parse_server_url("https://example.com/").unwrap(), "https://example.com");
     }
 
     #[test]
