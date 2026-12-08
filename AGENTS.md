@@ -2,7 +2,9 @@
 
 Fork LTS do ocd (opencode v2 em Rust) mantido por Deivisan para o POCO X7 Pro (`rodin`).
 O binário é o `OpenCode-Rodin` do device (TUI + `serve` + ACP). Leia também
-`docs/PORTING.md`, `docs/UPGRADE-2.4.6.md` (plano do port atual) e `docs/UPSTREAM.md`.
+`docs/PORTING.md`, `docs/UPGRADE-2.4.6.md` (plano do port atual), `docs/UPSTREAM.md` e
+`docs/MODUS-OPERANDI.md` (lei operacional vigente: pirâmide de verificação
+checkpoint-local→Actions, watchers, sequência de handoff DeepSeek→orquestrador).
 
 ## Modelo dos subagentes (regra dura)
 
@@ -53,6 +55,12 @@ O binário é o `OpenCode-Rodin` do device (TUI + `serve` + ACP). Leia também
   worktrees (artefatos se sobrescrevem silenciosamente). Empilhar a base quando houver dependência
   (ex.: C5 sobre F7, P5 sobre F8).
 - Compilação local do agente principal só em rajada curta de 1 crate, parando se o aparelho esquentar.
+- **Pirâmide de verificação** (`docs/MODUS-OPERANDI.md` §2): parse-check → checkpoint local
+  rápido (`cargo check -p <crate>` incremental, < 60 s, medido: `oc-config` ~13 s,
+  `oc-util`/`oc-machine` ~8 s, `oc-ai` ~20 s) → só então Actions como juiz final.
+  **`oc-core` nunca é checkpoint local** (> 90 s mesmo incremental — foi o vetor do
+  incidente térmico); `oc-core` só via Actions. Sensor:
+  `/sys/class/thermal/thermal_zone0/temp` (frio ≈ 38–42 °C; pare acima de ~55 °C).
 
 ## Repo e produto
 

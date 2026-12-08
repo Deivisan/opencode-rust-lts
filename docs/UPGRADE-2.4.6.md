@@ -1,6 +1,6 @@
 # Catching up with opencode 2.4.6 (rodin port)
 
-Status: **in progress (2026-12-08)**. The ocd upstream (`sphinxid/ocd@main` = `dbe2549`,
+Status: **in progress (2026-12-08, 17:58 UTC)**. The ocd upstream (`sphinxid/ocd@main` = `dbe2549`,
 2026-12-07) has **not** ported 2.4.6 — this fork ports it itself, on the canonical branch
 `lts/2.4.5` (which becomes the 2.4.6 LTS; the branch name stays, the pin moves). Rodin design
 constraints throughout: single binary, `mimalloc`, Arch-glibc/Cortex-A725 build via Actions,
@@ -15,6 +15,27 @@ foundation/API+storage+config, core/jobs/Code Mode, providers+MCP, TUI/CLI/ACP/w
 where a TS twin exists — same rule as the 2.4.5 catch-up. All four area reviews are in
 (2026-12-08); batches F/T/P/C below are the implementation plan.
 
+## Estado operacional (2026-12-08, 17:58 UTC)
+
+- **Integração local concluída até F4** na `lts/2.4.5`: 17 commits à frente do
+  remoto, HEAD `5624137`, **sem push**. Integrados por cherry-pick de commits
+  únicos: T5, P1 (+fix), C3, P6, T4 (+fix), F5, P2, F7, C1 (+2 fixes), C4 (+fix),
+  P4 e F4 — com conflitos P4×P2 e F4×fundação resolvidos a favor da semântica
+  que subsome a outra (conferido no upstream `model-request.ts`/`artifact.ts`).
+- **Verdes confirmados no Actions:** fundação `48119532621`, P4 `48119504107`,
+  C4 `48119565445`, F4 `48119707387`, C1 `48120590082` (+ T5/P1 em gerações
+  anteriores).
+- **Em voo no freeze (17:58 UTC):** F8 `48120617482`, T1 `48120811643`,
+  P5 `48120914893`, C5 `48123431757`. **Nenhum workflow novo** foi disparado
+  depois do freeze; os watchers (`watch-rodin-run`) seguem sondando.
+- **Fora da integração, aguardando veredito:** T1 `f02d39f`, F8 `4a9be9f`,
+  P5 `91515d4` (sobre F8), C5 `d58adc6+78da2ef` (sobre F7).
+- **Próximos passos obrigatórios** (ver `docs/MODUS-OPERANDI.md` §6): colher os
+  vereditos das 4 runs → revisão ponta a ponta pelo DeepSeek
+  (`docs/prompts/deepseek-reviewer.md`, só correções) → push único →
+  novo orquestrador (`docs/prompts/next-orchestrator.md`) retoma os dispatches
+  com a pirâmide checkpoint-local→Actions.
+
 ## Operating rules (aligned 2026-12-08 after a thermal incident)
 
 The phone hit 93 °C when three local `cargo` builds ran at once (main + two subagents sharing one
@@ -23,12 +44,16 @@ target dir). The rules from here, no exceptions:
 - **Subagents review and write code only.** No `cargo`/`rustc` locally — ever. Allowed: reading,
   editing their worktree, `grep`/`git diff`, single-file `rustfmt --check`. Verification results
   come back from Actions and are fixed as code edits.
-- **Builds/tests run on GitHub Actions** (`test-rodin` per ref, `release-rodin` per tag), dispatched
-  by the main agent — off-device, so parallel is free there. The main agent commits and integrates;
-  subagents never commit.
+- **Verification follows the pyramid in `docs/MODUS-OPERANDI.md` §2:** parse-check → quick
+  local checkpoint (`cargo check -p <crate>` incremental, < 60 s, one crate at a time)
+  for measured light crates (`oc-config` ~13 s, `oc-util`/`oc-machine` ~8 s, `oc-ai` ~20 s)
+  → GitHub Actions (`test-rodin` per ref, `release-rodin` per tag) as the final judge/gate.
+  **`oc-core` is never a local checkpoint** (> 90 s even incremental; `oc-core` only via
+  Actions). The main agent commits and integrates; subagents never commit.
 - **Local compiles by the main agent only**, one crate at a time, short bursts, paused when hot
-  (stop starting new work above ~80 °C). One worktree per batch; per-worktree `target/` dirs —
-  never a shared `CARGO_TARGET_DIR` across worktrees (it silently swaps build artifacts).
+  (stop starting new work above ~55 °C on `thermal_zone0`; historic hard stop ~80 °C).
+  One worktree per batch; per-worktree `target/` dirs — never a shared `CARGO_TARGET_DIR`
+  across worktrees (it silently swaps build artifacts).
 - **One canonical branch** at the end (`lts/2.4.5`, renamed by pin to the 2.4.6 LTS), Rodin design
   kept (banner, thinking rows, tab glyph, mimalloc, Arch/Cortex-A725), `opencode` compat surfaces
   untouched. Documented deferrals: C7 suspend/resume codec + REPL, C6 external artifact providers,
