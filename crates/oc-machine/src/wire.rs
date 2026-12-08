@@ -198,7 +198,15 @@ pub struct DirEntry {
     pub kind: FileType,
 }
 
-/// A successful file call's result.
+/// What `stat` answers (`StatResult`).
+pub type StatResult = FileInfo;
+/// What `list` answers (`ListResult`): each entry's name and kind.
+pub type ListResult = Vec<DirEntry>;
+/// What `read` answers (`ReadResult`): the file's info and the bytes read.
+pub type ReadResult = (FileInfo, Vec<u8>);
+
+/// A successful file call's result. The variants are the reply shapes the driver checks a call's answer
+/// against: a result of another call's shape is an unexpected result, never a decoded one.
 #[derive(Debug, Clone, PartialEq)]
 pub enum FsResult {
     None,

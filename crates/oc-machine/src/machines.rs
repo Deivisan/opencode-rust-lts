@@ -177,9 +177,17 @@ impl Machines {
         self.get(id)?.case_insensitive()
     }
 
-    /// Serves one worker's connection as the machine `id` until it is lost or replaced.
+    /// Serves one worker's connection as the machine `id` until it is lost or replaced. A connection that
+    /// proved a key the machine no longer wears is refused with `UnknownKey`: the worker behind it no longer
+    /// belongs to this machine, even when it got past the handshake before the key was replaced.
     pub async fn connect(&self, id: &str, connection: Connection) -> Result<(), Error> {
         let machine = self.get(id).ok_or_else(|| Error::NotFound(id.into()))?;
+        if let Some(proven) = &connection.key {
+            let stored = self.inner.lock().keys.get(id).cloned();
+            if stored.as_deref() != Some(proven.as_str()) {
+                return Err(Error::UnknownKey);
+            }
+        }
         machine.connect(connection).await;
         Ok(())
     }
@@ -256,7 +264,7 @@ impl Machines {
             return Err(Error::InvalidJoin);
         }
         let encoded = URL_SAFE_NO_PAD.encode(key);
-        {
+        let previous = {
             let inner = self.inner.lock();
             if !inner.instances.contains_key(&id) {
                 return Err(Error::InvalidJoin);
@@ -267,12 +275,21 @@ impl Machines {
             if inner.keys.iter().any(|(other, k)| *k == encoded && *other != id) {
                 return Err(Error::InvalidJoin);
             }
-        }
+            inner.keys.get(&id).cloned()
+        };
         let written = self.db.with(|c| c.execute("UPDATE machine SET key = ? WHERE id = ?", [encoded.as_str(), id.as_str()])).unwrap_or(0);
         if written == 0 {
             return Err(Error::InvalidJoin);
         }
-        self.inner.lock().keys.insert(id.clone(), encoded);
+        self.inner.lock().keys.insert(id.clone(), encoded.clone());
+        // A replaced key is another worker: the one the old key proved is disconnected, and nothing it held
+        // survives into the machine the new key pairs. An unchanged key is the same worker re-pairing itself,
+        // left alone. (Peer forwards on the old worker are not ported; there is nothing of them to drop.)
+        if previous.as_deref().is_some_and(|old| old != encoded)
+            && let Some(machine) = self.inner.lock().instances.get(&id).cloned()
+        {
+            machine.disconnect(MachineError::Unknown { machine: id.clone() });
+        }
         Ok(id)
     }
 

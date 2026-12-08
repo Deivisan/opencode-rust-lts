@@ -14,6 +14,8 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use async_trait::async_trait;
+use base64::Engine;
+use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use serde_json::{Value, json};
 
 use crate::frames::{self, Carrier, Inbox, Outbox, ReceiveCipher, SendCipher};
@@ -115,12 +117,13 @@ fn refused<E>(_: E) -> Refused {
 }
 
 /// The home's handshake: proves the home key, requires the peer's proof, authenticates it, sends the welcome.
+/// Returns the machine the proof belongs to and the proven worker key, base64url.
 pub async fn handshake(
     carrier: &dyn Carrier,
     identity: &Identity,
     authenticate: &dyn Authenticate,
     fixed: &Fixed,
-) -> Result<(String, SendCipher, ReceiveCipher), Refused> {
+) -> Result<(String, String, SendCipher, ReceiveCipher), Refused> {
     let local = fixed.static_key.clone().unwrap_or_else(noise::generate_keypair);
     let mut noise = Handshake::new(false, PROLOGUE, &local, fixed.ephemeral.as_ref());
     noise.read(&receive(carrier, FIRST).await?).map_err(refused)?;
@@ -146,7 +149,7 @@ pub async fn handshake(
     let machine = authenticate.authenticate(key, flag == 1, secret).await?;
     let (mut send, receive) = frames::rekeying(noise.split().map_err(refused)?, fixed.rekey_interval.unwrap_or(frames::REKEY_INTERVAL));
     carrier.send(send.encrypt(to_welcome_name(&machine).as_bytes()).map_err(refused)?).await;
-    Ok((machine, send, receive))
+    Ok((machine, URL_SAFE_NO_PAD.encode(key), send, receive))
 }
 
 /// A worker's first message: its hello, or why the home cannot serve it.
@@ -166,6 +169,10 @@ pub fn parse_hello(bytes: &[u8]) -> Result<Hello, Refusal> {
 /// A link past its hello, for the machine the handshake proved.
 pub struct Served {
     pub machine: String,
+    /// The worker key the handshake proved, base64url. `Machines::connect` refuses the connection when the
+    /// machine wears another key by the time it is served. (This port has no resumable link state to persist
+    /// it in: every served link proves its key in its handshake.)
+    pub key: Option<String>,
     pub hello: Hello,
     pub outbox: Outbox,
     pub inbox: Inbox,
@@ -181,13 +188,13 @@ pub async fn serve(
     fixed: &Fixed,
 ) -> Result<Served, Refused> {
     let accepted = tokio::time::timeout(DEADLINE, async {
-        let (machine, send, mut receive) = handshake(carrier.as_ref(), identity, authenticate, fixed).await?;
+        let (machine, key, send, mut receive) = handshake(carrier.as_ref(), identity, authenticate, fixed).await?;
         let first = frames::read(carrier.as_ref(), &mut receive).await.map_err(refused)?;
-        Ok::<_, Refused>((machine, send, receive, first))
+        Ok::<_, Refused>((machine, key, send, receive, first))
     })
     .await
     .map_err(refused)??;
-    let (machine, mut send, receive, first) = accepted;
+    let (machine, key, mut send, receive, first) = accepted;
     let hello = match parse_hello(&first) {
         Ok(hello) => hello,
         Err(reason) => {
@@ -205,7 +212,7 @@ pub async fn serve(
     };
     let describe = carrier.describe();
     let opened = frames::open(carrier, send, receive);
-    Ok(Served { machine, hello, outbox: opened.outbox, inbox: opened.inbox, describe })
+    Ok(Served { machine, key: Some(key), hello, outbox: opened.outbox, inbox: opened.inbox, describe })
 }
 
 /// What the dialling side holds once the home welcomed it.

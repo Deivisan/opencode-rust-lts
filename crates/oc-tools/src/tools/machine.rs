@@ -184,8 +184,13 @@ impl Tool for MachineTransferTool {
                 "Source and destination must be on different machines (or one on this server); use the shell tool to copy or move files within one machine.",
             ));
         }
-        // Two machines transfer directly upstream, over a link between them, which ocd does not have.
-        if source.machine.is_some() && target.machine.is_some() {
+        // Two paired machines transfer directly upstream, over a link between them, which ocd does not have.
+        // A workspace sandbox is not a machine on this home, so a transfer with one streams through the server
+        // (`relay_copy` below) instead of taking the direct path.
+        if direct_worker_transfer(
+            source.machine.as_ref().map(|m| m.id.as_str()),
+            target.machine.as_ref().map(|m| m.id.as_str()),
+        ) {
             return Err(ToolError::new(
                 "Copying between two machines needs a direct link between them, which this server does not support. Copy the file to this server first, then from this server to the other machine.",
             ));
@@ -361,6 +366,12 @@ async fn relay_copy(source: &Target, target: &Target, remove: bool) -> Result<()
     Ok(())
 }
 
+/// Whether a transfer would run directly between two workers: both sides on paired machines, neither a
+/// workspace sandbox (`Workspace.isID`). A sandbox side makes the transfer stream through this server instead.
+fn direct_worker_transfer(from: Option<&str>, to: Option<&str>) -> bool {
+    from.is_some_and(|from| to.is_some_and(|to| !oc_machine::path::is_workspace_id(from) && !oc_machine::path::is_workspace_id(to)))
+}
+
 /// The machine tools, in upstream's order (`list`, `copy`, `move`).
 pub fn machine_tools(machines: Arc<oc_machine::Machines>) -> Vec<Arc<dyn Tool>> {
     vec![Arc::new(MachineListTool { machines }), Arc::new(MachineTransferTool { remove: false }), Arc::new(MachineTransferTool { remove: true })]
@@ -369,4 +380,22 @@ pub fn machine_tools(machines: Arc<oc_machine::Machines>) -> Vec<Arc<dyn Tool>> 
 /// Whether a tool is one of the machine tools (`opencode.tool.machine`).
 pub fn is_machine_tool(tool: &dyn Tool) -> bool {
     tool.options().namespace.as_deref() == Some(NAMESPACE)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::direct_worker_transfer;
+
+    #[test]
+    fn only_two_paired_machines_transfer_directly() {
+        assert!(direct_worker_transfer(Some("gpu"), Some("pro")));
+        // A workspace sandbox on either side is not a machine on this home: it streams through the server.
+        assert!(!direct_worker_transfer(Some("wrk_machine_copy"), Some("gpu")));
+        assert!(!direct_worker_transfer(Some("gpu"), Some("wrk_machine_copy_2")));
+        assert!(!direct_worker_transfer(Some("wrk_a"), Some("wrk_b")));
+        // This server on either side streams through the server too.
+        assert!(!direct_worker_transfer(None, Some("gpu")));
+        assert!(!direct_worker_transfer(Some("gpu"), None));
+        assert!(!direct_worker_transfer(None, None));
+    }
 }

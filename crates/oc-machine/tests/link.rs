@@ -3,14 +3,20 @@
 
 use std::sync::Arc;
 
-use oc_machine::frames::{self, Carrier};
+use base64::Engine;
+use base64::engine::general_purpose::URL_SAFE_NO_PAD;
+use oc_machine::driver::{Connection, Inbound};
+use oc_machine::frames::{self, Carrier, Outbox};
 use oc_machine::identity::{Identity, Key};
 use oc_machine::join::{self, InviteReach, Join};
 use oc_machine::link::{self, Fixed};
 use oc_machine::machines::{Error, Machines};
 use oc_machine::noise;
+use oc_machine::wire::Hello;
 use oc_machine::worker::{self, MemoryCarrier};
 use serde_json::{Value, json};
+use tokio::sync::mpsc;
+use tokio_util::sync::CancellationToken;
 
 fn hex(s: &str) -> Vec<u8> {
     hex::decode(s).expect("hex")
@@ -95,7 +101,10 @@ async fn enrols_an_invited_machine_reconnects_it_without_its_secret_and_refuses_
     });
     let dialed = worker::connect(w, &invite.home, &key, Some(&invite.secret), &Fixed::default()).await.expect("enrolled");
     dialed.send(&worker::hello("/home/w", "one"));
-    assert_eq!(serving.await.unwrap().expect("served").machine, "gpu");
+    let served = serving.await.unwrap().expect("served");
+    assert_eq!(served.machine, "gpu");
+    // The handshake proved the worker's key, base64url, and the served link carries it.
+    assert_eq!(served.key.as_deref(), Some(URL_SAFE_NO_PAD.encode(key.public).as_str()));
     assert_eq!(machines.identify(&key.public), Ok("gpu".into()));
     // A reconnect: no secret.
     let (h, w) = worker::memory_pair();
@@ -227,4 +236,90 @@ async fn machines_names_invites_and_joins() {
     assert!(machines.remove("gpu").await);
     assert!(!machines.remove("gpu").await);
     assert_eq!(machines.identify(&[5; 32]), Err(Error::UnknownKey));
+}
+
+/** A connection driven over a channel, proving `key` (base64url) as its handshake did, served by `machines`. */
+fn driven(
+    machines: &Arc<Machines>,
+    id: &str,
+    key: Option<String>,
+) -> (mpsc::UnboundedSender<Value>, tokio::task::JoinHandle<Result<(), Error>>) {
+    let (to_home, inbound) = mpsc::unbounded_channel();
+    let (out_tx, _from_home) = mpsc::unbounded_channel();
+    let connection = Connection {
+        hello: Hello::decode(&worker::hello("/home/w", "one")).expect("hello"),
+        key,
+        outbox: Outbox::channel(out_tx, CancellationToken::new()),
+        inbound: Inbound::Channel(inbound),
+        describe: None,
+    };
+    let machines = machines.clone();
+    let id = id.to_string();
+    (to_home, tokio::spawn(async move { machines.connect(&id, connection).await }))
+}
+
+async fn settle() {
+    tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+}
+
+fn status_of(machines: &Machines, id: &str) -> Value {
+    machines.list().into_iter().find(|m| m["id"] == id).expect("listed")["status"].clone()
+}
+
+#[tokio::test]
+async fn replacing_a_paired_key_disconnects_the_worker_the_old_key_proved() {
+    let machines = home(None);
+    machines.add("gpu").await.unwrap();
+    let key_one = Key::from_seed(&[9u8; 32]).public;
+    let first = printed(&machines.invite("gpu", &[], false).await.unwrap());
+    machines.join(&first.secret, &key_one).await.unwrap();
+    let (_one, serving) = driven(&machines, "gpu", Some(URL_SAFE_NO_PAD.encode(key_one)));
+    settle().await;
+    assert_eq!(status_of(&machines, "gpu")["type"], "online");
+
+    // The same worker re-pairing itself under its own key is left alone.
+    let again = printed(&machines.invite("gpu", &[], true).await.unwrap());
+    machines.join(&again.secret, &key_one).await.unwrap();
+    settle().await;
+    assert_eq!(status_of(&machines, "gpu")["type"], "online");
+
+    // A different key is another worker: the old one is disconnected and the machine is offline.
+    let key_two = Key::from_seed(&[8u8; 32]).public;
+    let replacement = printed(&machines.invite("gpu", &[], true).await.unwrap());
+    machines.join(&replacement.secret, &key_two).await.unwrap();
+    settle().await;
+    assert_eq!(status_of(&machines, "gpu"), json!({ "type": "offline" }));
+    assert_eq!(machines.identify(&key_one), Err(Error::UnknownKey));
+    assert_eq!(machines.identify(&key_two), Ok("gpu".into()));
+    drop(serving);
+
+    // The new key pairs a worker again, and the machine serves it.
+    let (_two, _serving) = driven(&machines, "gpu", Some(URL_SAFE_NO_PAD.encode(key_two)));
+    settle().await;
+    assert_eq!(status_of(&machines, "gpu")["type"], "online");
+}
+
+#[tokio::test]
+async fn refuses_a_connection_that_proved_a_key_the_machine_no_longer_wears() {
+    let machines = home(None);
+    machines.add("gpu").await.unwrap();
+    let key = Key::from_seed(&[9u8; 32]).public;
+    let invite = printed(&machines.invite("gpu", &[], false).await.unwrap());
+    machines.join(&invite.secret, &key).await.unwrap();
+
+    // A key replaced since the handshake proves a worker that is no longer this machine.
+    let (to_home, refused) = driven(&machines, "gpu", Some(URL_SAFE_NO_PAD.encode([7u8; 32])));
+    assert_eq!(refused.await.unwrap(), Err(Error::UnknownKey));
+    assert_eq!(status_of(&machines, "gpu"), json!({ "type": "offline" }));
+    drop(to_home);
+
+    // No proven key is served as before, and the machine's own key is served too.
+    let (to_home, serving) = driven(&machines, "gpu", None);
+    settle().await;
+    assert_eq!(status_of(&machines, "gpu")["type"], "online");
+    drop(to_home);
+    let _ = serving.await;
+    let (_to_home, _serving) = driven(&machines, "gpu", Some(URL_SAFE_NO_PAD.encode(key)));
+    settle().await;
+    assert_eq!(status_of(&machines, "gpu")["type"], "online");
 }

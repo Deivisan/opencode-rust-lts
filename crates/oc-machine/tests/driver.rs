@@ -3,7 +3,7 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use oc_machine::driver::{Connection, Inbound, LostReason, Machine, MachineError, Offline, Spawn, UpdateError};
+use oc_machine::driver::{Connection, FileError, Inbound, LostReason, Machine, MachineError, Offline, Spawn, Status, UpdateError};
 use oc_machine::frames::Outbox;
 use oc_machine::link::Refusal;
 use oc_machine::wire::Hello;
@@ -47,6 +47,7 @@ fn connect(machine: &Arc<Machine>, hello: Value) -> Worker {
     let ended = CancellationToken::new();
     let connection = Connection {
         hello: Hello::decode(&hello).expect("hello"),
+        key: None,
         outbox: Outbox::channel(out_tx, ended.clone()),
         inbound: Inbound::Channel(inbound),
         describe: None,
@@ -383,4 +384,165 @@ fn matches_the_shared_v3_messages_byte_for_byte() {
         r#"{"type":"hello-refused","reason":"protocol-mismatch","minProtocol":3,"maxProtocol":3,"recommendedVersion":"0.2.0"}"#
     );
     assert_eq!(to_worker::update(1, "0.2.0", "drain").to_string(), r#"{"type":"update","req":1,"version":"0.2.0","mode":"drain"}"#);
+}
+
+#[tokio::test]
+async fn disconnect_fails_tracked_processes_but_the_next_connection_serves_again() {
+    let machine = Machine::new("gpu");
+    let mut worker = connect(&machine, hello("one", json!([]), json!({})));
+    settle().await;
+    let spawn = tokio::spawn({
+        let machine = machine.clone();
+        async move { machine.spawn(echo()).await }
+    });
+    let start = worker.next().await;
+    assert_eq!(start["type"], "start");
+    worker.send(json!({ "type": "started", "id": start["id"].as_str().unwrap(), "pid": 1 }));
+    let process = spawn.await.unwrap().unwrap();
+    machine.disconnect(MachineError::Unknown { machine: "gpu".into() });
+    assert_eq!(process.exit().await.unwrap_err(), MachineError::Unknown { machine: "gpu".into() });
+    assert!(matches!(machine.status(), Status::Offline(Offline::Disconnected)));
+    // Disconnect is not close: the next connection serves the machine as usual.
+    let mut worker = connect(&machine, hello("one", json!([]), json!({})));
+    settle().await;
+    let stat = tokio::spawn({
+        let machine = machine.clone();
+        async move { machine.stat("/work").await }
+    });
+    let call = worker.next().await;
+    assert_eq!((call["type"].as_str().unwrap(), call["call"].as_str().unwrap()), ("fs", "stat"));
+    worker.send(json!({ "type": "fs", "req": call["req"], "ok": true, "result": { "type": "directory", "size": 0, "mtimeMs": 0 } }));
+    assert_eq!(stat.await.unwrap().unwrap().kind, oc_machine::wire::FileType::Directory);
+}
+
+#[tokio::test]
+async fn serves_no_connection_that_arrives_after_close() {
+    let machine = Machine::new("gpu");
+    let mut worker = connect(&machine, hello("one", json!([]), json!({})));
+    settle().await;
+    machine.close(MachineError::Other("gone".into()));
+    let mut late = connect(&machine, hello("one", json!([]), json!({})));
+    settle().await;
+    assert!(matches!(machine.status(), Status::Offline(Offline::Disconnected)));
+    assert_eq!(
+        machine.connected().unwrap_err(),
+        MachineError::NotSent { machine: "gpu".into(), offline: Offline::Disconnected }
+    );
+    assert!(matches!(machine.stat("/work").await, Err(FileError::Failed { .. })));
+    // Nothing the dropped connection could answer was asked of it.
+    let nothing = tokio::time::timeout(Duration::from_millis(200), late.from_home.recv()).await;
+    assert!(nothing.is_err(), "the closed machine sent {nothing:?}");
+    worker.lose();
+}
+
+#[tokio::test]
+async fn fails_a_call_whose_answer_carries_another_calls_result_and_keeps_serving() {
+    let machine = Machine::new("gpu");
+    let mut worker = connect(&machine, hello("one", json!([]), json!({})));
+    settle().await;
+    let stat = tokio::spawn({
+        let machine = machine.clone();
+        async move { machine.stat("/work").await }
+    });
+    let call = worker.next().await;
+    assert_eq!(call, json!({ "type": "fs", "req": 1, "call": "stat", "path": "/work" }));
+    worker.send(json!({ "type": "fs", "req": 1, "ok": true, "result": null }));
+    assert_eq!(
+        stat.await.unwrap().unwrap_err(),
+        FileError::Failed {
+            path: "/work".into(),
+            message: "Worker answered stat with an unexpected result".into(),
+            cause: None,
+            transient: false,
+        }
+    );
+    // One bad answer fails its own call, not the link.
+    let next = tokio::spawn({
+        let machine = machine.clone();
+        async move { machine.stat("/work").await }
+    });
+    let call = worker.next().await;
+    worker.send(json!({ "type": "fs", "req": call["req"], "ok": true, "result": { "type": "directory", "size": 0, "mtimeMs": 0 } }));
+    assert_eq!(next.await.unwrap().unwrap().kind, oc_machine::wire::FileType::Directory);
+    // A null-shaped call answered with another call's result fails the same way.
+    let write = tokio::spawn({
+        let machine = machine.clone();
+        async move { machine.write("/work/a", b"x".to_vec()).await }
+    });
+    let call = worker.next().await;
+    worker.send(json!({ "type": "fs", "req": call["req"], "ok": true, "result": { "type": "file", "size": 1, "mtimeMs": 0 } }));
+    assert_eq!(write.await.unwrap().unwrap_err().to_string(), "Worker answered write with an unexpected result");
+}
+
+#[tokio::test]
+async fn reports_only_the_refusals_a_call_can_express() {
+    let machine = Machine::new("gpu");
+    let mut worker = connect(&machine, hello("one", json!([]), json!({})));
+    settle().await;
+    // `write` cannot express `not_found`: it is a failure carrying the worker's message.
+    let write = tokio::spawn({
+        let machine = machine.clone();
+        async move { machine.write("/work/a", b"x".to_vec()).await }
+    });
+    let call = worker.next().await;
+    worker.send(json!({ "type": "fs", "req": call["req"], "ok": false, "error": { "kind": "not_found", "message": "gone" } }));
+    assert_eq!(
+        write.await.unwrap().unwrap_err(),
+        FileError::Failed { path: "/work/a".into(), message: "gone".into(), cause: None, transient: false }
+    );
+    // `stat` can: it is the refusal itself.
+    let stat = tokio::spawn({
+        let machine = machine.clone();
+        async move { machine.stat("/work").await }
+    });
+    let call = worker.next().await;
+    worker.send(json!({ "type": "fs", "req": call["req"], "ok": false, "error": { "kind": "not_found", "message": "gone" } }));
+    assert_eq!(stat.await.unwrap().unwrap_err(), FileError::NotFound { path: "/work".into() });
+    // `list` can express `wrong_kind`.
+    let list = tokio::spawn({
+        let machine = machine.clone();
+        async move { machine.list("/work").await }
+    });
+    let call = worker.next().await;
+    worker.send(json!({ "type": "fs", "req": call["req"], "ok": false, "error": { "kind": "wrong_kind", "message": "a file", "actual": "file" } }));
+    assert_eq!(
+        list.await.unwrap().unwrap_err(),
+        FileError::WrongKind { path: "/work".into(), actual: oc_machine::wire::FileType::File }
+    );
+    // `move` cannot express `wrong_kind`, and `remove` cannot express `not_found`.
+    let rename = tokio::spawn({
+        let machine = machine.clone();
+        async move { machine.rename("/work/a", "/work/b").await }
+    });
+    let call = worker.next().await;
+    worker.send(json!({ "type": "fs", "req": call["req"], "ok": false, "error": { "kind": "wrong_kind", "message": "a directory", "actual": "directory" } }));
+    assert_eq!(
+        rename.await.unwrap().unwrap_err(),
+        FileError::Failed { path: "/work/a".into(), message: "a directory".into(), cause: None, transient: false }
+    );
+    let remove = tokio::spawn({
+        let machine = machine.clone();
+        async move { machine.remove("/work/a").await }
+    });
+    let call = worker.next().await;
+    worker.send(json!({ "type": "fs", "req": call["req"], "ok": false, "error": { "kind": "not_found", "message": "gone" } }));
+    assert_eq!(
+        remove.await.unwrap().unwrap_err(),
+        FileError::Failed { path: "/work/a".into(), message: "gone".into(), cause: None,
+            transient: false }
+    );
+}
+
+#[tokio::test]
+async fn refuses_an_output_file_command_whose_name_starts_with_a_dash() {
+    let machine = Machine::new("gpu");
+    let mut worker = connect(&machine, hello("one", json!([]), json!({ "capabilities": ["output-file"] })));
+    settle().await;
+    let spawn = Spawn { argv: vec!["-echo".into()], output_file: Some("/tmp/dash.out".into()), ..echo() };
+    assert_eq!(
+        machine.spawn(spawn).await.err().unwrap().to_string(),
+        "\"-echo\" is not a command: it starts with \"-\""
+    );
+    let nothing = tokio::time::timeout(Duration::from_millis(200), worker.from_home.recv()).await;
+    assert!(nothing.is_err(), "the refused spawn sent {nothing:?}");
 }

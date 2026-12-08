@@ -260,7 +260,7 @@ async fn replace_swaps_a_copied_binary_after_checking_it() {
     use std::os::unix::fs::PermissionsExt;
     let dir = tempfile::tempdir().unwrap();
     let exe = dir.path().join("ocd");
-    write_exe(&exe, b"#!/bin/sh\necho old\n", 0o750);
+    write_exe(&exe, b"#!/bin/sh\necho old\n", 0o4750);
 
     // A binary that reports another version is refused, and nothing changes.
     let wrong = mock::fake_binary("0.3.0+abc1234", None);

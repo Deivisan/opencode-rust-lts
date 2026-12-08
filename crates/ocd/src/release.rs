@@ -697,7 +697,8 @@ pub async fn replace(exe: &Path, binary: &[u8], version: &Version) -> Result<(),
         {
             use std::os::unix::fs::PermissionsExt;
             let mode = std::fs::metadata(exe).map(|m| m.permissions().mode()).unwrap_or(0o755) | 0o100;
-            std::fs::set_permissions(&staged, std::fs::Permissions::from_mode(mode & 0o7777))?;
+            // Permission bits only: a replaced binary's setuid, setgid and sticky bits are never carried over.
+            std::fs::set_permissions(&staged, std::fs::Permissions::from_mode(mode & 0o777))?;
         }
         Ok(())
     };

@@ -97,6 +97,27 @@ impl FileError {
     }
 }
 
+/// Whether a worker's answer fits the call it answers, rather than another call's result decoded into it
+/// (`StatResult` for `stat`, `ListResult` for `list`, `ReadResult` for `read`, `null` for the rest).
+fn matches_reply(call: &str, result: &FsResult) -> bool {
+    match call {
+        "stat" => matches!(result, FsResult::Info(_)),
+        "list" => matches!(result, FsResult::List(_)),
+        "read" => matches!(result, FsResult::Read(..)),
+        _ => matches!(result, FsResult::None),
+    }
+}
+
+/// The refusals each call's `Files` contract allows: `not_found` for `stat`, `move`, `list` and `read`;
+/// `wrong_kind` for `list` and `read`. Every other kind is a failure the call reports as `Failed`.
+fn allows_refusal(call: &str, not_found: bool) -> bool {
+    match call {
+        "stat" | "move" => not_found,
+        "list" | "read" => true,
+        _ => false,
+    }
+}
+
 /// `Machine.UpdateFailed` and friends.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum UpdateError {
@@ -169,6 +190,9 @@ impl Inbound {
 /// One connection from the worker, as the endpoint that accepted it hands it over.
 pub struct Connection {
     pub hello: Hello,
+    /// The worker key the link proved, base64url, when its handshake proved one. The home refuses the connection
+    /// when the machine wears another key by the time it is served (`Machines::connect`'s `UnknownKey`).
+    pub key: Option<String>,
     pub outbox: Outbox,
     pub inbound: Inbound,
     pub describe: Option<Value>,
@@ -176,7 +200,10 @@ pub struct Connection {
 
 impl Connection {
     pub fn from_served(served: crate::link::Served) -> (String, Connection) {
-        (served.machine, Connection { hello: served.hello, outbox: served.outbox, inbound: Inbound::Link(served.inbox), describe: served.describe })
+        (
+            served.machine,
+            Connection { hello: served.hello, key: served.key, outbox: served.outbox, inbound: Inbound::Link(served.inbox), describe: served.describe },
+        )
     }
 }
 
@@ -354,16 +381,27 @@ impl Machine {
         }
     }
 
-    /// Ends the machine for good: loses its connection and fails every process still tracked with `error`.
-    pub fn close(&self, error: MachineError) {
+    /// Loses the current connection and fails every process still tracked with `error`, so nothing waits on a
+    /// worker that will not serve the machine again. The next connection serves it as usual.
+    pub fn disconnect(&self, error: MachineError) {
         let mut state = self.state.lock();
-        state.closed = true;
+        self.disconnect_locked(&mut state, error);
+    }
+
+    fn disconnect_locked(&self, state: &mut State, error: MachineError) {
         if let Some(generation) = state.link.as_ref().map(|l| l.generation) {
-            self.lose(&mut state, generation);
+            self.lose(state, generation);
         }
         for (_, proc) in state.processes.drain() {
             Self::gone(proc, error.clone());
         }
+    }
+
+    /// Ends the machine for good: `disconnect`, and no connection after it is served.
+    pub fn close(&self, error: MachineError) {
+        let mut state = self.state.lock();
+        state.closed = true;
+        self.disconnect_locked(&mut state, error);
     }
 
     /// Records why a connection was refused, for `NotSent` to say until the next connection is served.
@@ -417,7 +455,7 @@ impl Machine {
 
     /// Serves one connection until it is lost. A newer connection replaces it.
     pub async fn connect(self: &Arc<Self>, connection: Connection) {
-        let Connection { hello, outbox, mut inbound, describe } = connection;
+        let Connection { hello, outbox, mut inbound, describe, .. } = connection;
         let (generation, lost) = {
             let mut state = self.state.lock();
             if state.closed {
@@ -613,35 +651,63 @@ impl Machine {
         let reply = self.request(|req| call.encode(req), "fs", None).await.map_err(|cause| FileError::failed(path, cause, true))?;
         let FromWorker::Fs { result, .. } = reply else { unreachable!("matched as fs") };
         match result {
-            Ok(result) => Ok(result),
-            Err(FsError::NotFound(_)) => Err(FileError::NotFound { path: path.into() }),
-            Err(FsError::WrongKind(_, actual)) => Err(FileError::WrongKind { path: path.into(), actual }),
+            Ok(result) => {
+                if !matches_reply(call.name(), &result) {
+                    return Err(FileError::Failed {
+                        path: path.into(),
+                        message: format!("Worker answered {} with an unexpected result", call.name()),
+                        cause: None,
+                        transient: false,
+                    });
+                }
+                Ok(result)
+            }
+            Err(FsError::NotFound(message)) => {
+                if allows_refusal(call.name(), true) {
+                    Err(FileError::NotFound { path: path.into() })
+                } else {
+                    // A refusal this call cannot report as itself is the failure its own contract allows instead.
+                    Err(FileError::Failed { path: path.into(), message, cause: None, transient: false })
+                }
+            }
+            Err(FsError::WrongKind(message, actual)) => {
+                if allows_refusal(call.name(), false) {
+                    Err(FileError::WrongKind { path: path.into(), actual })
+                } else {
+                    Err(FileError::Failed { path: path.into(), message, cause: None, transient: false })
+                }
+            }
             Err(FsError::Failed(message)) => Err(FileError::Failed { path: path.into(), message, cause: None, transient: false }),
         }
     }
 
-    fn unexpected(path: &str) -> FileError {
-        FileError::Failed { path: path.into(), message: "unexpected reply".into(), cause: None, transient: false }
+    fn unexpected(path: &str, call: &str) -> FileError {
+        FileError::Failed {
+            path: path.into(),
+            message: format!("Worker answered {call} with an unexpected result"),
+            cause: None,
+            transient: false,
+        }
     }
 
     pub async fn stat(&self, path: &str) -> Result<FileInfo, FileError> {
         match self.call(path, FileCall::Stat(path.into())).await? {
             FsResult::Info(info) => Ok(info),
-            _ => Err(Self::unexpected(path)),
+            _ => Err(Self::unexpected(path, "stat")),
         }
     }
 
     pub async fn list(&self, path: &str) -> Result<Vec<DirEntry>, FileError> {
         match self.call(path, FileCall::List(path.into())).await? {
             FsResult::List(entries) => Ok(entries),
-            _ => Err(Self::unexpected(path)),
+            _ => Err(Self::unexpected(path, "list")),
         }
     }
 
     pub async fn read(&self, path: &str, range: Option<(u64, u64)>) -> Result<(FileInfo, Vec<u8>), FileError> {
         match self.call(path, FileCall::Read(path.into(), range)).await? {
             FsResult::Read(info, bytes) => Ok((info, bytes)),
-            _ => Err(Self::unexpected(path)),
+            _ => Err(Self::unexpected(path, "read")),
         }
     }
 
@@ -701,6 +767,17 @@ impl Machine {
     /// Starts a process on the current connection and waits for the worker to start it. A start whose connection is
     /// lost waits `START_GRACE` for the worker to come back before it is reported unknown.
     pub async fn spawn(self: &Arc<Self>, spawn: Spawn) -> Result<Process, MachineError> {
+        // The output-file wrapper hands the command to `exec`, which reads a name starting with "-" as an
+        // option, so such a command is refused before anything is sent.
+        if spawn.output_file.is_some()
+            && let Some(command) = spawn.argv.first()
+            && command.starts_with('-')
+        {
+            return Err(MachineError::Other(format!(
+                "{} is not a command: it starts with \"-\"",
+                serde_json::to_string(command).unwrap_or_default()
+            )));
+        }
         let id = uuid::Uuid::new_v4().to_string();
         let started = Deferred::new();
         let exited = Deferred::new();

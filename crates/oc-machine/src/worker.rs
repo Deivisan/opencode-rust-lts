@@ -221,6 +221,30 @@ fn kill(pid: u32) {
     let _ = std::process::Command::new("taskkill").args(["/F", "/T", "/PID", &pid.to_string()]).status();
 }
 
+/// The output file a start writes to, made before the command runs: parent directories first, then the file
+/// itself with `create_new` — an existing path is refused, never truncated or followed — at mode 0600 under
+/// umask 077's worth of privacy (directories 0700), as the real worker's `spawnToFile` wrapper makes it.
+fn create_output_file(path: &str) -> std::io::Result<tokio::fs::File> {
+    let path = std::path::Path::new(path);
+    if let Some(parent) = path.parent().filter(|p| !p.as_os_str().is_empty()) {
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::DirBuilderExt;
+            std::fs::DirBuilder::new().recursive(true).mode(0o700).create(parent)?;
+        }
+        #[cfg(not(unix))]
+        std::fs::create_dir_all(parent)?;
+    }
+    let mut options = std::fs::OpenOptions::new();
+    options.write(true).create_new(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.mode(0o600);
+    }
+    Ok(tokio::fs::File::from_std(options.open(path)?))
+}
+
 async fn start(
     message: &Value,
     procs: Arc<Mutex<HashMap<String, Proc>>>,
@@ -237,8 +261,24 @@ async fn start(
         }
     }
     let to_file = message["outputFile"].as_str().map(String::from);
+    // The output-file wrapper hands the command to `exec`, which reads a name starting with "-" as an option.
+    if to_file.is_some() && argv.first().is_some_and(|a| a.starts_with('-')) {
+        return send(json!({ "type": "failed", "id": id, "request": "start", "message": format!("{} is not a command: it starts with \"-\"", serde_json::to_string(&argv[0]).unwrap_or_default()) }));
+    }
+    // Noclobber, as the worker's `spawnToFile`: the output file is made (0600, parent directories 0700) before
+    // the command runs, and an existing path — file, directory or symlink — refuses the start.
+    let output = match &to_file {
+        Some(path) => match create_output_file(path) {
+            Ok(file) => Some(file),
+            Err(e) => return send(json!({ "type": "failed", "id": id, "request": "start", "message": e.to_string() })),
+        },
+        None => None,
+    };
     command.stdin(if message["stdin"].as_bool() == Some(true) { std::process::Stdio::piped() } else { std::process::Stdio::null() });
     command.stdout(std::process::Stdio::piped()).stderr(std::process::Stdio::piped()).kill_on_drop(true);
+    // Detached on every target but Windows, as the worker's spawnToFile decides by its own platform.
+    #[cfg(unix)]
+    command.process_group(0);
     let mut child = match command.spawn() {
         Ok(child) => child,
         Err(e) => return send(json!({ "type": "failed", "id": id, "request": "start", "message": e.to_string() })),
@@ -268,16 +308,8 @@ async fn start(
                 }
             }
         });
-        // As the worker's `spawnToFile`: the file's directory is made first.
-        let mut file = match &to_file {
-            Some(path) => {
-                if let Some(parent) = std::path::Path::new(path).parent() {
-                    let _ = tokio::fs::create_dir_all(parent).await;
-                }
-                tokio::fs::File::create(path).await.ok()
-            }
-            None => None,
-        };
+        // The file `start` made before spawning, as the worker's `spawnToFile` makes it.
+        let mut file = output;
         let mut lines = 0u64;
         let mut total = 0u64;
         while let Some((stream, data)) = rx.recv().await {
