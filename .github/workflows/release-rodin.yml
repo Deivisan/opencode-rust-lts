@@ -111,7 +111,7 @@ jobs:
           fi
           sudo mkdir -p /opt/archroot/workspace /opt/archroot/webui
           sudo tar -xzf "$RUNNER_TEMP/ArchLinuxARM-aarch64-latest.tar.gz" -C /opt/archroot
-          sudo cp -L /etc/resolv.conf /opt/archroot/etc/resolv.conf
+          printf 'nameserver 1.1.1.1\nnameserver 8.8.8.8\n' | sudo tee /opt/archroot/etc/resolv.conf > /dev/null
           sudo mount --bind "$GITHUB_WORKSPACE" /opt/archroot/workspace
           sudo mount --bind "$RUNNER_TEMP/web-ui" /opt/archroot/webui
       - name: Build in Arch chroot (device glibc)
@@ -127,6 +127,7 @@ jobs:
             /bin/bash -euo pipefail -c '
               ldd --version | head -1
               pacman-key --init || true
+              pacman-key --populate archlinuxarm || true
               pacman -Syu --noconfirm --needed base-devel curl git
               curl --proto "=https" --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --target aarch64-unknown-linux-gnu --default-toolchain 1.99.0
               export PATH="$HOME/.cargo/bin:$PATH"
