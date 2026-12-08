@@ -15,11 +15,15 @@ foundation/API+storage+config, core/jobs/Code Mode, providers+MCP, TUI/CLI/ACP/w
 where a TS twin exists — same rule as the 2.4.5 catch-up. All four area reviews are in
 (2026-12-08); batches F/T/P/C below are the implementation plan.
 
-## Estado operacional (2026-12-08, 19:15 UTC — pós-revisão DeepSeek)
+## Estado operacional (2026-12-08, 16:07 horário local — pós-push, gate verde)
 
-- **Integração local completa até C5/P5** na `lts/2.4.5`: **27 commits** à frente
-  do remoto, **sem push** (último commit de código `41dae37`; este documento vem
-  logo depois). Ordem: fundação (F1+F2+F3) → T5 →
+- **Push único feito** (orquestrador, pós-revisão): `lts/2.4.5` em `f91074d`,
+  **sincronizada com o remoto** (ahead 0). O gate público da branch integrada
+  passou **verde**: run `48133431006` (após o fix de compilação de teste
+  `f91074d` — helper `media_part` duplicado na fusão P2×P4). A integração abaixo
+  descreve o estado **antes** desse push.
+- **Integração completa até C5/P5** na `lts/2.4.5` (27 commits no push único).
+  Ordem: fundação (F1+F2+F3) → T5 →
   P1 (+fix) → C3 → P6 → T4 (+fix) → F5 → P2 → F7 → C1 (+2 fixes) → C4 (+fix) →
   P4 → F4 → T1 → F8 → P5 → C5 (+fix) → correções desta revisão → docs. Conflitos
   P4×P2 e F4×fundação resolvidos a favor da semântica que subsome a outra
@@ -74,11 +78,10 @@ where a TS twin exists — same rule as the 2.4.5 catch-up. All four area review
 - **Nota:** `overlay_model` do `oc-config` preserva `kind` (correto), mas o
   catálogo usa as seções `providers` cruas (`ConfigProviders::from_documents`),
   então essa linha não era a causa das falhas do C5 — o ajuste ficou no teste.
-- **Pendente / próximo passo:** push único da `lts/2.4.5` (orquestrador/dono),
-  `test-rodin` na branch integrada como gate público, smoke no device
-  (serve + sessão CRUD, RAM/startup) e retomada com
-  `docs/prompts/next-orchestrator.md`. Batches de feature ainda fora: P3, F6, T3,
-  T6, C6, C7, T7 (deferrals documentados).
+- **Pendente / próximo passo:** smoke no device (serve + sessão CRUD,
+  RAM/startup) e retomada com `docs/prompts/next-orchestrator.md` (nova sessão
+  orquestradora, já com a pirâmide checkpoint-local→Actions). Batches de feature
+  ainda fora: P3, F6, T3, T6, C6, C7, T7 (deferrals documentados).
 
 ## Operating rules (aligned 2026-12-08 after a thermal incident)
 
