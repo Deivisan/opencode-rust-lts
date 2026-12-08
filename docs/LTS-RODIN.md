@@ -100,3 +100,15 @@ run Arch v0.5.6: 16,3 min. Caches CI ativos: web-ui por commit upstream e regist
 
 - Binario vencedor: mimalloc (torneio) + Arch glibc (container) + target-cpu cortex-a725 + fixes de UI (thinking upstream-look, banner OpenCode Rodin, x nas abas).
 - Builds Arch e testes arm-only verdes; asset staged em ~/.local/bin/OpenCode-Rodin. Rollback: OpenCode-Rodin.v0.5.7.bak / .tourney.bak.
+
+## Branch única, upstream e identidade (2026-12-08)
+
+- `rodin-uifix` foi mergeada na `lts/2.4.5` (merge `71eb21d`, suíte `oc-tui` 674/674) e as branches
+  `rodin-uifix`, `rodin-experiments` e `main` foram apagadas (local + origin). A `lts/2.4.5` é a
+  única branch e a default do fork — a “2.4.5 rodin”.
+- O `main` do ocd (`sphinxid/ocd`) foi mergeado no mesmo dia (`21f741e`): README v0.5.5 + bump
+  `rsa` 0.9→0.10 (GHSA-c38w-74pg-36hr); dry-run via `merge-tree` limpo, `google_adc` 12/12.
+- Mainline `anomalyco/opencode` já tem a **v2.4.6** (186 commits / 300 arquivos além da v2.4.5):
+  decisão pendente entre esperar o release do ocd ou portar batches nós mesmos.
+- Política completa de remotes, via rápida/completa de update e fases para aposentar o nome
+  `ocd` (sem tocar nas superfícies `opencode` de compatibilidade): [UPSTREAM.md](UPSTREAM.md).

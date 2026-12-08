@@ -1,51 +1,75 @@
-# ocd
+# OpenCode Rodin
 
-**ocd is [opencode](https://github.com/anomalyco/opencode) v2, the terminal AI coding agent, rewritten in Rust.**
-It has the same CLI, TUI, HTTP API, config files and data folders, and it starts faster and uses far less memory.
+**OpenCode Rodin is Deivisan's LTS fork of [ocd](https://github.com/sphinxid/ocd) — [opencode](https://github.com/anomalyco/opencode)
+v2, the terminal AI coding agent, rewritten in Rust — tuned for the POCO X7 Pro (codename `rodin`, Dimensity 8400-Ultra,
+Cortex-A725).**
+It has the same CLI, TUI, HTTP API, config files and data folders as opencode, and it starts faster and uses far less
+memory. This repository is the day-to-day OpenCode of that device: upstream (ocd and opencode mainline) changes are
+ported here and shipped as the `OpenCode-Rodin` binary — see [upstream policy](docs/UPSTREAM.md) and
+[the rodin LTS notes](docs/LTS-RODIN.md).
 
 - **Drop-in:** it reads your `opencode.json`, `.opencode/`, `~/.config/opencode`, sessions, credentials, plugins
-  and `OPENCODE_*` variables. Only the program is renamed: the binary is `ocd` and the logo reads `opencode-d`.
-- **Up to date:** it tracks opencode **2.4.5** (tag `v2.4.5`, commit `891bb1b`) and is compared against it side by
-  side ([how](docs/COMPATIBILITY.md#how-it-is-compared)).
-- **One self-contained binary:** TUI, server and web UI. It upgrades itself from its own releases with `ocd upgrade`.
+  and `OPENCODE_*` variables. The binary ships as `OpenCode-Rodin` (the `opencode` name is kept as a symlink on the
+  device); every `opencode`-named surface — data folders, config, database, `OPENCODE_*` env, HTTP headers — stays
+  exactly as upstream so the official Android app and tooling keep working.
+- **Up to date:** the single canonical branch, `lts/2.4.5` (the "2.4.5 rodin"), tracks opencode **2.4.5**
+  (tag `v2.4.5`, commit `891bb1b`) on top of ocd **v0.5.5**, and is compared against it side by
+  side ([how](docs/COMPATIBILITY.md#how-it-is-compared)). How new upstream commits land here:
+  [docs/UPSTREAM.md](docs/UPSTREAM.md).
+- **One self-contained binary:** TUI, server and web UI, built for ARMv9 (`-C target-cpu=cortex-a725`) with the
+  `mimalloc` allocator — the tournament winner on-device (139 MiB retained after a burst vs 334 MiB for glibc).
 
 > [!WARNING]
-> ocd uses the **same data folder as opencode**: your real sessions and credentials, with the v2 database
+> OpenCode Rodin uses the **same data folder as opencode**: your real sessions and credentials, with the v2 database
 > migrations applied. To try it without touching them, use the [sandbox](docs/USAGE.md#try-it-safely).
 
 ## Install
+
+**On the POCO X7 Pro (`rodin`):** download the `opencode-rodin-*-linux-arm64.tar.gz` asset (Arch glibc, built for
+Cortex-A725) from this repo's [Releases](https://github.com/Deivisan/opencode-rust-lts/releases), verify it against
+`SHA256SUMS`, and install it as `OpenCode-Rodin`:
+
+```sh
+tar xzf opencode-rodin-<version>-linux-arm64.tar.gz
+install -m755 opencode-rodin-<version>-linux-arm64/OpenCode-Rodin ~/.local/bin/OpenCode-Rodin
+ln -sf OpenCode-Rodin ~/.local/bin/opencode   # the name every tool on the device already calls
+```
+
+Update by repeating the above; restart the background service with `opencode service restart` so it picks up the new
+binary. Details and the measured experiments: **[docs/LTS-RODIN.md](docs/LTS-RODIN.md)**.
+
+**Generic platforms (upstream ocd):**
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/sphinxid/ocd/main/scripts/install.sh | bash
 ```
 
 No curl? Use `wget -qO- https://raw.githubusercontent.com/sphinxid/ocd/main/scripts/install.sh | bash`.
-
-The script installs the latest release for your system as `~/.local/bin/ocd` (no root needed), checks it against
-the release checksums and adds `~/.local/bin` to your `PATH` if it isn't there. Run it again to update; if ocd was
-already installed, it also restarts the background service.
+The script installs the latest ocd release for your system as `~/.local/bin/ocd` (no root needed).
 
 | Platform | Supported |
 |---|---|
 | Linux x86_64 and ARM64 | glibc 2.17 or newer: RHEL/CentOS 7+, Ubuntu 14.04+, Debian 8+ (not Alpine/musl) |
 | macOS | Apple silicon |
-| Windows x86_64 | Download the `.zip` from [Releases](https://github.com/sphinxid/ocd/releases) |
+| Windows x86_64 | Download the `.zip` from [upstream Releases](https://github.com/sphinxid/ocd/releases) |
 
 Installer options, manual installs and upgrading: **[docs/INSTALL.md](docs/INSTALL.md)**.
 
 ## Quick start
 
 ```sh
-ocd auth login                            # sign in to a provider (or use /connect in the TUI)
-ocd                                       # open the TUI in the current project
-ocd run "explain this repo" -m provider/model
-ocd serve                                 # HTTP API and web UI in the foreground
-ocd upgrade                               # install the latest release
-ocd --help
+opencode auth login                       # sign in to a provider (or use /connect in the TUI)
+opencode                                  # open the TUI in the current project
+opencode run "explain this repo" -m provider/model
+opencode serve                            # HTTP API and web UI in the foreground
+opencode --help
 ```
 
+(`opencode` here is the `OpenCode-Rodin` binary; the crate still builds a binary named `ocd` — see the branding
+phases in [docs/UPSTREAM.md](docs/UPSTREAM.md).)
+
 The TUI starts a background server that keeps running after you quit, like upstream's, so later runs connect
-instantly. Manage it with `ocd service status|stop|restart`, or run `ocd --standalone` to skip it. More in
+instantly. Manage it with `opencode service status|stop|restart`, or run `opencode --standalone` to skip it. More in
 **[docs/USAGE.md](docs/USAGE.md)**.
 
 ## Speed and size
@@ -61,6 +85,11 @@ isolated folders; medians of 9 runs (5 server starts), measured 2026-12-07:
 | Peak memory during `run` | 298 MB | **245 MB** |
 | Binary size (web UI included) | 272 MB | **113 MB** |
 
+On the POCO X7 Pro itself (Dimensity 8400-Ultra, sandbox folders, 2026-12-07/08): server ready in 31–181 ms,
+**32.6 MiB PSS idle** (115 MiB warm, after the first session) against 282–316 MiB for the Bun upstream, and a
+139 MiB retained PSS after a burst with `mimalloc` against 334 MiB with the system allocator. Full numbers and
+method: **[docs/LTS-RODIN.md](docs/LTS-RODIN.md)**.
+
 ## Compatibility at a glance
 
 | Status | Areas |
@@ -73,16 +102,21 @@ isolated folders; medians of 9 runs (5 server starts), measured 2026-12-07:
 364 of 380 side-by-side scenarios produce identical output against opencode 2.4.5; the others differ by the renames,
 timing, event order and the random push notification key. Details: **[docs/COMPATIBILITY.md](docs/COMPATIBILITY.md)**.
 
-CI runs the whole test suite on macOS, Windows and Linux ARM on every push to main; the side-by-side comparison with
-upstream runs on Linux x86_64.
+GitHub Actions carries this fork: `release-rodin.yml` builds the Arch-glibc, Cortex-A725 binary inside an
+Arch Linux ARM container (the device's glibc) and `test-rodin.yml` runs the test suite on ARM runners; the
+side-by-side comparison with upstream runs on Linux x86_64.
 
 ## Build from source
 
 ```sh
-git clone https://github.com/sphinxid/ocd.git && cd ocd
-cargo build --release -p ocd          # needs Rust 1.88+ and a C compiler
-./target/release/ocd --version        # ocd v0.5.5+1a2b3c4 (opencode 2.4.5)
+git clone https://github.com/Deivisan/opencode-rust-lts.git && cd opencode-rust-lts
+git checkout lts/2.4.5                # the single canonical branch ("2.4.5 rodin")
+cargo build --release -p ocd          # needs Rust 1.88+ and a C compiler; the crate is still named ocd
+./target/release/ocd --version        # ocd v0.5.8+<sha> (opencode 2.4.5)
 ```
+
+For the device itself, prefer the Actions build (`release-rodin.yml`, Arch glibc + Cortex-A725 + mimalloc) over a
+generic local release build — see **[docs/LTS-RODIN.md](docs/LTS-RODIN.md)**.
 
 Web UI, version stamping, tests and releases: **[docs/BUILDING.md](docs/BUILDING.md)**.
 
@@ -91,7 +125,8 @@ Web UI, version stamping, tests and releases: **[docs/BUILDING.md](docs/BUILDING
 | Guide | What's in it |
 |---|---|
 | [Install and upgrade](docs/INSTALL.md) | Installer options, release files, manual install, `ocd upgrade` and update checks |
-| [Using ocd](docs/USAGE.md) | Commands, the background service, sandbox, environment variables, certificates, troubleshooting |
+| [Using OpenCode Rodin](docs/USAGE.md) | Commands, the background service, sandbox, environment variables, certificates, troubleshooting |
+| [Upstream policy](docs/UPSTREAM.md) | Remotes, pins, how ocd/opencode updates land here, and the Rodin branding phases |
 | [Compatibility](docs/COMPATIBILITY.md) | What matches upstream, what differs and what's missing, and how it's compared |
 | [Building and contributing](docs/BUILDING.md) | Building, web UI, testing, releases, repository layout |
 | [Parity results](docs/PARITY.md) | The side-by-side comparison with upstream, scenario by scenario |
@@ -99,5 +134,5 @@ Web UI, version stamping, tests and releases: **[docs/BUILDING.md](docs/BUILDING
 
 ## License
 
-MIT, see [LICENSE](LICENSE). ocd is a derivative of opencode, which is also MIT-licensed (copyright opencode), see
-[LICENSE-opencode](LICENSE-opencode).
+MIT, see [LICENSE](LICENSE). OpenCode Rodin is a derivative of ocd, which is a derivative of opencode (also
+MIT-licensed, copyright opencode), see [LICENSE-opencode](LICENSE-opencode).
