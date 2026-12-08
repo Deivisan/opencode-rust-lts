@@ -431,7 +431,7 @@ pub fn estimate_prompt_view(view: &PromptView) -> (u64, u64) {
     let slice = &view.messages[anchor_index.unwrap_or(0)..];
     let mut sent = crate::lower::to_llm_messages(slice, &view.model, Some(&view.provider_metadata_key));
     crate::prompt::unsupported_parts(&mut sent, view.input_modalities, &view.model.provider_id, view.api);
-    crate::prompt::bound_media(&mut sent);
+    crate::prompt::bound_media(&mut sent, None);
     // The anchor's usage covers its own output, but not its local tool results, which the provider never saw.
     let anchor_id = anchor.map(|a| a.id().to_string());
     let unmeasured: Vec<LlmMessage> = sent
@@ -979,7 +979,8 @@ impl Run<'_> {
         let key = metadata_key(model);
         let mut lowered = crate::lower::to_request_messages(messages, &model.model_ref(), Some(&key));
         crate::prompt::unsupported_parts(&mut lowered, &model.capabilities().input, &model.model.provider_id, Some(model.language_model.route.api_name()));
-        crate::prompt::bound_media(&mut lowered);
+        let bounds = crate::media_limit::bounds(&self.session_id, model);
+        crate::prompt::bound_media(&mut lowered, bounds.as_ref());
         req.messages = lowered;
         req.tool_choice = None;
         let max = crate::prompt::output_limit(
@@ -1041,6 +1042,7 @@ impl Run<'_> {
                         None => return Err(failure("provider.error", &message)),
                         Some("context-overflow") => Some(FailureClassification::ContextOverflow),
                         Some("payload-too-large") => Some(FailureClassification::PayloadTooLarge),
+                        Some("media-limit") => Some(FailureClassification::MediaLimit),
                         Some(_) => None,
                     };
                     return Err(Fail::Ai(AIError::new(ErrorKind::InvalidRequest { parameter: None, classification }, message)));
@@ -1125,8 +1127,9 @@ impl Run<'_> {
     /// rejects something as too long, a request that cannot be made to fit is sent whole. A "too long" rejection
     /// means the estimate ran low, so the next attempts aim at 85%, 70%, 50%, then 35% of the first rejected
     /// request's estimate, each shortening the transcript again from scratch, and a rejection after those gives
-    /// up. A "payload too large" rejection of an unchanged request resends it as text without counting; one on
-    /// text counts as "too long". Other provider errors resend under the session's retry policy. `measured`, when
+    /// up. A "payload too large" or media-limit rejection of an unchanged request resends it as text without
+    /// counting (2.4.6); a payload rejection on text counts as "too long". Other provider errors resend under
+    /// the session's retry policy. `measured`, when
     /// given, sizes the unchanged request until the provider rejects it; after that it is only sent as text.
     /// `history_is_prepared`: `history` is the prepared request itself (no tail to leave out).
     #[allow(clippy::too_many_arguments)]
@@ -1187,7 +1190,7 @@ impl Run<'_> {
             };
             let error = crate::errors::from_ai(&cause);
             let too_large = cause.classification() == Some(FailureClassification::PayloadTooLarge);
-            if too_large && unchanged {
+            if (too_large || cause.is_media_limit()) && unchanged && (is_prepared || is_history) {
                 as_text = true;
                 continue;
             }
@@ -1639,7 +1642,7 @@ pub fn recent_user_messages(messages: &[Message], model: &ModelRef, input_modali
     // No resolved model at this boundary, so the audio/video API hard gate does not apply (upstream threads
     // `model.api.name` here; our `ModelRef` carries no route).
     crate::prompt::unsupported_parts(&mut sendable, input_modalities, &model.provider_id, None);
-    crate::prompt::bound_media(&mut sendable);
+    crate::prompt::bound_media(&mut sendable, None);
     let start = oldest_to_drop(&sendable, estimate_message, keep as i64);
     sendable.split_off(start)
 }

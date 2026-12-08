@@ -251,52 +251,50 @@ const AUDIO_VIDEO_TRIGGER_COUNT: usize = 4;
 const AUDIO_VIDEO_TARGET_BYTES: usize = 30 * 1024 * 1024;
 const AUDIO_VIDEO_TARGET_COUNT: usize = 2;
 
-fn is_image(mime: &str) -> bool {
-    mime.to_lowercase().starts_with("image/")
+fn media_kind(mime: &str) -> Option<crate::media_limit::MediaKind> {
+    use crate::media_limit::MediaKind;
+    // `Mime.essence`: parameters such as `; charset=binary` do not change the modality.
+    let essence = mime.split(';').next().unwrap_or(mime).trim().to_lowercase();
+    if essence.starts_with("image/") {
+        Some(MediaKind::Image)
+    } else if essence.starts_with("audio/") {
+        Some(MediaKind::Audio)
+    } else if essence.starts_with("video/") {
+        Some(MediaKind::Video)
+    } else if essence == "application/pdf" {
+        Some(MediaKind::Pdf)
+    } else {
+        None
+    }
 }
 
-fn is_audio_video(mime: &str) -> bool {
-    let mime = mime.to_lowercase();
-    mime.starts_with("audio/") || mime.starts_with("video/")
+fn removed_note(media: &MediaItem) -> String {
+    use crate::media_limit::MediaKind;
+    match media_kind(&media.mime) {
+        Some(MediaKind::Image) => REMOVED_IMAGE.to_string(),
+        kind => {
+            let label = match kind {
+                Some(MediaKind::Pdf) => "PDF",
+                Some(kind) => kind.as_str(),
+                None => "attachment",
+            };
+            format!(
+                "[This {label} was removed to reduce the request size and is no longer available. Do not make claims about its contents from memory. If needed, read {} again or ask the user to attach it again.]",
+                media.name.unwrap_or("the file")
+            )
+        }
+    }
 }
 
-/// Keeps the newest images, audio and video within their budgets and replaces older ones with a note to read
-/// them again (`boundMedia`, 2.4.6 #68388; was `boundImages`).
-pub fn bound_media(messages: &mut [Message]) {
-    bound(messages, is_image, IMAGE_BYTES_TRIGGER, usize::MAX, IMAGE_BYTES_TARGET, usize::MAX, |_| REMOVED_IMAGE.to_string());
-    bound(messages, is_audio_video, AUDIO_VIDEO_TRIGGER_BYTES, AUDIO_VIDEO_TRIGGER_COUNT, AUDIO_VIDEO_TARGET_BYTES, AUDIO_VIDEO_TARGET_COUNT, |media| {
-        let kind = if media.mime.to_lowercase().starts_with("audio/") { "audio" } else { "video" };
-        format!(
-            "[This {kind} was removed to reduce the request size and is no longer available. Do not make claims about its contents from memory. If needed, read {} again or ask the user to attach it again.]",
-            media.name.unwrap_or("the file")
-        )
-    });
-}
-
-/// One budget pass: media matching `matches` is replayed in order, dropping the oldest down to the target
-/// whenever the kept payload passes the trigger. A new item then moves the cut only every (trigger − target)
-/// instead of on every request, so the replaced prefix, and with it the provider's prompt cache, stays the
-/// same between cuts. Media files in tool results count and are dropped like attached media.
-fn bound(
-    messages: &mut [Message],
-    matches: fn(&str) -> bool,
-    trigger_bytes: usize,
-    trigger_count: usize,
-    target_bytes: usize,
-    target_count: usize,
-    removed: impl Fn(&MediaItem) -> String,
-) {
-    let mut sizes: Vec<usize> = Vec::new();
+fn for_each_media(messages: &[Message], mut visit: impl FnMut(&str, usize)) {
     for part in messages.iter().flat_map(|m| m.content.iter()) {
         match part {
-            ContentPart::Media(m) if matches(&m.media.media_type()) => sizes.push(encoded_len(&m.media)),
+            ContentPart::Media(m) => visit(&m.media.media_type(), encoded_len(&m.media)),
             ContentPart::ToolResult(r) => {
                 if let ToolResultValue::Content(items) = &r.result {
                     for item in items {
-                        if let ToolContent::File { uri, mime, .. } = item
-                            && matches(mime)
-                        {
-                            sizes.push(uri.len());
+                        if let ToolContent::File { uri, mime, .. } = item {
+                            visit(mime, if uri.starts_with("data:") { uri.len() } else { 0 });
                         }
                     }
                 }
@@ -304,14 +302,53 @@ fn bound(
             _ => {}
         }
     }
+}
+
+/// `measureMedia`: counts sendable media parts per kind and sums their inline byte size in `boundMedia` units.
+pub struct MeasuredMedia {
+    pub counts: crate::media_limit::MediaCounts,
+    pub bytes: usize,
+}
+
+pub fn measure_media(messages: &[Message]) -> MeasuredMedia {
+    let mut counts = crate::media_limit::MediaCounts::default();
+    let mut bytes = 0usize;
+    for_each_media(messages, |mime, size| {
+        if let Some(kind) = media_kind(mime) {
+            counts.increment(kind);
+            bytes += size;
+        }
+    });
+    MeasuredMedia { counts, bytes }
+}
+
+#[derive(Clone, Copy)]
+struct Budget {
+    bytes: usize,
+    count: Option<usize>,
+}
+
+fn bound(messages: &mut [Message], matches: impl Fn(&str) -> bool, trigger: Budget, target: Budget) {
+    let mut sizes: Vec<usize> = Vec::new();
+    for_each_media(messages, |mime, size| {
+        if matches(mime) {
+            sizes.push(size);
+        }
+    });
+    if sizes.is_empty() {
+        return;
+    }
+    // Replay the media in order, dropping the oldest down to the target whenever the kept payload passes the
+    // trigger. A new item then moves the cut only every (trigger - target) instead of on every request, so the
+    // replaced prefix, and with it the provider's prompt cache, stays the same between cuts.
     let mut cut = 0usize;
     let mut kept = 0usize;
-    for (index, size) in sizes.iter().enumerate() {
-        kept += size;
-        if kept <= trigger_bytes && index + 1 - cut <= trigger_count {
+    for index in 0..sizes.len() {
+        kept += sizes[index];
+        if kept <= trigger.bytes && index + 1 - cut <= trigger.count.unwrap_or(usize::MAX) {
             continue;
         }
-        while kept > target_bytes || index + 1 - cut > target_count {
+        while kept > target.bytes || index + 1 - cut > target.count.unwrap_or(usize::MAX) {
             kept -= sizes[cut];
             cut += 1;
         }
@@ -326,8 +363,55 @@ fn bound(
         }
         let gone = index < cut;
         index += 1;
-        gone.then(|| removed(m))
+        gone.then(|| removed_note(m))
     });
+}
+
+/// `boundMedia`: keeps the newest media within default and learned budgets, replacing older items with a note
+/// to read them again. The default budgets are the image one (`boundImages`: images are replayed in order,
+/// and whenever the kept payload passes 25 MiB the oldest are dropped down to 15 MiB, so a new image moves
+/// the cut only every 10 MiB) and the audio/video one from P2 (larger and fewer, so they keep a few of the
+/// newest within 60 MiB/4 down to 30 MiB/2; with the image budget a request stays under Gemini's 100 MB
+/// inline limit). Learned `overrides` then cap each kind by count (trigger/target) and all media together
+/// by inline bytes. Image files in tool results count and are dropped like attached images.
+pub fn bound_media(messages: &mut [Message], overrides: Option<&crate::media_limit::Bounds>) {
+    use crate::media_limit::MediaKind;
+    bound(
+        messages,
+        |mime| media_kind(mime) == Some(MediaKind::Image),
+        Budget { bytes: IMAGE_BYTES_TRIGGER, count: None },
+        Budget { bytes: IMAGE_BYTES_TARGET, count: None },
+    );
+    bound(
+        messages,
+        |mime| matches!(media_kind(mime), Some(MediaKind::Audio) | Some(MediaKind::Video)),
+        Budget { bytes: AUDIO_VIDEO_TRIGGER_BYTES, count: Some(AUDIO_VIDEO_TRIGGER_COUNT) },
+        Budget { bytes: AUDIO_VIDEO_TARGET_BYTES, count: Some(AUDIO_VIDEO_TARGET_COUNT) },
+    );
+    let Some(overrides) = overrides else { return };
+    for kind in crate::media_limit::KINDS {
+        if let Some(cap) = overrides.counts.get(kind) {
+            bound(
+                messages,
+                |mime| media_kind(mime) == Some(kind),
+                Budget { bytes: usize::MAX, count: Some(cap.trigger) },
+                Budget { bytes: usize::MAX, count: Some(cap.target) },
+            );
+        }
+    }
+    if let Some(total) = overrides.total_bytes {
+        bound(
+            messages,
+            |mime| media_kind(mime).is_some(),
+            Budget { bytes: total.trigger, count: None },
+            Budget { bytes: total.target, count: None },
+        );
+    }
+}
+
+/// `boundImages`: [`bound_media`] without learned overrides.
+pub fn bound_images(messages: &mut [Message]) {
+    bound_media(messages, None);
 }
 
 #[cfg(test)]
@@ -363,7 +447,12 @@ mod tests {
             namespace: None,
             result: ToolResultValue::Content(vec![
                 ToolContent::Text { text: "Image read successfully".into() },
-                ToolContent::File { uri: "u".repeat(bytes), mime: "image/png".into(), name: None },
+                // Only `data:` URIs count toward the inline budget (2.4.6 `forEachMedia`).
+                ToolContent::File {
+                    uri: if bytes >= 5 { format!("data:{}", "u".repeat(bytes - 5)) } else { "u".repeat(bytes) },
+                    mime: "image/png".into(),
+                    name: None,
+                },
             ]),
             provider_executed: None,
             cache: None,
@@ -392,23 +481,23 @@ mod tests {
         let build = |n: usize| -> Vec<Message> { (0..n).map(|i| Message::user(vec![if i % 2 == 0 { image(4 * MIB) } else { tool_image(4 * MIB) }])).collect() };
         // 6 × 4 MiB = 24 MiB: under the trigger, nothing removed.
         let mut six = build(6);
-        bound_media(&mut six);
+        bound_media(&mut six, None);
         assert_eq!(removed(&six), vec![false; 6]);
         // The 7th passes 25 MiB: the oldest go until at most 15 MiB is kept (28 → 12 MiB: 4 dropped).
         let mut seven = build(7);
-        bound_media(&mut seven);
+        bound_media(&mut seven, None);
         assert_eq!(removed(&seven), vec![true, true, true, true, false, false, false]);
         // Adding more keeps the same cut until the kept payload passes the trigger again.
         for n in 8..=9 {
             let mut more = build(n);
-            bound_media(&mut more);
+            bound_media(&mut more, None);
             let mut expected = vec![true; 4];
             expected.extend(vec![false; n - 4]);
             assert_eq!(removed(&more), expected, "{n} images");
         }
         // 10 images: kept 12 + 3 × 4 = 24, still ≤ 25; 11: 28 → cut moves.
         let mut eleven = build(11);
-        bound_media(&mut eleven);
+        bound_media(&mut eleven, None);
         assert_eq!(removed(&eleven).iter().filter(|r| **r).count(), 8);
     }
 
@@ -417,13 +506,81 @@ mod tests {
     fn bound_media_keeps_replaced_prefix_stable() {
         let count = |n: usize| {
             let mut history: Vec<Message> = (0..n).map(|_| Message::user(vec![image(3 * 1024 * 1024)])).collect();
-            bound_media(&mut history);
+            bound_media(&mut history, None);
             history.iter().filter(|m| matches!(m.content[0], ContentPart::Text(_))).count()
         };
         assert_eq!(count(9), 4);
         assert_eq!(count(10), 4);
         assert_eq!(count(12), 4);
         assert_eq!(count(13), 8);
+    }
+
+    fn media_part(mime: &str, bytes: usize, name: Option<&str>) -> ContentPart {
+        ContentPart::Media(oc_ai::types::MediaPart {
+            media: oc_ai::MediaAsset::base64("a".repeat(bytes), mime.to_string()),
+            filename: name.map(String::from),
+            cache: None,
+            metadata: None,
+            provider_metadata: None,
+        })
+    }
+
+    // media-limit.test.ts "applies count hysteresis so following turns keep a stable trimmed prefix".
+    #[test]
+    fn bound_media_count_hysteresis() {
+        use crate::media_limit::{Bounds, MediaWindows, Window};
+        let img = |n: usize| Message::user(vec![media_part("image/png", 4, Some(&format!("{n}.png")))]);
+        let removed_count = |msgs: &[Message]| msgs.iter().filter(|m| matches!(m.content[0], ContentPart::Text(_))).count();
+        let overrides = Bounds {
+            counts: MediaWindows { image: Some(Window { trigger: 4, target: 3 }), ..Default::default() },
+            total_bytes: None,
+        };
+
+        let mut five: Vec<Message> = (0..5).map(img).collect();
+        bound_media(&mut five, Some(&overrides));
+        assert_eq!(removed_count(&five), 2);
+        assert_eq!(measure_media(&five).counts.image, 3);
+
+        // Adding a 6th image leaves 4 retained (<= trigger 4), so the removed prefix does not move.
+        let mut six: Vec<Message> = (0..6).map(img).collect();
+        bound_media(&mut six, Some(&overrides));
+        assert_eq!(removed_count(&six), 2);
+        assert_eq!(measure_media(&six).counts.image, 4);
+
+        // A 7th image crosses trigger 4 and trims down to target 3.
+        let mut seven: Vec<Message> = (0..7).map(img).collect();
+        bound_media(&mut seven, Some(&overrides));
+        assert_eq!(removed_count(&seven), 4);
+        assert_eq!(measure_media(&seven).counts.image, 3);
+    }
+
+    // media-limit.test.ts "totalBytes drops a single oversized file while keeping a smaller follow-up file".
+    #[test]
+    fn bound_media_total_bytes_drops_oversized_pdf() {
+        use crate::media_limit::{Bounds, MediaWindows, Window};
+        let huge = Message::user(vec![media_part("application/pdf", 1000, Some("big.pdf"))]);
+        let small = Message::user(vec![media_part("image/png", 100, None)]);
+        let overrides = Bounds {
+            counts: MediaWindows::default(),
+            total_bytes: Some(Window { trigger: 999, target: 499 }),
+        };
+
+        let mut first = vec![huge.clone()];
+        bound_media(&mut first, Some(&overrides));
+        assert_eq!(measure_media(&first).bytes, 0);
+        assert_eq!(
+            first[0].content[0],
+            ContentPart::text(
+                "[This PDF was removed to reduce the request size and is no longer available. Do not make claims about its contents from memory. If needed, read big.pdf again or ask the user to attach it again.]"
+            )
+        );
+
+        let mut second = vec![huge, small.clone()];
+        bound_media(&mut second, Some(&overrides));
+        assert!(matches!(second[0].content[0], ContentPart::Text(_)));
+        assert_eq!(second[1], small);
+        assert_eq!(measure_media(&second).bytes, 100);
+        assert_eq!(measure_media(&second).counts.image, 1);
     }
 
     #[test]
@@ -564,10 +721,10 @@ mod tests {
         let mut four = history.clone();
         four.push(Message::user(vec![tool_file("video/mp4", "d.mp4")]));
         let mut kept = four.clone();
-        bound_media(&mut kept);
+        bound_media(&mut kept, None);
         assert_eq!(kept, four);
         kept.push(Message::user(vec![tool_file("audio/wav", "e.wav")]));
-        bound_media(&mut kept);
+        bound_media(&mut kept, None);
         assert_eq!(kept[1], image);
         assert!(tool_texts(&kept[0].content[0])[0].contains("This audio was removed"), "{:?}", tool_texts(&kept[0].content[0]));
         assert!(tool_texts(&kept[2].content[0])[0].contains("read b.mp4 again"), "{:?}", tool_texts(&kept[2].content[0]));

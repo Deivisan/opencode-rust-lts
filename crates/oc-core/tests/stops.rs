@@ -125,6 +125,11 @@ async fn runs_do_not_stop_early() {
                         .header("retry-after", "60")
                         .body(Body::from(r#"{"error":{"message":"slow down","type":"rate_limit"}}"#))
                         .unwrap(),
+                    (Some("case-media-trim"), _) => Response::builder()
+                        .status(400)
+                        .header("content-type", "application/json")
+                        .body(Body::from(r#"{"error":{"message":"Invalid data for image - reason too many images in request (max 4)","type":"invalid_request_error"}}"#))
+                        .unwrap(),
                     (Some(_), Some(1)) => tool_call("read", json!({"path": env_file})),
                     (Some(_), _) => text("after close"),
                 }
@@ -203,6 +208,7 @@ async fn runs_do_not_stop_early() {
         http_hook: None,
         web_socket: None,
         recover_overflow: Box::new(|| Box::pin(async { false })),
+        recover_media: None,
         recover_signature: Box::new(|| false),
         handing_off: None,
         ends_turn_tool: None,
@@ -224,6 +230,59 @@ async fn runs_do_not_stop_early() {
         }
         other => panic!("{other:?}"),
     }
+
+    // 1b. A media-limit rejection before any output trims media and retries (2.4.6, #68824) instead of
+    //     entering the generic retry policy.
+    let s = session("media-trim").await;
+    cases.lock().insert(s.id.clone(), "case-media-trim");
+    let selected = engine.select(&s.id).await.unwrap();
+    oc_core::instruction_state::prepare(&app.bus, &selected.sources, &s.id).unwrap();
+    let loaded = engine.load(selected).await.unwrap();
+    let (request, _) = engine.request(&loaded, false);
+    let mut policy = oc_core::retry::Policy::default();
+    let trimmed = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let trimmed2 = trimmed.clone();
+    let outcome = step::attempt(step::Input {
+        bus: app.bus.clone(),
+        client: engine.client.clone(),
+        session_id: s.id.clone(),
+        assistant_message_id: oc_schema::id::message(),
+        agent: loaded.sel.agent.id.clone(),
+        model: loaded.resolved.model_ref(),
+        provider_metadata_key: "mock".into(),
+        cost: vec![],
+        request,
+        tool_choice_none: false,
+        tools: Arc::new(PanickingTools),
+        snapshots: None,
+        recover_continuation: true,
+        retry: &mut policy,
+        cancel: CancellationToken::new(),
+        location_closed: Arc::new(|| false),
+        interruption: None,
+        stop_reason: None,
+        retry_hook: None,
+        http_hook: None,
+        web_socket: None,
+        recover_overflow: Box::new(|| Box::pin(async { false })),
+        recover_media: Some(Box::new(move |failure, _request| {
+            let trimmed = trimmed2.clone();
+            Box::pin(async move {
+                if failure.is_media_limit() {
+                    trimmed.store(true, std::sync::atomic::Ordering::SeqCst);
+                    true
+                } else {
+                    false
+                }
+            })
+        })),
+        recover_signature: Box::new(|| false),
+        handing_off: None,
+        ends_turn_tool: None,
+    })
+    .await;
+    assert!(matches!(outcome, Ok(Outcome::TrimMedia)), "expected a TrimMedia outcome");
+    assert!(trimmed.load(std::sync::atomic::Ordering::SeqCst));
 
     // 2. An interrupt during a long provider-requested retry wait (Retry-After: 60) ends the run at once.
     let s = session("retry").await;
@@ -307,6 +366,7 @@ async fn runs_do_not_stop_early() {
         http_hook: None,
         web_socket: None,
         recover_overflow: Box::new(|| Box::pin(async { false })),
+        recover_media: None,
         recover_signature: Box::new(|| false),
         handing_off: None,
         ends_turn_tool: None,
@@ -384,6 +444,7 @@ async fn runs_do_not_stop_early() {
             http_hook: None,
             web_socket: None,
             recover_overflow: Box::new(|| Box::pin(async { false })),
+        recover_media: None,
             recover_signature: Box::new(|| false),
             handing_off: None,
             ends_turn_tool: None,
@@ -455,6 +516,7 @@ async fn runs_do_not_stop_early() {
         http_hook: None,
         web_socket: None,
         recover_overflow: Box::new(|| Box::pin(async { false })),
+        recover_media: None,
         recover_signature: Box::new(|| false),
         handing_off: None,
         ends_turn_tool: None,

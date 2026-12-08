@@ -61,6 +61,8 @@ pub enum Outcome {
     Retry { error: SessionError, decision: Decision, fresh_assistant: bool },
     RecoverFull,
     Compacted,
+    /// The provider rejected the request's media (count or bytes): retry with trimmed media (2.4.6, #68824).
+    TrimMedia,
     /// The route rejected thinking sent back with an empty signature: retry the step requiring signatures.
     RequireSignature,
     /// The step finished with `length`.
@@ -107,6 +109,9 @@ pub struct Input<'a> {
     pub web_socket: Option<Arc<dyn oc_ai::route::websocket::ChannelExecutor>>,
     /// Runner-owned overflow recovery (compaction); returns whether it succeeded.
     pub recover_overflow: Box<dyn FnOnce() -> futures::future::BoxFuture<'a, bool> + Send + 'a>,
+    /// Tightens learned media bounds after a media-limit or payload-too-large rejection before durable
+    /// output; returns whether the retry will send less media (2.4.6, #68824).
+    pub recover_media: Option<Box<dyn FnOnce(AIError, LLMRequest) -> futures::future::BoxFuture<'a, bool> + Send + 'a>>,
     /// Records that the route rejects empty thinking signatures, so the retry drops unsigned thinking; returns
     /// whether to retry (2.4.5, #68182).
     pub recover_signature: Box<dyn FnOnce() -> bool + Send + 'a>,
@@ -151,8 +156,20 @@ fn sends_empty_signature(request: &LLMRequest, key: &str) -> bool {
         })
 }
 
-fn overflow_event(e: &LLMEvent) -> bool {
-    matches!(e, LLMEvent::ProviderError { classification: Some(c), .. } if c == "context-overflow")
+fn classified_event(e: &LLMEvent) -> Option<(String, oc_ai::error::FailureClassification)> {
+    use oc_ai::error::FailureClassification;
+    match e {
+        LLMEvent::ProviderError { message, classification: Some(c), .. } => {
+            let classification = match c.as_str() {
+                "context-overflow" => FailureClassification::ContextOverflow,
+                "payload-too-large" => FailureClassification::PayloadTooLarge,
+                "media-limit" => FailureClassification::MediaLimit,
+                _ => return None,
+            };
+            Some((message.clone(), classification))
+        }
+        _ => None,
+    }
 }
 
 /// The message of a panic payload (`panic!("...")` carries a `&str` or a `String`).
@@ -217,7 +234,7 @@ fn start_tools(runs: &mut [Run]) {
     }
 }
 
-pub async fn attempt(input: Input<'_>) -> Result<Outcome, StepError> {
+pub async fn attempt(mut input: Input<'_>) -> Result<Outcome, StepError> {
     let snapshots = input.snapshots.clone();
     let start_snapshot = {
         let s = snapshots.clone();
@@ -276,7 +293,7 @@ pub async fn attempt(input: Input<'_>) -> Result<Outcome, StepError> {
             if overflow.is_some() || publisher.has_provider_error() {
                 continue;
             }
-            if overflow_event(&event) && !publisher.record().output_started {
+            if classified_event(&event).is_some() && !publisher.record().output_started {
                 overflow = Some(event);
                 continue;
             }
@@ -450,8 +467,39 @@ pub async fn attempt(input: Input<'_>) -> Result<Outcome, StepError> {
     // (session/runner/step.ts `llmFailure = streamFailure instanceof AIError ? ...`).
     let provider_failure = if stream_interrupted { None } else { stream_failure.clone() };
 
-    // ---- overflow recovery ----
-    let overflow_failure = overflow.is_some() || provider_failure.as_ref().is_some_and(AIError::is_context_overflow);
+    // ---- media trimming, then overflow recovery (2.4.6, #68824) ----
+    // A classified provider-error event held back above, as the AIError the stream would have thrown.
+    let event_failure = overflow.as_ref().and_then(|event| {
+        classified_event(event).map(|(message, classification)| {
+            AIError::new(
+                ErrorKind::InvalidRequest { parameter: None, classification: Some(classification) },
+                message,
+            )
+        })
+    });
+    let is_media_failure = |f: &AIError| f.is_media_limit() || f.is_payload_too_large();
+    let media_failure = provider_failure
+        .as_ref()
+        .filter(|f| is_media_failure(f))
+        .cloned()
+        .or_else(|| event_failure.as_ref().filter(|f| is_media_failure(f)).cloned());
+    if !publisher.record().output_started
+        && let Some(failure) = &media_failure
+        && let Some(recover_media) = input.recover_media.take()
+        && recover_media(failure.clone(), input.request.clone()).await
+    {
+        tracing::warn!(
+            sessionID = %input.session_id,
+            model = %input.model.id,
+            kind = %failure.classification().map(|c| c.as_str()).unwrap_or_default(),
+            message = %failure.message,
+            "provider rejected request media; trimming older media and retrying"
+        );
+        return Ok(Outcome::TrimMedia);
+    }
+    let is_overflow_failure = |f: &AIError| f.is_context_overflow() || f.is_payload_too_large();
+    let overflow_failure = provider_failure.as_ref().is_some_and(is_overflow_failure)
+        || event_failure.as_ref().is_some_and(is_overflow_failure);
     if !publisher.record().output_started && overflow_failure && (input.recover_overflow)().await {
         tracing::warn!(sessionID = %input.session_id, "provider rejected the request as too long; compacting");
         return Ok(Outcome::Compacted);
@@ -503,7 +551,7 @@ pub async fn attempt(input: Input<'_>) -> Result<Outcome, StepError> {
         return Ok(Outcome::RecoverFull);
     }
     let retry = match (&llm_failure, &llm_error) {
-        (Some(f), Some(_)) if !f.is_context_overflow() => {
+        (Some(f), Some(_)) if !f.is_context_overflow() && !f.is_payload_too_large() && !f.is_media_limit() => {
             let retryable = f.is_retryable() || (recorded.output_started && is_interrupted_stream(f));
             match (input.retry.decide_raw(f, retryable), &input.retry_hook, &llm_error) {
                 (None, _, _) => None,

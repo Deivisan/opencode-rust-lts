@@ -219,6 +219,118 @@ fn does_not_infer_context_overflow_from_known_throttling_exceptions() {
     assert_eq!(error.classification(), Some(FailureClassification::ContextOverflow));
 }
 
+/// 2.4.6 (#68824): a bare `request_too_large` code is a byte cap (payload-too-large), no longer overflow.
+#[test]
+fn classifies_anthropic_request_too_large_as_payload_too_large() {
+    let error = classify_provider_failure(ProviderFailure {
+        message: r#"{"error":{"type":"request_too_large","message":"Request exceeds the maximum size"}}"#.into(),
+        status: Some(400),
+        ..Default::default()
+    });
+    assert_eq!(error.classification(), Some(FailureClassification::PayloadTooLarge));
+    assert!(is_context_overflow("413 status code (no body)"));
+}
+
+/// 2.4.6 (#68824): explicit byte-size failures classify before context-overflow, even when a gateway wraps
+/// a body cap in `context_length_exceeded`.
+#[test]
+fn classifies_request_byte_limits_as_payload_too_large() {
+    let cases: &[(&str, Option<u16>)] = &[
+        ("Upstream request failed: [invalid_request_error] decoded body exceeds 50331648 bytes", Some(400)),
+        ("The message size (30037042 bytes) exceeds 30.000MB limit.", Some(400)),
+        ("request body too large, must be less than 20MB", Some(400)),
+        ("Request size exceeds the limit of 20MB", Some(400)),
+        ("Request exceeds the maximum size", Some(400)),
+        (
+            "Request too large for model `qwen/qwen3.8-27b` on input tokens per minute (ITPM): Limit 7000, Requested 7362, please reduce your message size and try again.",
+            Some(413),
+        ),
+    ];
+    for &(message, status) in cases {
+        let error = classify_provider_failure(ProviderFailure { message: message.into(), status, ..Default::default() });
+        assert_eq!(error.classification(), Some(FailureClassification::PayloadTooLarge), "{message}");
+    }
+    let message = "Request bodies must be at most 64 MiB. Please reduce the length of the messages or attachments.";
+    let error = classify_provider_failure(ProviderFailure {
+        message: message.into(),
+        status: Some(413),
+        raw_body: Some(
+            json!({"error": {"type": "invalid_request_error", "code": "context_length_exceeded", "message": message}})
+                .to_string(),
+        ),
+        ..Default::default()
+    });
+    assert_eq!(error.classification(), Some(FailureClassification::PayloadTooLarge));
+}
+
+/// 2.4.6 (#68824): media count rejections classify as media-limit at undefined/400/413/422, without matching
+/// single-file or generation limits.
+#[test]
+fn classifies_media_count_limits() {
+    let media_failures = [
+        "Invalid data for image - reason too many images in request (max 32)",
+        "Too many images in request: 35 > 30",
+        "Upstream request failed: [invalid_request_error] request contains 52 images, exceeding the maximum of 50 allowed per request",
+        "Total number of images exceeds the maximum allowed of 20.",
+        "At most 8 image(s) may be provided in one prompt.",
+        "Upstream request failed: [invalid_parameter] Image count exceeds limit: 101 (max: 100)",
+        "Exceeded maximum number of images (50) allowed in the request.",
+        "Upstream request failed: [invalid_request_error] .messages[24]: Too many images: max 600 images per request, got 601",
+        "The request failed because the number of the input image (54) exceeds the limit (50).",
+        "Upstream request failed: [bad_request] This turn adds 111 images; this model takes at most 4 new images per turn.",
+        "Upstream request failed: [invalid_request_error] Too many PDFs in request: 6 > 3",
+        "Upstream request failed: [too_many_videos] A request may include one video, earlier messages included.",
+        "Too much media: 0 document pages + 102 images > 100",
+        "too many images and documents: 104 + 1 > 100",
+        "too much media",
+    ];
+    for message in media_failures {
+        let error = classify_provider_failure(ProviderFailure { message: message.into(), status: Some(400), ..Default::default() });
+        assert_eq!(error.classification(), Some(FailureClassification::MediaLimit), "{message}");
+    }
+
+    let non_media_count = [
+        "PDF has 501 pages, which exceeds the 100-page limit.",
+        "Image total pixels exceeds maximum allowed size (5242880px), actual: 5529600px",
+        "The image you provided requires 47628 patches after processing, exceeding the limit of 30000.",
+        "messages.12.content.1.image.source.base64: image exceeds 10 MB maximum",
+        "Image exceeds the maximum image size of 5MB",
+        "image exceeds the maximum allowed image dimensions of 8000x8000 pixels",
+        "The number of image tokens (9000) exceeds the maximum allowed",
+        "too many PDF pages: max 100",
+        "You've reached your image generation limit.",
+        "You have reached your daily limit of 10 images.",
+        "Model supports at most 8192 output tokens",
+    ];
+    for message in non_media_count {
+        let error = classify_provider_failure(ProviderFailure { message: message.into(), status: Some(400), ..Default::default() });
+        assert_ne!(error.classification(), Some(FailureClassification::MediaLimit), "{message}");
+    }
+
+    // Status gating: media-limit only at undefined/400/413/422, and never for a throttling exception.
+    for status in [Some(403), Some(429), Some(500)] {
+        let error =
+            classify_provider_failure(ProviderFailure { message: "too many images in request".into(), status, ..Default::default() });
+        assert_ne!(error.classification(), Some(FailureClassification::MediaLimit), "{status:?}");
+    }
+    let error = classify_provider_failure(ProviderFailure {
+        message: "too many images in request".into(),
+        status: Some(400),
+        data: Some(json!({ "code": "ThrottlingException" })),
+        ..Default::default()
+    });
+    assert_ne!(error.classification(), Some(FailureClassification::MediaLimit));
+
+    // Typed codes classify even when the prose does not match a pattern.
+    let error = classify_provider_failure(ProviderFailure {
+        message: "bad request".into(),
+        status: Some(422),
+        raw_body: Some(r#"{"error":{"code":"too_many_pdfs","message":"bad request"}}"#.into()),
+        ..Default::default()
+    });
+    assert_eq!(error.classification(), Some(FailureClassification::MediaLimit));
+}
+
 #[test]
 fn reads_namespaced_and_suffixed_aws_error_types() {
     // `code` and `__type` keep only the shape name.

@@ -31,6 +31,8 @@ use crate::retry::{Policy, MAX_STEPS_PROMPT};
 use crate::step::{self, Outcome, StepError, ToolCall, ToolRun, ToolRunner};
 
 pub const CONTINUE_AFTER_OUTPUT_LIMIT: &str = "Your last response hit the output token limit (stop reason: length). Do not apologize, recap, or repeat yourself. Break the remaining work into smaller pieces.";
+/// `MAX_MEDIA_RECOVERIES` (2.4.6): media-limit/payload retries with trimmed media before durable output.
+const MAX_MEDIA_RECOVERIES: usize = 4;
 
 pub struct Engine {
     pub app: Arc<App>,
@@ -1181,7 +1183,8 @@ impl Engine {
             messages.push(LlmMessage::assistant(vec![ContentPart::text(MAX_STEPS_PROMPT)]));
         }
         crate::prompt::unsupported_parts(&mut messages, &model.capabilities().input, &model.model.provider_id, Some(model.language_model.route.api_name()));
-        crate::prompt::bound_media(&mut messages);
+        let bounds = crate::media_limit::bounds(&loaded.sel.session.id, model);
+        crate::prompt::bound_media(&mut messages, bounds.as_ref());
         let mut req = LLMRequest::new(model.language_model.clone());
         req.system = crate::prompt::system_request(system, &loaded.initial, &loaded.rendered);
         req.messages = messages;
@@ -1426,6 +1429,9 @@ impl Engine {
                         }
                         .await;
                         match result {
+                            Ok(crate::compaction::CompactOutcome::Completed) => {
+                                crate::media_limit::clear_session(session_id);
+                            }
                             Ok(_) => {}
                             Err(e) if e.downcast_ref::<crate::compaction::Interrupted>().is_some() || cancel.is_cancelled() => {
                                 fail(SessionError::new("aborted", "Compaction cancelled"))?;
@@ -1531,6 +1537,7 @@ impl Engine {
         let mut initial = Some(first);
         let mut recover_continuation = true;
         let mut recover_overflow = true;
+        let mut media_recoveries = MAX_MEDIA_RECOVERIES;
         let mut recover_signature = true;
         loop {
             let loaded = match initial.take() {
@@ -1543,6 +1550,7 @@ impl Engine {
             match self.compact(&loaded, crate::compaction::Trigger::Auto, cancel.clone()).await {
                 Ok(crate::compaction::CompactOutcome::Failed(e)) => return Err(DrainError::Failed(crate::errors::StepFailed(e).into())),
                 Ok(crate::compaction::CompactOutcome::Completed) => {
+                    crate::media_limit::clear_session(&session_id);
                     assistant = oc_schema::id::message();
                     continue;
                 }
@@ -1646,6 +1654,30 @@ impl Engine {
                         })
                     })
                 },
+                recover_media: {
+                    let loaded_ref = &loaded;
+                    let session_id = session_id.clone();
+                    let recoveries = media_recoveries;
+                    Some(Box::new(move |failure, request| {
+                        Box::pin(async move {
+                            if recoveries == 0 {
+                                return false;
+                            }
+                            let media = crate::prompt::measure_media(&request.messages);
+                            if failure.is_media_limit() {
+                                let detail = [Some(failure.message.clone()), failure.body.clone()]
+                                    .into_iter()
+                                    .flatten()
+                                    .filter(|part| !part.is_empty())
+                                    .collect::<Vec<_>>()
+                                    .join("\n");
+                                crate::media_limit::record_count_failure(&session_id, &loaded_ref.resolved, &detail, &media.counts)
+                            } else {
+                                crate::media_limit::record_payload_failure(&session_id, &loaded_ref.resolved, media.bytes)
+                            }
+                        })
+                    }))
+                },
                 recover_signature: {
                     let loaded_ref = &loaded;
                     let enabled = recover_signature;
@@ -1718,8 +1750,10 @@ impl Engine {
                 }
                 Ok(Outcome::Compacted) => {
                     recover_overflow = false;
+                    crate::media_limit::clear_session(&session_id);
                     assistant = oc_schema::id::message();
                 }
+                Ok(Outcome::TrimMedia) => media_recoveries -= 1,
                 Ok(Outcome::RecoverFull) => recover_continuation = false,
                 Ok(Outcome::RequireSignature) => recover_signature = false,
                 Err(StepError::Interrupted) => return Err(DrainError::Interrupted),
