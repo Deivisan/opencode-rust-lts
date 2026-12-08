@@ -98,11 +98,18 @@ async fn refresh_publishes_globally_and_rebuilds_catalogs() {
     assert_eq!(hits.load(std::sync::atomic::Ordering::SeqCst), 1);
     let catalog = engine.models().catalog(&[]).await.unwrap();
     assert_eq!(catalog.provider("acme").map(|p| p.name.as_str()), Some("Acme"));
-    // The refreshed body is cached, so the next process starts from it.
-    let cached = app.db.kv_get(&format!("models-dev:v4:catalog:{}", oc_util::hash::fast(&url))).unwrap().unwrap();
-    assert_eq!(serde_json::from_str::<Value>(cached["body"].as_str().unwrap()).unwrap(), catalog_json());
+    // The refreshed catalog is cached under the v5 key as a gzipped compiled snapshot stamped with the app
+    // version, so the next process starts from it.
+    let cached = app.db.kv_get(&format!("models-dev:v5:catalog:{}", oc_util::hash::fast(&url))).unwrap().unwrap();
+    assert!(cached.get("body").is_none());
+    assert_eq!(cached["version"], json!("1.2.3"));
+    assert!(cached["base"].is_string());
+    let compiled = oc_ai::catalog::models_dev::CompiledSnapshot {
+        base: cached["base"].as_str().unwrap().to_string(),
+        date_costs: serde_json::from_value(cached["dateCosts"].clone()).unwrap(),
+    };
+    let decoded = oc_ai::catalog::models_dev::decode_compiled_snapshot(&compiled, "2026-01-01").unwrap();
+    assert_eq!(decoded[0].info.id, "acme");
+    assert_eq!(decoded[0].models[0].id, "acme-1");
 }
 
-fn catalog_json() -> Value {
-    catalog()
-}

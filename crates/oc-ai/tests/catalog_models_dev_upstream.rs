@@ -142,11 +142,11 @@ writeFileSync(process.argv[3], JSON.stringify(result))
     serde_json::from_slice(&std::fs::read(dir.path().join("out.json")).unwrap()).unwrap()
 }
 
-/// The bundled catalog is the compiled snapshot the 2.4.5 release binary embeds (#67369), still in the old
-/// `{base, speeds, dateCosts: {base, speeds}}` shape until P5 regenerates it: ocd's decoder ignores `speeds`
-/// and flattens the dated prices. Upstream's post-95389f6 decoder only takes the new flat shape, so this test
-/// hands both sides the same flattened `{base, dateCosts}` text (the old-shape equivalence itself is covered
-/// without Bun in `catalog_models_dev.rs`), and applies the dated prices exactly as upstream's
+/// The bundled catalog is the compiled snapshot regenerated from the committed 2.4.6 snapshot, in the new flat
+/// `{base, dateCosts}` shape upstream's post-95389f6 decoder takes. (The pre-2.4.6 `{base, speeds, dateCosts:
+/// {base, speeds}}` shape is still accepted by ocd's decoder — `speeds` ignored, dated prices flattened — and
+/// that equivalence is covered without Bun in `catalog_models_dev.rs`; this test flattens an old-shaped asset
+/// the same way, should one ever be handed to it.) It applies the dated prices exactly as upstream's
 /// `decodeCompiledSnapshot`, on a day before and a day after an introductory price ends.
 #[test]
 fn bundled_compiled_snapshot_decodes_like_upstream() {

@@ -22,34 +22,35 @@ use std::time::Duration;
 
 /// Default catalog source.
 pub const DEFAULT_SOURCE: &str = "https://models.opencode.ai";
-/// KV key for the default source. Versioned so an entry cached for another catalog query is never read: v1 was the
-/// v1 API, v2 had no realtime models, v3 no embedding or transcription models.
-pub const DEFAULT_CACHE_KEY: &str = "models-dev:v4:catalog";
+/// KV key for the default source. Versioned so an entry cached for another catalog query or format is never read:
+/// v1 was the v1 API, v2 had no realtime models, v3 no embedding or transcription models, v4 stored raw JSON bodies.
+pub const DEFAULT_CACHE_KEY: &str = "models-dev:v5:catalog";
 /// Cache freshness and refresh interval.
 pub const TTL: Duration = Duration::from_secs(5 * 60);
 /// Fetch timeout (covers retries).
 pub const FETCH_TIMEOUT: Duration = Duration::from_secs(10);
 
-/// A raw snapshot of the catalog at [`CATALOG_PATH`] (the one the 2.4.3 release fetched), the input of the
+/// A raw snapshot of the catalog at [`CATALOG_PATH`] (the committed 2.4.6 snapshot), the input of the
 /// normalization tests and parity scenarios. Upstream keeps such a text in its tree for development and tests too
 /// (`models-dev/snapshot.txt`); the catalog ocd boots from is [`COMPILED`].
 pub const SNAPSHOT: &str = include_str!("../../../../assets/models-dev/snapshot.txt");
 
-/// The bundled catalog: the `ModelsDev.CompiledSnapshot` the 2.4.5 release binary embeds (#67369), byte for byte as
-/// JSON. A release build fetches models.dev, normalizes it and gzips the result, so boot skips normalization: `base`
-/// is the base64 of the gzipped snapshots, and `dateCosts` the dated prices, applied for the current UTC day. The
-/// asset on this base is still the pre-2.4.6 shape (`{base, speeds, dateCosts: {base, speeds}}`); [`CompiledSnapshot`]
-/// accepts both shapes and ignores `speeds` until the asset is regenerated (P5).
+/// The bundled catalog: the `ModelsDev.CompiledSnapshot` (2.4.6 shape `#68631`/`95389f6`) regenerated from
+/// [`SNAPSHOT`] with upstream's `compile()`, as JSON. A release build fetches models.dev, normalizes it and gzips
+/// the result, so boot skips normalization: `base` is the base64 of the gzipped snapshots, and `dateCosts` the
+/// dated prices, applied for the current UTC day. [`CompiledSnapshot`] also accepts the pre-2.4.6 shape
+/// (`{base, speeds, dateCosts: {base, speeds}}`), ignoring `speeds`.
 pub const COMPILED: &str = include_str!("../../../../assets/models-dev/compiled.json");
 
 /// One normalized provider (`ModelsDev.Snapshot`).
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize)]
 pub struct Snapshot {
     pub info: ProviderInfo,
     pub models: Vec<ModelInfo>,
     pub environment: Vec<String>,
     /// On `openai` only: the model IDs (modes included) each ChatGPT subscription sign-in can use; see
     /// [`OPENAI_SUBSCRIPTIONS`].
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub subscriptions: Option<IndexMap<String, Vec<String>>>,
 }
 
@@ -73,13 +74,16 @@ pub fn cache_key(source: &str) -> String {
     if source == DEFAULT_SOURCE {
         return DEFAULT_CACHE_KEY.to_string();
     }
-    format!("models-dev:v4:catalog:{}", oc_util::hash::fast(source))
+    format!("models-dev:v5:catalog:{}", oc_util::hash::fast(source))
 }
 
-/// The keys earlier versions cached the catalog under: the unversioned v1 key and the v2 and v3 keys (removed at
-/// startup).
+/// The keys earlier versions cached the catalog under: the unversioned v1 key and the v2, v3 and v4 keys (removed
+/// at startup).
 pub fn legacy_cache_keys(key: &str) -> Vec<String> {
-    ["models-dev:", "models-dev:v2:", "models-dev:v3:"].iter().map(|prefix| key.replacen("models-dev:v4:", prefix, 1)).collect()
+    ["models-dev:", "models-dev:v2:", "models-dev:v3:", "models-dev:v4:"]
+        .iter()
+        .map(|prefix| key.replacen("models-dev:v5:", prefix, 1))
+        .collect()
 }
 
 /// `bodyDigest(text)`: SHA-256 hex.
@@ -819,24 +823,34 @@ fn js_round(x: f64) -> f64 {
     (x + 0.5).floor()
 }
 
-/// `modeCost`: a mode without its own cost takes the base prices scaled by its service tier's multiplier
-/// (the mode name by default), or else the tier's own prices, context tiers included. The base context tiers are
-/// otherwise kept as they are.
-fn mode_cost(model: &SourceModel, base: &[Cost], name: &str, mode: &SourceMode) -> Vec<Cost> {
-    let tiers = base.iter().skip(1).cloned();
-    if let Some(cost_) = &mode.cost {
-        return std::iter::once(cost(Some(cost_)).remove(0)).chain(tiers).collect();
+/// `decodeServiceTier(when.service_tier).equals`: the tier a multiplier's `when` names, if it reads as one.
+fn service_tier_equals(when: &Object) -> Option<&str> {
+    // `Schema.Struct({ equals: Schema.optional(Schema.String) })`.
+    match when.get("service_tier") {
+        Some(Value::Object(condition)) => match condition.get("equals") {
+            Some(Value::String(equals)) => Some(equals.as_str()),
+            _ => None,
+        },
+        _ => None,
     }
-    let tier = mode.service_tier.as_deref().unwrap_or(name);
-    // A tier's multiplier may only hold for some dates (an introductory price); the one for today is used.
-    let today = chrono::Utc::now().format("%Y-%m-%d").to_string();
-    let factor = model.cost.as_ref().and_then(|c| {
-        c.multipliers.iter().find(|(when, _)| multiplier_applies(when, tier, &today))
-    });
-    let Some(default) = base.first() else { return base.to_vec() };
-    let Some((_, factor)) = factor else {
-        return base.iter().map(|prices| tier_prices(model.cost.as_ref(), prices, tier)).collect();
+}
+
+/// `decodeDate(when.date)`: an ISO `date` condition (`lt`/`lte`/`gt`/`gte` strings), if it reads as one.
+fn decode_date_range(value: &Value) -> Option<DateRange> {
+    let o = value.as_object()?;
+    let bound = |key: &str| -> Option<Option<String>> {
+        match o.get(key) {
+            None => Some(None),
+            Some(Value::String(s)) => Some(Some(s.clone())),
+            Some(_) => None,
+        }
     };
+    Some(DateRange { lt: bound("lt")?, lte: bound("lte")?, gt: bound("gt")?, gte: bound("gte")? })
+}
+
+/// `scaleModeCost(base, factor)`: the default prices scaled by the factor, context tiers kept as they are.
+fn scale_mode_cost(base: &[Cost], factor: &Factor) -> Vec<Cost> {
+    let Some((default, tiers)) = base.split_first() else { return base.to_vec() };
     let scale = |price: f64, path: &[&str]| js_round(price * factor_at(factor, path) * 1e10) / 1e10;
     let scaled = Cost {
         tier: None,
@@ -847,7 +861,71 @@ fn mode_cost(model: &SourceModel, base: &[Cost], name: &str, mode: &SourceMode) 
             write: scale(default.cache.write, &["text", "input", "cache", "write"]),
         },
     };
-    std::iter::once(scaled).chain(tiers).collect()
+    std::iter::once(scaled).chain(tiers.iter().cloned()).collect()
+}
+
+/// `modeCost`: a mode without its own cost takes the base prices scaled by its service tier's multiplier
+/// (the mode name by default), or else the tier's own prices, context tiers included. The base context tiers are
+/// otherwise kept as they are. A multiplier that only holds for some dates is a dated case: at runtime the case
+/// for `today` is used; when compiling (or caching) with a `date_costs` sink, every case is recorded there and the
+/// deterministic fallback is priced in, so the reader can re-apply the right prices on a later day.
+fn mode_cost(
+    provider_id: &str,
+    model_id: &str,
+    model: &SourceModel,
+    base: &[Cost],
+    name: &str,
+    mode: &SourceMode,
+    today: &str,
+    date_costs: Option<&mut Vec<DateCost>>,
+) -> Vec<Cost> {
+    let tiers = base.get(1..).unwrap_or(&[]);
+    if let Some(cost_) = &mode.cost {
+        return std::iter::once(cost(Some(cost_)).remove(0)).chain(tiers.iter().cloned()).collect();
+    }
+    if base.is_empty() {
+        return base.to_vec();
+    }
+    let tier = mode.service_tier.as_deref().unwrap_or(name);
+    let mut cases: Vec<DateCase> = vec![];
+    let mut dated = false;
+    if let Some(source_cost) = &model.cost {
+        for (when, factor) in &source_cost.multipliers {
+            if !when.keys().all(|key| key == "service_tier" || key == "date") {
+                continue;
+            }
+            if service_tier_equals(when) != Some(tier) {
+                continue;
+            }
+            match when.get("date") {
+                None => {
+                    cases.push(DateCase { date: None, cost: scale_mode_cost(base, factor) });
+                    break;
+                }
+                Some(raw) => {
+                    let Some(date) = decode_date_range(raw) else { continue };
+                    dated = true;
+                    cases.push(DateCase { date: Some(date), cost: scale_mode_cost(base, factor) });
+                }
+            }
+        }
+    }
+    let fallback = match cases.last() {
+        Some(last) if last.date.is_none() => last.cost.clone(),
+        _ => base.iter().map(|prices| tier_prices(model.cost.as_ref(), prices, tier)).collect(),
+    };
+    if cases.last().is_none_or(|last| last.date.is_some()) {
+        cases.push(DateCase { date: None, cost: fallback.clone() });
+    }
+    if dated && let Some(acc) = date_costs {
+        acc.push(DateCost { provider_id: provider_id.to_string(), model_id: model_id.to_string(), cases });
+        return fallback;
+    }
+    cases
+        .into_iter()
+        .find(|item| item.date.as_ref().is_none_or(|d| d.matches(today)))
+        .map(|item| item.cost)
+        .unwrap_or(fallback)
 }
 
 /// `tierPrices`: hosts such as DigitalOcean list a tier's prices instead of a multiplier, as overrides of the base
@@ -879,38 +957,6 @@ fn tier_prices(source: Option<&SourceCost>, base: &Cost, tier: &str) -> Cost {
             write: cache_write(input.and_then(|o| o.cache.as_ref())).unwrap_or(base.cache.write),
         },
     }
-}
-
-/// Whether a cost multiplier's `when` holds for `tier` on `today` (`YYYY-MM-DD`): only `service_tier` and `date`
-/// conditions, `service_tier.equals` naming the tier, and every bound of an ISO `date` range (compared as strings).
-fn multiplier_applies(when: &Object, tier: &str, today: &str) -> bool {
-    if !when.keys().all(|key| key == "service_tier" || key == "date") {
-        return false;
-    }
-    // `Schema.Struct({ equals: Schema.optional(Schema.String) })`.
-    let equals = match when.get("service_tier") {
-        Some(Value::Object(condition)) => match condition.get("equals") {
-            Some(Value::String(equals)) => Some(equals.as_str()),
-            _ => None,
-        },
-        _ => None,
-    };
-    if equals != Some(tier) {
-        return false;
-    }
-    let Some(date) = when.get("date") else { return true };
-    let Some(range) = date.as_object() else { return false };
-    let mut bounds = [None, None, None, None];
-    for (slot, key) in ["lt", "lte", "gt", "gte"].iter().enumerate() {
-        match range.get(*key) {
-            None => {}
-            Some(Value::String(value)) => bounds[slot] = Some(value.as_str()),
-            Some(_) => return false,
-        }
-    }
-    let [lt, lte, gt, gte] = bounds;
-    // JavaScript compares strings by UTF-16 code units; ISO dates are ASCII.
-    lt.is_none_or(|d| today < d) && lte.is_none_or(|d| today <= d) && gt.is_none_or(|d| today > d) && gte.is_none_or(|d| today >= d)
 }
 
 /// v2 lists exact MIME types; opencode's capabilities use the broad kind.
@@ -1013,6 +1059,20 @@ fn capitalized(text: &str) -> String {
 /// `experimental.modes` map straight to `<id>-<mode>` models; `capabilities.service_tier` is no longer read
 /// (2.4.6 removed the `model_speeds` flag and its speed models).
 pub fn normalize(input: &Object) -> Vec<Snapshot> {
+    normalize_inner(input, None)
+}
+
+/// `decodeSnapshotForCompile`'s normalization: like [`normalize`], but dated mode prices are not resolved for
+/// today — they are collected as [`DateCost`]s (in catalog order) and the snapshots carry the fallback prices, so
+/// a compiled or KV-cached copy can re-apply the right day's prices whenever it is read.
+pub fn normalize_for_compile(input: &Object) -> (Vec<Snapshot>, Vec<DateCost>) {
+    let mut date_costs = vec![];
+    let snapshots = normalize_inner(input, Some(&mut date_costs));
+    (snapshots, date_costs)
+}
+
+fn normalize_inner(input: &Object, mut date_costs: Option<&mut Vec<DateCost>>) -> Vec<Snapshot> {
+    let today = utc_day();
     let converted;
     let catalog = if is_v1(input) {
         converted = to_v2(input);
@@ -1100,15 +1160,25 @@ pub fn normalize(input: &Object) -> Vec<Snapshot> {
             let modes: Vec<(&String, SourceMode)> = model.modes.iter().flatten().filter_map(|(k, v)| d_mode(v).map(|m| (k, m))).collect();
             // A mode says how to ask for it itself: each one is a model of its own (`<id>-<mode>`).
             for (mode, options) in &modes {
+                let mode_id = format!("{}-{mode}", model.id);
                 models.push(model_info(
                     &provider_id,
                     &defaults,
-                    format!("{}-{mode}", model.id),
+                    mode_id.clone(),
                     model,
                     route,
                     ModelInput {
                         name: Some(format!("{} {}", model.name, capitalized(mode))),
-                        cost: Some(mode_cost(model, &base_cost, mode, options)),
+                        cost: Some(mode_cost(
+                            &provider_id,
+                            &mode_id,
+                            model,
+                            &base_cost,
+                            mode,
+                            options,
+                            &today,
+                            date_costs.as_mut().map(|acc| &mut **acc),
+                        )),
                         headers: options.headers.clone(),
                         body: options.body.clone(),
                         variants: Some(variants.clone()),
@@ -1167,6 +1237,12 @@ pub fn decode_snapshot(text: &str) -> Result<Vec<Snapshot>, String> {
     decode_catalog(text).map(|catalog| normalize(&catalog))
 }
 
+/// `decodeSnapshotForCompile(text)`: decode a catalog text for compiling or KV-caching: the snapshots carry
+/// fallback prices and every dated mode price is returned alongside as a [`DateCost`].
+pub fn decode_snapshot_for_compile(text: &str) -> Result<(Vec<Snapshot>, Vec<DateCost>), String> {
+    decode_catalog(text).map(|catalog| normalize_for_compile(&catalog))
+}
+
 /// Bedrock entries that require inference profiles on Bedrock Runtime.
 pub const BEDROCK_PROFILE_ONLY_IDS: &[&str] = &[
     "amazon.nova-2-lite-v1:0",
@@ -1218,10 +1294,9 @@ pub fn filter_snapshots(data: &[Snapshot]) -> Vec<Snapshot> {
 }
 
 /// `ModelsDev.CompiledSnapshot` (2.4.6 shape): `{base, dateCosts}`. Deserialization also accepts the
-/// pre-2.4.6 shape still shipped in `assets/models-dev/compiled.json` — `{base, speeds, dateCosts: {base,
-/// speeds}}` — by ignoring the `speeds` blob (an unknown field here) and flattening its two `dateCosts`
-/// lists, base first (regeneration to the new shape is P5).
-#[derive(Debug, Clone, serde::Deserialize)]
+/// pre-2.4.6 shape — `{base, speeds, dateCosts: {base, speeds}}` — by ignoring the `speeds` blob (an unknown
+/// field here) and flattening its two `dateCosts` lists, base first.
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub struct CompiledSnapshot {
     /// Base64 of the gzipped JSON of the normalized snapshots.
     pub base: String,
@@ -1253,7 +1328,7 @@ where
 
 /// `ModelsDev.DateCost`: a model whose price depends on the day. Its compiled cost is the fallback; the first case
 /// with no date, or whose dates hold today, replaces it.
-#[derive(Debug, Clone, serde::Deserialize)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct DateCost {
     #[serde(rename = "providerID")]
     pub provider_id: String,
@@ -1263,23 +1338,23 @@ pub struct DateCost {
 }
 
 /// One case of a [`DateCost`].
-#[derive(Debug, Clone, serde::Deserialize)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct DateCase {
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub date: Option<DateRange>,
     pub cost: Vec<Cost>,
 }
 
 /// ISO dates (`YYYY-MM-DD`), which compare as strings.
-#[derive(Debug, Clone, Default, serde::Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct DateRange {
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub lt: Option<String>,
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub lte: Option<String>,
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub gt: Option<String>,
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub gte: Option<String>,
 }
 
@@ -1303,17 +1378,51 @@ struct SnapshotJson {
     subscriptions: Option<IndexMap<String, Vec<String>>>,
 }
 
-fn gunzip_json(input: &str) -> Result<Vec<Snapshot>, String> {
+fn gunzip_text(input: &str) -> Result<String, String> {
     use base64::Engine;
     use std::io::Read;
     let bytes = base64::engine::general_purpose::STANDARD.decode(input).map_err(|e| e.to_string())?;
     let mut text = String::new();
     flate2::read::GzDecoder::new(bytes.as_slice()).read_to_string(&mut text).map_err(|e| e.to_string())?;
-    let items: Vec<SnapshotJson> = serde_json::from_str(&text).map_err(|e| e.to_string())?;
+    Ok(text)
+}
+
+/// `gunzipJson(input)`: gunzip + JSON-parse a base64 payload.
+fn gunzip_value(input: &str) -> Result<Value, String> {
+    serde_json::from_str(&gunzip_text(input)?).map_err(|e| e.to_string())
+}
+
+fn gunzip_json(input: &str) -> Result<Vec<Snapshot>, String> {
+    let items: Vec<SnapshotJson> = serde_json::from_value(gunzip_value(input)?).map_err(|e| e.to_string())?;
     Ok(items
         .into_iter()
         .map(|s| Snapshot { info: s.info, models: s.models, environment: s.environment, subscriptions: s.subscriptions })
         .collect())
+}
+
+/// `gzipJson(value)`: gzip (level 9, as `compile()` does) + base64 a JSON value.
+pub fn gzip_json_base64<T: serde::Serialize>(value: &T) -> Result<String, String> {
+    use base64::Engine;
+    use std::io::Write;
+    let mut encoder = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::new(9));
+    serde_json::to_writer(&mut encoder, value).map_err(|e| e.to_string())?;
+    let bytes = encoder.finish().map_err(|e| e.to_string())?;
+    Ok(base64::engine::general_purpose::STANDARD.encode(bytes))
+}
+
+/// `compile()`'s payload: the snapshots gzipped, with their dated prices alongside.
+pub fn compile_snapshot(snapshots: &[Snapshot], date_costs: &[DateCost]) -> Result<CompiledSnapshot, String> {
+    Ok(CompiledSnapshot { base: gzip_json_base64(&snapshots.to_vec())?, date_costs: date_costs.to_vec() })
+}
+
+/// `isSnapshotArray(value)`: truthy-shape check on a parsed KV payload before it is trusted as snapshots.
+fn is_snapshot_array(value: &Value) -> bool {
+    let Some(items) = value.as_array() else { return false };
+    items.iter().all(|item| {
+        let Some(o) = item.as_object() else { return false };
+        let (Some(info), Some(models)) = (o.get("info"), o.get("models")) else { return false };
+        info.as_object().is_some_and(|info| matches!(info.get("id"), Some(Value::String(_)))) && models.is_array()
+    })
 }
 
 /// `applyDateCosts(snapshots, overrides, today)`.
@@ -1394,9 +1503,9 @@ async fn decode_off_worker(text: String) -> Result<Object, ModelsDevError> {
     off_worker(move || decode_catalog(&text)).await.unwrap_or_else(|| Err(CANCELLED.into())).map_err(ModelsDevError)
 }
 
-/// [`normalize`] off the runtime's workers.
-async fn normalize_off_worker(catalog: Object) -> Result<Vec<Snapshot>, ModelsDevError> {
-    off_worker(move || normalize(&catalog)).await.ok_or_else(|| ModelsDevError(CANCELLED.into()))
+/// [`normalize_for_compile`] off the runtime's workers.
+async fn normalize_for_compile_off_worker(catalog: Object) -> Result<(Vec<Snapshot>, Vec<DateCost>), ModelsDevError> {
+    off_worker(move || normalize_for_compile(&catalog)).await.ok_or_else(|| ModelsDevError(CANCELLED.into()))
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -1487,11 +1596,20 @@ pub struct ModelsDevOptions {
     pub snapshot: bool,
     /// `opencode/<channel>/<version>/<name>`.
     pub user_agent: String,
+    /// `App.version`: stamped into KV v5 entries, so an upgrade evicts a catalog cached by another version.
+    pub app_version: String,
 }
 
 impl Default for ModelsDevOptions {
     fn default() -> Self {
-        Self { url: None, file: None, fetch: true, snapshot: true, user_agent: "opencode/unknown/unknown/opencode".into() }
+        Self {
+            url: None,
+            file: None,
+            fetch: true,
+            snapshot: true,
+            user_agent: "opencode/unknown/unknown/opencode".into(),
+            app_version: "unknown".into(),
+        }
     }
 }
 
@@ -1502,12 +1620,16 @@ fn env_truthy(value: Option<String>) -> bool {
 impl ModelsDevOptions {
     /// Options from `OPENCODE_MODELS_URL`, `OPENCODE_MODELS_PATH`, `OPENCODE_DISABLE_MODELS_FETCH`.
     pub fn from_env(user_agent: impl Into<String>) -> Self {
+        let user_agent = user_agent.into();
+        // `App.useragent`: the version segment is the app version the KV cache is stamped with.
+        let app_version = user_agent.split('/').nth(2).filter(|v| !v.is_empty()).unwrap_or("unknown").to_string();
         Self {
             url: std::env::var("OPENCODE_MODELS_URL").ok(),
             file: std::env::var("OPENCODE_MODELS_PATH").ok().map(PathBuf::from),
             fetch: !env_truthy(std::env::var("OPENCODE_DISABLE_MODELS_FETCH").ok()),
             snapshot: true,
-            user_agent: user_agent.into(),
+            user_agent,
+            app_version,
         }
     }
 
@@ -1529,13 +1651,12 @@ pub fn user_agent(channel: &str, version: &str, name: &str) -> String {
 #[error("{0}")]
 pub struct ModelsDevError(pub String);
 
-struct Cached {
-    catalog: Object,
-}
-
-/// The stored check state (`CacheMeta`): when the catalog was last checked, its digest and `ETag`.
+/// The stored check state (`CacheMeta`): when the catalog was last checked, the app version that cached it, its
+/// digest and `ETag`.
+#[derive(Debug, Clone)]
 struct Meta {
     updated_at: f64,
+    version: Option<String>,
     digest: Option<String>,
     etag: Option<String>,
 }
@@ -1547,7 +1668,33 @@ fn decode_meta(value: &Value) -> Option<Meta> {
         Some(Value::String(s)) => Some(Some(s.clone())),
         Some(_) => None,
     };
-    Some(Meta { updated_at: o.get("updatedAt")?.as_f64()?, digest: text("digest")?, etag: text("etag")? })
+    Some(Meta {
+        updated_at: o.get("updatedAt")?.as_f64()?,
+        version: text("version")?,
+        digest: text("digest")?,
+        etag: text("etag")?,
+    })
+}
+
+/// `metaEntry(updatedAt, version, digest?, etag?)`: empty strings are omitted, as upstream's spread is.
+fn make_meta(updated_at: f64, version: &str, digest: Option<&str>, etag: Option<&str>) -> Meta {
+    let non_empty = |value: Option<&str>| value.filter(|v| !v.is_empty()).map(str::to_string);
+    Meta { updated_at, version: non_empty(Some(version)), digest: non_empty(digest), etag: non_empty(etag) }
+}
+
+fn meta_value(meta: &Meta) -> Value {
+    let mut value = Object::new();
+    value.insert("updatedAt".into(), crate::json::num(meta.updated_at));
+    if let Some(version) = meta.version.as_deref().filter(|v| !v.is_empty()) {
+        value.insert("version".into(), json!(version));
+    }
+    if let Some(digest) = meta.digest.as_deref().filter(|v| !v.is_empty()) {
+        value.insert("digest".into(), json!(digest));
+    }
+    if let Some(etag) = meta.etag.as_deref().filter(|v| !v.is_empty()) {
+        value.insert("etag".into(), json!(etag));
+    }
+    Value::Object(value)
 }
 
 fn now_ms() -> f64 {
@@ -1571,6 +1718,33 @@ impl From<FetchError> for ModelsDevError {
     }
 }
 
+/// A KV v5 entry (`Cache`) decoded and checked against the app version: snapshots gunzipped, shape-checked and
+/// with today's dated prices applied. `None` for an older format, another app version, or an unparseable or
+/// shapeless payload — the caller evicts the entry and refetches.
+fn decode_cache_entry(value: &Value, version: &str) -> Option<Vec<Snapshot>> {
+    let o = value.as_object()?;
+    o.get("updatedAt")?.as_f64()?;
+    for key in ["digest", "etag"] {
+        match o.get(key) {
+            None | Some(Value::String(_)) => {}
+            Some(_) => return None,
+        }
+    }
+    if o.get("version")?.as_str()? != version {
+        return None;
+    }
+    let base = o.get("base")?.as_str()?;
+    let date_costs: Vec<DateCost> = serde_json::from_value(o.get("dateCosts")?.clone()).ok()?;
+    let parsed = gunzip_value(base).ok()?;
+    if !is_snapshot_array(&parsed) {
+        return None;
+    }
+    let items: Vec<SnapshotJson> = serde_json::from_value(parsed).ok()?;
+    let snapshots =
+        items.into_iter().map(|s| Snapshot { info: s.info, models: s.models, environment: s.environment, subscriptions: s.subscriptions }).collect();
+    Some(apply_date_costs(snapshots, &date_costs, &utc_day()))
+}
+
 /// The models.dev service: memoized catalog, cache, refresh.
 pub struct ModelsDev {
     options: ModelsDevOptions,
@@ -1588,6 +1762,10 @@ pub struct ModelsDev {
     events: tokio::sync::broadcast::Sender<()>,
     /// Set by [`ModelsDev::refresh_on_first_use`]: the service starts its refresh loop when it is first used.
     lazy_refresh: parking_lot::Mutex<Option<std::sync::Weak<ModelsDev>>>,
+    /// A refreshed catalog handed straight to `populate()` without rereading KV or re-normalizing (`memory.pending`).
+    pending: parking_lot::Mutex<Option<(Vec<Snapshot>, Vec<DateCost>)>>,
+    /// The check state when KV rejected a write, kept in memory so refresh still works (`memory.meta`).
+    memory_meta: parking_lot::Mutex<Option<Meta>>,
 }
 
 impl ModelsDev {
@@ -1608,6 +1786,8 @@ impl ModelsDev {
             started: tokio::sync::OnceCell::new(),
             events,
             lazy_refresh: parking_lot::Mutex::new(None),
+            pending: parking_lot::Mutex::new(None),
+            memory_meta: parking_lot::Mutex::new(None),
         }
     }
 
@@ -1624,13 +1804,24 @@ impl ModelsDev {
         &self.options
     }
 
+    /// `app.version`: the version KV entries are stamped with and checked against.
+    fn app_version(&self) -> &str {
+        if self.options.app_version.is_empty() { "unknown" } else { &self.options.app_version }
+    }
+
+    /// `consumePending()`: a refreshed catalog, with today's dated prices applied.
+    fn consume_pending(&self) -> Option<Vec<Snapshot>> {
+        let (snapshots, date_costs) = self.pending.lock().take()?;
+        Some(apply_date_costs(snapshots, &date_costs, &utc_day()))
+    }
+
     /// `ModelsDev.Event.Refreshed` notifications.
     pub fn subscribe(&self) -> tokio::sync::broadcast::Receiver<()> {
         self.events.subscribe()
     }
 
     /// Free the multi-MB rows cached under earlier keys (done when the service is built upstream, here before its
-    /// first use).
+    /// first use): the unversioned key and the v2, v3 and v4 keys, with their metas.
     async fn start(&self) {
         self.started
             .get_or_init(|| async {
@@ -1642,19 +1833,15 @@ impl ModelsDev {
             .await;
     }
 
-    async fn load_from_cache(&self) -> Option<Cached> {
+    /// `loadFromCache()`: the KV v5 entry, if it is still this app version's and still reads as snapshots;
+    /// anything else under the key is evicted (with its meta) so the caller refetches.
+    async fn load_from_cache(&self) -> Option<Vec<Snapshot>> {
+        if self.options.file.is_some() {
+            return None;
+        }
         let value = self.cache.get(&self.key).await?;
-        let decoded = off_worker(move || {
-            let o = value.as_object()?;
-            o.get("updatedAt")?.as_f64()?;
-            match o.get("digest") {
-                None | Some(Value::String(_)) => {}
-                Some(_) => return None,
-            }
-            let catalog = decode_catalog(o.get("body")?.as_str()?).ok()?;
-            Some(Cached { catalog })
-        })
-        .await?;
+        let version = self.app_version().to_string();
+        let decoded = off_worker(move || decode_cache_entry(&value, &version)).await?;
         if decoded.is_none() {
             self.cache.remove(&self.key).await;
             self.cache.remove(&self.meta_key).await;
@@ -1708,41 +1895,42 @@ impl ModelsDev {
         }
     }
 
-    async fn write_meta(&self, updated_at: f64, digest: Option<&str>, etag: Option<&str>) -> Result<(), String> {
-        let mut value = Object::new();
-        value.insert("updatedAt".into(), crate::json::num(updated_at));
-        if let Some(digest) = digest.filter(|d| !d.is_empty()) {
-            value.insert("digest".into(), json!(digest));
-        }
-        if let Some(etag) = etag.filter(|e| !e.is_empty()) {
-            value.insert("etag".into(), json!(etag));
-        }
-        self.cache.set(&self.meta_key, Value::Object(value)).await
+    async fn write_meta(&self, meta: &Meta) -> Result<(), String> {
+        self.cache.set(&self.meta_key, meta_value(meta)).await
     }
 
-    /// Best-effort: a cache-write failure never fails the catalog.
-    async fn write_cache(&self, text: &str, etag: Option<&str>, digest: Option<String>) {
-        let digest = digest.unwrap_or_else(|| body_digest(text));
-        let updated_at = now_ms();
-        let value = json!({"updatedAt": crate::json::num(updated_at), "digest": digest, "body": text});
-        let result = match self.cache.set(&self.key, value).await {
-            Ok(()) => self.write_meta(updated_at, Some(&digest), etag).await,
-            Err(cause) => Err(cause),
+    /// `writeCache(snapshots, dateCosts, etag, digest)`: best-effort — a cache-write failure never fails the
+    /// catalog (KV may reject a multi-MB payload, e.g. SQLite row limits); the check state is then kept in memory.
+    async fn write_cache(&self, snapshots: &[Snapshot], date_costs: &[DateCost], etag: Option<&str>, digest: &str) {
+        let version = self.app_version().to_string();
+        let entry = make_meta(now_ms(), &version, Some(digest), etag);
+        let owned = snapshots.to_vec();
+        let gzipped = off_worker(move || gzip_json_base64(&owned)).await;
+        let result = match gzipped {
+            Some(Ok(base)) => {
+                let date_costs = serde_json::to_value(date_costs).unwrap_or_else(|_| json!([]));
+                let value = json!({
+                    "updatedAt": crate::json::num(entry.updated_at),
+                    "digest": digest,
+                    "version": version.as_str(),
+                    "base": base,
+                    "dateCosts": date_costs,
+                });
+                match self.cache.set(&self.key, value).await {
+                    Ok(()) => self.write_meta(&entry).await,
+                    Err(cause) => Err(cause),
+                }
+            }
+            Some(Err(cause)) => Err(cause),
+            None => Err(CANCELLED.into()),
         };
-        if let Err(cause) = result {
-            tracing::warn!(cause = %cause, "Failed to cache models.dev catalog");
+        match result {
+            Ok(()) => *self.memory_meta.lock() = None,
+            Err(cause) => {
+                tracing::warn!(cause = %cause, "Failed to cache models.dev catalog");
+                *self.memory_meta.lock() = Some(entry);
+            }
         }
-    }
-
-    async fn fetch_and_write(&self) -> Result<Object, ModelsDevError> {
-        let response = self.fetch_api(None).await?;
-        let catalog = decode_off_worker(response.body.clone()).await?;
-        // 2.4.5 (#67387): an empty catalog is never cached.
-        if catalog.is_empty() {
-            return Ok(catalog);
-        }
-        self.write_cache(&response.body, response.etag.as_deref(), None).await;
-        Ok(catalog)
     }
 
     async fn populate(&self) -> Result<Vec<Snapshot>, ModelsDevError> {
@@ -1754,8 +1942,11 @@ impl ModelsDev {
             }
         }
         if self.options.file.is_none() {
+            if let Some(pending) = self.consume_pending() {
+                return Ok(pending);
+            }
             if let Some(cached) = self.load_from_cache().await {
-                return normalize_off_worker(cached.catalog).await;
+                return Ok(cached);
             }
         }
         if self.options.snapshot {
@@ -1766,11 +1957,23 @@ impl ModelsDev {
         }
         let _guard = self.lock.lock().await;
         if self.options.file.is_none() {
+            if let Some(pending) = self.consume_pending() {
+                return Ok(pending);
+            }
             if let Some(stored) = self.load_from_cache().await {
-                return normalize_off_worker(stored.catalog).await;
+                return Ok(stored);
             }
         }
-        normalize_off_worker(self.fetch_and_write().await?).await
+        let response = self.fetch_api(None).await?;
+        let catalog = decode_off_worker(response.body.clone()).await?;
+        // 2.4.5 (#67387): an empty catalog is never cached.
+        if catalog.is_empty() {
+            return Ok(vec![]);
+        }
+        let (snapshots, date_costs) = normalize_for_compile_off_worker(catalog).await?;
+        let digest = body_digest(&response.body);
+        self.write_cache(&snapshots, &date_costs, response.etag.as_deref(), &digest).await;
+        Ok(apply_date_costs(snapshots, &date_costs, &utc_day()))
     }
 
     /// `get()`: the memoized catalog (single-flight; failures are not memoized).
@@ -1810,10 +2013,19 @@ impl ModelsDev {
         self.start().await;
         let _guard = self.lock.lock().await;
         let result: Result<bool, ModelsDevError> = async {
-            let stored = match self.cache.get(&self.meta_key).await {
-                Some(meta) => decode_meta(&meta),
-                None => self.cache.get(&self.key).await.as_ref().and_then(decode_meta),
+            let version = self.app_version().to_string();
+            let memory_meta = self.memory_meta.lock().clone();
+            let kv_meta = if memory_meta.is_some() {
+                None
+            } else {
+                let raw = match self.cache.get(&self.meta_key).await {
+                    Some(value) => Some(value),
+                    None => self.cache.get(&self.key).await,
+                };
+                raw.as_ref().and_then(decode_meta)
             };
+            // A check state cached by another app version is no state at all (and backs no ETag revalidation).
+            let stored = memory_meta.or_else(|| kv_meta.filter(|meta| meta.version.as_deref() == Some(version.as_str())));
             if !force
                 && let Some(stored) = &stored
                 && now_ms() - stored.updated_at < TTL.as_millis() as f64
@@ -1835,16 +2047,30 @@ impl ModelsDev {
                 && let Some(stored) = &stored
                 && (response.is_none() || stored.digest == digest)
             {
+                *self.pending.lock() = None;
                 let etag = response.as_ref().and_then(|r| r.etag.clone()).or_else(|| stored.etag.clone());
-                self.write_meta(now_ms(), stored.digest.as_deref(), etag.as_deref()).await.map_err(ModelsDevError)?;
+                let entry = make_meta(now_ms(), &version, stored.digest.as_deref(), etag.as_deref());
+                let has_memory_meta = self.memory_meta.lock().is_some();
+                if has_memory_meta {
+                    *self.memory_meta.lock() = Some(entry);
+                    return Ok(false);
+                }
+                if let Err(cause) = self.write_meta(&entry).await {
+                    tracing::warn!(cause = %cause, "Failed to cache models.dev metadata");
+                }
                 return Ok(false);
             }
             let Some(response) = response else { return Ok(false) };
-            if decode_off_worker(response.body.clone()).await?.is_empty() {
+            let Some(digest) = digest else { return Ok(false) };
+            let catalog = decode_off_worker(response.body.clone()).await?;
+            if catalog.is_empty() {
                 tracing::warn!("Ignored empty models.dev catalog");
                 return Ok(false);
             }
-            self.write_cache(&response.body, response.etag.as_deref(), digest).await;
+            let (snapshots, date_costs) = normalize_for_compile_off_worker(catalog).await?;
+            self.write_cache(&snapshots, &date_costs, response.etag.as_deref(), &digest).await;
+            // Hand the refreshed catalog straight to the next read: no KV reread, no re-normalizing.
+            *self.pending.lock() = Some((snapshots, date_costs));
             self.invalidate();
             let _ = self.events.send(());
             Ok(true)

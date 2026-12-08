@@ -3,9 +3,10 @@
 
 use async_trait::async_trait;
 use oc_ai::catalog::models_dev::{
-    body_digest, bundled, cache_key, decode_catalog, decode_compiled_snapshot, decode_snapshot, filter_snapshots, integrations,
-    normalize, released, CatalogCache, CompiledSnapshot, HttpGet, HttpResponse, IntegrationMethod, MemoryCache, ModelsDev,
-    ModelsDevOptions, Snapshot, CATALOG_PATH, COMPILED, DEFAULT_CACHE_KEY,
+    body_digest, bundled, cache_key, compile_snapshot, decode_catalog, decode_compiled_snapshot, decode_snapshot,
+    decode_snapshot_for_compile, filter_snapshots, gzip_json_base64, integrations, normalize, released, CatalogCache,
+    CompiledSnapshot, HttpGet, HttpResponse, IntegrationMethod, MemoryCache, ModelsDev, ModelsDevOptions, Snapshot, CATALOG_PATH,
+    COMPILED, DEFAULT_CACHE_KEY,
 };
 use oc_ai::catalog::plugins::ModelsDevPlugin;
 use oc_ai::catalog::registry::{Access, Catalog, CatalogPlugin, ProviderEditor};
@@ -15,7 +16,9 @@ use parking_lot::Mutex;
 use serde_json::{json, Value};
 use std::sync::Arc;
 
-const META_KEY: &str = "models-dev:v4:catalog:meta";
+const META_KEY: &str = "models-dev:v5:catalog:meta";
+/// The app version upstream's test layer reports (`App.version`), stamped into every v5 entry below.
+const CACHE_VERSION: &str = "unknown";
 
 /// A chat model in the models.dev v2 shape, served over one OpenAI-compatible API.
 fn source_model(id: &str, extra: Value) -> Value {
@@ -169,15 +172,34 @@ impl CatalogCache for FailingWrite {
 }
 
 fn options(fetch: bool, snapshot: bool) -> ModelsDevOptions {
-    ModelsDevOptions { fetch, snapshot, user_agent: "opencode/test/1.0.0/opencode".into(), ..Default::default() }
+    ModelsDevOptions {
+        fetch,
+        snapshot,
+        user_agent: "opencode/test/1.0.0/opencode".into(),
+        app_version: CACHE_VERSION.into(),
+        ..Default::default()
+    }
 }
 
 fn now() -> f64 {
     chrono::Utc::now().timestamp_millis() as f64
 }
 
+fn compiled_for_text(text: &str) -> CompiledSnapshot {
+    let (snapshots, date_costs) = decode_snapshot_for_compile(text).unwrap();
+    compile_snapshot(&snapshots, &date_costs).unwrap()
+}
+
 async fn write_cache_text(cache: &MemoryCache, text: &str, updated_at: f64) {
-    cache.set(DEFAULT_CACHE_KEY, json!({"updatedAt": updated_at, "digest": body_digest(text), "body": text})).await.unwrap();
+    let compiled = compiled_for_text(text);
+    let (base, date_costs) = (compiled.base, compiled.date_costs);
+    cache
+        .set(
+            DEFAULT_CACHE_KEY,
+            json!({"updatedAt": updated_at, "digest": body_digest(text), "version": CACHE_VERSION, "base": base, "dateCosts": date_costs}),
+        )
+        .await
+        .unwrap();
 }
 
 async fn write_cache(cache: &MemoryCache, data: &Value, updated_at: f64) {
@@ -193,8 +215,8 @@ async fn cached(data: &Value) -> Vec<Snapshot> {
 
 #[test]
 fn cache_keys_and_dates() {
-    assert_eq!(cache_key("https://models.opencode.ai"), "models-dev:v4:catalog");
-    assert_eq!(cache_key("https://example.com"), format!("models-dev:v4:catalog:{}", oc_util::hash::fast("https://example.com")));
+    assert_eq!(cache_key("https://models.opencode.ai"), "models-dev:v5:catalog");
+    assert_eq!(cache_key("https://example.com"), format!("models-dev:v5:catalog:{}", oc_util::hash::fast("https://example.com")));
     assert_eq!(CATALOG_PATH, "/experimental/v2.0/api.json?type=chat,decision,image,video,realtime,embedding,transcription&include=openai-codex,openai-chatgpt");
     assert_eq!(released("2026-01-01"), 1767225600000.0);
     assert_eq!(released("2025-02"), 1738368000000.0);
@@ -212,9 +234,9 @@ async fn get_returns_normalized_snapshots_from_cache() {
 }
 
 #[tokio::test]
-async fn removes_the_unversioned_v1_and_the_v2_and_v3_cache_rows_at_startup() {
+async fn removes_the_unversioned_v1_and_the_v2_v3_and_v4_cache_rows_at_startup() {
     let cache = Arc::new(MemoryCache::default());
-    for old in ["models-dev:catalog", "models-dev:v2:catalog", "models-dev:v3:catalog"] {
+    for old in ["models-dev:catalog", "models-dev:v2:catalog", "models-dev:v3:catalog", "models-dev:v4:catalog"] {
         cache.set(old, json!({"updatedAt": 1, "body": "{}"})).await.unwrap();
         cache.set(&format!("{old}:meta"), json!({"updatedAt": 1})).await.unwrap();
     }
@@ -229,6 +251,8 @@ async fn removes_the_unversioned_v1_and_the_v2_and_v3_cache_rows_at_startup() {
     assert!(cache.get("models-dev:v2:catalog:meta").await.is_none());
     assert!(cache.get("models-dev:v3:catalog").await.is_none());
     assert!(cache.get("models-dev:v3:catalog:meta").await.is_none());
+    assert!(cache.get("models-dev:v4:catalog").await.is_none());
+    assert!(cache.get("models-dev:v4:catalog:meta").await.is_none());
     // Only the rows of this service's source go.
     assert!(cache.get(&mirror).await.is_some());
     assert!(cache.get(DEFAULT_CACHE_KEY).await.is_some());
@@ -521,17 +545,27 @@ async fn get_falls_back_to_bundled_snapshot() {
 #[tokio::test]
 async fn get_recovers_from_corrupted_cache_by_fetching() {
     let cache = Arc::new(MemoryCache::default());
-    write_cache_text(&cache, "{", now()).await;
+    cache
+        .set(
+            DEFAULT_CACHE_KEY,
+            json!({"updatedAt": now(), "digest": "bad", "version": CACHE_VERSION, "base": "not-valid-gzip!!!", "dateCosts": []}),
+        )
+        .await
+        .unwrap();
     let http = MockHttp::new(&fixture2(), 200);
     let service = ModelsDev::new(options(true, false), cache.clone(), http.clone());
     assert_eq!(to_json(&service.get().await.unwrap()), fixture2_snapshot());
     let stored = cache.get(DEFAULT_CACHE_KEY).await.unwrap();
-    assert_eq!(stored["body"], json!(fixture2().to_string()));
+    assert!(stored.get("body").is_none());
     assert_eq!(stored["digest"], json!(body_digest(&fixture2().to_string())));
+    assert_eq!(stored["version"], json!(CACHE_VERSION));
+    assert!(stored["base"].is_string());
+    assert!(stored["dateCosts"].is_array());
     let keys: Vec<&String> = stored.as_object().unwrap().keys().collect();
-    assert_eq!(keys, ["updatedAt", "digest", "body"]);
+    assert_eq!(keys, ["updatedAt", "digest", "version", "base", "dateCosts"]);
     let meta = cache.get(META_KEY).await.unwrap();
-    assert_eq!(meta.as_object().unwrap().keys().collect::<Vec<_>>(), ["updatedAt", "digest"]);
+    assert_eq!(meta.as_object().unwrap().keys().collect::<Vec<_>>(), ["updatedAt", "version", "digest"]);
+    assert_eq!(meta["version"], json!(CACHE_VERSION));
     assert_eq!(http.calls().len(), 1);
 }
 
@@ -623,7 +657,9 @@ async fn refresh_fetches_stale_cache_and_publishes() {
     assert!(events.try_recv().is_ok());
     assert_eq!(http.calls().len(), 1);
     assert_eq!(to_json(&service.get().await.unwrap()), fixture2_snapshot());
-    assert_eq!(cache.get(DEFAULT_CACHE_KEY).await.unwrap()["body"], json!(fixture2().to_string()));
+    assert_eq!(cache.get(DEFAULT_CACHE_KEY).await.unwrap()["digest"], json!(body_digest(&fixture2().to_string())));
+    assert!(cache.get(DEFAULT_CACHE_KEY).await.unwrap()["base"].is_string());
+    assert!(cache.get(DEFAULT_CACHE_KEY).await.unwrap().get("body").is_none());
 }
 
 #[tokio::test]
@@ -651,7 +687,7 @@ async fn refresh_revalidates_with_the_stored_etag_and_treats_304_as_unchanged() 
     let service = ModelsDev::new(options(false, true), cache.clone(), http.clone());
     assert!(service.refresh(true).await);
     let mut meta = cache.get(META_KEY).await.unwrap();
-    assert_eq!(meta.as_object().unwrap().keys().collect::<Vec<_>>(), ["updatedAt", "digest", "etag"]);
+    assert_eq!(meta.as_object().unwrap().keys().collect::<Vec<_>>(), ["updatedAt", "version", "digest", "etag"]);
     meta["updatedAt"] = json!(now() - 10.0 * 60.0 * 1000.0);
     cache.set(META_KEY, meta).await.unwrap();
     let body = cache.get(DEFAULT_CACHE_KEY).await.unwrap();
@@ -682,7 +718,7 @@ async fn refresh_ignores_an_empty_catalog_and_skips_if_none_match_without_a_dige
     assert_eq!(http.calls().len(), 1);
     assert_eq!(to_json(&service.get().await.unwrap()), fixture_snapshot());
 
-    cache.set(META_KEY, json!({"updatedAt": 0, "etag": "W/\"orphan\""})).await.unwrap();
+    cache.set(META_KEY, json!({"updatedAt": 0, "version": CACHE_VERSION, "etag": "W/\"orphan\""})).await.unwrap();
     http.calls.lock().clear();
     *http.body.lock() = fixture2().to_string();
     assert!(service.refresh(false).await);
@@ -693,8 +729,13 @@ async fn refresh_ignores_an_empty_catalog_and_skips_if_none_match_without_a_dige
 #[tokio::test]
 async fn refresh_republishes_legacy_entries_without_digest() {
     let cache = Arc::new(MemoryCache::default());
+    let compiled = compiled_for_text(&fixture().to_string());
+    let (base, date_costs) = (compiled.base, compiled.date_costs);
     cache
-        .set(DEFAULT_CACHE_KEY, json!({"updatedAt": now() - 10.0 * 60.0 * 1000.0, "body": fixture().to_string()}))
+        .set(
+            DEFAULT_CACHE_KEY,
+            json!({"updatedAt": now() - 10.0 * 60.0 * 1000.0, "version": CACHE_VERSION, "base": base, "dateCosts": date_costs}),
+        )
         .await
         .unwrap();
     let service = ModelsDev::new(options(false, true), cache.clone(), MockHttp::new(&fixture(), 200));
@@ -713,6 +754,171 @@ async fn refresh_swallows_http_errors_after_retries() {
     assert!(!service.refresh(true).await);
     assert_eq!(to_json(&service.get().await.unwrap()), fixture_snapshot());
     assert_eq!(http.calls().len(), 3);
+}
+
+/// models.test.ts (#68631): a refreshed catalog is cached as a gzipped compiled snapshot under the v5 key —
+/// never under a v4 key, never with the raw body — and the entry is smaller than the raw catalog JSON, so a cold
+/// start reads it back without fetching.
+#[tokio::test]
+async fn caches_gzipped_compiled_snapshot_under_v5_without_writing_v4_keys_and_smaller_than_raw_json() {
+    let mut models = serde_json::Map::new();
+    for i in 0..40 {
+        models.insert(format!("acme-{i}"), source_model(&format!("acme-{i}"), json!({"name": format!("Acme Model {i}")})));
+    }
+    let repeated = json!({"acme": {"id": "acme", "name": "Acme", "env": ["ACME_API_KEY"], "models": models}});
+    let raw = repeated.to_string();
+    let cache = Arc::new(MemoryCache::default());
+    let http = MockHttp::new(&repeated, 200);
+    let service = ModelsDev::new(options(false, true), cache.clone(), http.clone());
+    assert!(service.refresh(true).await);
+    let entry = cache.get(DEFAULT_CACHE_KEY).await.unwrap();
+    assert!(entry.get("body").is_none());
+    assert_eq!(entry["version"], json!(CACHE_VERSION));
+    assert_eq!(entry["digest"], json!(body_digest(&raw)));
+    assert!(entry["base"].is_string());
+    assert!(entry.to_string().len() < raw.len() / 2, "entry {} not smaller than raw {}", entry.to_string().len(), raw.len());
+    assert!(!cache.values.lock().contains_key("models-dev:v4:catalog"));
+    assert!(!cache.values.lock().contains_key("models-dev:v4:catalog:meta"));
+
+    let cold_http = MockHttp::new(&json!({}), 200);
+    let cold = ModelsDev::new(options(false, true), cache.clone(), cold_http.clone());
+    let result = cold.get().await.unwrap();
+    assert!(cold_http.calls().is_empty());
+    assert_eq!(result[0].models.len(), 40);
+}
+
+/// models.test.ts (#68631): a v5 entry cached by another app version is evicted on read, and a meta from another
+/// version backs no `ETag` revalidation on refresh.
+#[tokio::test]
+async fn evicts_v5_entries_with_a_mismatched_app_version_and_refetches_without_etag() {
+    let text = fixture().to_string();
+    let digest = body_digest(&text);
+    let compiled = compiled_for_text(&text);
+    let (base, date_costs) = (compiled.base, compiled.date_costs);
+    let cache = Arc::new(MemoryCache::default());
+    cache
+        .set(
+            DEFAULT_CACHE_KEY,
+            json!({"updatedAt": now(), "digest": digest.as_str(), "version": "0.0.1-old", "base": base, "dateCosts": date_costs}),
+        )
+        .await
+        .unwrap();
+    cache
+        .set(META_KEY, json!({"updatedAt": now(), "digest": digest.as_str(), "etag": "W/\"old\"", "version": "0.0.1-old"}))
+        .await
+        .unwrap();
+    let http = MockHttp::new(&fixture2(), 200);
+    *http.etag.lock() = Some("W/\"new\"".into());
+    let service = ModelsDev::new(options(false, true), cache.clone(), http.clone());
+    let boot = service.get().await.unwrap();
+    assert!(boot.len() > 1);
+    assert!(cache.get(DEFAULT_CACHE_KEY).await.is_none());
+    assert!(cache.get(META_KEY).await.is_none());
+    cache
+        .set(META_KEY, json!({"updatedAt": now(), "digest": digest.as_str(), "etag": "W/\"old\"", "version": "0.0.1-old"}))
+        .await
+        .unwrap();
+    assert!(service.refresh(false).await);
+    assert_eq!(to_json(&service.get().await.unwrap()), fixture2_snapshot());
+    assert_eq!(http.calls().iter().map(|c| c.if_none_match.clone()).collect::<Vec<_>>(), [None]);
+    assert_eq!(cache.get(DEFAULT_CACHE_KEY).await.unwrap()["version"], json!(CACHE_VERSION));
+}
+
+/// models.test.ts (#68631): valid gzipped JSON that is not a snapshot array is evicted and refetched.
+#[tokio::test]
+async fn evicts_valid_gzipped_json_with_an_invalid_snapshot_shape() {
+    let cache = Arc::new(MemoryCache::default());
+    cache
+        .set(
+            DEFAULT_CACHE_KEY,
+            json!({"updatedAt": now(), "digest": "bad", "version": CACHE_VERSION, "base": gzip_json_base64(&json!([{}])).unwrap(), "dateCosts": []}),
+        )
+        .await
+        .unwrap();
+    cache.set(META_KEY, json!({"updatedAt": now(), "digest": "bad", "version": CACHE_VERSION})).await.unwrap();
+    let http = MockHttp::new(&fixture2(), 200);
+    let service = ModelsDev::new(options(true, false), cache.clone(), http.clone());
+    assert_eq!(to_json(&service.get().await.unwrap()), fixture2_snapshot());
+    assert_eq!(http.calls().len(), 1);
+}
+
+/// A v4-format payload (raw `body`, no version/base) found under the v5 key is evicted and refetched, then
+/// rewritten in the v5 format.
+#[tokio::test]
+async fn evicts_a_v4_raw_body_payload_and_refetches() {
+    let cache = Arc::new(MemoryCache::default());
+    let text = fixture().to_string();
+    cache.set(DEFAULT_CACHE_KEY, json!({"updatedAt": now(), "digest": body_digest(&text), "body": text})).await.unwrap();
+    let http = MockHttp::new(&fixture2(), 200);
+    let service = ModelsDev::new(options(true, false), cache.clone(), http.clone());
+    assert_eq!(to_json(&service.get().await.unwrap()), fixture2_snapshot());
+    assert_eq!(http.calls().len(), 1);
+    let stored = cache.get(DEFAULT_CACHE_KEY).await.unwrap();
+    assert!(stored.get("body").is_none());
+    assert_eq!(stored["version"], json!(CACHE_VERSION));
+    assert!(stored["base"].is_string());
+}
+
+/// A catalog whose `ultrafast` mode is priced by a multiplier that only holds before a far-future date, so the
+/// promo prices apply on any realistic today (upstream's dated-multiplier fixture, with the clock unmocked).
+fn dated_fixture() -> Value {
+    json!({"acme": {"id": "acme", "name": "Acme", "env": ["ACME_API_KEY"], "models": {
+        "acme-1": source_model("acme-1", json!({
+            "cost": {
+                "text": {"input": {"price": 2}, "output": {"price": 10}},
+                "multipliers": [{"when": {"service_tier": {"equals": "ultrafast"}, "date": {"lt": "2999-12-31"}}, "factor": {"text": 3}}]
+            },
+            "experimental": {"modes": {"ultrafast": {"body": {"service_tier": "ultrafast"}}}}
+        }))
+    }}})
+}
+
+/// Compiling collects the dated prices as cases (the snapshots carry the fallback); decoding the compiled
+/// snapshot re-applies the case for the given day. Plain normalization resolves today's case directly.
+#[test]
+fn dated_mode_prices_are_collected_for_compile_and_reapplied_by_day() {
+    let text = dated_fixture().to_string();
+    let (snapshots, date_costs) = decode_snapshot_for_compile(&text).unwrap();
+    let ultrafast = snapshots[0].models.iter().find(|m| m.id == "acme-1-ultrafast").unwrap();
+    assert_eq!(ultrafast.cost[0].input, 2.0);
+    assert_eq!(date_costs.len(), 1);
+    assert_eq!(date_costs[0].provider_id, "acme");
+    assert_eq!(date_costs[0].model_id, "acme-1-ultrafast");
+    assert_eq!(date_costs[0].cases.len(), 2);
+    assert!(date_costs[0].cases[0].date.is_some());
+    assert_eq!(date_costs[0].cases[0].cost[0].input, 6.0);
+    assert!(date_costs[0].cases[1].date.is_none());
+    assert_eq!(date_costs[0].cases[1].cost[0].input, 2.0);
+
+    let compiled = compile_snapshot(&snapshots, &date_costs).unwrap();
+    for (today, expected) in [("2027-02-28", 6.0), ("2999-12-31", 2.0)] {
+        let decoded = decode_compiled_snapshot(&compiled, today).unwrap();
+        let model = decoded[0].models.iter().find(|m| m.id == "acme-1-ultrafast").unwrap();
+        assert_eq!(model.cost[0].input, expected, "{today}");
+    }
+
+    let runtime = decode_snapshot(&text).unwrap();
+    let model = runtime[0].models.iter().find(|m| m.id == "acme-1-ultrafast").unwrap();
+    assert_eq!(model.cost[0].input, 6.0);
+}
+
+/// models.test.ts (#68631): the dated prices are re-applied for today both on the pending handoff from refresh
+/// and on a cold KV read (whose stored snapshots carry only the fallback prices).
+#[tokio::test]
+async fn reapplies_date_costs_on_pending_handoff_and_cold_kv_reads() {
+    let catalog = dated_fixture();
+    let price = |data: &[Snapshot]| data[0].models.iter().find(|m| m.id == "acme-1-ultrafast").unwrap().cost[0].input;
+    let cache = Arc::new(MemoryCache::default());
+    let http = MockHttp::new(&catalog, 200);
+    let service = ModelsDev::new(options(false, true), cache.clone(), http.clone());
+    assert!(service.refresh(true).await);
+    assert_eq!(price(&service.get().await.unwrap()), 6.0);
+    assert_eq!(http.calls().len(), 1);
+
+    let cold_http = MockHttp::new(&json!({}), 200);
+    let cold = ModelsDev::new(options(false, true), cache.clone(), cold_http.clone());
+    assert_eq!(price(&cold.get().await.unwrap()), 6.0);
+    assert!(cold_http.calls().is_empty());
 }
 
 #[tokio::test]
@@ -993,15 +1199,16 @@ fn bundled_snapshot_normalizes() {
     let anthropic = data.iter().find(|s| s.info.id == "anthropic").unwrap();
     assert_eq!(anthropic.info.package, "@opencode/ai/providers/anthropic");
     assert_eq!(anthropic.info.base_url(), Some("https://api.anthropic.com/v1"));
-    // The compiled catalog the 2.4.5 release binary embeds (a release build fetches models.dev when it is built and
-    // normalizes it then); `bundled_compiled_snapshot_decodes_like_upstream` checks the decoding against the 2.4.5
-    // source.
+    // The compiled catalog regenerated from the committed 2.4.6 snapshot (330 of its 333 raw providers survive
+    // normalization — the two hidden subscription lists and `klingai`'s unrouted models drop out — with 10,332 of
+    // 10,554 raw models, modes included); `bundled_compiled_snapshot_decodes_like_upstream` checks the decoding
+    // against the upstream source.
     assert_eq!(data.len(), 330);
-    assert_eq!(data.iter().map(|s| s.models.len()).sum::<usize>(), 10307);
+    assert_eq!(data.iter().map(|s| s.models.len()).sum::<usize>(), 10332);
     assert!(data.iter().all(|s| s.info.id != "openai-codex" && s.info.id != "openai-chatgpt"));
     let codex = Snapshot::subscription(&data, "openai-codex").unwrap();
     assert_eq!(codex.len(), 21);
-    assert_eq!(codex[0], "gpt-6.2-astra");
+    assert_eq!(codex[0], "gpt-6.1-sol");
     assert!(codex.contains(&"gpt-image-2".to_string()));
     assert_eq!(Snapshot::subscription(&data, "openai-chatgpt").unwrap().len(), 16);
     let deepseek = data.iter().find(|s| s.info.id == "deepseek").unwrap();
@@ -1034,19 +1241,19 @@ fn bundled_snapshot_normalizes() {
     assert_eq!(&decoded, &anthropic.models);
 }
 
-/// The bundled asset is still the pre-2.4.6 compiled shape (`{base, speeds, dateCosts: {base, speeds}}`); the
-/// decoder ignores the `speeds` blob and flattens the two `dateCosts` lists, so it decodes exactly like the new
-/// flat `{base, dateCosts}` shape holding the same entries.
+/// The bundled asset is the new flat compiled shape (`{base, dateCosts}`); the decoder also accepts the
+/// pre-2.4.6 shape (`{base, speeds, dateCosts: {base, speeds}}`), ignoring the `speeds` blob and flattening the
+/// two `dateCosts` lists, so both shapes holding the same entries decode exactly the same.
 #[test]
 fn compiled_snapshot_decodes_the_old_and_new_shapes_the_same() {
-    let old: CompiledSnapshot = serde_json::from_str(COMPILED).unwrap();
+    let new: CompiledSnapshot = serde_json::from_str(COMPILED).unwrap();
     let value: Value = serde_json::from_str(COMPILED).unwrap();
-    let mut flat = value["dateCosts"]["base"].as_array().unwrap().clone();
-    flat.extend(value["dateCosts"]["speeds"].as_array().unwrap().iter().cloned());
-    let new_text = json!({"base": value["base"], "dateCosts": flat}).to_string();
-    let new: CompiledSnapshot = serde_json::from_str(&new_text).unwrap();
+    assert!(value["dateCosts"].is_array(), "the bundled asset is the new flat shape");
+    let old_text =
+        json!({"base": value["base"], "speeds": "ignored", "dateCosts": {"base": value["dateCosts"], "speeds": []}}).to_string();
+    let old: CompiledSnapshot = serde_json::from_str(&old_text).unwrap();
     assert_eq!(old.date_costs.len(), new.date_costs.len());
-    assert_eq!(old.date_costs.len(), 12);
+    assert_eq!(old.date_costs.len(), 5);
     for today in ["2026-12-07", "2027-03-01"] {
         assert_eq!(
             decode_compiled_snapshot(&old, today).unwrap(),
