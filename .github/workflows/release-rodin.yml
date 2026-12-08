@@ -135,7 +135,7 @@ jobs:
             menci/archlinuxarm:latest -euo pipefail -s <<'EOS'
             awk '/^\[options\]/{print; print "DisableSandbox"; print "SandboxUser = root"; next}1' /etc/pacman.conf > /tmp/pacman.conf && cat /tmp/pacman.conf > /etc/pacman.conf
             pacman -Syu --noconfirm --needed base-devel curl git || { pacman-key --init; pacman-key --populate archlinuxarm; pacman -Syu --noconfirm --needed base-devel curl git; }
-            ldd --version | head -1
+            ldd --version
             curl --proto "=https" --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --target aarch64-unknown-linux-gnu --default-toolchain 1.99.0
             export PATH="$HOME/.cargo/bin:$PATH"
             cargo build --release --locked -p ocd --target aarch64-unknown-linux-gnu
