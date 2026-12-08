@@ -124,6 +124,60 @@ pub fn essence(mime: &str) -> String {
     mime.split(';').next().unwrap_or("").trim().to_lowercase()
 }
 
+/// ASCII whitespace (`\s` over base64 text): space, tab, LF, VT, FF, CR.
+fn is_ascii_ws(b: u8) -> bool {
+    matches!(b, b' ' | b'\t' | b'\n' | 0x0b | 0x0c | b'\r')
+}
+
+/// `/^[A-Za-z0-9+/]*={0,2}$/` plus the length rules of upstream `validBase64` (2.4.6, #69008).
+fn valid_base64(value: &[u8]) -> bool {
+    if value.is_empty() || value.len() % 4 == 1 {
+        return false;
+    }
+    let padding = value.iter().rev().take_while(|&&b| b == b'=').count();
+    if padding > 2 {
+        return false;
+    }
+    if value.iter().take(value.len() - padding).any(|&b| !(b.is_ascii_alphanumeric() || b == b'+' || b == b'/')) {
+        return false;
+    }
+    !value.ends_with(b"=") || value.len() % 4 == 0
+}
+
+/// `Mime.isValidBase64` (2.4.6, #69008): non-empty standard base64, ignoring ASCII whitespace.
+pub fn is_valid_base64(value: &str) -> bool {
+    let bytes = value.as_bytes();
+    if bytes.is_empty() {
+        return false;
+    }
+    if !bytes.iter().any(|&b| is_ascii_ws(b)) {
+        return valid_base64(bytes);
+    }
+    let stripped: Vec<u8> = bytes.iter().copied().filter(|&b| !is_ascii_ws(b)).collect();
+    valid_base64(&stripped)
+}
+
+/// `Mime.detectMediaFromBase64` (2.4.6, #69008): sniffs magic bytes from the leading 48 decoded
+/// bytes of a base64 string. When the first 96 chars carry whitespace, the first 256 chars are
+/// cleaned first, so a wrapped payload still sniffs from its true head.
+pub fn detect_media_from_base64(value: &str) -> Option<&'static str> {
+    use base64::Engine;
+    let bytes = value.as_bytes();
+    let cleaned: Vec<u8>;
+    let sample: &[u8] = if bytes[..bytes.len().min(96)].iter().any(|&b| is_ascii_ws(b)) {
+        cleaned = bytes[..bytes.len().min(256)].iter().copied().filter(|&b| !is_ascii_ws(b)).collect();
+        &cleaned
+    } else {
+        bytes
+    };
+    let head = &sample[..sample.len().min(64)];
+    if head.len() < 4 {
+        return None;
+    }
+    let decoded = base64::engine::general_purpose::STANDARD.decode(&head[..head.len() - head.len() % 4]).ok()?;
+    detect_media(&decoded)
+}
+
 /// Audio and video formats Gemini, the main model family that accepts them, documents (`Mime.audioVideo`,
 /// 2.4.6 #68388). Other containers stay binary files, since a stored attachment the provider rejects would
 /// fail every later request.
@@ -326,6 +380,34 @@ mod tests {
         assert_eq!(detect_media_type(&theora), Some("video/ogg"));
         assert_eq!(detect(&[0xff, 0xfe, 0x61, 0x00]), "application/octet-stream");
         assert_eq!(detect_media_type(&[0xff, 0xfe, 0x61, 0x00]), None);
+    }
+
+    // mime.ts (2.4.6, #69008): `isValidBase64` / `detectMediaFromBase64`.
+    #[test]
+    fn valid_base64_and_sniff_from_base64() {
+        use base64::Engine;
+        let enc = |bytes: &[u8]| base64::engine::general_purpose::STANDARD.encode(bytes);
+
+        for value in ["", "Y", "YWJjZA===", "not!valid", "YW=j", "====", "  \n "] {
+            assert!(!is_valid_base64(value), "{value:?}");
+        }
+        for value in ["YWI=", "YWI", "YQ==", "YQ", "YWJjZA==", "YWJj ZA==", " YWI=\n", "YWJj\tZA=="] {
+            assert!(is_valid_base64(value), "{value:?}");
+        }
+        // Padding present but the total length is not a multiple of four.
+        assert!(!is_valid_base64("YQ="));
+
+        let png = enc(&[0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0]);
+        assert_eq!(detect_media_from_base64(&png), Some("image/png"));
+        assert_eq!(detect_media_from_base64(&enc(&[0xff, 0xd8, 0xff, 0xe0, 0, 0x10])), Some("image/jpeg"));
+        assert_eq!(detect_media_from_base64(&enc(b"%PDF-1.7")), Some("application/pdf"));
+        // Whitespace inside the first 96 chars: the first 256 are cleaned before sniffing.
+        let wrapped = png.as_bytes().chunks(4).map(|chunk| std::str::from_utf8(chunk).unwrap()).collect::<Vec<_>>().join("\n");
+        assert_eq!(detect_media_from_base64(&wrapped), Some("image/png"));
+        // Heads shorter than four chars (or decoding to nothing recognizable) sniff nothing.
+        assert_eq!(detect_media_from_base64(""), None);
+        assert_eq!(detect_media_from_base64("YQ"), None);
+        assert_eq!(detect_media_from_base64("YWI="), None);
     }
 
     #[test]

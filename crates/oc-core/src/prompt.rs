@@ -172,49 +172,175 @@ const XAI_IMAGE_MIMES: [&str; 3] = ["image/png", "image/jpeg", "image/webp"];
 /// modality (e.g. a Gemini model behind an OpenAI Chat-compatible route) (2.4.6, #68388).
 const AUDIO_VIDEO_APIS: [&str; 2] = ["generate-content", "interactions"];
 
-/// `unsupportedMedia`
-fn unsupported_media(input_mime: &str, name: Option<&str>, capabilities_input: &[String], provider: &str, api: Option<&str>) -> Option<String> {
-    // Stored media can carry any case or parameters (MCP servers report them as-is), so classify the bare type
-    // (2.4.6, #68390).
-    let mime = oc_tools::mime::essence(input_mime);
-    let md = modality(&mime)?;
-    let unsupported = !capabilities_input.iter().any(|c| c.starts_with(md))
-        || ((md == "audio" || md == "video") && api.is_some_and(|api| !AUDIO_VIDEO_APIS.contains(&api)));
-    let input = if unsupported {
-        md.to_string()
-    } else if provider == "xai" && md == "image" && !XAI_IMAGE_MIMES.contains(&mime.as_str()) {
-        mime
-    } else {
-        return None;
-    };
-    let what = name.map(|n| format!("\"{n}\"")).unwrap_or_else(|| md.to_string());
-    Some(format!("ERROR: Cannot read {what} (this model does not support {input} input). Inform the user."))
+/// What a `replaceMedia` callback asks for: nothing, a text replacement, or a repaired MIME type
+/// (upstream `string | { mime } | undefined`, 2.4.6 #69008).
+enum MediaUpdate {
+    None,
+    Text(String),
+    RepairMime(String),
+}
+
+/// An inline payload as `replaceMedia` hands it over: base64 text or raw bytes.
+enum MediaInline<'a> {
+    Base64(&'a str),
+    Bytes(&'a [u8]),
 }
 
 /// A media item as `replaceMedia` hands it to its callback.
 struct MediaItem<'a> {
     mime: String,
     name: Option<&'a str>,
+    inline: Option<MediaInline<'a>>,
 }
 
-/// `replaceMedia`: replaces media parts, and the file items of tool results, with the returned text.
-fn replace_media(messages: &mut [Message], mut replace: impl FnMut(&MediaItem) -> Option<String>) {
+impl MediaItem<'_> {
+    /// Decoded payload, decoded on demand: upstream's `data()` is only consulted for PDFs, so
+    /// base64 decoding never runs for the other callbacks (bound-media counting stays cheap).
+    fn data(&self) -> Option<Vec<u8>> {
+        use base64::Engine;
+        match self.inline {
+            Some(MediaInline::Bytes(bytes)) => Some(bytes.to_vec()),
+            Some(MediaInline::Base64(data)) => {
+                let cleaned: Vec<u8> = data.bytes().filter(|byte| !byte.is_ascii_whitespace()).collect();
+                base64::engine::general_purpose::STANDARD.decode(cleaned).ok()
+            }
+            None => None,
+        }
+    }
+}
+
+/// The payload of a `data:...;base64,` URI (upstream `/^data:[^,]*;base64,/i`, payload after the
+/// first comma).
+fn data_uri_base64(uri: &str) -> Option<&str> {
+    if !uri.get(..5).is_some_and(|prefix| prefix.eq_ignore_ascii_case("data:")) {
+        return None;
+    }
+    let comma = uri.find(',')?;
+    let segment = &uri[5..comma];
+    if segment.len() < 7 || !segment.get(segment.len() - 7..).is_some_and(|tail| tail.eq_ignore_ascii_case(";base64")) {
+        return None;
+    }
+    Some(&uri[comma + 1..])
+}
+
+/// `unsupportedMedia` (2.4.6, #69008/#68911): stored media is classified by its essence; image
+/// payloads are validated and sniffed, and a PDF that needs a password is replaced outright.
+fn unsupported_media(media: &MediaItem, capabilities_input: &[String], provider: &str, api: Option<&str>) -> MediaUpdate {
+    // Stored media can carry any case or parameters (MCP servers report them as-is), so classify
+    // the bare type (2.4.6, #68390).
+    let declared = oc_tools::mime::essence(&media.mime);
+    let Some(md) = modality(&declared) else { return MediaUpdate::None };
+    let label = media.name.map(|n| format!("\"{n}\"")).unwrap_or_else(|| md.to_string());
+    let mut mime = declared.clone();
+    if md == "image" {
+        if let Some(inline) = &media.inline {
+            let valid = match inline {
+                MediaInline::Base64(data) => oc_tools::mime::is_valid_base64(data),
+                MediaInline::Bytes(bytes) => !bytes.is_empty(),
+            };
+            if !valid {
+                return MediaUpdate::Text(format!(
+                    "ERROR: Cannot read {label} (the image data is empty or not valid base64). Inform the user."
+                ));
+            }
+            let detected = match inline {
+                MediaInline::Base64(data) => oc_tools::mime::detect_media_from_base64(data),
+                MediaInline::Bytes(bytes) => oc_tools::mime::detect_media(&bytes[..bytes.len().min(64)]),
+            };
+            if let Some(detected) = detected {
+                if !detected.starts_with("image/") {
+                    return MediaUpdate::Text(format!(
+                        "ERROR: Cannot read {label} (unsupported image format: {detected}). Inform the user."
+                    ));
+                }
+                mime = detected.to_string();
+            }
+        }
+    }
+    // xAI's allow-list compares the possibly repaired type, as upstream.
+    let unsupported = if !capabilities_input.iter().any(|c| c.starts_with(md))
+        || ((md == "audio" || md == "video") && api.is_some_and(|api| !AUDIO_VIDEO_APIS.contains(&api)))
+    {
+        Some(md.to_string())
+    } else if provider == "xai" && md == "image" && !XAI_IMAGE_MIMES.contains(&mime.as_str()) {
+        Some(mime.clone())
+    } else {
+        None
+    };
+    if let Some(unsupported) = unsupported {
+        return MediaUpdate::Text(format!(
+            "ERROR: Cannot read {label} (this model does not support {unsupported} input). Inform the user."
+        ));
+    }
+    // Providers reject a PDF that needs a password, and the stored one would fail every later turn.
+    if md == "pdf" {
+        if let Some(bytes) = media.data() {
+            if oc_util::pdf::needs_password(&bytes) {
+                return MediaUpdate::Text(format!(
+                    "ERROR: Cannot read {label} (the PDF is password protected). Inform the user and ask for a copy without a password."
+                ));
+            }
+        }
+    }
+    if mime != declared { MediaUpdate::RepairMime(mime) } else { MediaUpdate::None }
+}
+
+/// `replaceMedia`: replaces media with text or a repaired MIME type; messages without changes are
+/// left unchanged. Only the MIME type changes on repair — remote sources keep their part as-is.
+fn replace_media(messages: &mut [Message], mut replace: impl FnMut(&MediaItem) -> MediaUpdate) {
     for msg in messages.iter_mut() {
         for part in msg.content.iter_mut() {
             match part {
                 ContentPart::Media(m) => {
-                    let item = MediaItem { mime: m.media.media_type(), name: m.filename.as_deref() };
-                    if let Some(text) = replace(&item) {
-                        *part = ContentPart::text(text);
+                    let update = {
+                        let inline = match &m.media.source {
+                            oc_ai::media::MediaSource::Bytes { data, .. } => Some(MediaInline::Bytes(data)),
+                            oc_ai::media::MediaSource::Base64 { data, .. } => Some(MediaInline::Base64(data)),
+                            _ => None,
+                        };
+                        let item = MediaItem { mime: m.media.media_type(), name: m.filename.as_deref(), inline };
+                        replace(&item)
+                    };
+                    match update {
+                        MediaUpdate::None => {}
+                        MediaUpdate::Text(text) => *part = ContentPart::text(text),
+                        MediaUpdate::RepairMime(new_mime) => {
+                            match &mut m.media.source {
+                                oc_ai::media::MediaSource::Bytes { media_type, .. }
+                                | oc_ai::media::MediaSource::Base64 { media_type, .. } => {
+                                    *media_type = new_mime;
+                                }
+                                _ => {}
+                            }
+                        }
                     }
                 }
                 ContentPart::ToolResult(r) => {
                     let ToolResultValue::Content(items) = &mut r.result else { continue };
-                    for item in items.iter_mut() {
-                        let ToolContent::File { mime, name, .. } = item else { continue };
-                        let media = MediaItem { mime: mime.clone(), name: name.as_deref() };
-                        if let Some(text) = replace(&media) {
-                            *item = ToolContent::Text { text };
+                    for tool_item in items.iter_mut() {
+                        let extracted = match tool_item {
+                            ToolContent::File { uri, mime, name } => {
+                                Some((mime.clone(), name.clone(), data_uri_base64(uri).map(str::to_string)))
+                            }
+                            _ => None,
+                        };
+                        let Some((mime, name, base64)) = extracted else { continue };
+                        let update = {
+                            let inline = base64.as_deref().map(MediaInline::Base64);
+                            let item = MediaItem { mime, name: name.as_deref(), inline };
+                            replace(&item)
+                        };
+                        match update {
+                            MediaUpdate::None => {}
+                            MediaUpdate::Text(text) => *tool_item = ToolContent::Text { text },
+                            MediaUpdate::RepairMime(new_mime) => {
+                                if let ToolContent::File { uri, mime, .. } = tool_item {
+                                    if let Some(payload) = &base64 {
+                                        *uri = format!("data:{new_mime};base64,{payload}");
+                                    }
+                                    *mime = new_mime;
+                                }
+                            }
                         }
                     }
                 }
@@ -228,7 +354,7 @@ fn replace_media(messages: &mut [Message], mut replace: impl FnMut(&MediaItem) -
 /// audio/video are refused on any API but `generate-content`/`interactions` even when the model lists the
 /// modality. `None` (a caller with no resolved model) skips that hard gate, as upstream's `api === undefined`.
 pub fn unsupported_parts(messages: &mut [Message], capabilities_input: &[String], provider: &str, api: Option<&str>) {
-    replace_media(messages, |m| unsupported_media(&m.mime, m.name, capabilities_input, provider, api));
+    replace_media(messages, |m| unsupported_media(m, capabilities_input, provider, api));
 }
 
 /// Remote and provider-referenced media carry no local payload and never count toward the inline budget.
@@ -359,11 +485,11 @@ fn bound(messages: &mut [Message], matches: impl Fn(&str) -> bool, trigger: Budg
     let mut index = 0usize;
     replace_media(messages, |m| {
         if !matches(&m.mime) {
-            return None;
+            return MediaUpdate::None;
         }
         let gone = index < cut;
         index += 1;
-        gone.then(|| removed_note(m))
+        if gone { MediaUpdate::Text(removed_note(m)) } else { MediaUpdate::None }
     });
 }
 
@@ -698,6 +824,144 @@ mod tests {
         assert_eq!(
             messages[0].content[1],
             ContentPart::text("ERROR: Cannot read \"clip.mp4\" (this model does not support video input). Inform the user.")
+        );
+    }
+
+    // session-model-request.test.ts (2.4.6, #69008): magic bytes repair a mismatched image MIME,
+    // and empty/invalid base64 or a non-image payload are replaced with an error note.
+    #[test]
+    fn unsupported_repairs_image_mime_from_magic_bytes() {
+        use base64::Engine;
+        let enc = |bytes: &[u8]| base64::engine::general_purpose::STANDARD.encode(bytes);
+        let jpeg = enc(&[0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10]);
+        let gif = enc(b"GIF89a");
+        let pdf = enc(b"%PDF-1.7");
+        let part = |data: &str, mime: &str, name: &str| {
+            ContentPart::Media(oc_ai::types::MediaPart {
+                media: oc_ai::MediaAsset::base64(data.to_string(), mime.to_string()),
+                filename: Some(name.to_string()),
+                cache: None,
+                metadata: None,
+                provider_metadata: None,
+            })
+        };
+        let mut messages = vec![
+            Message::user(vec![
+                part(&jpeg, "image/png", "photo.png"),
+                part(&gif, "image/png", "anim.png"),
+                part("", "image/png", "empty.png"),
+                part("not!valid!b64", "image/png", "bad.png"),
+            ]),
+            Message::user(vec![tool_result(vec![
+                ToolContent::File { uri: format!("data:image/png;base64,{jpeg}"), mime: "image/png".into(), name: Some("shot.png".into()) },
+                ToolContent::File { uri: format!("data:image/png;base64,{pdf}"), mime: "image/png".into(), name: Some("fake.png".into()) },
+            ])]),
+        ];
+        unsupported_parts(&mut messages, &["text".to_string(), "image".to_string()], "xai", None);
+        let ContentPart::Media(photo) = &messages[0].content[0] else { panic!() };
+        assert_eq!(photo.media.media_type(), "image/jpeg");
+        assert_eq!(photo.filename.as_deref(), Some("photo.png"));
+        assert_eq!(
+            messages[0].content[1],
+            ContentPart::text("ERROR: Cannot read \"anim.png\" (this model does not support image/gif input). Inform the user.")
+        );
+        for (at, name) in [(2, "empty.png"), (3, "bad.png")] {
+            assert_eq!(
+                messages[0].content[at],
+                ContentPart::text(format!(
+                    "ERROR: Cannot read \"{name}\" (the image data is empty or not valid base64). Inform the user."
+                ))
+            );
+        }
+        let ContentPart::ToolResult(result) = &messages[1].content[0] else { panic!() };
+        let ToolResultValue::Content(items) = &result.result else { panic!() };
+        assert_eq!(
+            items[0],
+            ToolContent::File {
+                uri: format!("data:image/jpeg;base64,{jpeg}"),
+                mime: "image/jpeg".into(),
+                name: Some("shot.png".into()),
+            }
+        );
+        assert_eq!(
+            items[1],
+            ToolContent::Text {
+                text: "ERROR: Cannot read \"fake.png\" (unsupported image format: application/pdf). Inform the user.".into(),
+            }
+        );
+
+        // A valid BMP stays intact on models that accept image/bmp.
+        let mut bmp = vec![0u8; 18];
+        bmp[..2].copy_from_slice(b"BM");
+        bmp[10..14].copy_from_slice(&54u32.to_le_bytes());
+        bmp[14..18].copy_from_slice(&40u32.to_le_bytes());
+        let mut bmp_msg = vec![Message::user(vec![part(&enc(&bmp), "image/bmp", "ok.bmp")])];
+        let before = bmp_msg.clone();
+        unsupported_parts(&mut bmp_msg, &["text".to_string(), "image/bmp".to_string()], "", None);
+        assert_eq!(bmp_msg, before);
+    }
+
+    // session-model-request.test.ts (2.4.6, #68911): PDFs that need a password are replaced and
+    // permissions-only ones kept, via a media part (base64 or bytes) and via a tool result file.
+    #[test]
+    fn unsupported_replaces_password_pdfs() {
+        use base64::Engine;
+        let enc = |bytes: &[u8]| base64::engine::general_purpose::STANDARD.encode(bytes);
+        let user_rc4: &[u8] = include_bytes!("../../oc-util/tests/fixtures/pdf/user-rc4.pdf");
+        let owner_rc4: &[u8] = include_bytes!("../../oc-util/tests/fixtures/pdf/owner-rc4.pdf");
+        let user_aes256: &[u8] = include_bytes!("../../oc-util/tests/fixtures/pdf/user-aes256.pdf");
+        let part = |data: Vec<u8>, mime: &str, name: Option<&str>| {
+            ContentPart::Media(oc_ai::types::MediaPart {
+                media: oc_ai::MediaAsset::base64(enc(&data), mime.to_string()),
+                filename: name.map(String::from),
+                cache: None,
+                metadata: None,
+                provider_metadata: None,
+            })
+        };
+        let mut messages = vec![
+            Message::user(vec![
+                part(user_rc4.to_vec(), "application/pdf", Some("statement.pdf")),
+                part(owner_rc4.to_vec(), "application/pdf", Some("terms.pdf")),
+                part(user_rc4.to_vec(), "application/pdf", None),
+                ContentPart::Media(oc_ai::types::MediaPart {
+                    media: oc_ai::MediaAsset::bytes(user_rc4.to_vec(), Some("application/pdf")),
+                    filename: Some("bytes.pdf".into()),
+                    cache: None,
+                    metadata: None,
+                    provider_metadata: None,
+                }),
+            ]),
+            Message::user(vec![tool_result(vec![ToolContent::File {
+                uri: format!("data:application/pdf;base64,{}", enc(user_aes256)),
+                mime: "application/pdf".into(),
+                name: Some("payslip.pdf".into()),
+            }])]),
+        ];
+        let owner = messages[0].content[1].clone();
+        unsupported_parts(&mut messages, &["text".to_string(), "pdf".to_string()], "", None);
+        assert_eq!(
+            messages[0].content[0],
+            ContentPart::text(
+                "ERROR: Cannot read \"statement.pdf\" (the PDF is password protected). Inform the user and ask for a copy without a password."
+            )
+        );
+        assert_eq!(messages[0].content[1], owner);
+        assert_eq!(
+            messages[0].content[2],
+            ContentPart::text(
+                "ERROR: Cannot read pdf (the PDF is password protected). Inform the user and ask for a copy without a password."
+            )
+        );
+        assert_eq!(
+            messages[0].content[3],
+            ContentPart::text(
+                "ERROR: Cannot read \"bytes.pdf\" (the PDF is password protected). Inform the user and ask for a copy without a password."
+            )
+        );
+        assert_eq!(
+            tool_texts(&messages[1].content[0]),
+            vec!["ERROR: Cannot read \"payslip.pdf\" (the PDF is password protected). Inform the user and ask for a copy without a password.".to_string()]
         );
     }
 

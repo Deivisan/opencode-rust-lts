@@ -101,6 +101,10 @@ pub fn normalize(resource: &str, content_b64: &str, mime: &str, limits: &ImageLi
     let bytes = base64::engine::general_purpose::STANDARD
         .decode(content_b64.as_bytes())
         .map_err(|_| ImageError::Decode { resource: resource.to_string() })?;
+    // photon-normalize (2.4.6, #69008): an empty payload is a decode error, never a pass-through.
+    if bytes.is_empty() {
+        return Err(ImageError::Decode { resource: resource.to_string() });
+    }
     let decoded = image::load_from_memory(&bytes).map_err(|_| ImageError::Decode { resource: resource.to_string() })?;
     let (width, height) = (decoded.width(), decoded.height());
     let size = content_b64.len() as u64;
@@ -164,7 +168,15 @@ pub fn normalize(resource: &str, content_b64: &str, mime: &str, limits: &ImageLi
 }
 
 /// `normalizeImages` from `core/src/tool.ts`: every `image/*` file part with a base64 data
-/// URI is normalized; undecodable/oversized parts are dropped with a trailing note.
+/// URI is normalized; undecodable/oversized parts are dropped with a trailing note. The declared
+/// type is classified by its essence and repaired from the payload's magic bytes when they name a
+/// different image type (2.4.6, #69008); a payload sniffing as a non-image is a decode failure.
+///
+/// Upstream keeps a `fallback` item carrying the repaired MIME for its `ResizerUnavailableError`
+/// catch. This port normalizes synchronously with the local `image` crate, which is always
+/// available, so there is no unavailable path: the repaired type flows through `normalize` itself
+/// (its pass-through returns the MIME it was given), which is the fallback's exact equivalent, and
+/// Decode/Size failures keep the counter semantics below.
 pub fn normalize_content(content: Vec<ToolContent>, limits: &ImageLimits) -> Vec<ToolContent> {
     let re = regex::Regex::new(r"(?s)^data:[^,]*;base64,(.*)$").unwrap();
     let mut out = Vec::with_capacity(content.len());
@@ -175,7 +187,8 @@ pub fn normalize_content(content: Vec<ToolContent>, limits: &ImageLimits) -> Vec
             out.push(item);
             continue;
         };
-        if !mime.starts_with("image/") {
+        let declared = crate::mime::essence(mime);
+        if !declared.starts_with("image/") {
             out.push(item);
             continue;
         }
@@ -183,8 +196,18 @@ pub fn normalize_content(content: Vec<ToolContent>, limits: &ImageLimits) -> Vec
             out.push(item);
             continue;
         };
-        let resource = name.clone().unwrap_or_else(|| format!("{mime} tool output"));
-        match normalize(&resource, &b64, mime, limits) {
+        if !crate::mime::is_valid_base64(&b64) {
+            decode_failures += 1;
+            continue;
+        }
+        let detected = crate::mime::detect_media_from_base64(&b64);
+        if detected.is_some_and(|d| !d.starts_with("image/")) {
+            decode_failures += 1;
+            continue;
+        }
+        let effective: &str = detected.unwrap_or(&declared);
+        let resource = name.clone().unwrap_or_else(|| format!("{effective} tool output"));
+        match normalize(&resource, &b64, effective, limits) {
             Ok(result) => out.push(ToolContent::File {
                 uri: format!("data:{};base64,{}", result.mime, result.content),
                 mime: result.mime,
@@ -287,6 +310,60 @@ mod tests {
             let result = normalize("image.png", &content, "image/png", &ImageLimits::default()).unwrap();
             assert_eq!(result, Normalized { content, mime: "image/png".into() });
         }
+    }
+
+    // tool.ts normalizeImages (2.4.6, #69008): the declared type is the essence, the payload's
+    // magic bytes repair it, and invalid base64 or a non-image payload is a decode omission.
+    // (Upstream's `unavailable.png` case has no equivalent here: the local resizer is always
+    // available, so its repaired-MIME fallback is the pass-through exercised by the first item.)
+    #[test]
+    fn content_sniffs_and_repairs_mime() {
+        let limits = ImageLimits::default();
+        let png_bytes = png(10, 10);
+        let pdf_b64 = base64::engine::general_purpose::STANDARD.encode(b"%PDF-1.7");
+        let content = vec![
+            // Declared image/jpeg (with parameters), actually PNG bytes: repaired to image/png.
+            ToolContent::File {
+                uri: format!("data:image/jpeg;base64,{png_bytes}"),
+                mime: "IMAGE/JPEG; charset=binary".into(),
+                name: Some("passthrough.png".into()),
+            },
+            ToolContent::File {
+                uri: "data:image/png;base64,not!valid".into(),
+                mime: "image/png".into(),
+                name: Some("bad.png".into()),
+            },
+            // A PDF payload under an image declaration is omitted as undecodable.
+            ToolContent::File {
+                uri: format!("data:image/png;base64,{pdf_b64}"),
+                mime: "image/png".into(),
+                name: Some("doc.png".into()),
+            },
+            ToolContent::File {
+                uri: "data:image/png;base64,".into(),
+                mime: "image/png".into(),
+                name: Some("empty.png".into()),
+            },
+            ToolContent::Text { text: "keep".into() },
+        ];
+        let out = normalize_content(content, &limits);
+        assert_eq!(
+            out,
+            vec![
+                ToolContent::File {
+                    uri: format!("data:image/png;base64,{png_bytes}"),
+                    mime: "image/png".into(),
+                    name: Some("passthrough.png".into()),
+                },
+                ToolContent::Text { text: "keep".into() },
+                ToolContent::Text { text: "[3 images omitted: could not be decoded.]".into() },
+            ]
+        );
+        // photon-normalize (2.4.6, #69008): empty content is a DecodeError.
+        assert_eq!(
+            normalize("empty.png", "", "image/png", &limits),
+            Err(ImageError::Decode { resource: "empty.png".into() })
+        );
     }
 
     #[test]
