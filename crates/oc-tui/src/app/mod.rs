@@ -187,6 +187,8 @@ pub struct AcItem {
     pub data: Value,
     /// A file option's path without its line range (`part.path`, what frecency records).
     pub path: Option<String>,
+    /// A slash command's aliases (`slash.aliases`): one row per command, showing the alias a search names.
+    pub aliases: Vec<String>,
     pub destructive: Option<String>,
 }
 

@@ -974,25 +974,34 @@ impl App {
     }
 
     fn slash_items(&self, query: &str) -> Vec<AcItem> {
+        // One row per command (2.4.6, #68880): aliases collapse into the command's row, and searching
+        // by an alias shows that alias instead of the canonical name.
         let mut items: Vec<AcItem> = Vec::new();
         for c in self.commands() {
             let Some(name) = c.slash else { continue };
-            for n in std::iter::once(name).chain(c.aliases.iter().copied()) {
-                items.push(AcItem {
-                    display: format!("/{n}"),
-                    description: Some(c.description.clone().unwrap_or_else(|| c.title.clone())),
-                    value: c.id.clone(),
-                    kind: if c.args { "command-args".into() } else { "command".into() },
-                    data: json!({ "name": n }),
-                    ..Default::default()
-                });
-            }
+            items.push(AcItem {
+                display: format!("/{name}"),
+                description: Some(c.description.clone().unwrap_or_else(|| c.title.clone())),
+                value: c.id.clone(),
+                kind: if c.args { "command-args".into() } else { "command".into() },
+                data: json!({ "name": name }),
+                aliases: c.aliases.iter().map(|a| a.to_string()).collect(),
+                ..Default::default()
+            });
         }
         for c in self.loc().and_then(|l| l.commands.clone()).unwrap_or_default() {
             items.push(AcItem { display: format!("/{}", c.name), description: c.description.clone(), value: c.name.clone(), kind: "server".into(), data: json!({ "name": c.name }), ..Default::default() });
         }
         items.sort_by(|a, b| a.display.cmp(&b.display));
-        let max = items.iter().map(|i| crate::util::locale::width(&i.display)).max().unwrap_or(0);
+        // Pad for aliases too, since a row shows the alias the search matched.
+        let max = items
+            .iter()
+            .map(|i| {
+                let alias_w = i.aliases.iter().map(|a| crate::util::locale::width(a) + 1).max().unwrap_or(0);
+                crate::util::locale::width(&i.display).max(alias_w)
+            })
+            .max()
+            .unwrap_or(0);
         for i in items.iter_mut() {
             i.display = format!("{:<w$}", i.display, w = max + 2);
         }
@@ -1001,14 +1010,31 @@ impl App {
         }
         let mut scored: Vec<(f64, AcItem)> = items
             .into_iter()
-            .filter_map(|i| {
-                let d = dialog::fuzzy(query, i.display.trim().trim_start_matches('/'));
+            .filter_map(|mut i| {
+                let trimmed = i.display.trim().to_string();
+                let d = dialog::fuzzy(query, trimmed.trim_start_matches('/'));
+                let mut alias_score: Option<f64> = None;
+                for a in &i.aliases {
+                    if let Some(s) = dialog::fuzzy(query, a) {
+                        alias_score = Some(alias_score.map_or(s, |m| m.max(s)));
+                    }
+                }
                 let s = i.description.as_deref().and_then(|x| dialog::fuzzy(query, x));
-                let best = d.unwrap_or(0.0).max(s.unwrap_or(0.0) * 0.5);
-                if d.is_none() && s.is_none() {
+                if d.is_none() && alias_score.is_none() && s.is_none() {
                     return None;
                 }
-                let bonus = if i.display.trim().starts_with(&format!("/{query}")) { 2.0 } else { 1.0 };
+                // `matchedAlias`: the alias the search names (exact first, then a prefix), unless the
+                // canonical display already starts with the search.
+                let alias = if i.aliases.is_empty() || trimmed.starts_with(&format!("/{query}")) {
+                    None
+                } else {
+                    i.aliases.iter().find(|a| a.as_str() == query).or_else(|| i.aliases.iter().find(|a| a.starts_with(query))).cloned()
+                };
+                let best = d.unwrap_or(0.0).max(alias_score.unwrap_or(0.0)).max(s.unwrap_or(0.0) * 0.5);
+                let bonus = if trimmed.starts_with(&format!("/{query}")) || alias.is_some() { 2.0 } else { 1.0 };
+                if let Some(a) = alias {
+                    i.display = format!("{:<w$}", format!("/{a}"), w = i.display.len());
+                }
                 Some((best * bonus, i))
             })
             .collect();

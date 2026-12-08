@@ -173,6 +173,32 @@ fn home_narrow_stacked_logo() {
     assert!(!contains(&lines, "shift+tab agents"));
 }
 
+/// `prompt-footer.test.tsx` (2.4.6, #68395): `prompt.hints` defaults on and gates only the footer hints.
+#[test]
+fn prompt_footer_hints_can_be_hidden() {
+    let mut a = app();
+    let lines = render(&mut a, 100, 30);
+    let joined = lines.join("\n");
+    assert!(contains(&lines, "shift+tab agents  ctrl+p commands"), "{joined}");
+    // The width gate still applies with hints on.
+    let lines = render(&mut a, 40, 24);
+    assert!(!contains(&lines, "shift+tab agents") && !contains(&lines, "ctrl+p commands"), "{}", lines.join("\n"));
+
+    let mut a = app_with(json!({ "tabs": { "mode": "off" }, "animations": false, "experimental": { "new-designs": false }, "prompt": { "hints": false } }));
+    let lines = render(&mut a, 100, 30);
+    let joined = lines.join("\n");
+    assert!(!joined.contains("shift+tab agents") && !joined.contains("ctrl+p commands"), "{joined}");
+
+    let entry = super::commands::settings().into_iter().find(|s| s.2 == "prompt.hints").expect("prompt.hints setting");
+    assert_eq!((entry.0, entry.1), ("Input", "Shortcut hints"));
+    assert_eq!((entry.3, entry.4, entry.5), (vec![json!(false), json!(true)], vec!["off", "on"], json!(true)));
+    assert_eq!(super::commands::setting_description("prompt.hints"), "Whether agent and command shortcuts are shown under the prompt");
+    let keywords = super::commands::setting_keywords("prompt.hints");
+    for k in ["footer hints", "keybind hints", "tab agents", "ctrl+p commands", "prompt"] {
+        assert!(keywords.contains(k), "{keywords}");
+    }
+}
+
 #[test]
 fn home_tiny_go_logo() {
     let mut a = app();
@@ -364,6 +390,45 @@ fn slash_autocomplete() {
     a.on_key(Stroke::key("return"));
     assert!(a.autocomplete.is_none());
     assert_eq!(a.dialogs.last().map(|d| d.purpose.as_str()), Some("theme"));
+}
+
+/// `prompt-autocomplete-mount.test.tsx` (2.4.6, #68880): each slash command lists once, and searching
+/// by an alias shows that alias with the prefix bonus.
+#[test]
+fn slash_autocomplete_lists_each_command_once_and_shows_the_matched_alias() {
+    let mut a = app();
+    a.on_key(Stroke::key("/"));
+    let ac = a.autocomplete.clone().expect("autocomplete open");
+    for id in ["session.list", "app.exit", "provider.connect"] {
+        assert_eq!(ac.items.iter().filter(|i| i.value == id).count(), 1, "{id}");
+    }
+    assert!(ac.items.iter().any(|i| i.display.trim() == "/sessions"));
+    assert!(ac.items.iter().any(|i| i.display.trim() == "/exit"));
+    assert!(!ac.items.iter().any(|i| matches!(i.display.trim(), "/resume" | "/continue" | "/quit")));
+    // The column pads for alias widths too: every row shares one display width.
+    let w = crate::util::locale::width(&ac.items[0].display);
+    assert!(ac.items.iter().all(|i| crate::util::locale::width(&i.display) == w), "{:?}", ac.items.iter().map(|i| &i.display).collect::<Vec<_>>());
+
+    for c in "resu".chars() {
+        a.on_key(Stroke::key(&c.to_string()));
+    }
+    let ac = a.autocomplete.clone().unwrap();
+    assert_eq!(ac.items.iter().filter(|i| i.value == "session.list").count(), 1);
+    assert_eq!(ac.items[0].value, "session.list");
+    assert_eq!(ac.items[0].display.trim(), "/resume");
+    assert_eq!(ac.items[0].display.len(), w);
+    a.on_key(Stroke::key("return"));
+    assert!(a.autocomplete.is_none());
+    assert_eq!(a.dialogs.last().map(|d| d.purpose.as_str()), Some("session"));
+
+    // An exact alias beats an earlier prefix alias (`q` over `quit`).
+    let mut a = app();
+    for c in "/q".chars() {
+        a.on_key(Stroke::key(&c.to_string()));
+    }
+    let ac = a.autocomplete.clone().unwrap();
+    assert_eq!(ac.items[0].value, "app.exit");
+    assert_eq!(ac.items[0].display.trim(), "/q");
 }
 
 #[test]

@@ -11,9 +11,39 @@ pub struct Info {
     #[serde(default)]
     pub workspace: Workspace,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub go: Option<serde_json::Value>,
+    pub go: Option<GoInfo>,
     #[serde(default)]
     pub budgets: Vec<Budget>,
+}
+
+/// `UsageLimits.Meter`: one OpenCode Go allowance window.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct GoMeter {
+    #[serde(default)]
+    pub percent: f64,
+    #[serde(default)]
+    pub limited: bool,
+    #[serde(rename = "resetsAt", default)]
+    pub resets_at: f64,
+}
+
+/// `UsageLimits.Go`: the workspace's OpenCode Go allowance (`limits.go()`, shown at the top of `/usage`).
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct GoInfo {
+    #[serde(default)]
+    pub rolling: GoMeter,
+    #[serde(default)]
+    pub weekly: GoMeter,
+    #[serde(default)]
+    pub monthly: GoMeter,
+}
+
+/// The Go windows in display order: (`go:<window>` value key, title, meter).
+pub fn go_windows(info: &Info) -> Vec<(&'static str, &'static str, &GoMeter)> {
+    match &info.go {
+        Some(go) => vec![("rolling", "5-hour", &go.rolling), ("weekly", "Weekly", &go.weekly), ("monthly", "Monthly", &go.monthly)],
+        None => vec![],
+    }
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]

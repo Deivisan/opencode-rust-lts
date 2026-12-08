@@ -42,6 +42,21 @@ fn limits() -> crate::util::usage_limits::Info {
     .unwrap()
 }
 
+/// The 2.4.6 fixture: the same workspace limits plus its OpenCode Go allowance.
+fn go_limits() -> crate::util::usage_limits::Info {
+    let resets_at = 1_793_491_200_000.0;
+    let mut info = limits();
+    info.go = Some(
+        serde_json::from_value(json!({
+            "rolling": { "percent": 100, "limited": true, "resetsAt": resets_at },
+            "weekly": { "percent": 61.6, "limited": false, "resetsAt": resets_at },
+            "monthly": { "percent": 30, "limited": false, "resetsAt": resets_at }
+        }))
+        .unwrap(),
+    );
+    info
+}
+
 /// The upstream fixture: a session on GPT 5.6 Sol whose last turn the model's budget refused.
 fn console_app(loaded: bool) -> (App, String) {
     let mut a = app();
@@ -307,4 +322,57 @@ fn usage_dialog_describes_the_workspace_under_the_new_designs() {
         let reset = crate::util::usage_limits::format_reset(1_793_491_200_000.0);
         assert_eq!(contains(&lines, &format!("Workspace: Acme · Resets {reset}")), nd, "{joined}");
     }
+}
+
+/// `usage-limits.test.tsx` (2.4.6, #68413): `/usage` lists the Go allowance above the Console limits.
+#[test]
+fn usage_dialog_lists_the_go_allowance_above_the_console_limits() {
+    let (mut a, _) = console_app(true);
+    a.store.location_mut("/work/proj").usage_limits = Some(Some(go_limits()));
+    a.run_command("usage.show", None);
+    let lines = render(&mut a, 110, 36);
+    let joined = lines.join("\n");
+    let row = |title: &str| lines.iter().find(|l| l.contains(title)).unwrap_or_else(|| panic!("{title} row:\n{joined}")).clone();
+    assert!(contains(&lines, "OpenCode Go") && contains(&lines, "Console limits"), "{joined}");
+    let five = row("5-hour");
+    assert!(five.contains("resets") && five.contains("100% used"), "{five}");
+    let weekly = row("Weekly");
+    assert!(weekly.contains("resets") && weekly.contains("62% used"), "{weekly}");
+    let monthly = row("Monthly");
+    assert!(monthly.contains("resets") && monthly.contains("30% used"), "{monthly}");
+    assert!(!joined.contains("No limits apply"), "{joined}");
+    // Go rows read first and the first Go row is selected: no Console footer shows yet.
+    assert!(lines.iter().position(|l| l.contains("OpenCode Go")).unwrap() < lines.iter().position(|l| l.contains("Console limits")).unwrap(), "{joined}");
+    assert!(!lines.iter().any(|l| l.contains("Claude Opus 5") && l.contains("$6 left")), "{joined}");
+    // Enter on a Go row does nothing (no per-model view).
+    a.on_key(Stroke::key("return"));
+    assert_eq!(a.dialogs.last().map(|d| d.purpose.as_str()), Some(super::usage::PURPOSE));
+    // Moving onto a Console row shows its amount; Enter still opens its model view.
+    for _ in 0..3 {
+        a.on_key(Stroke::key("down"));
+    }
+    let lines = render(&mut a, 110, 36);
+    assert!(lines.iter().any(|l| l.contains("Claude Opus 5") && l.contains("$6 left")), "{}", lines.join("\n"));
+    a.on_key(Stroke::key("return"));
+    let lines = render(&mut a, 110, 36);
+    assert!(contains(&lines, "Usage › Claude Opus 5"), "{}", lines.join("\n"));
+
+    // Under the new designs the header names the Console reset once Go rows exist.
+    let (mut a, _) = console_app(true);
+    a.store.location_mut("/work/proj").usage_limits = Some(Some(go_limits()));
+    a.config = crate::config::Config::from_value(json!({ "tabs": { "mode": "off" }, "animations": false, "experimental": { "new-designs": true } }));
+    a.run_command("usage.show", None);
+    let lines = render(&mut a, 110, 36);
+    let reset = crate::util::usage_limits::format_reset(1_793_491_200_000.0);
+    assert!(contains(&lines, &format!("Workspace: Acme · Console limits reset {reset}")), "{}", lines.join("\n"));
+
+    // Go rows alone (no Console budgets) still list, with no empty-state text.
+    let (mut a, _) = console_app(true);
+    let mut info = go_limits();
+    info.budgets.clear();
+    a.store.location_mut("/work/proj").usage_limits = Some(Some(info));
+    a.run_command("usage.show", None);
+    let lines = render(&mut a, 110, 36);
+    let joined = lines.join("\n");
+    assert!(contains(&lines, "OpenCode Go") && contains(&lines, "100% used") && !joined.contains("No limits apply"), "{joined}");
 }
