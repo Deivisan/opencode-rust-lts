@@ -272,11 +272,6 @@ impl App {
         let mut variant = cmd("variant.list", "Switch model variant", "Agent").slash("variants").aliases(&["thinking", "effort"]);
         variant.palette = has_variants;
         v.push(variant);
-        // Only for a model that has other speeds, so nothing about speeds shows for the rest.
-        if !self.speed_list().is_empty() {
-            v.push(cmd("speed.cycle", "Speed cycle", "Agent"));
-            v.push(cmd("speed.list", "Switch model speed", "Agent").slash("speed").aliases(&["fast"]));
-        }
         v.push(cmd("agent.cycle.reverse", "Agent cycle reverse", "Agent").hidden());
         let connected = self.has_connected_provider();
         v.push(cmd("provider.connect", "Connect an integration", "Integration").slash("connect").aliases(&["login", "auth"]).suggested(!connected));
@@ -484,7 +479,6 @@ impl App {
                 let variants: Vec<String> = info.variants.iter().map(|v| v.id.clone()).collect();
                 let next = cycle_variant(self.current_variant().as_deref(), &variants);
                 if let Some(mut m) = self.current_model() {
-                    // A model's speeds share its variant.
                     let key = self.variant_key(&m);
                     self.models.set_variant(&key, Some(next.as_deref().unwrap_or("default")));
                     m.variant = next;
@@ -505,15 +499,6 @@ impl App {
                 s.current = Some(self.current_variant().unwrap_or_else(|| "default".into()));
                 self.open_dialog(Dialog::select("variant", s, Size::Medium));
             }
-            "speed.cycle" => {
-                let list: Vec<(String, bool)> = self.speed_list().into_iter().map(|(id, faster, _)| (id, faster)).collect();
-                if list.is_empty() {
-                    return true;
-                }
-                let next = crate::state::cycle_speed(self.current_speed().as_deref(), &list);
-                self.set_speed(next.as_deref());
-            }
-            "speed.list" => self.speed_dialog(),
             "model.cycle_recent" | "model.cycle_recent_reverse" => {
                 let list = self.model_list();
                 let recent: Vec<ModelRef> = self
@@ -965,31 +950,11 @@ impl App {
         true
     }
 
-    /// `DialogSpeed`: slowest to fastest, with the model's standard speed between the slower and the faster ones;
-    /// each speed shows its price against the standard speed's.
-    pub fn speed_dialog(&mut self) {
-        let speeds = self.speed_list();
-        let option = |(id, _, price): &(String, bool, Option<f64>)| {
-            let mut o = Opt::new(locale::titlecase(id), id.clone());
-            // `Number(price.toFixed(2))`.
-            o.footer = price.map(|p| format!("{}× price", locale::js_number((p * 100.0).round() / 100.0)));
-            o
-        };
-        let mut opts: Vec<Opt> = speeds.iter().filter(|s| !s.1).map(option).collect();
-        opts.push(Opt::new("Standard", "standard"));
-        opts.extend(speeds.iter().filter(|s| s.1).map(option));
-        let mut s = Select::new("Select speed", opts);
-        s.flat = true;
-        s.render_filter = !self.new_designs();
-        s.current = Some(self.current_speed().unwrap_or_else(|| "standard".into()));
-        self.open_dialog(Dialog::select("speed", s, Size::Medium));
-    }
-
     fn cycle_models(&mut self, list: Vec<ModelRef>, reverse: bool) {
         if list.is_empty() {
             return;
         }
-        let cur = self.current_model().map(|c| self.standard_model(&c));
+        let cur = self.current_model();
         let i = cur.and_then(|c| list.iter().position(|m| m.provider_id == c.provider_id && m.id == c.id));
         let n = list.len() as isize;
         let next = match i {
@@ -1317,8 +1282,6 @@ impl App {
         self.model_list()
             .into_iter()
             .filter(|m| m.status != "deprecated")
-            // A model's faster and slower speeds are chosen with the speed selector.
-            .filter(|m| !self.is_speed(&ModelRef { provider_id: m.provider_id.clone(), id: m.id.clone(), variant: None }))
             .filter(|m| {
                 integration.is_none_or(|i| {
                     m.provider_id == i || providers.iter().any(|p| p.id == m.provider_id && p.integration_id.as_deref() == Some(i))
@@ -1412,7 +1375,7 @@ impl App {
         let title = self.picker_title(provider.as_deref());
         let mut s = Select::new(title, opts);
         s.flat = true;
-        s.current = self.current_model().map(|m| self.standard_model(&m)).map(|m| format!("{}/{}", m.provider_id, m.id));
+        s.current = self.current_model().map(|m| format!("{}/{}", m.provider_id, m.id));
         s.actions = vec![
             Action::new("model.dialog.provider", if connected { "Connect an integration" } else { "View all integrations" }).dialog_level(),
             Action::new("model.dialog.favorite", "Favorite"),
@@ -1493,7 +1456,7 @@ impl App {
         s.flat = true;
         s.search_in_title = true;
         s.title_placeholder = Some("Search models".into());
-        s.current = self.current_model().map(|m| self.standard_model(&m)).map(|m| format!("{}/{}", m.provider_id, m.id));
+        s.current = self.current_model().map(|m| format!("{}/{}", m.provider_id, m.id));
         s.actions = vec![
             Action::new("model.dialog.provider", if connected { "connect integration" } else { "view all integrations" }).dialog_level(),
             Action::new("model.dialog.favorite", "favorite"),
@@ -1510,12 +1473,10 @@ impl App {
         let t = self.theme().dialog().clone();
         let key = |m: &ModelInfo| format!("{}/{}", m.provider_id, m.id);
         let recent: Vec<String> = self.unique_models(&self.models.recent).iter().map(|r| format!("{}/{}", r.provider_id, r.model_id)).collect();
-        // A model's faster and slower speeds are chosen with the speed selector.
         let mut models: Vec<ModelInfo> = self
             .model_list()
             .into_iter()
             .filter(|m| m.status != "deprecated" && m.free())
-            .filter(|m| !self.is_speed(&ModelRef { provider_id: m.provider_id.clone(), id: m.id.clone(), variant: None }))
             .collect();
         models.sort_by_key(|m| recent.iter().position(|r| *r == key(m)).unwrap_or(usize::MAX));
         models.sort_by_key(|m| !priority.contains(&key(m)));
@@ -1535,7 +1496,7 @@ impl App {
         let mut s = Select::new("Free models", opts);
         s.description = Some("Connect a provider for access to more models".into());
         s.flat = true;
-        s.current = self.current_model().map(|m| self.standard_model(&m)).map(|m| format!("{}/{}", m.provider_id, m.id));
+        s.current = self.current_model().map(|m| format!("{}/{}", m.provider_id, m.id));
         s.actions = vec![
             Action::new("model.dialog.provider", "connect provider").dialog_level(),
             Action::new("model.dialog.favorite", "favorite"),

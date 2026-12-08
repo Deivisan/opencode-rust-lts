@@ -77,8 +77,6 @@ const BASE: &[&str] = &[
     "agent.cycle.reverse",
     "variant.cycle",
     "variant.list",
-    "speed.cycle",
-    "speed.list",
     "mcp.list",
     "provider.connect",
     "opencode.settings",
@@ -1673,14 +1671,9 @@ impl App {
                 self.dialogs.clear();
                 self.set_agent(v);
             }
-            "speed" => {
-                self.dialogs.clear();
-                self.set_speed(if v == "standard" { None } else { Some(v) });
-            }
             "variant" => {
                 self.dialogs.clear();
                 if let Some(mut m) = self.current_model() {
-                    // A model's speeds share its variant.
                     let key = self.variant_key(&m);
                     self.models.set_variant(&key, Some(v));
                     m.variant = if v == "default" { None } else { Some(v.into()) };
