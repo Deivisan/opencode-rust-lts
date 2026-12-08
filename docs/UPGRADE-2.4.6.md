@@ -1,6 +1,6 @@
 # Catching up with opencode 2.4.6 (rodin port)
 
-Status: **in progress (2026-12-08, 17:58 UTC)**. The ocd upstream (`sphinxid/ocd@main` = `dbe2549`,
+Status: **feature-complete (2026-12-08)** — batches não-deferidos integrados e verdes no Actions; release `v0.5.9` em curso (ver Estado operacional). The ocd upstream (`sphinxid/ocd@main` = `dbe2549`,
 2026-12-07) has **not** ported 2.4.6 — this fork ports it itself, on the canonical branch
 `lts/2.4.5` (which becomes the 2.4.6 LTS; the branch name stays, the pin moves). Rodin design
 constraints throughout: single binary, `mimalloc`, Arch-glibc/Cortex-A725 build via Actions,
@@ -82,6 +82,23 @@ where a TS twin exists — same rule as the 2.4.5 catch-up. All four area review
   RAM/startup) e retomada com `docs/prompts/next-orchestrator.md` (nova sessão
   orquestradora, já com a pirâmide checkpoint-local→Actions). Batches de feature
   ainda fora: P3, F6, T3, T6, C6, C7, T7 (deferrals documentados).
+
+## Estado operacional (2026-12-08, tarde — port completo, bump em curso)
+
+- **Batches restantes integrados e verdes no Actions:** P3 (`48141976772`, após checkpoints
+  locais `oc-util`/`oc-tools` verdes), F6 (`48149203798`; 4 correções de compile/build:
+  dedupe `prompt_tokens`, `input_schema` já `Value`, chave de `to_llm_message`, re-export de
+  `GlobalPaths`; + teste empty-session corrigido p/ preparar com `keep_text` por chamada),
+  T3 (`48149211423`, check local `oc-tui` verde), T6 (`48149219945` + `plugin-host 48145354084`
+  — bundle arm64 byte-idêntico ao rebuild x64 do CI; pinos `9f37636` nos 4 workflows de release)
+  e R1/issue #1 (`48154581143` — strings visíveis `OpenCode Rodin Rs`, token `OpenCode-Rodin`;
+  goldens de wizard/cli corrigidos pelo output real). Todos os batches não-deferidos do plano
+  estão integrados na `lts/2.4.5`; C6/C7/T7 seguem deferidos documentados.
+- Push da `lts` em `767aafd` (ahead 0) e gate final integrado `48160424699` disparado; este
+  commit faz o bump do workspace p/ **2.4.6** (+ goldens de versão e docs de pin). Pendente:
+  gate do bump, smoke medido no device (serve + CRUD em sandbox, RAM/startup), tag `v0.5.9`,
+  `release-rodin` e instalação com backup. ISO estilo DeiviArch com o binário renomeado é
+  frente separada (lado DeiviArch), pós-release.
 
 ## Operating rules (aligned 2026-12-08 after a thermal incident)
 

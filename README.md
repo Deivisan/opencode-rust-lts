@@ -12,9 +12,9 @@ ported here and shipped as the `OpenCode-Rodin` binary — see [upstream policy]
   and `OPENCODE_*` variables. The binary ships as `OpenCode-Rodin` (the `opencode` name is kept as a symlink on the
   device); every `opencode`-named surface — data folders, config, database, `OPENCODE_*` env, HTTP headers — stays
   exactly as upstream so the official Android app and tooling keep working.
-- **Up to date:** the single canonical branch, `lts/2.4.5` (the "2.4.5 rodin"), tracks opencode **2.4.5**
-  (tag `v2.4.5`, commit `891bb1b`) on top of ocd **v0.5.5**, and is compared against it side by
-  side ([how](docs/COMPATIBILITY.md#how-it-is-compared)). How new upstream commits land here:
+- **Up to date:** the single canonical branch, `lts/2.4.5` (the "2.4.5 rodin"), tracks opencode **2.4.6**
+  (tag `v2.4.6`, commit `9f37636`) — current release **v0.5.9** — and is compared against the official binary
+  side by side ([how](docs/COMPATIBILITY.md#how-it-is-compared)). How new upstream commits land here:
   [docs/UPSTREAM.md](docs/UPSTREAM.md).
 - **One self-contained binary:** TUI, server and web UI, built for ARMv9 (`-C target-cpu=cortex-a725`) with the
   `mimalloc` allocator — the tournament winner on-device (139 MiB retained after a burst vs 334 MiB for glibc).

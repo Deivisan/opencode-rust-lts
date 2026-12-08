@@ -69,7 +69,7 @@ app's bundler runs under it.
 
 ```sh
 git clone https://github.com/anomalyco/opencode.git ../opencode
-(cd ../opencode && git checkout 891bb1ba27226896e237752663fa4d9e5067ed1d && bun install --frozen-lockfile)
+(cd ../opencode && git checkout 9f37636147b5426080bb14cac524cca7ca71f116 && bun install --frozen-lockfile)
 BUN=bun scripts/build-web-ui.sh ../opencode     # writes crates/ocd/web-ui/app-archive.bin
 cargo build --release -p ocd
 ```
@@ -97,7 +97,7 @@ if the result differs from the committed file by a byte.
 ## Upstream pin
 
 `.github/workflows/release.yml` is the one place that names the upstream version ocd tracks: `UPSTREAM_COMMIT`
-(currently `891bb1b`, tag `v2.4.5`) and `BUN_VERSION` (currently 1.4.4). The release builds its web UI from them,
+(currently `9f37636`, tag `v2.4.6`) and `BUN_VERSION` (currently 1.4.4). The release builds its web UI from them,
 the `Plugin helper` workflow checks the committed `host.js` against them and `scripts/build-plugin-host.sh` reads
 them too. Moving to a new upstream release means changing them there and rebuilding `host.js`.
 
