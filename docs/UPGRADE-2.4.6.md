@@ -15,26 +15,70 @@ foundation/API+storage+config, core/jobs/Code Mode, providers+MCP, TUI/CLI/ACP/w
 where a TS twin exists — same rule as the 2.4.5 catch-up. All four area reviews are in
 (2026-12-08); batches F/T/P/C below are the implementation plan.
 
-## Estado operacional (2026-12-08, 17:58 UTC)
+## Estado operacional (2026-12-08, 19:15 UTC — pós-revisão DeepSeek)
 
-- **Integração local concluída até F4** na `lts/2.4.5`: 17 commits à frente do
-  remoto, HEAD `5624137`, **sem push**. Integrados por cherry-pick de commits
-  únicos: T5, P1 (+fix), C3, P6, T4 (+fix), F5, P2, F7, C1 (+2 fixes), C4 (+fix),
-  P4 e F4 — com conflitos P4×P2 e F4×fundação resolvidos a favor da semântica
-  que subsome a outra (conferido no upstream `model-request.ts`/`artifact.ts`).
-- **Verdes confirmados no Actions:** fundação `48119532621`, P4 `48119504107`,
-  C4 `48119565445`, F4 `48119707387`, C1 `48120590082` (+ T5/P1 em gerações
-  anteriores).
-- **Em voo no freeze (17:58 UTC):** F8 `48120617482`, T1 `48120811643`,
-  P5 `48120914893`, C5 `48123431757`. **Nenhum workflow novo** foi disparado
-  depois do freeze; os watchers (`watch-rodin-run`) seguem sondando.
-- **Fora da integração, aguardando veredito:** T1 `f02d39f`, F8 `4a9be9f`,
-  P5 `91515d4` (sobre F8), C5 `d58adc6+78da2ef` (sobre F7).
-- **Próximos passos obrigatórios** (ver `docs/MODUS-OPERANDI.md` §6): colher os
-  vereditos das 4 runs → revisão ponta a ponta pelo DeepSeek
-  (`docs/prompts/deepseek-reviewer.md`, só correções) → push único →
-  novo orquestrador (`docs/prompts/next-orchestrator.md`) retoma os dispatches
-  com a pirâmide checkpoint-local→Actions.
+- **Integração local completa até C5/P5** na `lts/2.4.5`: **27 commits** à frente
+  do remoto, **sem push** (último commit de código `41dae37`; este documento vem
+  logo depois). Ordem: fundação (F1+F2+F3) → T5 →
+  P1 (+fix) → C3 → P6 → T4 (+fix) → F5 → P2 → F7 → C1 (+2 fixes) → C4 (+fix) →
+  P4 → F4 → T1 → F8 → P5 → C5 (+fix) → correções desta revisão → docs. Conflitos
+  P4×P2 e F4×fundação resolvidos a favor da semântica que subsome a outra
+  (conferido no upstream `model-request.ts`/`artifact.ts`).
+- **Vereditos colhidos (freeze, `em_voo=0`):** verdes: fundação `48119532621`,
+  P4 `48119504107`, C4 `48119565445`, F4 `48119707387`, C1 `48120590082`,
+  T1 `48120811643`, P5 `48120914893` (+ T5/P1 em gerações anteriores). Falhas:
+  **F8 `48120617482`** (1 erro próprio: `account_models.rs:156`) e
+  **C5 `48123431757`** (2 erros próprios: `automation.rs:903` e `automation.rs:320`).
+- **Classificação das duas falhas (expectativa de teste, não código), com prova:**
+  - **F8** — o teste afirmava o estado intermediário (lista do models.dev antes da
+    lista da conta) logo após o primeiro build, mas o carregamento é assíncrono; o
+    `before` veio já filtrado pela conta (log imprimiu
+    `["gpt-5.6-sol", "gpt-5.6-sol-fast"]`). O delta do F8 é inerte nesse caminho
+    com `model_speeds` off: `get()` = `get_with(false)` e `normalize_with(input,
+    false)` produz os mesmos modelos que `normalize(input)` (só o campo inerte
+    `experimental` difere); o mesmo teste passou 5/5 na run do C5. O mock agora
+    segura a resposta (`Notify`) e a garantia real fica determinística.
+  - **C5** — o harness definia o provider `test` sob a chave legada `provider`,
+    que passa pelo `ConfigMigrateV1`: o modelo do V1 não tem `type`
+    (`core/src/v1/config/provider.ts`) e `migrateModel` (`v1/config/migrate.ts`)
+    não o emite — fiel ao upstream —, então `painter` (image) e `judge` (decision)
+    chegavam como chat. A chave canônica `providers` carrega `type`; o harness
+    passou a usá-la (variants na forma `[{id}]`).
+- **Correções desta revisão (commits atômicos):** `8ae6b55` gate do load da conta
+  em `crates/oc-core/tests/account_models.rs`; `41dae37` provider canônico em
+  `crates/oc-core/tests/automation.rs`, com provas novas em
+  `crates/oc-ai/tests/catalog_2_1.rs` e `crates/oc-config/tests/config.rs`;
+  `9db06a1` (do C5) preserva `kind` no `overlay_model` do `oc-config`.
+- **Provas rodadas localmente (pirâmide §2, um cargo por vez, sensor ≤ 40,1 °C):**
+  `cargo test -p oc-ai --test catalog_2_1` (build 30 s, teste < 0,1 s) prova o
+  catálogo por tipo; `cargo test -p oc-config --test config` (15 s/1 s) prova
+  loader → `Info` → serialização; `rustfmt --edition 2024 --emit stdout`
+  (parse-check) nos 4 arquivos editados. Nenhum `oc-core` local.
+- **Revisão vs upstream 2.4.6 (amostragem prioritária):** P4×P2 confere com
+  `model-request.ts` (`boundMedia`/`measureMedia`/`mediaBytes`/`unsupportedParts`;
+  25/15 MiB imagens, 60/4 → 30/2 A/V, limites aprendidos ¾, hard gate
+  `generate-content`/`interactions`, notas de remoção) e `media_limit.rs`
+  (target 75%, rota explícita compartilhada × por-sessão halving, `clear` em
+  compaction). C1/C4: textos exatos (`Interrupted by server restart.`,
+  `Worker answered … with an unexpected result`) conferem; P5 cache v5 com
+  evicção v1–v4 consistente. F4: `Visibility`, `inline_files` (64 KiB/256 KiB,
+  entry primeiro, UTF-8) e `source` live/snapshot conferem.
+- **Desvio documentado (não corrigido; escopo C6, deferido):** `Artifact::get`
+  salva a leitura live como snapshot e a devolve direto; o upstream mescla o
+  snapshot (mantendo `artifact.json`/arquivos de servidor) com os assets live sob
+  o diretório `assets` do manifesto. Para os providers que embarcam (local e
+  Console) o read devolve o conjunto completo, então o resultado observável é o
+  mesmo; a mesclagem só importa para providers-plugin (C6). `update` mantém
+  arquivos omitidos sem o recorte `sameLayout`/assets do upstream pelo mesmo
+  motivo.
+- **Nota:** `overlay_model` do `oc-config` preserva `kind` (correto), mas o
+  catálogo usa as seções `providers` cruas (`ConfigProviders::from_documents`),
+  então essa linha não era a causa das falhas do C5 — o ajuste ficou no teste.
+- **Pendente / próximo passo:** push único da `lts/2.4.5` (orquestrador/dono),
+  `test-rodin` na branch integrada como gate público, smoke no device
+  (serve + sessão CRUD, RAM/startup) e retomada com
+  `docs/prompts/next-orchestrator.md`. Batches de feature ainda fora: P3, F6, T3,
+  T6, C6, C7, T7 (deferrals documentados).
 
 ## Operating rules (aligned 2026-12-08 after a thermal incident)
 

@@ -83,15 +83,18 @@ Regras:
 - Não acumular watchers de runs já superadas (canceladas por re-dispatch): elas
   terminam sozinhas e são ignoradas.
 
-## 5. Integração (o que já foi feito — estado em 2026-12-08 17:58 UTC)
+## 5. Integração (o que já foi feito — estado em 2026-12-08 19:15 UTC, pós-revisão)
 
-Branch canônica `lts/2.4.5`, **17 commits locais à frente do remoto, SEM push**
-(HEAD `5624137`). Integrados nesta ordem (cherry-pick de commits únicos; verificados
+Branch canônica `lts/2.4.5`, **27 commits locais à frente do remoto, SEM push**
+(último commit de código `41dae37`; o commit deste documento vem em seguida). Integrados nesta ordem (cherry-pick de commits únicos; verificados
 verdes ou "verdes de fato" no Actions):
 
 `T5 a8f7366` → `P1 4c2c9ec+fe8bcb6` → `C3 2f8ec86` → `P6 98fa532` →
 `T4 1ef5785+e17f82d` → `F5 9ed0a65` → `P2 8c81037` → `F7 7d029c6` →
-`C1 cfe622b+16576c9+ba2e86f` → `C4 3660db8+683a32d` → `P4 7476d00` → `F4 7a5e6c3`.
+`C1 cfe622b+16576c9+ba2e86f` → `C4 3660db8+683a32d` → `P4 7476d00` → `F4 7a5e6c3` →
+`T1 f02d39f` → `F8 4a9be9f` → `P5 91515d4` → `C5 d58adc6+78da2ef` → correções da
+revisão (`8ae6b55` gate do teste de account models, `41dae37` provider canônico
+nos testes do C5).
 
 Conflitos resolvidos (padrão: o lado que subsome a semântica vence):
 
@@ -103,14 +106,13 @@ Conflitos resolvidos (padrão: o lado que subsome a semântica vence):
   (`Visibility` tipada, `inline_files`, `source` live/snapshot real); removido o parse
   duplicado de audiences que a fundação tinha deixado.
 
-**Não integrados ainda** (aguardando veredito das runs em voo): `T1 f02d39f`,
-`F8 4a9be9f`, `P5 91515d4` (empilha em F8), `C5 d58adc6+78da2ef` (empilha em F7).
-
-Verdes confirmados no Actions até aqui: fundação (`48119532621`), P4
-(`48119504107`), C4 (`48119565445`), F4 (`48119707387`), C1 (`48120590082`),
-T5 e P1 (gerações anteriores). Em voo quando este doc foi escrito: F8
-(`48120617482`), T1 (`48120811643`), P5 (`48120914893`), C5 (`48123431757`) —
-todas **sem** nenhum workflow novo disparado depois do freeze (ver §7).
+Todos os batches planejados estão integrados; nenhum workflow novo foi disparado
+depois do freeze (ver §7). Verdes: fundação (`48119532621`), P4 (`48119504107`),
+C4 (`48119565445`), F4 (`48119707387`), C1 (`48120590082`), T1 (`48120811643`),
+P5 (`48120914893`), T5 e P1 (gerações anteriores). As runs F8 (`48120617482`) e
+C5 (`48123431757`) falharam por expectativa de teste, não por código; ambas foram
+corrigidas na revisão ponta a ponta (evidência em `docs/UPGRADE-2.4.6.md`,
+"Estado operacional").
 
 ## 6. Sequência de handoff (ordem obrigatória)
 
@@ -119,8 +121,9 @@ todas **sem** nenhum workflow novo disparado depois do freeze (ver §7).
    o veredito de cada uma (verde × só-ruído-da-fundação × erro próprio) no
    `docs/UPGRADE-2.4.6.md`. Corrigir erro próprio **só por edição de código**
    (parse-check + checkpoint leve quando o crate permitir), sem re-dispatchar.
-3. **Revisão ponta a ponta (DeepSeek):** spawnar a sessão com o prompt de
-   `docs/prompts/deepseek-reviewer.md`. Escopo: revisar o HEAD integrado
+3. **Revisão ponta a ponta (DeepSeek) — CONCLUÍDA em 2026-12-08** (correções
+   `8ae6b55`/`41dae37` e provas registradas em `docs/UPGRADE-2.4.6.md`). O prompt
+   vivo é `docs/prompts/deepseek-reviewer.md`. Escopo: revisar o HEAD integrado
    (`lts/2.4.5` local) + os erros colhidos das runs; corrigir o que for erro de
    código; rodar checkpoints leves; **não** implementar P3/F6/T3/T6 nem batches
    novos; **não** disparar workflow; commitar as correções na `lts/2.4.5` local.
