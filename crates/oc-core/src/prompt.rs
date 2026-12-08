@@ -515,7 +515,7 @@ mod tests {
         assert_eq!(count(13), 8);
     }
 
-    fn media_part(mime: &str, bytes: usize, name: Option<&str>) -> ContentPart {
+    fn media_part_sized(mime: &str, bytes: usize, name: Option<&str>) -> ContentPart {
         ContentPart::Media(oc_ai::types::MediaPart {
             media: oc_ai::MediaAsset::base64("a".repeat(bytes), mime.to_string()),
             filename: name.map(String::from),
@@ -529,7 +529,7 @@ mod tests {
     #[test]
     fn bound_media_count_hysteresis() {
         use crate::media_limit::{Bounds, MediaWindows, Window};
-        let img = |n: usize| Message::user(vec![media_part("image/png", 4, Some(&format!("{n}.png")))]);
+        let img = |n: usize| Message::user(vec![media_part_sized("image/png", 4, Some(&format!("{n}.png")))]);
         let removed_count = |msgs: &[Message]| msgs.iter().filter(|m| matches!(m.content[0], ContentPart::Text(_))).count();
         let overrides = Bounds {
             counts: MediaWindows { image: Some(Window { trigger: 4, target: 3 }), ..Default::default() },
@@ -558,8 +558,8 @@ mod tests {
     #[test]
     fn bound_media_total_bytes_drops_oversized_pdf() {
         use crate::media_limit::{Bounds, MediaWindows, Window};
-        let huge = Message::user(vec![media_part("application/pdf", 1000, Some("big.pdf"))]);
-        let small = Message::user(vec![media_part("image/png", 100, None)]);
+        let huge = Message::user(vec![media_part_sized("application/pdf", 1000, Some("big.pdf"))]);
+        let small = Message::user(vec![media_part_sized("image/png", 100, None)]);
         let overrides = Bounds {
             counts: MediaWindows::default(),
             total_bytes: Some(Window { trigger: 999, target: 499 }),
@@ -623,13 +623,7 @@ mod tests {
     }
 
     fn media_part(mime: &str, name: &str) -> ContentPart {
-        ContentPart::Media(oc_ai::types::MediaPart {
-            media: oc_ai::MediaAsset::base64("AAAA".to_string(), mime.to_string()),
-            filename: Some(name.to_string()),
-            cache: None,
-            metadata: None,
-            provider_metadata: None,
-        })
+        media_part_sized(mime, 4, Some(name))
     }
 
     fn tool_file(mime: &str, name: &str) -> ContentPart {
