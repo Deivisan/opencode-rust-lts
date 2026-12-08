@@ -31,6 +31,10 @@ pub(crate) async fn special(
 ) -> Result<Response, ApiError> {
     match meta.op {
         Op::ServerPair => {
+            // `allowed` (`handlers/server.ts`, 2.4.6): pairing is always refused while remote access is off.
+            if let Some(message) = &app.remote_access_denied {
+                return Err(ApiError::forbidden(message.as_str()));
+            }
             let code = app.pairing.issue();
             Ok(respond::bare(&PairingCode { code, expires_in: PAIRING_TTL_SECONDS }))
         }
@@ -278,6 +282,11 @@ pub(crate) fn check_ticket_request(app: &App, call: &Call, message: &str) -> Res
 }
 
 fn server_connect(app: &App, call: &Call) -> Result<Response, ApiError> {
+    // `allowed` (`handlers/server.ts`, 2.4.6): connecting is always refused (without consuming the code)
+    // while remote access is off.
+    if let Some(message) = &app.remote_access_denied {
+        return Err(ApiError::forbidden(message.as_str()));
+    }
     let code = call.path_str("code", None)?;
     let browser = call
         .headers

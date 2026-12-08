@@ -2464,6 +2464,15 @@ impl Engine {
         Ok(form)
     }
 
+    /// `RemoteAccess.make` (`server/src/remote-access.ts`, 2.4.6 #68919): why managed policy turns remote
+    /// access off in the server's base configuration (the global config directory, as loaded now), read once
+    /// at boot by [`crate::start`]; `None` allows it.
+    pub async fn remote_access_denied(&self) -> Result<Option<String>, ApiError> {
+        let directory = self.app.global.config.display().to_string();
+        let statements = self.statements(&directory).await?;
+        Ok(oc_config::policy::remote_access_denied(&statements))
+    }
+
     /// `ManagedPolicy.statements(config.entries())` of a location: every config statement, whether or not the
     /// `opencode.config.policy` plugin runs.
     async fn statements(&self, directory: &str) -> Result<Vec<oc_config::policy::Statement>, ApiError> {

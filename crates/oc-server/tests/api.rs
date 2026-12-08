@@ -409,6 +409,115 @@ async fn pairing_flow() {
     );
 }
 
+// ---- remote access policy (2.4.6 #68919, `remote-access.test.ts`) -----------------------------
+
+/// The denial message `RemoteAccess.make` reports for a `experimental.server.pair` deny.
+const REMOTE_DENIED: &str = "Blocked by configuration policy: remote access is turned off";
+
+fn denied_harness() -> Harness {
+    let dir = tempfile::tempdir().unwrap();
+    let mut opts = options(Some(PASSWORD), dir.path().to_str().unwrap());
+    opts.remote_access_denied = Some(REMOTE_DENIED.to_string());
+    let mock = Mock::new();
+    let (router, handle) = oc_server::router(mock.clone(), &opts).unwrap();
+    Harness { router, handle, mock, dir }
+}
+
+/// The peer address the process's socket reports (`remotePeer`): insert it as `axum::serve` would.
+fn with_peer(req: Request<Body>, peer: &str) -> Request<Body> {
+    let mut req = req;
+    req.extensions_mut().insert(axum::extract::ConnectInfo(peer.parse::<std::net::SocketAddr>().unwrap()));
+    req
+}
+
+fn assert_remote_forbidden(r: &Res) {
+    assert_eq!(r.status, StatusCode::FORBIDDEN);
+    assert_eq!(r.json(), json!({"_tag": "ForbiddenError", "message": REMOTE_DENIED}));
+}
+
+/// `remote-access.test.ts`: an `experimental.server.pair` deny refuses pairing, paired devices and other
+/// machines; the server password from this machine (which wins over a pairing cookie) still passes.
+#[tokio::test]
+async fn remote_access_denied_refuses_pairing_paired_devices_and_other_machines() {
+    let h = denied_harness();
+    assert_eq!(h.handle.remote_access_denied(), Some(REMOTE_DENIED));
+
+    // Pairing and connecting are always refused while remote access is off.
+    assert_remote_forbidden(&h.req("POST", "/api/pair", None).await);
+    assert_remote_forbidden(&h.send(Request::get("/auth/connect/code").body(Body::empty()).unwrap()).await);
+
+    let token = h.handle.issue_session().unwrap();
+    let cookie = format!("opencode_session_4096={token}");
+    // A paired device (session token or cookie) is refused.
+    let r = h.send(Request::get("/api/info").header("authorization", basic(&token)).body(Body::empty()).unwrap()).await;
+    assert_remote_forbidden(&r);
+    let r = h
+        .send(Request::get("/api/info").header("host", "127.0.0.1:4096").header("cookie", &cookie).body(Body::empty()).unwrap())
+        .await;
+    assert_remote_forbidden(&r);
+    // A request from another machine is refused even with the password.
+    let r = h
+        .send(with_peer(
+            Request::get("/api/info").header("authorization", basic(PASSWORD)).body(Body::empty()).unwrap(),
+            "192.168.1.20:51234",
+        ))
+        .await;
+    assert_remote_forbidden(&r);
+
+    // Clients on the same machine sign in with the password.
+    assert_eq!(h.get("/api/info").await.status, StatusCode::OK);
+    let r = h
+        .send(with_peer(
+            Request::get("/api/info").header("authorization", basic(PASSWORD)).body(Body::empty()).unwrap(),
+            "[::ffff:127.0.0.1]:51234",
+        ))
+        .await;
+    assert_eq!(r.status, StatusCode::OK);
+    // The password wins over a pairing cookie left in the same browser.
+    let r = h
+        .send(
+            Request::get("/api/info")
+                .header("host", "127.0.0.1:4096")
+                .header("authorization", basic(PASSWORD))
+                .header("cookie", &cookie)
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await;
+    assert_eq!(r.status, StatusCode::OK);
+}
+
+/// `remote-access.test.ts`: without the policy, pairing, paired devices and other machines all work.
+#[tokio::test]
+async fn remote_access_works_without_the_policy() {
+    let h = harness(Some(PASSWORD));
+    assert_eq!(h.handle.remote_access_denied(), None);
+
+    assert_eq!(h.req("POST", "/api/pair", None).await.status, StatusCode::OK);
+    let token = h.handle.issue_session().unwrap();
+    let r = h.send(Request::get("/api/info").header("authorization", basic(&token)).body(Body::empty()).unwrap()).await;
+    assert_eq!(r.status, StatusCode::OK);
+    let r = h
+        .send(with_peer(
+            Request::get("/api/info").header("authorization", basic(PASSWORD)).body(Body::empty()).unwrap(),
+            "192.168.1.20:51234",
+        ))
+        .await;
+    assert_eq!(r.status, StatusCode::OK);
+}
+
+/// `remote-access.test.ts`: the server process reports the policy so the CLI skips the tunnel.
+#[tokio::test]
+async fn server_process_reports_remote_access_denied() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut opts = options(Some(PASSWORD), dir.path().to_str().unwrap());
+    opts.port = Some(0);
+    opts.remote_access_denied = Some(REMOTE_DENIED.to_string());
+    let server = oc_server::serve(Mock::new(), opts).await.unwrap();
+    assert_eq!(server.remote_access_denied(), Some(REMOTE_DENIED));
+    server.shutdown().await;
+}
+
 // ---- CORS -----------------------------------------------------------------------------------
 
 #[tokio::test]

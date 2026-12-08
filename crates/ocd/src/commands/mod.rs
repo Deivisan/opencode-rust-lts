@@ -641,6 +641,48 @@ pub fn qr_compact(data: &str) -> String {
     oc_util::qr::render_unicode_compact(data, 2)
 }
 
+/// `ServiceConfig.assertRemoteAllowed` (`services/service-config.ts`, 2.4.6 #68919): a read-only policy check
+/// against an already-running service (discovered from the registration file, or the `client` the caller just
+/// ensured; never starts one or mints a pairing code), so a deny policy fails before the consent prompt, tunnel
+/// provisioning, a restart, or saving `remote=true`.
+async fn assert_remote_allowed(config: &ServiceConfig, client: Option<&Client>) -> anyhow::Result<()> {
+    let client = match client {
+        Some(client) => client.clone(),
+        None => {
+            let file = config.registration_file_migrated();
+            let Some(endpoint) = service::discover(&file, None).await else { return Ok(()) };
+            Client::new(&endpoint)
+        }
+    };
+    let directory = config.global.config.display().to_string();
+    let entries = client.call("config.get", Req::new().location(&directory)).await?;
+    if remote_access_denied(&entries) {
+        anyhow::bail!("Blocked by configuration policy: remote access is turned off");
+    }
+    Ok(())
+}
+
+/// The decision in `assertRemoteAllowed`: document entries reversed (latest-loaded first), their policies
+/// flattened, and the last `experimental.server.pair` statement whose resource pattern matches `*` decides
+/// (upstream's `matchesStar` test is the same patterns the wildcard evaluator matches `*` against).
+fn remote_access_denied(entries: &Value) -> bool {
+    let Some(entries) = entries.as_array() else { return false };
+    let policies: Vec<&Value> = entries
+        .iter()
+        .rev()
+        .filter(|entry| entry.get("type").and_then(Value::as_str) == Some("document"))
+        .flat_map(|entry| entry.pointer("/info/policies").and_then(Value::as_array).map(Vec::as_slice).unwrap_or_default())
+        .collect();
+    policies
+        .iter()
+        .rev()
+        .find(|policy| {
+            policy.get("action").and_then(Value::as_str) == Some("experimental.server.pair")
+                && policy.get("resource").and_then(Value::as_str).is_some_and(|r| oc_config::policy::wildcard_match("*", r))
+        })
+        .is_some_and(|policy| policy.get("effect").and_then(Value::as_str) == Some("deny"))
+}
+
 async fn pair(global: &Global, input: &Input) -> anyhow::Result<i32> {
     let config = ServiceConfig::new(global);
     let info = config.read()?;
@@ -653,6 +695,8 @@ async fn pair(global: &Global, input: &Input) -> anyhow::Result<i32> {
         anyhow::bail!("--remote cannot be combined with --url");
     }
     if remote && info.remote.is_none() {
+        // `assertRemoteAllowed()` before consent (2.4.6): a deny policy refuses before anything is asked or saved.
+        assert_remote_allowed(&config, None).await?;
         if let Consent::Refused(code) = remote_consent(&config, &info, input.flag("yes"), &TerminalPrompt)? {
             return Ok(code);
         }
@@ -661,6 +705,11 @@ async fn pair(global: &Global, input: &Input) -> anyhow::Result<i32> {
     }
     let endpoint = service::ensure(&config.options(false)?, None).await?;
     let client = Client::new(&endpoint);
+    // `assertRemoteAllowed(client)` after the ensure, before waiting for the tunnel URL (2.4.6): a deny policy
+    // fails immediately instead of timing out, and before any pairing code is minted.
+    if remote {
+        assert_remote_allowed(&config, Some(&client)).await?;
+    }
     let urls: Vec<String> = if remote {
         vec![remote_url(&client, &config).await?]
     } else {
@@ -976,6 +1025,11 @@ async fn service_set(global: &Global, input: &Input) -> anyhow::Result<i32> {
             if value != "true" && value != "false" {
                 anyhow::bail!("Remote must be true or false");
             }
+            // `ServiceConfig.assertRemoteAllowed()` (2.4.6): ask the running service first, so a deny policy
+            // refuses before the tunnel is provisioned, the service restarted, or the setting saved.
+            if value == "true" {
+                assert_remote_allowed(&config, None).await?;
+            }
             set_remote(&config, value == "true").await?;
         }
         "hostname" => {
@@ -1287,5 +1341,35 @@ mod tests {
         assert_eq!(consent(&config, true, &headless), Consent::Accepted);
         assert_eq!(headless.asked.get(), 0);
         assert_eq!(saved(&config), serde_json::json!({"remoteAccepted": true}));
+    }
+
+    /// `assertRemoteAllowed` (2.4.6 #68919, `service.test.ts`): the `config.get` entries of the running service,
+    /// document entries reversed, decide by their last `experimental.server.pair` statement matching `*`.
+    #[test]
+    fn remote_access_policy_entries() {
+        let doc = |resource: &str, effect: &str| {
+            serde_json::json!({
+                "type": "document",
+                "info": {"policies": [{"action": "experimental.server.pair", "resource": resource, "effect": effect}]},
+            })
+        };
+        let denied = |entries: Vec<Value>| remote_access_denied(&Value::Array(entries));
+        assert!(denied(vec![doc("*", "deny")]));
+        assert!(denied(vec![doc("**", "deny")]));
+        assert!(denied(vec![doc("?", "deny")]));
+        assert!(!denied(vec![doc("foo*", "deny")]));
+        assert!(!denied(vec![doc("*", "allow")]));
+        assert!(!denied(vec![]));
+        assert!(!remote_access_denied(&serde_json::json!({"type": "document"})));
+        // Directory entries and other actions do not count.
+        assert!(!denied(vec![serde_json::json!({"type": "directory", "path": "/x"})]));
+        assert!(!denied(vec![serde_json::json!({
+            "type": "document",
+            "info": {"policies": [{"action": "tool.use", "resource": "*", "effect": "deny"}]},
+        })]));
+        // Earliest-loaded wins (entries reversed, then findLast): a later allow does not lift an earlier deny,
+        // and a later deny does not override an earlier allow.
+        assert!(denied(vec![doc("*", "deny"), doc("*", "allow")]));
+        assert!(!denied(vec![doc("*", "allow"), doc("*", "deny")]));
     }
 }

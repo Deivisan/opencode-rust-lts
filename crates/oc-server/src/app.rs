@@ -47,6 +47,8 @@ pub(crate) struct App {
     pub tickets: Tickets,
     pub cors: Vec<String>,
     pub web_ui: Option<Arc<WebUi>>,
+    /// Why managed policy turns remote access off (`RemoteAccess.make`), read once at boot; `None` allows it.
+    pub remote_access_denied: Option<String>,
     status: AtomicU8,
 }
 
@@ -57,6 +59,7 @@ impl App {
         auth: Auth,
         cors: Vec<String>,
         web_ui: Option<Arc<WebUi>>,
+        remote_access_denied: Option<String>,
     ) -> Self {
         Self {
             backend,
@@ -66,6 +69,7 @@ impl App {
             tickets: Tickets::new(),
             cors,
             web_ui,
+            remote_access_denied,
             status: AtomicU8::new(Status::Starting as u8),
         }
     }
@@ -179,6 +183,25 @@ fn info_response(app: &App, status: Status) -> Response {
     res
 }
 
+/// `remotePeer` (`remote-access.ts`, 2.4.6): requests without a socket (embedded routes, tests) have no peer
+/// address and are never remote; `127.*`, `::1` and IPv4-mapped `::ffff:127.*` are loopback.
+fn remote_peer(req: &Request) -> bool {
+    req.extensions()
+        .get::<axum::extract::ConnectInfo<std::net::SocketAddr>>()
+        .is_some_and(|info| is_remote_peer(&info.0.ip()))
+}
+
+fn is_remote_peer(ip: &std::net::IpAddr) -> bool {
+    use std::net::IpAddr;
+    match ip {
+        IpAddr::V4(v4) => !v4.is_loopback(),
+        IpAddr::V6(v6) => match v6.to_ipv4_mapped() {
+            Some(v4) => !v4.is_loopback(),
+            None => !v6.is_loopback(),
+        },
+    }
+}
+
 /// `dispatch` (upstream process.ts): `/api/info` before ready, process-level auth (also for
 /// unknown routes and `/openapi.json`), readiness 503s.
 pub(crate) async fn gate(State(app): State<Arc<App>>, req: Request, next: Next) -> Response {
@@ -211,6 +234,13 @@ pub(crate) async fn gate(State(app): State<Arc<App>>, req: Request, next: Next) 
         return unauthorized_response(req.headers());
     }
     if ready {
+        // `RemoteAccess.layer` (`remote-access.ts`, 2.4.6): while managed policy turns remote access off,
+        // requests from other machines and from paired devices are refused with the denial message.
+        if let Some(message) = &app.remote_access_denied
+            && (remote_peer(&req) || app.auth.paired_request(&query, req.headers()))
+        {
+            return ApiError::forbidden(message.as_str()).into_response();
+        }
         return next.run(req).await;
     }
     unavailable(status).into_response()
@@ -256,5 +286,23 @@ mod tests {
         assert!(!has_pty_ticket(&Method::GET, path, &q(&[("ticket", "t"), ("ticket", "u")])));
         assert!(!has_pty_ticket(&Method::GET, path, &q(&[("ticket", "")])));
         assert!(!has_pty_ticket(&Method::GET, "/api/pty/pty_1", &q(&[("ticket", "t")])));
+    }
+
+    /// `remotePeer` (2.4.6): `127.*`, `::1` and `::ffff:127.*` are loopback; everything else is remote.
+    #[test]
+    fn remote_peers() {
+        use std::net::IpAddr;
+        for (ip, remote) in [
+            ("127.0.0.1", false),
+            ("127.0.0.2", false),
+            ("::1", false),
+            ("::ffff:127.0.0.1", false),
+            ("192.168.1.20", true),
+            ("10.0.0.1", true),
+            ("::ffff:192.168.1.20", true),
+            ("2001:db8::1", true),
+        ] {
+            assert_eq!(is_remote_peer(&ip.parse::<IpAddr>().unwrap()), remote, "{ip}");
+        }
     }
 }

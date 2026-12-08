@@ -178,6 +178,17 @@ impl Auth {
         self.authorized(&credential_from_request(query, headers)) || self.authorized_cookie(headers)
     }
 
+    /// `pairedRequest` (`middleware/authorization.ts`, 2.4.6): whether the request signs in with a session a
+    /// pairing link issued rather than the server password, which wins when both are present.
+    pub(crate) fn paired_request(&self, query: &[(String, String)], headers: &HeaderMap) -> bool {
+        let credential = credential_from_request(query, headers);
+        let session = self.verify_session(&credential.password);
+        if !session && self.authorized(&credential) {
+            return false;
+        }
+        session || self.authorized_cookie(headers)
+    }
+
     fn authorized_cookie(&self, headers: &HeaderMap) -> bool {
         let host = headers.get(header::HOST).and_then(|v| v.to_str().ok());
         let name = session_cookie_name(host);
@@ -491,6 +502,34 @@ mod tests {
         assert!(a.authorized_request(&[], &h));
         h.insert(header::ORIGIN, HeaderValue::from_static("http://127.0.0.1:5000"));
         assert!(!a.authorized_request(&[], &h));
+    }
+
+    /// `pairedRequest` (2.4.6): the password is not paired, a pairing session (Basic password or cookie) is,
+    /// and the password wins over a pairing cookie left in the same browser.
+    #[test]
+    fn paired_requests() {
+        let a = auth();
+        let token = a.issue_session().unwrap();
+        let basic = |password: &str| {
+            let mut h = HeaderMap::new();
+            h.insert(
+                header::AUTHORIZATION,
+                HeaderValue::from_str(&format!("Basic {}", STANDARD.encode(format!("opencode:{password}")))).unwrap(),
+            );
+            h
+        };
+        assert!(!a.paired_request(&[], &basic("secret")));
+        assert!(a.paired_request(&[], &basic(&token)));
+        assert!(!a.paired_request(&[], &basic("wrong")));
+        assert!(!a.paired_request(&[], &HeaderMap::new()));
+        let mut h = HeaderMap::new();
+        h.insert(header::HOST, HeaderValue::from_static("127.0.0.1:4096"));
+        h.insert(header::COOKIE, HeaderValue::from_str(&format!("opencode_session_4096={token}")).unwrap());
+        assert!(a.paired_request(&[], &h));
+        h.insert(header::AUTHORIZATION, HeaderValue::from_str(&format!("Basic {}", STANDARD.encode("opencode:secret"))).unwrap());
+        assert!(!a.paired_request(&[], &h));
+        // No password configured: nothing verifies, so nothing is paired.
+        assert!(!Auth::new(None).paired_request(&[], &basic(&token)));
     }
 
     #[test]

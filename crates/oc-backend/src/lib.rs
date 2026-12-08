@@ -72,6 +72,12 @@ pub async fn start(
     // binary is available), so the next server takes back the ones a restart handoff leaves running.
     let pty = engine.persistent().await.clone();
     engine.shell().attach_daemon(pty);
+    // `RemoteAccess.make` once per boot (`server/src/remote-access.ts`, 2.4.6): the base configuration's
+    // `experimental.server.pair` deny, unless the caller already decided.
+    let mut opts = opts;
+    if opts.remote_access_denied.is_none() {
+        opts.remote_access_denied = engine.remote_access_denied().await?;
+    }
     let server = oc_server::serve(engine.clone() as Arc<dyn oc_server::Backend>, opts).await?;
     server.set_ready();
     start_v1_import(&engine);

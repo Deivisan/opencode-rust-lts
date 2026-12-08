@@ -51,6 +51,8 @@ fn server_options(
         cwd: None,
         web_ui: Some(web_ui.clone()),
         ready: false,
+        // Evaluated once at boot by the backend from the base configuration (`RemoteAccess.make`, 2.4.6).
+        remote_access_denied: None,
     }
 }
 
@@ -235,8 +237,15 @@ async fn run_service(
         attempt += 1;
         std::thread::sleep(std::time::Duration::from_millis(10));
     }
-    // Remote access: the tunnel holds the service's route and its URL joins the server's URLs while attached.
-    let tunnel = info.remote.clone().map(|remote| {
+    // Remote access (`server-process.ts`, 2.4.6): while managed policy turns it off, log the denial and do not
+    // start the tunnel. Otherwise the tunnel holds the service's route and its URL joins the server's URLs.
+    let denied = server.remote_access_denied().map(str::to_string);
+    if info.remote.is_some()
+        && let Some(denied) = &denied
+    {
+        tracing::error!("{denied}; not starting the remote access tunnel");
+    }
+    let tunnel = info.remote.clone().filter(|_| denied.is_none()).map(|remote| {
         let addr = server.local_addr();
         // A wildcard bind also listens on loopback, which is all the tunnel needs to reach.
         let target = if addr.ip().is_unspecified() { format!("127.0.0.1:{}", addr.port()) } else { addr.to_string() };

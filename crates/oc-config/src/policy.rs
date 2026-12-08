@@ -160,6 +160,13 @@ pub fn decision(policies: &[Statement], action: PolicyAction, resource: &str) ->
     find(policies, action, resource).map(|p| p.effect).unwrap_or(PolicyEffect::Allow)
 }
 
+/// `RemoteAccess.make` (`server/src/remote-access.ts`, 2.4.6 #68919): the denial message when managed policy
+/// turns remote access off (`experimental.server.pair` denied on `*`), else `None`.
+pub fn remote_access_denied(policies: &[Statement]) -> Option<String> {
+    let policy = find(policies, PolicyAction::ExperimentalServerPair, "*")?;
+    (policy.effect == PolicyEffect::Deny).then(|| format!("{}: remote access is turned off", policy.message))
+}
+
 /// `provider.use` against a provider id (deny removes the provider).
 pub fn provider_allowed(policies: &[Statement], provider_id: &str) -> bool {
     find(policies, PolicyAction::ProviderUse, provider_id).map(|p| p.effect) != Some(PolicyEffect::Deny)
@@ -391,6 +398,28 @@ mod tests {
         assert!(skill_allowed(&s, "x"));
         let s = statements(&[console(vec![pol(PolicyAction::McpUse, "*", PolicyEffect::Deny)], None)]);
         assert_eq!(s[0].message, "Blocked by your organization's policy");
+    }
+
+    #[test]
+    fn remote_access_policy() {
+        let deny = |resource: &str| pol(PolicyAction::ExperimentalServerPair, resource, PolicyEffect::Deny);
+        let allow = pol(PolicyAction::ExperimentalServerPair, "*", PolicyEffect::Allow);
+        // `remote-access.test.ts`: a deny on `*` turns remote access off with the statement's message.
+        let s = statements(&[doc(vec![deny("*")])]);
+        assert_eq!(remote_access_denied(&s).as_deref(), Some("Blocked by configuration policy: remote access is turned off"));
+        // `**` and `?` patterns match the `*` resource too; narrower patterns do not.
+        for resource in ["**", "?"] {
+            let s = statements(&[doc(vec![deny(resource)])]);
+            assert!(remote_access_denied(&s).is_some(), "{resource}");
+        }
+        assert_eq!(remote_access_denied(&statements(&[doc(vec![deny("foo*")])])), None);
+        assert_eq!(remote_access_denied(&statements(&[doc(vec![allow.clone()])])), None);
+        assert_eq!(remote_access_denied(&[]), None);
+        // Earliest-loaded wins: a global deny outranks a later allow, an org console deny keeps its message.
+        let s = statements(&[doc(vec![deny("*")]), doc(vec![allow])]);
+        assert!(remote_access_denied(&s).is_some());
+        let s = statements(&[console(vec![deny("*")], Some("Acme"))]);
+        assert_eq!(remote_access_denied(&s).as_deref(), Some("Blocked by Acme's policy: remote access is turned off"));
     }
 
     #[test]

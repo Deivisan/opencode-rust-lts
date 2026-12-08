@@ -45,6 +45,9 @@ pub struct ServerOptions {
     pub web_ui: Option<WebUiSource>,
     /// Start in the `ready` state (otherwise call [`RunningServer::set_ready`]).
     pub ready: bool,
+    /// Why managed policy turns remote access off (`RemoteAccess.make`, 2.4.6), evaluated once at boot by the
+    /// backend; `None` allows remote access. Pairing and paired or non-loopback requests are then refused.
+    pub remote_access_denied: Option<String>,
 }
 
 impl Default for ServerOptions {
@@ -59,6 +62,7 @@ impl Default for ServerOptions {
             cwd: None,
             web_ui: None,
             ready: false,
+            remote_access_denied: None,
         }
     }
 }
@@ -106,6 +110,12 @@ impl RunningServer {
     /// Current lifecycle status.
     pub fn status(&self) -> Status {
         self.app.status()
+    }
+
+    /// Why managed policy turns remote access off, if it does (`ServerProcess.remoteAccessDenied`, 2.4.6):
+    /// the caller must not start the remote access tunnel then.
+    pub fn remote_access_denied(&self) -> Option<&str> {
+        self.app.remote_access_denied.as_deref()
     }
 
     /// Stop accepting connections and wait (≤ 2 s) for in-flight requests.
@@ -328,6 +338,11 @@ impl RouterHandle {
     pub fn issue_session(&self) -> Option<String> {
         self.app.auth.issue_session()
     }
+
+    /// Why managed policy turns remote access off, if it does (see [`RunningServer::remote_access_denied`]).
+    pub fn remote_access_denied(&self) -> Option<&str> {
+        self.app.remote_access_denied.as_deref()
+    }
 }
 
 fn make_app(backend: Arc<dyn Backend>, opts: &ServerOptions) -> anyhow::Result<App> {
@@ -342,7 +357,7 @@ fn make_app(backend: Arc<dyn Backend>, opts: &ServerOptions) -> anyhow::Result<A
         None => None,
     };
     let password = opts.password.clone().filter(|p| !p.is_empty());
-    Ok(App::new(backend, Arc::new(meta), Auth::new(password), opts.cors.clone(), web_ui))
+    Ok(App::new(backend, Arc::new(meta), Auth::new(password), opts.cors.clone(), web_ui, opts.remote_access_denied.clone()))
 }
 
 /// Bind the listener and start serving. The server answers immediately (readiness-gated:
@@ -363,7 +378,7 @@ pub async fn serve(backend: Arc<dyn Backend>, opts: ServerOptions) -> anyhow::Re
     let backend = app.backend.clone();
     let (tx, rx) = oneshot::channel::<()>();
     let task = tokio::spawn(async move {
-        let result = axum::serve(listener, router.into_make_service())
+        let result = axum::serve(listener, router.into_make_service_with_connect_info::<SocketAddr>())
             .with_graceful_shutdown(async {
                 let _ = rx.await;
             })
