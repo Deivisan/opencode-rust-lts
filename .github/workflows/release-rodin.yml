@@ -170,5 +170,5 @@ jobs:
             gh release upload "$TAG" opencode-rodin-*-linux-arm64.tar.gz SHA256SUMS --clobber
           else
             sha256sum opencode-rodin-* > SHA256SUMS
-            gh release create "$TAG" ocd-* SHA256SUMS --title "$TAG" --generate-notes --verify-tag
+            gh release create "$TAG" opencode-rodin-* SHA256SUMS --title "$TAG" --generate-notes --verify-tag
           fi
