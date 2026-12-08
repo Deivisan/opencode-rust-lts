@@ -25,6 +25,10 @@ the notes as reference) and explicitly welcomes a "no thanks".
   verification evidence (Actions run ids).
 - `RODIN_ONLY.md` — what to drop or adapt before merging upstream
   (allocators/workflows/UI identity/naming/docs), itemized by commit.
+- `BENCHMARKS.md` — on-device measurements (Rust port vs upstream Bun):
+  PSS idle/warm, MCP-attached tree, allocator tournament, conditions.
+- `THANK_YOU.md` — short bridge note to the maintainer (gratitude +
+  standing contribution offer; AI drafting disclosed in the text itself).
 
 ## Before opening (owner review checklist)
 

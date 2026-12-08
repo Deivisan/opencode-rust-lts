@@ -52,6 +52,16 @@ essence/A-V (P2) in `prompt.rs`, and the artifact table store (F4) ×
 foundation — resolved in favor of the side that subsumes the semantics,
 checked against upstream `model-request.ts`/`artifact.ts`.
 
+## Performance note
+
+This is a parity port, not an optimization branch — but since the Rust
+build is the point of ocd, one measured data point from the device this
+fork targets (POCO X7 Pro): idle PSS 32.6 MiB cold / 115 MiB warm versus
+282–316 MiB for the upstream Bun build, and ~40–45% less memory with four
+MCP servers attached. Full tables, conditions and caveats:
+`BENCHMARKS.md` in this package. The 2.4.6 tree is gated not to regress
+them [smoke numbers to fill before opening].
+
 ## Taking it
 
 Commits are atomic per batch and ordered for cherry-pick (full inventory
