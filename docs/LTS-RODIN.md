@@ -1,0 +1,76 @@
+# LTS rodin — OpenCode 2.4.5 em Rust p/ POCO X7 Pro
+
+Registro do fork `Deivisan/opencode-rust-lts` (fork de `sphinxid/ocd`), pinado no
+opencode **2.4.5** (upstream `891bb1b`). Branch `lts/2.4.5` = tag ocd `v0.5.5`
+(`6271af7`) + commits LTS deste fork. Objetivo: binário linux-arm64 otimizado para
+este aparelho, com server HTTP completo (app Android oficial) e ACP (editor).
+
+## Hardware/kernel verificados no aparelho (2026-12-07)
+
+- SoC MediaTek **Dimensity 8400-Ultra (MT6899)**, TSMC 4 nm — **all-big-core**:
+  8× Cortex-A725 (ARMv9.2-A): 4× @2.1 GHz (L2 256 KB), 3× @3.0 GHz (L2 512 KB),
+  1× @3.25 GHz (L2 1 MB); L3 6 MB, SLC 5 MB, LPDDR5X-8533.
+- Extensões confirmadas em `/proc/cpuinfo`: `aes pmull sha1 sha2 sha3 sm3 sm4
+  sha512 crc32 dotprod bf16 i8mm sve sve2` (+ variantes SVE crypto), MTE, BTI.
+  SVE VL = 128 bits em todos os núcleos (mesma microarquitetura → sem risco de
+  SIGILL por migração entre clusters).
+- Kernel **EronXCore 6.6.163** (OSS MiCode `bsp-rodin-v-oss` sobre GKI
+  android15-6.6 + módulos MTK): scheduler **BORE v7**, I/O **ADIOS v3.3**,
+  KernelSU-Next + SuSFS. Config local: páginas de **4K**, THP modo **MADVISE**,
+  **MGLRU ligado**, `IO_URING=y`, governor `schedutil` nas 3 policies,
+  zram default `lzo-rle`, swappiness 50.
+- GPU **Mali-G720 MC7** ~1.3 GHz (Vulkan 1.3): **irrelevante p/ este binário** —
+  TUI ratatui renderiza células em memória e escreve sequências ANSI; server é
+  tokio/HTTP. Nenhum caminho GPU no ocd.
+- Runtime atual: proot Arch (glibc 2.43, aarch64). Binário `linux-arm64` padrão
+  (glibc ≤ 2.35 do runner) roda; variante glibc2.17 também serve.
+
+## Perfil de build (release v0.5.6+)
+
+O profile upstream já é agressivo (`lto=fat`, `codegen-units=1`, `strip`).
+Este fork adiciona, **só no job linux-arm64 do Release** (via `RUSTFLAGS` no
+workflow, p/ não envenenar testes/builds genéricos em runners ARMv8):
+
+```text
+-C target-cpu=cortex-a725 -C target-feature=+aes,+sha2,+sha3
+```
+
+- `cortex-a725` liga tuning do core + LSE (atomics p/ tokio) + SVE2/DotProd p/
+  autovetor. O `ring` já faz runtime detection (HWCAP) de AES/SHA2 — as flags
+  `+aes/+sha2/+sha3` são p/ código `cfg(target_feature)` de outras crates.
+- `panic` segue **`unwind` (default), nunca `abort`**: o server usa
+  `catch_unwind` p/ responder 500 sem cair; com abort o guard vira código morto.
+- Portabilidade: este asset arm64 é **rodin-only** (SIGILL em ARMv8 sem SVE2).
+  Os demais assets do Release continuam genéricos.
+- Ganho esperado do target-cpu: poucos % (server I/O-bound) — medir em A/B,
+  não presumir. O ganho grande já vem da troca Bun→Rust (abaixo).
+
+## Resultados dos testes no device (binário pré-compilado v0.5.5, sandboxes isolados)
+
+| Teste | Resultado |
+|---|---|
+| Server smoke | startup 0,031–0,181s; OpenAPI **205 ops** = upstream 2.4.5; sessão via API OK |
+| RAM idle (PSS) | **32,6 MiB** frio / **115 MiB** quente (após 1ª sessão) vs Bun 282–316 MiB |
+| MCPs reais (4) | 4/4 connected ~2s, 65–72 tools; árvore **399–411 MiB PSS vs ~700–750 MiB do Bun (−40–45%)** |
+| ACP | handshake completo (initialize/session-new/list/authenticate), protocolVersion 1 |
+| Pair/service/push | pair local OK no sandbox; 9 ops de push confirmadas; `--remote`/OpenTunnel **não validado** contra relay real |
+
+Ressalvas: chamada MCP autenticada não foi provada ponta-a-ponta (fonte de keys
+no ambiente de teste); config real usa formato legado `mcp.<nome>` e o teste
+usou o v2 — validar na troca real; SIGTERM no ocd deixou o node do github
+órfão nos testes (observar no restart do service).
+
+## A/B pendente (nesta ordem)
+
+1. Asset genérico v0.5.5 (upstream) vs `rodin` v0.5.6 deste fork: startup,
+   PSS idle/quente/com-MCPs — sua adoção exige não-regressão.
+2. `MALLOC_ARENA_MAX=2` no binário atual (glibc: 8 arenas × 8 cores retêm RSS).
+3. Allocator: `mimalloc` (e se RSS pós-pico persistir, `tikv-jemallocator`).
+
+## Operação no aparelho
+
+- Porta padrão do service (49374) já é do Bun real: trocar exige parar o
+  service Bun ou `ocd service set port <n>`; service sobe em 127.0.0.1 —
+  p/ app de outro device: `service set hostname 0.0.0.0` ou `--url`/forward.
+- O binário compartilha config/banco/service com o upstream (mesmos caminhos).
+  Testar sempre com `XDG_*_HOME` em sandbox antes da troca real no PATH.
