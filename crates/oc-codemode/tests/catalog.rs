@@ -1,6 +1,8 @@
 //! Catalog summarization and instruction texts against goldens produced by upstream core 2.4.5
 //! (`packages/core/src/codemode/{catalog,instructions}.ts`), regenerated with
 //! `bun tests/recorder/gen-catalog-golden.ts <opencode-2.4.5> tests/fixtures/catalog-golden.json <out>`.
+//! The 2.4.6 `update` texts (#68677: a listing that becomes shown supersedes) are hand-regenerated for the
+//! cases it changes.
 
 use oc_codemode::catalog::{lookup, render, summarize, update, CatalogEntry, Summary};
 use serde_json::Value as Json;
@@ -249,6 +251,24 @@ fn uses_the_summary_selection_for_new_namespaces_without_signatures_or_a_search_
     assert_eq!(
         text.as_deref(),
         Some("The Code Mode tool catalog has changed.\n\nNew tools are available:\n- browser (5 tools, none shown)")
+    );
+}
+
+/// instructions.test.ts "reports an existing tool's listing once it becomes pinned" (2.4.6, #68677): a tool that
+/// existed but was not shown is listed as superseding once it becomes shown, here by pinning.
+#[test]
+fn reports_an_existing_tools_listing_once_it_becomes_shown() {
+    let echo = entry("notes.echo", "Echo a note", None, false);
+    let pinned = entry("notes.echo", "Echo a note", None, true);
+    let previous = summarize(&[echo], None);
+    assert!(previous.namespaces[0].entries.is_empty());
+    let text = update(&previous, &summarize(&[pinned.clone()], None), &lookup(&[pinned])).unwrap();
+    assert_eq!(
+        text,
+        format!(
+            "The Code Mode tool catalog has changed.\n\nChanged tool listings supersede the previously listed ones:\n  - {} // Echo a note",
+            signature_of(&entry("notes.echo", "Echo a note", None, true))
+        )
     );
 }
 

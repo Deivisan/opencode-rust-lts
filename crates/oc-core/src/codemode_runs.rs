@@ -79,6 +79,10 @@ impl Durable {
     }
 }
 
+/// Refusal of a new Code Mode script while a planned handoff saves every running one (`tool.ts`, `codemode/tool.ts`).
+pub const HANDOFF_REFUSED: &str =
+    "The server is restarting, so this Code Mode script was not started. Run it again after the restart.";
+
 /// The step's handoff signal with `full_codemode` on: a planned Code Mode handoff is in flight and the execution is
 /// not being stopped by the user.
 pub fn handing_off(app: &crate::app::App, session_id: &str) -> bool {

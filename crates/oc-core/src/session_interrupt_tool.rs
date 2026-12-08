@@ -1,6 +1,7 @@
-//! `opencode.tool.session-interrupt` (`tool/plugin/session-interrupt.ts`, 2.4.1+): with `full_codemode` on, Code Mode
-//! programs get `tools.opencode.session.interrupt({sessionID})`, which interrupts another session and stops its
-//! background commands and subagents too. A session can't interrupt itself or a session above it.
+//! `opencode.tool.session-interrupt` (`tool/plugin/session-interrupt.ts`, 2.4.1+): Code Mode programs get
+//! `tools.opencode.session.interrupt({sessionID})`, which interrupts another session and stops its background
+//! commands and subagents too (not gated on `full_codemode` since 2.4.6). A session can't interrupt itself or a
+//! session above it.
 
 use std::sync::{Arc, Weak};
 

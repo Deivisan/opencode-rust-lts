@@ -183,7 +183,17 @@ pub fn instruction_source(enabled: bool, can_spawn_agents: bool) -> Source {
         key: INSTRUCTIONS_KEY.into(),
         read,
         initial: Box::new(|v| v.as_str().map(String::from)),
-        changed: Box::new(|previous, current| if previous == current { None } else { current.as_str().map(String::from) }),
+        changed: Box::new(|previous, current| {
+            if previous == current {
+                return None;
+            }
+            let text = current.as_str()?;
+            // Dropping to the llm()-only guide says agent() is gone, but only when a guide was there to take away.
+            if text == LLM_ONLY_GUIDE && previous.as_str().is_some_and(|p| p.starts_with("## agent()")) {
+                return Some(format!("agent() and agent.start() are no longer available in Code Mode scripts; llm() still is.\n\n{text}"));
+            }
+            Some(text.to_string())
+        }),
         removed: Box::new(|_| Some(REMOVED.into())),
     }
 }
@@ -1576,5 +1586,16 @@ mod tests {
     fn limits_stop_new_calls() {
         assert!(is_limit("provider.rate-limit") && is_limit("provider.quota") && is_limit("usage-limit"));
         assert!(!is_limit("provider.invalid-request"));
+    }
+
+    /// "says agent() is gone when the guide drops to llm() only" (2.4.6): the prepend fires only when the previous
+    /// guide was the full one; coming from no guide at all there was no agent() to take away.
+    #[test]
+    fn guide_drop_to_llm_only_says_agent_is_gone() {
+        let changed = |previous: &Value, current: &Value| (instruction_source(true, false).changed)(previous, current);
+        let dropped = changed(&json!(GUIDE), &json!(LLM_ONLY_GUIDE)).unwrap();
+        assert!(dropped.starts_with("agent() and agent.start() are no longer available in Code Mode scripts; llm() still is.\n\n## llm() in Code Mode"), "{dropped}");
+        assert_eq!(changed(&json!(REMOVED), &json!(LLM_ONLY_GUIDE)).as_deref(), Some(LLM_ONLY_GUIDE));
+        assert_eq!(changed(&json!(GUIDE), &json!(GUIDE)), None);
     }
 }

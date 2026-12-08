@@ -244,9 +244,14 @@ pub async fn run(app: Arc<App>, id: String, ctx: ToolContext, output: Output, op
             }
         }
     };
-    if let Some(JobBlockResult::Finished(_)) = &blocked {
+    if let Some(JobBlockResult::Finished(info)) = &blocked {
         cancel_job.armed = false;
-        // A job cancelled before its script settled has no result: the call ends interrupted.
+        // A cancelled job's run ends interrupted, so waiting on its result would return work this stop cancelled:
+        // closing the job's scope interrupts its run before it reports a result, and a blocked call must never wait
+        // on a value its interrupted run can no longer report. Settle the call interrupted exactly once, here.
+        if info.status == JobStatus::Cancelled {
+            return Err(ToolError::interrupted());
+        }
         let settled = result_rx.wait_for(Option::is_some).await.ok().and_then(|exit| exit.clone());
         return settled.unwrap_or_else(|| Err(ToolError::interrupted()));
     }
@@ -270,8 +275,10 @@ async fn report(
     worker: bool,
 ) {
     let Some(info) = app.jobs.wait(&id).await else { return };
-    // Session removal or worker teardown cancels the job and removes its outbox row.
-    if info.status == JobStatus::Cancelled {
+    // Session removal or worker teardown cancels the job and removes its outbox row. A quiet cancel maps its info to
+    // none (above); a caller cancel is reported here like any other outcome, while a teardown cancel stays silent so
+    // it does not wake the session it interrupted.
+    if info.status == JobStatus::Cancelled && !app.jobs.is_cancelled(&id) {
         return;
     }
     if crate::codemode_agents::is_stopping(&session_id) || (worker && !crate::codemode_agents::is_open_worker(&session_id)) {

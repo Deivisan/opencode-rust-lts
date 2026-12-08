@@ -377,21 +377,27 @@ impl Engine {
     /// call's cancel and the job reported (`CodeModeJob.notice`): one still running as interrupted by the restart, a
     /// settled one with its result. Once the notice is in, a call still running is failed, so a second crash cannot
     /// report it again. Returns the call it settled.
-    async fn recover_codemode(&self, bg: &Background) -> Option<String> {
+    async fn recover_codemode(&self, bg: &Background, notices: &Notices) -> Option<String> {
         let JobRecovery::Codemode { session_id, .. } = &bg.recovery else { return None };
-        let found = match self.app.sessions.get(session_id) {
-            Ok(_) => self.code_mode_call_for_run(session_id, &bg.id),
-            Err(_) => None,
-        };
+        let session = self.app.sessions.get(session_id).ok();
+        let found = session.as_ref().and_then(|_| self.code_mode_call_for_run(session_id, &bg.id));
         // A run left in this process can't be; the snapshot goes when its header names this run and session.
         crate::codemode_runs::cancel(&self.app.global.cache, &bg.id, session_id);
         let (description, text, metadata) = crate::codemode_job::notice(&bg.id, bg.status, bg.output.as_deref(), bg.error.as_deref());
-        // Restart notices must not revive idle owners of background tools.
-        let admitted = self
-            .app
-            .sessions
-            .synthetic(session_id, Some(bg.notification_id.clone()), text, Some(description), Some(metadata), None)
-            .await;
+        // A running job this boot cannot resume has no execution left to report it, so its interruption notice wakes
+        // an idle non-worker like the job's own delivery would. A worker is never revived, and with the flag off the
+        // notice stays admit-only, as every other background tool's restart notice does.
+        let resume = bg.status == JobStatus::Running
+            && session.as_ref().is_some_and(|s| !crate::codemode_agents::is_worker_session(s))
+            && self.full_codemode_for(session_id).await;
+        let notice = SubagentNotice {
+            id: Some(bg.notification_id.clone()),
+            session_id: session_id.clone(),
+            text,
+            description,
+            metadata,
+        };
+        let admitted = notices.synthetic_resume(&self.app, notice, resume).await;
         match admitted {
             // A deleted owner is owed nothing: the row is acknowledged.
             Ok(_) | Err(Admission::NotFound(_)) => {}
@@ -724,7 +730,7 @@ impl Engine {
                 JobRecovery::Image { .. } => self.recover_image(bg).await,
                 JobRecovery::Video { .. } => self.recover_video(bg).await,
                 JobRecovery::Codemode { session_id, .. } => {
-                    settled_calls.extend(self.recover_codemode(bg).await);
+                    settled_calls.extend(self.recover_codemode(bg, notices).await);
                     if !codemode_sessions.contains(session_id) {
                         codemode_sessions.push(session_id.clone());
                     }
@@ -885,9 +891,15 @@ struct Notices {
 
 impl Notices {
     async fn synthetic(&self, app: &crate::app::App, notice: SubagentNotice) -> Result<(), Admission> {
+        self.synthetic_resume(app, notice, true).await
+    }
+
+    /// Admits a notice; with `resume` and the session not suspended (its own resume will see the notice), schedules
+    /// its deferred wake. Without it the notice stays in the inbox, admit-only.
+    async fn synthetic_resume(&self, app: &crate::app::App, notice: SubagentNotice, resume: bool) -> Result<(), Admission> {
         let session = notice.session_id.clone();
         app.sessions.synthetic(&session, notice.id, notice.text, Some(notice.description), Some(notice.metadata), None).await?;
-        if !self.suspended.lock().contains(&session) {
+        if resume && !self.suspended.lock().contains(&session) {
             let mut wakes = self.wakes.lock();
             if !wakes.contains(&session) {
                 wakes.push(session);

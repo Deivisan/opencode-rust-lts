@@ -160,6 +160,31 @@ async fn code_mode_runs_are_reported_after_a_restart() {
     running_execute(&app, &flag_off, "msg_off", "call_off", Some(json!({ "runID": "cmr_0001off" })));
     store.write("cmr_0001off", &header("cmr_0001off", &flag_off), &[1]).unwrap();
 
+    // 2.4.6 (#68382): running script jobs whose turns already ended (no claim left for the sweep to resume) — the
+    // idle owner's notice wakes it, a worker's does not.
+    let idle = session(&on).await;
+    running_execute(&app, &idle, "msg_idle", "call_idle", Some(json!({ "runID": "cm_0001idle" })));
+    insert_job(&app, "msg_idlenotice", "cm_0001idle", &idle, "running");
+    app.db.with(|c| c.execute("UPDATE session_v2 SET time_suspended = NULL WHERE id = ?", [&idle])).unwrap();
+    let worker = app
+        .sessions
+        .create(CreateInput {
+            parent_id: Some(idle.clone()),
+            location: Some(LocationRef { directory: on.display().to_string(), workspace_id: None }),
+            ..Default::default()
+        })
+        .await
+        .unwrap()
+        .id;
+    let mut metadata = app.sessions.get(&worker).unwrap().metadata.clone().unwrap_or_default();
+    metadata.insert("codemodeAgent".into(), json!({ "childID": worker, "structured": false, "kind": "worker" }));
+    app.sessions.set_metadata(&worker, metadata).unwrap();
+    // A live handle keeps recovery from classifying the worker as a dead tree (upstream `openWorker`).
+    oc_core::codemode_agents::open_worker(&worker);
+    running_execute(&app, &worker, "msg_worker", "call_worker", Some(json!({ "runID": "cm_0001work" })));
+    insert_job(&app, "msg_workernotice", "cm_0001work", &worker, "running");
+    app.db.with(|c| c.execute("UPDATE session_v2 SET time_suspended = NULL WHERE id = ?", [&worker])).unwrap();
+
     // `CodeModeSnapshotSweep.keep`: runs referenced by a running call of a claimed session or a running job.
     let kept: HashSet<String> = app.db.with(oc_core::codemode_snapshots::keep).unwrap();
     assert_eq!(kept, ["cmr_0001fg", "cm_0001job", "cmr_0001off"].into_iter().map(String::from).collect());
@@ -191,6 +216,7 @@ async fn code_mode_runs_are_reported_after_a_restart() {
         ids
     };
 
+    let mut events = app.bus.subscribe();
     engine.resume_suspended().await.unwrap();
 
     let interrupted = |run: &str| format!("<background-result kind=\"codemode\" id=\"{run}\" state=\"cancelled\">\nInterrupted by server restart.\n</background-result>");
@@ -222,6 +248,46 @@ async fn code_mode_runs_are_reported_after_a_restart() {
 
     // A call without saved data gets no Code Mode notice here.
     assert!(codemode_notices(&app, &plain).is_empty());
+
+    // "wakes an idle session when a running codemode job's snapshot is missing" (2.4.6): the owner's execution
+    // starts — its started commit is the durable trace — and its notice is the interruption, state cancelled.
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+    let mut idle_started = false;
+    while !idle_started && std::time::Instant::now() < deadline {
+        while let Ok(event) = events.try_recv() {
+            if event.kind == "session.execution.started" && event.data["sessionID"] == json!(idle) {
+                idle_started = true;
+            }
+        }
+        if !idle_started {
+            tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+        }
+    }
+    assert!(idle_started, "idle owner was not woken");
+    let notices = codemode_notices(&app, &idle);
+    assert_eq!(notices.len(), 1, "{notices:?}");
+    assert_eq!(notices[0].1, interrupted("cm_0001idle"));
+    assert_eq!(notices[0].2, json!({ "source": "codemode", "jobID": "cm_0001idle", "state": "cancelled" }));
+
+    // "does not wake a worker session for a codemode job that cannot resume" (2.4.6): no execution starts for
+    // it, its notice stays admitted in the inbox for its own turn, and its running call is still failed.
+    tokio::time::sleep(std::time::Duration::from_millis(250)).await;
+    while let Ok(event) = events.try_recv() {
+        assert!(event.kind != "session.execution.started" || event.data["sessionID"] != json!(worker), "worker was woken");
+    }
+    let worker_inbox: Vec<String> = app
+        .db
+        .session_inbox(&worker)
+        .unwrap()
+        .into_iter()
+        .filter_map(|(_, kind, payload, ..)| {
+            let text = payload["text"].as_str().unwrap_or_default();
+            (kind == "synthetic" && text.starts_with("<background-result kind=\"codemode\"")).then(|| text.to_string())
+        })
+        .collect();
+    assert_eq!(worker_inbox, vec![interrupted("cm_0001work")]);
+    assert_eq!(failed(tool_state(&app, &worker, "call_worker")), ("aborted".into(), "Interrupted by server restart.".into()));
+    oc_core::codemode_agents::release_worker(&worker);
 
     // "discards a saved script without resuming it when full_codemode is off": no notice.
     assert!(codemode_notices(&app, &flag_off).is_empty());

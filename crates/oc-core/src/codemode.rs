@@ -917,7 +917,11 @@ impl Tool for ExecuteTool {
             let agents = self.4.clone().map(|setup| (setup, None));
             return execute_run(&self.0, input, ctx, self.1.clone(), path, agents).await;
         };
-        // start: the run is registered under its ID, which the running part saves.
+        // start: a planned handoff saves every running script and blocks new ones, refused before anything starts.
+        if durable.handing_off(&ctx.session_id) {
+            return Err(ToolError::new(crate::codemode_runs::HANDOFF_REFUSED));
+        }
+        // The run is registered under its ID, which the running part saves.
         let run_id = crate::codemode_runs::run_id(durable.job.as_deref());
         ctx.cancel = ctx.cancel.child_token();
         let _registered = crate::codemode_runs::register(&run_id, &ctx.session_id, ctx.cancel.clone());

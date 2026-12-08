@@ -1,8 +1,8 @@
 //! The `cancel` tool (`tool/plugin/cancel.ts`, 2.4.5, #68207) and the quiet job cancel behind it (`job.test.ts` "runs
 //! a job's cancel hook when it is cancelled, alone or with its session"): with `full_codemode` on, the model cancels
 //! its own background work by ID; a cancelled job leaves no `<background-result>`, no outbox row and no entry. Also
-//! `opencode.session.interrupt` (`tool/plugin/session-interrupt.ts`), the other tool `full_codemode` adds. Without the
-//! flag there is neither.
+//! `opencode.session.interrupt` (`tool/plugin/session-interrupt.ts`), the other tool `full_codemode` added until
+//! 2.4.6 ungated it: without the flag only `cancel` is missing.
 
 use std::path::Path;
 use std::sync::Arc;
@@ -129,6 +129,120 @@ async fn a_quiet_cancel_stops_the_work_and_leaves_no_entry_row_or_notice() {
     jobs.cancel("cm_other");
 }
 
+/// A `Global` over a temp dir (no environment reads, unlike the multi-thread test below).
+fn manual_global(root: &Path) -> oc_util::Global {
+    let make = |p: &str| {
+        let dir = root.join(p);
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
+    };
+    oc_util::Global {
+        home: make("home"),
+        data: make("data"),
+        cache: make("cache"),
+        config: make("config"),
+        state: make("state"),
+        tmp: make("tmp"),
+        bin: make("bin"),
+        log: make("log"),
+        repos: make("repos"),
+    }
+}
+
+/// "a quiet session cancel interrupts a running foreground script instead of hanging"
+/// (`codemode-execute-options.test.ts`, 2.4.6): the blocked call sees the cancelled job and settles interrupted
+/// at once, instead of waiting on a result its stopped run will never report.
+#[tokio::test]
+async fn a_quiet_session_cancel_interrupts_a_blocked_script_instead_of_hanging() {
+    let root = tempfile::tempdir().unwrap();
+    let app = App::new(manual_global(root.path()), Database::memory().unwrap(), "2.4.6");
+    std::fs::create_dir_all(root.path().join("out")).unwrap();
+    let (started_tx, started_rx) = tokio::sync::oneshot::channel::<()>();
+    let handle = tokio::spawn(oc_core::codemode_job::run(
+        app.clone(),
+        oc_core::codemode_job::id(),
+        context(root.path(), "ses_quiet_block"),
+        oc_core::codemode_job::Output { max_lines: 2000, max_bytes: 51200, data: root.path().join("out") },
+        oc_core::codemode_job::Options { timeout: Some(60_000), background: false },
+        Box::new(move |_ctx| {
+            Box::pin(async move {
+                let _ = started_tx.send(());
+                std::future::pending::<Result<oc_tools::ToolResult, oc_tools::ToolError>>().await
+            })
+        }),
+    ));
+    started_rx.await.unwrap();
+    for _ in 0..10 {
+        tokio::task::yield_now().await;
+    }
+    app.jobs.cancel_session_quiet("ses_quiet_block");
+    let result = tokio::time::timeout(Duration::from_secs(30), handle).await.expect("blocked script settles instead of hanging").unwrap();
+    match result {
+        Err(error) => assert_eq!(error.kind, oc_tools::tool::ToolErrorKind::Interrupted),
+        Ok(_) => panic!("a quietly cancelled script completed"),
+    }
+}
+
+/// "a caller cancel of a background script delivers its cancelled notice and completes its outbox row"
+/// (`codemode-execute-options.test.ts`, 2.4.6): a caller cancel is a terminal outcome reported like any
+/// other, while the quiet cancels above stay silent.
+#[tokio::test]
+async fn a_caller_cancel_delivers_the_cancelled_notice() {
+    let root = tempfile::tempdir().unwrap();
+    let app = App::new(manual_global(root.path()), Database::memory().unwrap(), "2.4.6");
+    std::fs::create_dir_all(root.path().join("out")).unwrap();
+    let session = app
+        .sessions
+        .create(CreateInput {
+            location: Some(LocationRef { directory: root.path().display().to_string(), workspace_id: None }),
+            ..Default::default()
+        })
+        .await
+        .unwrap()
+        .id;
+    let id = oc_core::codemode_job::id();
+    let (started_tx, started_rx) = tokio::sync::oneshot::channel::<()>();
+    let receipt = oc_core::codemode_job::run(
+        app.clone(),
+        id.clone(),
+        context(root.path(), &session),
+        oc_core::codemode_job::Output { max_lines: 2000, max_bytes: 51200, data: root.path().join("out") },
+        oc_core::codemode_job::Options { timeout: None, background: true },
+        Box::new(move |_ctx| {
+            Box::pin(async move {
+                let _ = started_tx.send(());
+                std::future::pending::<Result<oc_tools::ToolResult, oc_tools::ToolError>>().await
+            })
+        }),
+    )
+    .await
+    .unwrap();
+    assert_eq!(receipt.metadata.unwrap()["jobID"], json!(id));
+    started_rx.await.unwrap();
+    assert_eq!(app.jobs.get(&id).unwrap().status, JobStatus::Running);
+    app.jobs.cancel(&id);
+    // The cancelled notice arrives like any other outcome, and its outbox row is completed with it.
+    let deadline = std::time::Instant::now() + Duration::from_secs(30);
+    loop {
+        let notice = app.db.session_inbox(&session).unwrap().into_iter().find_map(|(_, kind, payload, ..)| {
+            let text = payload["text"].as_str().unwrap_or_default();
+            (kind == "synthetic" && text.starts_with("<background-result kind=\"codemode\""))
+                .then(|| (text.to_string(), payload["metadata"].clone()))
+        });
+        if let Some((text, metadata)) = notice {
+            assert_eq!(text, format!("<background-result kind=\"codemode\" id=\"{id}\" state=\"cancelled\">\ncancelled\n</background-result>"));
+            assert_eq!(metadata, json!({ "source": "codemode", "jobID": id, "state": "cancelled" }));
+            break;
+        }
+        assert!(std::time::Instant::now() < deadline, "cancelled notice was not delivered");
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    while !app.jobs.pending_background().is_empty() {
+        assert!(std::time::Instant::now() < deadline, "cancelled job's outbox row was not completed");
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+}
+
 fn context(dir: &Path, session: &str) -> ToolContext {
     ToolContext {
         codemode: false,
@@ -181,14 +295,14 @@ async fn the_cancel_tool_cancels_the_callers_own_background_work() {
     let engine = Engine::new(app.clone(), &oc_core::services::default_services(&app));
     engine.install();
 
-    // `cancel` is a top-level tool, only with `full_codemode`.
+    // `cancel` is a top-level tool, only with `full_codemode`; `opencode.session.interrupt` is not gated on it (2.4.6).
     for (dir, expected) in [(&off, false), (&on, true)] {
         let location = engine.location(&dir.display().to_string()).await.unwrap();
         let mcp = engine.mcp(&location).await;
         let registry = engine.base_registry(&location, &mcp).await;
         let names: Vec<String> = registry.list().into_iter().map(|(id, _)| id).collect();
         assert_eq!(names.iter().any(|n| n == "cancel"), expected, "{names:?}");
-        assert_eq!(names.iter().any(|n| n == "opencode_session_interrupt"), expected, "{names:?}");
+        assert!(names.iter().any(|n| n == "opencode_session_interrupt"), "{names:?}");
         if expected {
             let snapshot = registry.snapshot(&[]);
             assert!(snapshot.direct_tool("cancel").is_some() && snapshot.codemode_tool("cancel").is_none());

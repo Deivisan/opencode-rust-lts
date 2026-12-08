@@ -881,10 +881,8 @@ impl Engine {
                 );
             }
         }
-        // `opencode.tool.session-interrupt` adds `opencode.session.interrupt` only with `full_codemode`.
-        if full_codemode(&location.entries)
-            && self.app.plugins.enabled(key).is_none_or(|enabled| enabled.iter().any(|e| e == crate::session_interrupt_tool::PLUGIN_ID))
-        {
+        // `opencode.tool.session-interrupt` adds `opencode.session.interrupt` (not gated on `full_codemode`, 2.4.6).
+        if self.app.plugins.enabled(key).is_none_or(|enabled| enabled.iter().any(|e| e == crate::session_interrupt_tool::PLUGIN_ID)) {
             let tool = crate::session_interrupt_tool::SessionInterruptTool::new(&self.app);
             crate::plugins::insert_tools(&mut registry, crate::session_interrupt_tool::PLUGIN_ID, vec![tool]);
         }
@@ -2126,7 +2124,14 @@ impl ToolRunner for LocalTools {
                         && self.advertised.values().any(|n| n == oc_codemode::execute_tool::NAME))
                     .then(|| crate::codemode::find(&self.snapshot, &real))
                     .flatten();
-                    if let Some((id, tool)) = found {
+                    // A planned handoff saves every running script and blocks new ones. Refuse this on the call,
+                    // before a background receipt could start a job its script would never get to run.
+                    if self.full_codemode
+                        && (found.is_some() || (real == oc_codemode::execute_tool::NAME && execute_enabled))
+                        && crate::codemode_runs::handing_off(&self.engine.app, &ctx.session_id)
+                    {
+                        Err(oc_tools::ToolError::new(crate::codemode_runs::HANDOFF_REFUSED))
+                    } else if let Some((id, tool)) = found {
                         core_hooks.in_program.lock().insert(ctx.call_id.clone());
                         let mut ctx = ctx;
                         ctx.codemode = true;

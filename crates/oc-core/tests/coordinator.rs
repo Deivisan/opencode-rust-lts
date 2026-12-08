@@ -44,6 +44,56 @@ async fn wake_coalesces_into_second_drain() {
     assert_eq!(d.log.lock().clone(), vec!["started s", "settled s true None"]);
 }
 
+/// "a resume during terminal settlement runs fresh instead of joining the settled execution"
+/// (`session-run-coordinator.test.ts`, 2.4.6): a `run` arriving while the settled hook still runs (drains ended,
+/// `owner_alive` already false) waits the execution out and starts a fresh one instead of joining its outcome.
+#[tokio::test]
+async fn resume_during_settlement_runs_fresh() {
+    struct Settling {
+        forces: Mutex<Vec<bool>>,
+        settled: AtomicUsize,
+        entered: tokio::sync::watch::Sender<bool>,
+        release: Mutex<Option<tokio::sync::oneshot::Receiver<()>>>,
+    }
+    #[async_trait]
+    impl Driver for Settling {
+        async fn started(&self, _key: &str) {}
+        async fn drain(&self, _key: &str, force: bool, _scope: Scope, _continued: bool, _cancel: CancellationToken) -> Result<(), DrainError> {
+            self.forces.lock().push(force);
+            Ok(())
+        }
+        async fn settled(&self, _key: &str, _exit: &Exit, _reason: Option<Reason>) {
+            if self.settled.fetch_add(1, Ordering::SeqCst) == 0 {
+                let _ = self.entered.send(true);
+                if let Some(release) = self.release.lock().take() {
+                    release.await.ok();
+                }
+            }
+        }
+    }
+    let (entered_tx, mut entered_rx) = tokio::sync::watch::channel(false);
+    let (release_tx, release_rx) = tokio::sync::oneshot::channel();
+    let d = Arc::new(Settling {
+        forces: Mutex::new(vec![]),
+        settled: AtomicUsize::new(0),
+        entered: entered_tx,
+        release: Mutex::new(Some(release_rx)),
+    });
+    let c = Coordinator::new(d.clone());
+    c.wake("s", Scope::Input);
+    entered_rx.wait_for(|entered| *entered).await.unwrap();
+    let resumed = {
+        let c = c.clone();
+        tokio::spawn(async move { c.run("s").await })
+    };
+    tokio::task::yield_now().await;
+    release_tx.send(()).unwrap();
+    let exit = tokio::time::timeout(Duration::from_secs(5), resumed).await.expect("resumed run settles").unwrap();
+    assert!(matches!(exit, Exit::Success));
+    assert_eq!(d.forces.lock().clone(), vec![false, true]);
+    assert_eq!(d.settled.load(Ordering::SeqCst), 2);
+}
+
 #[tokio::test]
 async fn interrupt_settles_with_reason() {
     let d = Arc::new(D::default());
