@@ -13,6 +13,12 @@ pub const LOGO_RIGHT: [&str; 4] = [
     "█___ █__█ █__█ █^^^ ^^^ █__█",
     "▀▀▀▀ ▀▀▀▀ ▀▀▀▀ ▀▀▀▀     ▀▀▀▀",
 ];
+pub const LOGO_CODE: [&str; 4] = [
+    "             ▄     ",
+    "█▀▀▀ █▀▀█ █▀▀█ █▀▀█",
+    "█___ █__█ █__█ █^^^",
+    "▀▀▀▀ ▀▀▀▀ ▀▀▀▀ ▀▀▀▀",
+];
 pub const GO_LEFT: [&str; 4] = ["    ", "█▀▀▀", "█_^█", "▀▀▀▀"];
 pub const GO_RIGHT: [&str; 4] = ["    ", "█▀▀█", "█__█", "▀▀▀▀"];
 
@@ -38,19 +44,29 @@ pub fn logo(t: &Theme, w: u16, h: u16) -> Vec<SLine> {
     if h < 12 {
         return vec![];
     }
+    // rodin fork branding: block glyphs "OpenCode" + accent text "RODIN" beside it.
+    let rodin = t.categorical(0, 500);
     if w < 31 {
-        return GO_RIGHT[1..].iter().map(|l| SLine::new(logo_line(l, t, t.text.base, true))).collect();
+        return vec![SLine::new(vec![Seg::new(
+            "OpenCode Rodin",
+            Style::default().fg(t.accent(500).tui()).add_modifier(Modifier::BOLD),
+        )])];
     }
     if w < 53 {
-        let mut out: Vec<SLine> = LOGO_LEFT[1..].iter().map(|l| SLine::new(logo_line(l, t, t.text.muted, false))).collect();
-        out.extend(LOGO_RIGHT.iter().map(|l| SLine::new(logo_line(l, t, t.text.base, true))));
+        let mut out: Vec<SLine> = LOGO_LEFT[1..].iter().map(|l| SLine::new(logo_line(l, t, t.accent(500), false))).collect();
+        out.extend(LOGO_CODE[1..].iter().map(|l| SLine::new(logo_line(l, t, t.text.base, true))));
+        out.push(SLine::new(vec![Seg::new("RODIN", Style::default().fg(rodin.tui()).add_modifier(Modifier::BOLD))]));
         return out;
     }
     (0..4)
         .map(|i| {
-            let mut segs = logo_line(LOGO_LEFT[i], t, t.text.muted, false);
+            let mut segs = logo_line(LOGO_LEFT[i], t, t.accent(500), false);
             segs.push(Seg::new(" ", Style::default()));
-            segs.extend(logo_line(LOGO_RIGHT[i], t, t.text.base, true));
+            segs.extend(logo_line(LOGO_CODE[i], t, t.text.base, true));
+            segs.push(Seg::new(" ", Style::default()));
+            if i == 2 {
+                segs.push(Seg::new("RODIN", Style::default().fg(rodin.tui()).add_modifier(Modifier::BOLD)));
+            }
             SLine::new(segs)
         })
         .collect()
@@ -85,17 +101,17 @@ pub fn epilogue(session: Option<(&str, &str)>, updated_version: Option<&str>) ->
     let mut lines = Vec::new();
     for i in 0..4 {
         let left = ansi_logo_half(LOGO_LEFT[i], "\x1b[90m", "\x1b[38;5;235m", "\x1b[48;5;235m");
-        let right = ansi_logo_half(LOGO_RIGHT[i], reset, "\x1b[38;5;238m", "\x1b[48;5;238m");
+        let right = ansi_logo_half(LOGO_CODE[i], reset, "\x1b[38;5;238m", "\x1b[48;5;238m");
         lines.push(format!("  {left} {right}"));
     }
     lines.push(String::new());
     if let Some(v) = updated_version {
-        lines.push(format!("  {dim}Run {reset}{bold}ocd{reset}{dim} to use {reset}{bold}{v}{reset}"));
+        lines.push(format!("  {dim}Run {reset}{bold}OpenCode-Rodin{reset}{dim} to use {reset}{bold}{v}{reset}"));
         lines.push(String::new());
     }
     if let Some((title, session_id)) = session {
         lines.push(format!("  {dim}{:<10}{reset}{bold}{title}{reset}", "Session"));
-        lines.push(format!("  {dim}{:<10}{reset}{bold}ocd -s {session_id}{reset}", "Continue"));
+        lines.push(format!("  {dim}{:<10}{reset}{bold}OpenCode-Rodin -s {session_id}{reset}", "Continue"));
         lines.push(String::new());
     }
     lines.join("\n")
@@ -107,7 +123,7 @@ mod tests {
     fn epilogue_format() {
         let e = super::session_epilogue("Fix bug", "ses_1");
         assert!(e.contains("\x1b[90mSession   \x1b[0m\x1b[1mFix bug\x1b[0m"));
-        assert!(e.contains("Continue  \x1b[0m\x1b[1mocd -s ses_1"));
+        assert!(e.contains("Continue  \x1b[0m\x1b[1mOpenCode-Rodin -s ses_1"));
         assert_eq!(e.lines().count(), 7);
     }
 }

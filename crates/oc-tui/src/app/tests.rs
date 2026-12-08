@@ -147,18 +147,17 @@ fn home_wide_logo_and_prompt() {
     let mut a = app();
     let lines = render(&mut a, 100, 30);
     let joined = lines.join("\n");
-    // "opencode-d": "open" + "code" + hyphen + "d".
-    assert!(joined.contains("█▀▀█ █▀▀█ █▀▀█ █▀▀▄ █▀▀▀ █▀▀█ █▀▀█ █▀▀█     █▀▀█"), "{joined}");
-    assert!(joined.contains("▀▀▀▀ █▀▀▀ ▀▀▀▀ ▀▀▀▀ ▀▀▀▀ ▀▀▀▀ ▀▀▀▀ ▀▀▀▀     ▀▀▀▀"));
-    assert!(joined.contains("█  █ █  █ █▀▀▀ █  █ █    █  █ █  █ █▀▀▀ ▀▀▀ █  █"), "{joined}");
+    // rodin fork branding: block glyphs "OpenCode" + text "RODIN" beside (row 3).
+    assert!(joined.contains("█▀▀█ █▀▀█ █▀▀█ █▀▀▄ █▀▀▀ █▀▀█ █▀▀█ █▀▀█"), "{joined}");
+    assert!(joined.contains("RODIN"), "{joined}");
     assert!(contains(&lines, "┃  Ask anything… \"What is the tech stack of this project?\""), "{joined}");
     assert!(contains(&lines, "┃  Build · Claude Sonnet 4.5 Anthropic"), "{joined}");
     assert!(contains(&lines, "╹▀▀▀"));
     assert!(contains(&lines, "shift+tab agents  ctrl+p commands"), "{joined}");
     assert!(contains(&lines, "2.0.26"));
-    // Logo is horizontally centered: 48 wide in 100 columns.
+    // Logo is horizontally centered: 45 wide in 100 columns.
     let row = lines.iter().find(|l| l.contains("█▀▀█ █▀▀█")).unwrap();
-    assert_eq!(row.chars().position(|c| c == '█').unwrap(), (100 - 48) / 2);
+    assert_eq!(row.chars().position(|c| c == '█').unwrap(), (100 - 45) / 2);
 }
 
 #[test]
@@ -166,8 +165,9 @@ fn home_narrow_stacked_logo() {
     let mut a = app();
     let lines = render(&mut a, 40, 24);
     let joined = lines.join("\n");
-    assert!(joined.contains("█▀▀█ █▀▀█ █▀▀█ █▀▀▄\n"), "{joined}");
-    assert!(joined.contains("▀▀▀▀ ▀▀▀▀ ▀▀▀▀ ▀▀▀▀     ▀▀▀▀"), "{joined}");
+    assert!(joined.contains("█▀▀█ █▀▀█ █▀▀█ █▀▀▄"), "{joined}");
+    assert!(joined.contains("█▀▀▀ █▀▀█ █▀▀█ █▀▀█"), "{joined}");
+    assert!(joined.contains("RODIN"), "{joined}");
     // Narrow: agent label and provider hidden.
     assert!(contains(&lines, "┃ Claude Sonnet 4.5"), "{joined}");
     assert!(!contains(&lines, "shift+tab agents"));
@@ -177,8 +177,7 @@ fn home_narrow_stacked_logo() {
 fn home_tiny_go_logo() {
     let mut a = app();
     let lines = render(&mut a, 20, 14);
-    assert!(contains(&lines, "█▀▀█"));
-    assert!(!contains(&lines, "█▀▀▄"));
+    assert!(contains(&lines, "OpenCode Rodin"));
 }
 
 #[test]
@@ -989,36 +988,19 @@ fn busy_row(lines: &[String]) -> String {
 
 #[test]
 fn busy_status_line_wide_and_narrow() {
+    // rodin fork: upstream-look - no busy status line; activity lives in the transcript.
     let mut a = app();
     let sid = busy_fixture(&mut a);
-    // Request out, no tokens yet: animations are off in the fixture, so the glyph is static.
     let lines = render(&mut a, 100, 40);
-    assert_eq!(busy_row(&lines).trim(), "⋯ Waiting for Claude Sonnet 4.5… (12s · esc to interrupt)", "{}", lines.join("\n"));
-    // The line sits one blank row above the prompt box; upstream's footer bar stays.
-    let row = lines.iter().position(|l| l.contains("Waiting for")).unwrap();
-    assert!(lines[row + 1].trim().is_empty(), "{}", lines.join("\n"));
-    assert!(lines[row + 2].trim_start().starts_with('┃'), "{}", lines.join("\n"));
+    assert!(!lines.iter().any(|l| l.contains("Waiting for")), "{}", lines.join("\n"));
     assert!(contains(&lines, "[⋯] esc interrupt"), "{}", lines.join("\n"));
     let lines = render(&mut a, 40, 30);
-    assert_eq!(busy_row(&lines).trim(), "⋯ Waiting for Claude Sonnet 4.5… (12s)", "{}", lines.join("\n"));
-    // A running tool.
+    assert!(!lines.iter().any(|l| l.contains("Waiting for")), "{}", lines.join("\n"));
     a.on_event(busy_ev("session.step.started", json!({"sessionID": sid, "assistantMessageID": "msg_9", "agent": "build", "model": {"id":"claude-sonnet","providerID":"anthropic"}, "started": 80000})));
     a.on_event(busy_ev("session.tool.input.started", json!({"sessionID": sid, "assistantMessageID": "msg_9", "id": "t9", "name": "bash"})));
     a.on_event(busy_ev("session.tool.called", json!({"sessionID": sid, "assistantMessageID": "msg_9", "id": "t9", "input": {"command": "npm test"}})));
-    // The command goes on its own row under the status, then a blank row, then the prompt box.
     let lines = render(&mut a, 100, 40);
-    assert_eq!(busy_row(&lines).trim(), "⋯ Running shell… (12s · ↓ ~6 tokens · esc to interrupt)", "{}", lines.join("\n"));
-    let row = lines.iter().position(|l| l.contains("Running shell…")).unwrap();
-    assert_eq!(lines[row + 1].trim(), "$ npm test", "{}", lines.join("\n"));
-    assert!(lines[row + 2].trim().is_empty(), "{}", lines.join("\n"));
-    assert!(lines[row + 3].trim_start().starts_with('┃'), "{}", lines.join("\n"));
-    let lines = render(&mut a, 40, 30);
-    assert_eq!(busy_row(&lines).trim(), "⋯ Running shell… (12s · ↓ ~6 tokens)", "{}", lines.join("\n"));
-    // Armed interrupt.
-    a.on_key(Stroke::key("escape"));
-    let lines = render(&mut a, 100, 40);
-    assert!(busy_row(&lines).ends_with("esc again to interrupt)"), "{}", lines.join("\n"));
-    // Idle: gone.
+    assert!(!lines.iter().any(|l| l.contains("Running shell…")), "{}", lines.join("\n"));
     a.on_event(busy_ev("session.execution.succeeded", json!({"sessionID": sid})));
     let lines = render(&mut a, 100, 40);
     assert!(!lines.iter().any(|l| l.contains("Running shell…") || l.contains("$ npm test") || l.contains("to interrupt")), "{}", lines.join("\n"));
@@ -1027,21 +1009,18 @@ fn busy_status_line_wide_and_narrow() {
 
 #[test]
 fn busy_status_replaces_the_live_thinking_row() {
+    // rodin fork: upstream-look - the live Thinking row lives in the transcript again.
     let mut a = app();
-    // These rows show at medium verbosity (the default is low since 2.3.0).
     a.config.set("session.verbosity", Some(json!("medium")));
     let sid = busy_fixture(&mut a);
     a.on_event(busy_ev("session.step.started", json!({"sessionID": sid, "assistantMessageID": "msg_9", "agent": "build", "model": {"id":"claude-sonnet","providerID":"anthropic"}, "started": 80000})));
     a.on_event(busy_ev("session.reasoning.started", json!({"sessionID": sid, "assistantMessageID": "msg_9", "ordinal": 0})));
-    a.on_event(busy_ev("session.reasoning.delta", json!({"sessionID": sid, "assistantMessageID": "msg_9", "ordinal": 0, "delta": "**Planning the tests**\n\nFirst"})));
+    a.on_event(busy_ev("session.reasoning.delta", json!({"sessionID": sid, "assistantMessageID": "msg_9", "ordinal": 0, "delta": "**Planning the tests** First"})));
     let lines = render(&mut a, 100, 40);
-    // Thinking shows once: in the status line, with the thought's title, between blank rows.
     let rows: Vec<usize> = lines.iter().enumerate().filter(|(_, l)| l.contains("Thinking")).map(|(i, _)| i).collect();
     assert_eq!(rows.len(), 1, "{}", lines.join("\n"));
-    assert!(lines[rows[0]].trim().starts_with("⋯ Thinking: Planning the tests… (12s"), "{}", lines.join("\n"));
-    assert!(lines[rows[0] - 1].trim().is_empty() && lines[rows[0] + 1].trim().is_empty(), "{}", lines.join("\n"));
-    // Once the thought completes, the transcript shows it as usual.
-    a.on_event(busy_ev("session.reasoning.ended", json!({"sessionID": sid, "assistantMessageID": "msg_9", "ordinal": 0, "text": "**Planning the tests**\n\nFirst"})));
+    assert!(lines[rows[0]].contains("Thinking: Planning the tests"), "{}", lines.join("\n"));
+    a.on_event(busy_ev("session.reasoning.ended", json!({"sessionID": sid, "assistantMessageID": "msg_9", "ordinal": 0, "text": "**Planning the tests** First"})));
     a.on_event(busy_ev("session.text.started", json!({"sessionID": sid, "assistantMessageID": "msg_9", "ordinal": 0})));
     let lines = render(&mut a, 100, 40);
     assert!(contains(&lines, "+ Thought: Planning the tests"), "{}", lines.join("\n"));
@@ -1050,13 +1029,12 @@ fn busy_status_replaces_the_live_thinking_row() {
 
 #[test]
 fn busy_status_animated_spinner() {
+    // rodin fork: no busy status line to animate.
     let mut a = app();
     a.config.set("animations", Some(json!(true)));
     busy_fixture(&mut a);
     let lines = render(&mut a, 100, 40);
-    let row = busy_row(&lines);
-    let glyph = row.trim().chars().next().unwrap().to_string();
-    assert!(crate::ui::text::SPINNER_FRAMES.contains(&glyph.as_str()), "{row}");
+    assert!(!lines.iter().any(|l| l.contains("Waiting for")), "{}", lines.join("\n"));
 }
 
 #[test]
@@ -1065,7 +1043,7 @@ fn busy_turn_from_submit_until_idle() {
     let sid = session(&mut a);
     a.turn_begin(&sid);
     let lines = render(&mut a, 100, 40);
-    assert!(contains(&lines, "⋯ Sending… (0s)"), "{}", lines.join("\n"));
+    assert!(!lines.iter().any(|l| l.contains("Sending…")), "{}", lines.join("\n"));
     a.turn_acked(&sid, true, false);
     assert!(a.busy[&sid].acked.is_some());
     // A failed submission while idle ends the turn.
