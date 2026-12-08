@@ -103,14 +103,14 @@ jobs:
       - name: Fetch Arch Linux ARM rootfs (glibc from the device distro)
         shell: bash
         run: |
-          curl -fsSL -o "$RUNNER_TEMP/archroot.tar.gz" "https://archlinuxarm.org/os/ArchLinuxARM-aarch64-latest.tar.gz"
+          curl -fsSL -o "$RUNNER_TEMP/ArchLinuxARM-aarch64-latest.tar.gz" "https://archlinuxarm.org/os/ArchLinuxARM-aarch64-latest.tar.gz"
           if curl -fsSL -o "$RUNNER_TEMP/archroot.md5" "https://archlinuxarm.org/os/ArchLinuxARM-aarch64-latest.tar.gz.md5"; then
             (cd "$RUNNER_TEMP" && md5sum -c archroot.md5)
           else
             echo "::warning::rootfs checksum file unavailable, skipping verification"
           fi
           sudo mkdir -p /opt/archroot/workspace /opt/archroot/webui
-          sudo tar -xzf "$RUNNER_TEMP/archroot.tar.gz" -C /opt/archroot
+          sudo tar -xzf "$RUNNER_TEMP/ArchLinuxARM-aarch64-latest.tar.gz" -C /opt/archroot
           sudo cp -L /etc/resolv.conf /opt/archroot/etc/resolv.conf
           sudo mount --bind "$GITHUB_WORKSPACE" /opt/archroot/workspace
           sudo mount --bind "$RUNNER_TEMP/web-ui" /opt/archroot/webui
