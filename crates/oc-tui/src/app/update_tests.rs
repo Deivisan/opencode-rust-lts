@@ -142,7 +142,7 @@ async fn update_checks_installs_and_offers_a_restart() {
     assert_eq!(a.update_buttons(), vec!["Skip", "Restart"]);
     // The exit epilogue names the new version.
     let epilogue = a.exit_epilogue().unwrap();
-    assert!(epilogue.contains("Run \x1b[0m\x1b[1mocd\x1b[0m\x1b[90m to use \x1b[0m\x1b[1m0.2.0"), "{epilogue:?}");
+    assert!(epilogue.contains("Run \x1b[0m\x1b[1mOpenCode-Rodin\x1b[0m\x1b[90m to use \x1b[0m\x1b[1m0.2.0"), "{epilogue:?}");
     assert!(!epilogue.contains("Session"));
     a.on_key(Stroke::key("return"));
     assert!(a.quit);

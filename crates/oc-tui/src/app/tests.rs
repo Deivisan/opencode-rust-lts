@@ -1015,12 +1015,12 @@ fn busy_status_replaces_the_live_thinking_row() {
     let sid = busy_fixture(&mut a);
     a.on_event(busy_ev("session.step.started", json!({"sessionID": sid, "assistantMessageID": "msg_9", "agent": "build", "model": {"id":"claude-sonnet","providerID":"anthropic"}, "started": 80000})));
     a.on_event(busy_ev("session.reasoning.started", json!({"sessionID": sid, "assistantMessageID": "msg_9", "ordinal": 0})));
-    a.on_event(busy_ev("session.reasoning.delta", json!({"sessionID": sid, "assistantMessageID": "msg_9", "ordinal": 0, "delta": "**Planning the tests** First"})));
+    a.on_event(busy_ev("session.reasoning.delta", json!({"sessionID": sid, "assistantMessageID": "msg_9", "ordinal": 0, "delta": "**Planning the tests**\n\nFirst"})));
     let lines = render(&mut a, 100, 40);
     let rows: Vec<usize> = lines.iter().enumerate().filter(|(_, l)| l.contains("Thinking")).map(|(i, _)| i).collect();
     assert_eq!(rows.len(), 1, "{}", lines.join("\n"));
     assert!(lines[rows[0]].contains("Thinking: Planning the tests"), "{}", lines.join("\n"));
-    a.on_event(busy_ev("session.reasoning.ended", json!({"sessionID": sid, "assistantMessageID": "msg_9", "ordinal": 0, "text": "**Planning the tests** First"})));
+    a.on_event(busy_ev("session.reasoning.ended", json!({"sessionID": sid, "assistantMessageID": "msg_9", "ordinal": 0, "text": "**Planning the tests**\n\nFirst"})));
     a.on_event(busy_ev("session.text.started", json!({"sessionID": sid, "assistantMessageID": "msg_9", "ordinal": 0})));
     let lines = render(&mut a, 100, 40);
     assert!(contains(&lines, "+ Thought: Planning the tests"), "{}", lines.join("\n"));
