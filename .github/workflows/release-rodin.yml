@@ -133,6 +133,8 @@ jobs:
             -e OCD_BUILD_VERSION="${{ needs.meta.outputs.version }}" \
             -e OCD_WEB_UI_ARCHIVE=/webui/app-archive.bin \
             menci/archlinuxarm:latest -euo pipefail -c '
+              sed -i '/^\[options\]/a DisableSandbox' /etc/pacman.conf
+              sed -i '/^\[options\]/a SandboxUser = root' /etc/pacman.conf
               pacman -Syu --noconfirm --needed base-devel curl git || { pacman-key --init; pacman-key --populate archlinuxarm; pacman -Syu --noconfirm --needed base-devel curl git; }
               ldd --version | head -1
               curl --proto "=https" --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --target aarch64-unknown-linux-gnu --default-toolchain 1.99.0
