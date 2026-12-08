@@ -306,6 +306,22 @@ impl Backend for Engine {
         self.context(&req.session_id)
     }
 
+    async fn experimental_session_context_usage(
+        &self,
+        _ctx: &RequestContext,
+        req: ExperimentalSessionContextUsageRequest,
+    ) -> Result<SessionContextUsageInfo, ApiError> {
+        self.context_usage(req).await
+    }
+
+    async fn experimental_session_context_raw(
+        &self,
+        _ctx: &RequestContext,
+        req: ExperimentalSessionContextRawRequest,
+    ) -> Result<SessionContextUsageRawInfo, ApiError> {
+        self.context_raw(req).await
+    }
+
     async fn session_diff(&self, _ctx: &RequestContext, req: SessionDiffRequest) -> Result<Vec<FileDiffInfo>, ApiError> {
         self.diff(&req.session_id, req.from, req.to, req.context).await
     }

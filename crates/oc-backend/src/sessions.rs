@@ -1234,6 +1234,175 @@ impl Engine {
         Ok(())
     }
 
+    // ---- experimental context usage / raw ------------------------------------------------
+
+    /// `SessionContextUsage.get`/`raw`'s `loadAndPrepare` + `resolvePrompt`: the active epoch, the
+    /// current model (last assistant step's, else the session header's), blob metadata, and window
+    /// limits. The prompt is live when the session's location is live and its selection resolves
+    /// (`withLiveLocation`'s provided read); any failure there — not live, no runner, selection or
+    /// directory errors — falls back to the plain estimated read from the stored baseline, as
+    /// upstream's `DirectoryNotFoundError` fallback and `select`'s `orElseSucceed` do.
+    async fn context_usage_prepare(&self, id: &str, keep_text: bool) -> Result<oc_core::context_usage::PrepareInput, ApiError> {
+        use oc_core::context_usage::{GlobalPaths, ToolDefInput};
+        let session = self.session(id)?;
+        let db = &self.app.db;
+
+        let last_model: Option<ModelRef> = db
+            .with(|c| {
+                use rusqlite::OptionalExtension;
+                let row: Option<Option<String>> = c
+                    .query_row(
+                        "SELECT json_extract(data, '$.model') FROM session_message WHERE session_id = ? AND type = 'assistant' ORDER BY seq DESC LIMIT 1",
+                        [id],
+                        |r| r.get(0),
+                    )
+                    .optional()?;
+                Ok(row.flatten())
+            })
+            .map_err(defect)?
+            .and_then(|s| serde_json::from_str::<ModelRef>(&s).ok());
+        let model = last_model.or_else(|| session.model.clone());
+
+        let boundary = match &model {
+            Some(m) => oc_core::history::Boundary::Model(m),
+            None => oc_core::history::Boundary::Latest,
+        };
+        let entries = oc_core::history::entries(db, id, boundary).map_err(defect)?;
+
+        let (through_seq, compaction_count) = db
+            .with(|c| {
+                let through: i64 = c.query_row("SELECT COALESCE(MAX(seq), 0) FROM session_message WHERE session_id = ?", [id], |r| r.get(0))?;
+                let compactions: i64 = c.query_row(
+                    "SELECT COUNT(*) FROM session_message WHERE session_id = ? AND type = 'compaction' AND json_extract(data, '$.status') = 'completed'",
+                    [id],
+                    |r| r.get(0),
+                )?;
+                Ok((through, compactions))
+            })
+            .map_err(defect)?;
+
+        // Blob metadata (`loadToolBlobMeta`): every blob the session references, by content hash —
+        // `blob_ref` rows plus media refs named in the visible messages (hydrated rows carry no refs).
+        let tool_blobs = {
+            let mut hashes: std::collections::HashSet<String> = db
+                .with(|c| {
+                    let mut s = c.prepare("SELECT hash FROM blob_ref WHERE session_id = ?")?;
+                    let found = s.query_map([id], |r| r.get::<_, String>(0))?.collect::<rusqlite::Result<Vec<_>>>()?;
+                    Ok(found)
+                })
+                .map_err(defect)?
+                .into_iter()
+                .collect();
+            for (_, m) in &entries {
+                if let Ok(text) = serde_json::to_string(m) {
+                    for hash in media_refs_in(&text) {
+                        hashes.insert(hash);
+                    }
+                }
+            }
+            let mut meta = std::collections::HashMap::new();
+            for hash in hashes {
+                let row: Option<(i64, Option<i64>, Option<i64>, String)> = db
+                    .with(|c| {
+                        use rusqlite::OptionalExtension;
+                        c.query_row("SELECT bytes, width, height, mime FROM blob WHERE hash = ?", [&hash], |r| {
+                            Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?))
+                        })
+                        .optional()
+                    })
+                    .map_err(defect)?;
+                if let Some((bytes, width, height, mime)) = row {
+                    meta.insert(hash, oc_core::context_usage::BlobMeta { bytes, width, height, mime });
+                }
+            }
+            meta
+        };
+
+        let paths = GlobalPaths {
+            home: self.app.global.home.to_string_lossy().into_owned(),
+            config: self.app.global.config.to_string_lossy().into_owned(),
+        };
+
+        // The provided location context, only when already live (never boot one for a read).
+        let loc = if self.locations.is_live(&session.location.directory) {
+            self.locations.get(&session.location.directory).await.ok()
+        } else {
+            None
+        };
+        let (model_name, limits) = match (&model, &loc) {
+            (Some(m), Some(loc)) => {
+                let info = self.catalog(loc).await.ok().and_then(|cat| cat.model(&m.provider_id, &m.id).cloned());
+                let name = match &info {
+                    Some(i) if i.enabled => i.name.clone(),
+                    Some(i) => i.id.clone(),
+                    None => m.id.clone(),
+                };
+                let buffer = oc_core::compaction::Settings::from_entries(&loc.location.entries).buffer;
+                (Some(name), oc_core::context_usage::window_limits(info.as_ref().map(|i| &i.limit), buffer.as_ref()))
+            }
+            (Some(m), None) => (Some(m.id.clone()), oc_core::context_usage::WindowLimits::default()),
+            (None, _) => (None, oc_core::context_usage::WindowLimits::default()),
+        };
+
+        let (live_prompt, tool_defs) = match (&loc, &self.runner) {
+            (Some(_), Some(runner)) => match runner.usage_selection(id).await {
+                Ok(sel) => (
+                    Some(oc_core::context_usage::LivePrompt {
+                        agent_id: sel.agent_id,
+                        agent_system: sel.agent_system,
+                        rendered_initial: sel.rendered_initial,
+                    }),
+                    sel.tool_defs
+                        .into_iter()
+                        .map(|(name, description, input_schema)| ToolDefInput { name, description, input_schema })
+                        .collect(),
+                ),
+                Err(e) => {
+                    tracing::debug!(session = id, error = %e, "context usage live selection failed; plain read");
+                    (None, Vec::new())
+                }
+            },
+            _ => (None, Vec::new()),
+        };
+        let raw_values = match &live_prompt {
+            Some(_) => Map::new(),
+            None => oc_core::instruction_state::initial_values(&self.app.bus, id).map_err(defect)?,
+        };
+        let prompt = oc_core::context_usage::resolve_prompt(&oc_core::context_usage::ResolvePromptInput {
+            model: model.clone(),
+            model_name,
+            live: live_prompt,
+            raw_values,
+            tool_defs,
+            keep_text,
+            paths: paths.clone(),
+        });
+
+        Ok(oc_core::context_usage::PrepareInput {
+            session_id: id.to_string(),
+            entries,
+            model,
+            prompt,
+            tool_blobs,
+            through_seq,
+            compaction_count,
+            limits,
+            paths,
+        })
+    }
+
+    pub async fn context_usage(&self, req: api::ExperimentalSessionContextUsageRequest) -> Result<api::SessionContextUsageInfo, ApiError> {
+        let prepared = self.context_usage_prepare(&req.session_id, req.include_text.unwrap_or(false)).await?;
+        let info = oc_core::context_usage::usage(&prepared, req.top_items.unwrap_or(12));
+        cu_usage_info(info)
+    }
+
+    pub async fn context_raw(&self, req: api::ExperimentalSessionContextRawRequest) -> Result<api::SessionContextUsageRawInfo, ApiError> {
+        let prepared = self.context_usage_prepare(&req.session_id, req.include_prompt.unwrap_or(false)).await?;
+        let info = oc_core::context_usage::raw(&prepared, req.include_prompt.unwrap_or(false));
+        cu_raw_info(info)
+    }
+
     pub fn set_environment(&self, id: &str, variables: IndexMap<String, String>) -> Result<(), ApiError> {
         self.session(id)?;
         self.app.environments.lock().insert(id.to_string(), variables.into_iter().collect());
@@ -1244,6 +1413,205 @@ impl Engine {
 /// `{type:"running"}` map of active drains.
 pub fn active_map(ids: Vec<String>) -> Map<String, Value> {
     ids.into_iter().map(|id| (id, json!({"type": "running"}))).collect()
+}
+
+/// Every `media:<sha256>` ref a serialized message names (the hashes context usage sizes media by).
+fn media_refs_in(text: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    let mut rest = text;
+    while let Some(at) = rest.find("media:") {
+        let hash = &rest[at + 6..];
+        let hash: String = hash.chars().take(64).collect();
+        if hash.len() == 64 && hash.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b)) {
+            out.push(hash);
+        }
+        rest = &rest[at + 6..];
+    }
+    out
+}
+
+fn cu_bucket(b: oc_core::context_usage::BucketId) -> api::SessionContextUsageBucketID {
+    use oc_core::context_usage::BucketId as B;
+    match b {
+        B::Codemode => api::SessionContextUsageBucketID::Codemode,
+        B::Files => api::SessionContextUsageBucketID::Files,
+        B::Shell => api::SessionContextUsageBucketID::Shell,
+        B::Agents => api::SessionContextUsageBucketID::Agents,
+        B::Media => api::SessionContextUsageBucketID::Media,
+        B::Compaction => api::SessionContextUsageBucketID::Compaction,
+        B::Notices => api::SessionContextUsageBucketID::Notices,
+        B::Skills => api::SessionContextUsageBucketID::Skills,
+        B::AgentsGlobal => api::SessionContextUsageBucketID::AgentsGlobal,
+        B::AgentsLocal => api::SessionContextUsageBucketID::AgentsLocal,
+        B::Mcp => api::SessionContextUsageBucketID::Mcp,
+        B::CmCatalog => api::SessionContextUsageBucketID::CmCatalog,
+        B::Baseline => api::SessionContextUsageBucketID::Baseline,
+        B::Reasoning => api::SessionContextUsageBucketID::Reasoning,
+        B::Chat => api::SessionContextUsageBucketID::Chat,
+    }
+}
+
+fn cu_ref(r: &oc_core::context_usage::ItemRef) -> api::SessionContextUsageItemRef {
+    use oc_core::context_usage::ItemRefKind as K;
+    api::SessionContextUsageItemRef {
+        kind: match r.kind {
+            K::System => api::SessionContextUsageItemRefKind::System,
+            K::Tools => api::SessionContextUsageItemRefKind::Tools,
+            K::Instruction => api::SessionContextUsageItemRefKind::Instruction,
+            K::Message => api::SessionContextUsageItemRefKind::Message,
+            K::Part => api::SessionContextUsageItemRefKind::Part,
+            K::Compaction => api::SessionContextUsageItemRefKind::Compaction,
+        },
+        source: r.source.clone(),
+        message_id: r.message_id.clone(),
+        part_id: r.part_id.clone(),
+        index: r.index,
+        name: r.name.clone(),
+        tool_name: r.tool_name.clone(),
+    }
+}
+
+fn cu_prompt_part(p: &oc_core::context_usage::PromptPartInfo) -> api::SessionContextUsagePromptPart {
+    api::SessionContextUsagePromptPart { label: p.label.clone(), source: p.source.clone(), chars: p.chars, tokens: p.tokens, text: p.text.clone() }
+}
+
+fn cu_source(s: oc_core::context_usage::PromptSource) -> api::SessionContextUsagePromptSource {
+    match s {
+        oc_core::context_usage::PromptSource::Live => api::SessionContextUsagePromptSource::Live,
+        oc_core::context_usage::PromptSource::Estimated => api::SessionContextUsagePromptSource::Estimated,
+    }
+}
+
+fn cu_model(m: &Option<ModelRef>) -> Result<Option<api::ModelRef>, ApiError> {
+    match m {
+        Some(m) => conv(m).map(Some),
+        None => Ok(None),
+    }
+}
+
+/// Core context-usage info → generated API type, field for field.
+fn cu_usage_info(info: oc_core::context_usage::UsageInfo) -> Result<api::SessionContextUsageInfo, ApiError> {
+    let cache_tokens = |t: &oc_core::context_usage::CacheTokens| api::SessionContextUsageCacheTokens {
+        input: t.input,
+        cache_read: t.cache_read,
+        cache_write: t.cache_write,
+    };
+    Ok(api::SessionContextUsageInfo {
+        session_id: info.session_id,
+        through_seq: info.through_seq,
+        compacted: info.compacted,
+        compaction_count: info.compaction_count,
+        estimated_total: info.estimated_total,
+        window: api::SessionContextUsageWindow {
+            measured: info.window.measured,
+            limit: info.window.limit,
+            compaction_trigger: info.window.compaction_trigger,
+            reserve: info.window.reserve,
+            last_output: info.window.last_output,
+            last_reasoning: info.window.last_reasoning,
+            model: cu_model(&info.window.model)?,
+        },
+        cache: api::SessionContextUsageCache {
+            last: cache_tokens(&info.cache.last),
+            session: cache_tokens(&info.cache.session),
+            misses: info.cache.misses,
+        },
+        media: api::SessionContextUsageMedia {
+            count: info.media.count,
+            bytes: info.media.bytes,
+            dims: info.media.dims.map(|dims| {
+                dims.into_iter()
+                    .map(|d| api::SessionContextUsageMediaDim { width: d.width, height: d.height, mime: d.mime })
+                    .collect()
+            }),
+        },
+        prompt: api::SessionContextUsagePrompt {
+            source: cu_source(info.prompt.source),
+            system: info.prompt.system.iter().map(cu_prompt_part).collect(),
+            tools: info.prompt.tools.iter().map(cu_prompt_part).collect(),
+        },
+        buckets: info
+            .buckets
+            .into_iter()
+            .map(|b| api::SessionContextUsageBucket {
+                id: cu_bucket(b.id),
+                tokens: b.tokens,
+                count: b.count,
+                in_tok: b.in_tok,
+                out_tok: b.out_tok,
+                items: b
+                    .items
+                    .into_iter()
+                    .map(|it| api::SessionContextUsageBucketItem {
+                        id: it.id,
+                        label: it.label,
+                        tokens: it.tokens,
+                        chars: it.chars,
+                        r#ref: it.r#ref.as_ref().map(cu_ref),
+                        in_tok: it.in_tok,
+                        out_tok: it.out_tok,
+                    })
+                    .collect(),
+            })
+            .collect(),
+        steps: info
+            .steps
+            .into_iter()
+            .map(|s| api::SessionContextUsageStep {
+                seq: s.seq,
+                message_id: s.message_id,
+                prompt: s.prompt,
+                input: s.input,
+                output: s.output,
+                reasoning: s.reasoning,
+                cache_read: s.cache_read,
+                cache_write: s.cache_write,
+                delta: s.delta,
+                primary: s.primary.map(cu_bucket),
+                label: s.label,
+            })
+            .collect(),
+    })
+}
+
+/// Core context-usage raw info → generated API type, field for field.
+fn cu_raw_info(info: oc_core::context_usage::RawInfo) -> Result<api::SessionContextUsageRawInfo, ApiError> {
+    use oc_core::context_usage::{RawRole as R, RawSlot as S};
+    Ok(api::SessionContextUsageRawInfo {
+        session_id: info.session_id,
+        through_seq: info.through_seq,
+        source: cu_source(info.source),
+        model: cu_model(&info.model)?,
+        measured_prompt: info.measured_prompt,
+        parts: info
+            .parts
+            .into_iter()
+            .map(|p| api::SessionContextUsageRawPart {
+                index: p.index,
+                slot: match p.slot {
+                    S::System => api::SessionContextUsageRawSlot::System,
+                    S::Tools => api::SessionContextUsageRawSlot::Tools,
+                    S::Messages => api::SessionContextUsageRawSlot::Messages,
+                },
+                wire: p.wire,
+                role: match p.role {
+                    R::System => api::SessionContextUsageRawRole::System,
+                    R::Tools => api::SessionContextUsageRawRole::Tools,
+                    R::User => api::SessionContextUsageRawRole::User,
+                    R::Assistant => api::SessionContextUsageRawRole::Assistant,
+                    R::Tool => api::SessionContextUsageRawRole::Tool,
+                },
+                category: cu_bucket(p.category),
+                title: p.title,
+                chars: p.chars,
+                tokens: p.tokens,
+                offset_tokens: p.offset_tokens,
+                meta: p.meta,
+                r#ref: p.r#ref.as_ref().map(cu_ref),
+                text: p.text,
+            })
+            .collect(),
+    })
 }
 
 /// Whether `def` is a command in `session`'s environment: `/automation` is not registered in a workspace environment,

@@ -70,8 +70,18 @@ pub fn stateless_parts(system: Option<&str>, agent_system: bool, tools: &[&str],
     parts
 }
 
-/// `IdentityPlugin.identity`.
-fn identity(model: &ModelIdentity) -> String {
+/// `OptimizePlugin.apply` (2.4.6 #68429): the pure model-family transform over `base` for `model_id` and
+/// `tool_names`, matching the registered optimize plugins ([`family`]).
+pub fn optimize_apply(base: &str, model_id: &str, tool_names: &[&str]) -> String {
+    family(
+        base.to_string(),
+        tool_names,
+        &ModelIdentity { id: model_id, name: model_id, provider_id: "" },
+    )
+}
+
+/// `IdentityPlugin.identity` (exported for context usage, 2.4.6).
+pub fn identity(model: &ModelIdentity) -> String {
     format!("# Your Model\n- Name: {}\n- Provider ID: {}\n- Model ID: {}", model.name, model.provider_id, model.id)
 }
 

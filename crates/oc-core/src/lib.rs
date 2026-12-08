@@ -22,6 +22,8 @@ pub mod codemode_schema;
 pub mod codemode_snapshots;
 pub mod compaction;
 pub mod compaction_lists;
+pub mod context_usage;
+pub mod context_usage_classify;
 pub mod config_watch;
 pub mod console_artifacts;
 pub mod console_config;

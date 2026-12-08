@@ -82,6 +82,15 @@ pub struct Selected {
     pub policy_model: Option<(String, String)>,
 }
 
+/// What a live context-usage read takes from selection ([`Engine::usage_selection`]): the agent, its
+/// rendered instruction baseline, and the request's tool definitions as `(name, description, inputSchema)`.
+pub struct UsageSelection {
+    pub agent_id: String,
+    pub agent_system: Option<String>,
+    pub rendered_initial: Vec<(String, String)>,
+    pub tool_defs: Vec<(String, String, serde_json::Value)>,
+}
+
 #[derive(Clone)]
 pub struct Loaded {
     pub sel: Selected,
@@ -1156,6 +1165,45 @@ impl Engine {
             subagents: Some(subagents),
             websearch_disabled: loaded.websearch_disabled,
         }
+    }
+
+    /// The live selection context usage reads (`SessionContext.select` in `session/context-usage.ts`):
+    /// the agent's own system prompt, the rendered instruction baseline keyed by source, and the
+    /// snapshot's tool definitions as a request would describe them. The baseline is previewed, never
+    /// published, so a usage read commits nothing.
+    pub async fn usage_selection(&self, session_id: &str) -> anyhow::Result<UsageSelection> {
+        let sel = self.select(session_id).await?;
+        let rendered_initial = crate::instruction_state::initial_keyed_preview(&self.app.bus, session_id, &sel.sources)?;
+        let subagents: Vec<oc_tools::tool::SubagentSummary> = sel
+            .agents
+            .items
+            .values()
+            .filter(|a| a.mode != crate::agent::Mode::Primary && !a.hidden)
+            .filter(|a| evaluate("subagent", &a.id, &sel.agent.permissions).effect != Effect::Deny)
+            .map(|a| oc_tools::tool::SubagentSummary { id: a.id.clone(), description: a.description.clone() })
+            .collect();
+        let (model_id, api_model_id) = match &sel.policy_model {
+            Some((id, api)) => (Some(id.clone()), Some(api.clone())),
+            None => (None, None),
+        };
+        let ctx = DefinitionContext {
+            model_id,
+            api_model_id,
+            shell: Some(oc_tools::shell::select::resolve(
+                oc_tools::shell::select::Priority::Compat,
+                oc_config::fold::shell(&sel.location.entries),
+                Some(&self.app.global.bin),
+            )),
+            subagents: Some(subagents),
+            websearch_disabled: sel.websearch_disabled,
+        };
+        let defs = sel.snapshot.definitions(&ctx, crate::codemode::execute_definition(&sel.snapshot));
+        Ok(UsageSelection {
+            agent_id: sel.agent.id.clone(),
+            agent_system: sel.agent.system.clone(),
+            rendered_initial,
+            tool_defs: defs.into_iter().map(|d| (d.name, d.description, serde_json::Value::Object(d.input_schema))).collect(),
+        })
     }
 
     /// The tool definitions `estimatePrompt` counts: the snapshot's (`context.tools.definitions`, which the model's

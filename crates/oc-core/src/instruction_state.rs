@@ -154,6 +154,38 @@ pub fn current(bus: &Bus, session: &str) -> anyhow::Result<Option<Map<String, Va
     Ok(find(bus, session)?.map(|s| s.current))
 }
 
+/// The dereferenced epoch-baseline values (`InstructionState.initialValues` through `instruction_blob`):
+/// what a cold context-usage read renders from. A hash whose blob is gone is left out, as upstream's
+/// `loadInstructionBlobs` does; no state row is an empty map.
+pub fn initial_values(bus: &Bus, session: &str) -> anyhow::Result<Map<String, Value>> {
+    let Some(state) = find(bus, session)? else { return Ok(Map::new()) };
+    let mut out = Map::new();
+    for (key, hash) in &state.initial {
+        let Some(hash) = hash.as_str() else { continue };
+        let value: Option<Option<String>> =
+            bus.db().with(|c| c.query_row("SELECT value FROM instruction_blob WHERE hash = ?", [hash], |r| r.get(0)).optional())?;
+        if let Some(Some(raw)) = value {
+            out.insert(key.clone(), serde_json::from_str(&raw).unwrap_or(Value::Null));
+        }
+    }
+    Ok(out)
+}
+
+/// [`preview`]'s baseline per source (`Instructions.Rendered`), without publishing: the stored initial
+/// values when a state row exists, otherwise the values observed now.
+pub fn initial_keyed_preview(bus: &Bus, session: &str, sources: &[Source]) -> anyhow::Result<Vec<(String, String)>> {
+    let state = find(bus, session)?;
+    if let Some(state) = &state {
+        let hashes: Vec<String> = state.initial.values().filter_map(|h| h.as_str().map(str::to_string)).collect();
+        let blobs = load_blobs(bus, &hashes)?;
+        return Ok(instructions::render_initial_keyed(sources, &deref(&state.initial, &blobs)?));
+    }
+    let admission = instructions::diff(sources, None).map_err(|m| anyhow::anyhow!(m))?;
+    let observed: HashMap<String, Value> = admission.blobs.iter().cloned().collect();
+    let current = apply_delta(&Map::new(), &admission.delta);
+    Ok(instructions::render_initial_keyed(sources, &deref(&current, &observed)?))
+}
+
 /// `preview`: baseline + pending update text without publishing.
 pub fn preview(bus: &Bus, session: &str, sources: &[Source]) -> anyhow::Result<(String, String)> {
     let state = find(bus, session)?;

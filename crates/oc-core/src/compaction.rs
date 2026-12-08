@@ -274,9 +274,10 @@ fn json_encode(v: &Value) -> String {
     oc_ai::json::encode(v)
 }
 
-/// `estimateMedia`: audio and video are counted by their size (`base64Length` characters of base64, see
-/// `VIDEO_BASE64_PER_TOKEN`); a video costs at least what one frame, an image, does.
-fn estimate_media(mime: &str, base64_length: u64) -> u64 {
+/// `estimateMedia` (exported for context usage, 2.4.6): audio and video are counted by their size
+/// (`base64Length` characters of base64, see `VIDEO_BASE64_PER_TOKEN`); a video costs at least what one
+/// frame, an image, does.
+pub fn estimate_media(mime: &str, base64_length: u64) -> u64 {
     let t = mime.to_lowercase();
     if t.starts_with("image/") {
         IMAGE_TOKEN_ESTIMATE
@@ -356,6 +357,16 @@ fn window(context: i64, input: Option<i64>) -> i64 {
         Some(i) if i != 0 => i,
         _ => context,
     }
+}
+
+/// `inputWindow` (exported for context usage, 2.4.6).
+pub fn input_window(context: i64, input: Option<i64>) -> i64 {
+    window(context, input)
+}
+
+/// `promptTokens` (exported for context usage, 2.4.6): the prompt tokens a step was measured with.
+pub fn prompt_tokens(tokens: &TokenUsage) -> u64 {
+    tokens.input + tokens.cache.read + tokens.cache.write
 }
 
 /// `calculateCeiling(limit, buffer)`: the largest request the model takes while leaving room for its reply:
