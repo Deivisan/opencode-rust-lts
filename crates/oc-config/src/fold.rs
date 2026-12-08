@@ -633,6 +633,9 @@ pub fn providers(entries: &[Entry]) -> IndexMap<String, Provider> {
 
 /// Overlay one configured model onto an accumulated model definition.
 pub fn overlay_model(model: &mut ProviderModel, config: &ProviderModel) {
+    if config.kind.is_some() {
+        model.kind = config.kind.clone();
+    }
     if config.family.is_some() {
         model.family = config.family.clone();
     }

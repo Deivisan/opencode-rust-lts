@@ -617,6 +617,7 @@ async fn starts_a_child_of_the_creating_session_with_the_agent_on_each_run_witho
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn stores_a_subagent_targets_model_and_rejects_malformed_ones() {
     let h = harness();
+    with_models(&h, true, true).await;
     let s = h.session().await;
     let prompt_with = |to: Value| {
         let s = s.clone();
@@ -624,10 +625,10 @@ async fn stores_a_subagent_targets_model_and_rejects_malformed_ones() {
                "action": {"type": "prompt", "prompt": "triage the inbox", "to": to}})
     };
     let automation =
-        h.create(prompt_with(json!({"subagent": "helper", "model": "provider/model#low"}))).await.unwrap();
+        h.create(prompt_with(json!({"subagent": "helper", "model": "test/subagent#low"}))).await.unwrap();
     assert_eq!(
         automation["action"],
-        json!({"type": "prompt", "prompt": "triage the inbox", "to": {"subagent": "helper", "model": "provider/model#low"}})
+        json!({"type": "prompt", "prompt": "triage the inbox", "to": {"subagent": "helper", "model": "test/subagent#low"}})
     );
     for model in ["", "model", "provider/", "/model", "provider/model#", "provider/model#x#y", "pro#vider/model"] {
         assert_eq!(
@@ -716,7 +717,7 @@ async fn starts_a_prompt_subagent_on_the_model_the_automation_names() {
     assert_eq!(named_child.model, Some(model_ref("subagent", Some("low"))));
     // Without `to.model` the agent's model wins over the creating session's.
     let inherited_child = h.app.sessions.get(&format!("ses_{}_1", id(&inherited))).unwrap();
-    assert_eq!(inherited_child.model, Some(model_ref("agent-default", None)));
+    assert_eq!(inherited_child.model, Some(model_ref("agent-default", Some("default"))));
     // A prompt run only enqueues: it never reports `running`.
     assert!(h.get(id(&named)).get("running").is_none());
 
@@ -751,7 +752,7 @@ async fn starts_a_code_handoffs_child_on_the_model_it_names() {
     let child_id = format!("ses_{}_1", id(&automation));
     let child = h.app.sessions.get(&child_id).unwrap();
     assert_eq!(child.agent.as_deref(), Some("helper"));
-    assert_eq!(child.model, Some(model_ref("subagent", None)));
+    assert_eq!(child.model, Some(model_ref("subagent", Some("default"))));
     subset(&h.get(id(&automation)), json!({"lastOutput": format!("Started subagent {child_id}")}));
 }
 
@@ -770,7 +771,7 @@ async fn keeps_inheriting_the_creating_sessions_model_when_a_subagent_target_nam
         .unwrap();
     h.minute().await;
     let child = h.app.sessions.get(&format!("ses_{}_1", id(&automation))).unwrap();
-    assert_eq!(child.model, Some(model_ref("parent", None)));
+    assert_eq!(child.model, Some(model_ref("parent", Some("default"))));
 }
 
 /// `automation.test.ts` "rejects an unavailable model when the automation is created" (2.4.6, #68503): the
