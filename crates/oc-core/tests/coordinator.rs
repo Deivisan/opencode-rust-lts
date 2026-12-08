@@ -65,7 +65,9 @@ async fn resume_during_settlement_runs_fresh() {
         async fn settled(&self, _key: &str, _exit: &Exit, _reason: Option<Reason>) {
             if self.settled.fetch_add(1, Ordering::SeqCst) == 0 {
                 let _ = self.entered.send(true);
-                if let Some(release) = self.release.lock().take() {
+                // Take the receiver out of the lock first: the guard is not Send across the await.
+                let release = self.release.lock().take();
+                if let Some(release) = release {
                     release.await.ok();
                 }
             }
