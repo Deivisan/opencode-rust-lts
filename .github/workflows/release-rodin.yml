@@ -51,17 +51,25 @@ jobs:
     continue-on-error: true
     steps:
       - uses: actions/checkout@v7
+      - id: webui-cache
+        uses: actions/cache@v4
+        with:
+          path: .cache/web-ui/app-archive.bin
+          key: webui-${{ env.UPSTREAM_COMMIT }}-${{ env.BUN_VERSION }}-${{ hashFiles('scripts/build-web-ui.sh', 'scripts/build-web-ui.ts') }}
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        if: steps.webui-cache.outputs.cache-hit != 'true'
         with:
           node-version: "24"
           package-manager-cache: false
       - name: Install bun
+        if: steps.webui-cache.outputs.cache-hit != 'true'
         shell: bash
         run: |
           curl -fsSL -o "$RUNNER_TEMP/bun.zip" "https://github.com/oven-sh/bun/releases/download/bun-v$BUN_VERSION/bun-linux-x64.zip"
           unzip -q "$RUNNER_TEMP/bun.zip" -d "$RUNNER_TEMP"
           echo "$RUNNER_TEMP/bun-linux-x64" >> "$GITHUB_PATH"
       - name: Check out upstream opencode
+        if: steps.webui-cache.outputs.cache-hit != 'true'
         shell: bash
         run: |
           git init -q "$RUNNER_TEMP/opencode"
@@ -70,10 +78,12 @@ jobs:
           git checkout -q FETCH_HEAD
           bun install
       - name: Build the web UI archive
+        if: steps.webui-cache.outputs.cache-hit != 'true'
         shell: bash
         run: |
           log="$RUNNER_TEMP/web-ui.log"
-          if ! scripts/build-web-ui.sh "$RUNNER_TEMP/opencode" "$RUNNER_TEMP/app-archive.bin" 2>&1 | tee "$log"; then
+          mkdir -p "$GITHUB_WORKSPACE/.cache/web-ui"
+          if ! scripts/build-web-ui.sh "$RUNNER_TEMP/opencode" "$GITHUB_WORKSPACE/.cache/web-ui/app-archive.bin" 2>&1 | tee "$log"; then
             msg="$(tail -n 40 "$log" | sed 's/\x1b\[[0-9;]*[A-Za-z]//g')"
             msg="${msg//'%'/'%25'}"
             msg="${msg//$'\n'/'%0A'}"
@@ -83,7 +93,7 @@ jobs:
       - uses: actions/upload-artifact@v7
         with:
           name: web-ui
-          path: ${{ runner.temp }}/app-archive.bin
+          path: .cache/web-ui/app-archive.bin
           retention-days: 1
 
   build:
@@ -100,6 +110,16 @@ jobs:
         with:
           name: web-ui
           path: ${{ runner.temp }}/web-ui
+      - name: Cache cargo registry
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry/cache
+            ~/.cargo/registry/index
+            ~/.cargo/git/db
+          key: cargo-registry-${{ hashFiles('Cargo.lock') }}
+          restore-keys: |
+            cargo-registry-
       - name: Fetch Arch Linux ARM rootfs (glibc from the device distro)
         shell: bash
         run: |
@@ -109,11 +129,12 @@ jobs:
           else
             echo "::warning::rootfs checksum file unavailable, skipping verification"
           fi
-          sudo mkdir -p /opt/archroot/workspace /opt/archroot/webui
+          sudo mkdir -p /opt/archroot/workspace /opt/archroot/webui /opt/archroot/root/.cargo/registry
           sudo tar -xzf "$RUNNER_TEMP/ArchLinuxARM-aarch64-latest.tar.gz" -C /opt/archroot
           printf 'nameserver 168.63.129.16\nnameserver 1.1.1.1\n' | sudo tee /opt/archroot/etc/resolv.conf > /dev/null
           sudo mount --bind "$GITHUB_WORKSPACE" /opt/archroot/workspace
           sudo mount --bind "$RUNNER_TEMP/web-ui" /opt/archroot/webui
+          sudo mount --bind "$HOME/.cargo/registry" /opt/archroot/root/.cargo/registry
           sudo mount -t proc proc /opt/archroot/proc
           sudo mount --rbind /dev /opt/archroot/dev
       - name: Build in Arch chroot (device glibc)
@@ -142,6 +163,7 @@ jobs:
         run: |
           sudo umount /opt/archroot/dev || true
           sudo umount /opt/archroot/proc || true
+          sudo umount /opt/archroot/root/.cargo/registry || true
           sudo umount /opt/archroot/webui || true
           sudo umount /opt/archroot/workspace || true
       - name: Assert binary fits device glibc (2.43)
