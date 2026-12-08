@@ -123,7 +123,7 @@ jobs:
       - name: Build in Arch Linux ARM container (device glibc)
         shell: bash
         run: |
-          docker run --rm --entrypoint /bin/bash \
+          docker run --rm -i --entrypoint /bin/bash \
             --dns 168.63.129.16 --dns 1.1.1.1 \
             -v "$GITHUB_WORKSPACE:/workspace" \
             -v "$RUNNER_TEMP/web-ui:/webui" \
@@ -132,15 +132,14 @@ jobs:
             -e RUSTFLAGS="${{ env.RODIN_RUSTFLAGS }}" \
             -e OCD_BUILD_VERSION="${{ needs.meta.outputs.version }}" \
             -e OCD_WEB_UI_ARCHIVE=/webui/app-archive.bin \
-            menci/archlinuxarm:latest -euo pipefail -c '
-              sed -i '/^\[options\]/a DisableSandbox' /etc/pacman.conf
-              sed -i '/^\[options\]/a SandboxUser = root' /etc/pacman.conf
-              pacman -Syu --noconfirm --needed base-devel curl git || { pacman-key --init; pacman-key --populate archlinuxarm; pacman -Syu --noconfirm --needed base-devel curl git; }
-              ldd --version | head -1
-              curl --proto "=https" --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --target aarch64-unknown-linux-gnu --default-toolchain 1.99.0
-              export PATH="$HOME/.cargo/bin:$PATH"
-              cargo build --release --locked -p ocd --target aarch64-unknown-linux-gnu
-            '
+            menci/archlinuxarm:latest -euo pipefail -s <<'EOS'
+            awk '/^\[options\]/{print; print "DisableSandbox"; print "SandboxUser = root"; next}1' /etc/pacman.conf > /tmp/pacman.conf && cat /tmp/pacman.conf > /etc/pacman.conf
+            pacman -Syu --noconfirm --needed base-devel curl git || { pacman-key --init; pacman-key --populate archlinuxarm; pacman -Syu --noconfirm --needed base-devel curl git; }
+            ldd --version | head -1
+            curl --proto "=https" --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --target aarch64-unknown-linux-gnu --default-toolchain 1.99.0
+            export PATH="$HOME/.cargo/bin:$PATH"
+            cargo build --release --locked -p ocd --target aarch64-unknown-linux-gnu
+          EOS
       - name: Assert binary fits device glibc (2.43)
         shell: bash
         run: |
