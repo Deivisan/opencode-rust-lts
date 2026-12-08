@@ -1,21 +1,31 @@
 //! Cross-checks ocd's models.dev normalization against upstream's `ModelsDev.decodeSnapshot`, run with
-//! Bun on the upstream checkout. Needs `OCD_SCRATCH` (with `src/opencode-2.4.5`, dependencies installed)
-//! and `OCD_BUN_PATH`; skipped otherwise.
+//! Bun on the upstream checkout. Needs `OCD_SCRATCH` (with `src/opencode-2.4.5` — any checkout at or after
+//! the 2.4.6 `model_speeds` removal, 95389f6 — dependencies installed) and `OCD_BUN_PATH`; skipped otherwise.
 
 #![recursion_limit = "256"]
 
-use oc_ai::catalog::models_dev::{decode_compiled_snapshot, decode_snapshot_with, CompiledSnapshot, Snapshot, COMPILED, SNAPSHOT};
+use oc_ai::catalog::models_dev::{decode_compiled_snapshot, decode_snapshot, CompiledSnapshot, Snapshot, COMPILED, SNAPSHOT};
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
 
 fn upstream_core() -> Option<(PathBuf, PathBuf)> {
     let scratch = std::env::var("OCD_SCRATCH").ok()?;
     let bun = PathBuf::from(std::env::var("OCD_BUN_PATH").ok()?);
-    let core = PathBuf::from(scratch).join("src/opencode-2.4.5/packages/core/src");
-    (core.join("models-dev.ts").is_file() && bun.is_file()).then_some((core, bun))
+    if !bun.is_file() {
+        return None;
+    }
+    // The scratch checkout's directory name is local habit; accept the 2.4.5 name, a 2.4.6 one, or a plain
+    // `opencode` checkout, whichever holds this build's models-dev module.
+    for name in ["opencode-2.4.5", "opencode-2.4.6", "opencode"] {
+        let core = Path::new(&scratch).join("src").join(name).join("packages/core/src");
+        if core.join("models-dev.ts").is_file() {
+            return Some((core, bun));
+        }
+    }
+    None
 }
 
-fn upstream_normalize(core: &Path, bun: &Path, catalog: &str, speeds: bool) -> Value {
+fn upstream_normalize(core: &Path, bun: &Path, catalog: &str) -> Value {
     // In the upstream core package, so `effect` resolves from its packages (Bun never installs them).
     let dir = tempfile::tempdir_in(core.parent().unwrap()).unwrap();
     let script = dir.path().join("normalize.ts");
@@ -25,7 +35,7 @@ fn upstream_normalize(core: &Path, bun: &Path, catalog: &str, speeds: bool) -> V
             r#"import {{ Effect }} from "effect"
 import {{ readFileSync, writeFileSync }} from "node:fs"
 const {{ ModelsDev }} = await import({core:?} + "/models-dev.ts")
-const result = await Effect.runPromise(ModelsDev.decodeSnapshot(readFileSync(process.argv[2], "utf8"), process.argv[4] === "1"))
+const result = await Effect.runPromise(ModelsDev.decodeSnapshot(readFileSync(process.argv[2], "utf8")))
 writeFileSync(process.argv[3], JSON.stringify(result))
 "#,
             core = core.display().to_string()
@@ -40,7 +50,6 @@ writeFileSync(process.argv[3], JSON.stringify(result))
         .arg(&script)
         .arg(&input)
         .arg(dir.path().join("out.json"))
-        .arg(if speeds { "1" } else { "0" })
         .current_dir(core.parent().unwrap())
         .output()
         .unwrap();
@@ -69,17 +78,12 @@ fn ours(data: &[Snapshot]) -> Value {
 }
 
 fn compare(catalog: &str) {
-    compare_with(catalog, false);
-}
-
-/// [`compare`] with `speeds` (`model_speeds`): each service tier listed as a model of its own.
-fn compare_with(catalog: &str, speeds: bool) {
     let Some((core, bun)) = upstream_core() else {
-        eprintln!("upstream 2.4.5 checkout or bun not found (set OCD_SCRATCH and OCD_BUN_PATH); skipping");
+        eprintln!("upstream checkout (post-95389f6) or bun not found (set OCD_SCRATCH and OCD_BUN_PATH); skipping");
         return;
     };
-    let expected = numbers(upstream_normalize(&core, &bun, catalog, speeds));
-    let actual = numbers(ours(&decode_snapshot_with(catalog, speeds).unwrap()));
+    let expected = numbers(upstream_normalize(&core, &bun, catalog));
+    let actual = numbers(ours(&decode_snapshot(catalog).unwrap()));
     let (expected, actual) = (expected.as_array().unwrap(), actual.as_array().unwrap());
     assert_eq!(
         actual.iter().map(|p| p["info"]["id"].clone()).collect::<Vec<_>>(),
@@ -104,8 +108,8 @@ fn compare_with(catalog: &str, speeds: bool) {
     }
 }
 
-/// `ModelsDev.decodeCompiledSnapshot(compiled, speeds, today)` run with Bun on the upstream checkout.
-fn upstream_compiled(core: &Path, bun: &Path, speeds: bool, today: &str) -> Value {
+/// `ModelsDev.decodeCompiledSnapshot(compiled, today)` run with Bun on the upstream checkout.
+fn upstream_compiled(core: &Path, bun: &Path, compiled_text: &str, today: &str) -> Value {
     let dir = tempfile::tempdir_in(core.parent().unwrap()).unwrap();
     let script = dir.path().join("compiled.ts");
     std::fs::write(
@@ -115,7 +119,7 @@ fn upstream_compiled(core: &Path, bun: &Path, speeds: bool, today: &str) -> Valu
 import {{ readFileSync, writeFileSync }} from "node:fs"
 const {{ ModelsDev }} = await import({core:?} + "/models-dev.ts")
 const compiled = JSON.parse(readFileSync(process.argv[2], "utf8"))
-const result = await Effect.runPromise(ModelsDev.decodeCompiledSnapshot(compiled, process.argv[4] === "1", process.argv[5]))
+const result = await Effect.runPromise(ModelsDev.decodeCompiledSnapshot(compiled, process.argv[4]))
 writeFileSync(process.argv[3], JSON.stringify(result))
 "#,
             core = core.display().to_string()
@@ -123,14 +127,13 @@ writeFileSync(process.argv[3], JSON.stringify(result))
     )
     .unwrap();
     let input = dir.path().join("compiled.json");
-    std::fs::write(&input, COMPILED).unwrap();
+    std::fs::write(&input, compiled_text).unwrap();
     let output = std::process::Command::new(bun)
         .arg("run")
         .arg("--no-install")
         .arg(&script)
         .arg(&input)
         .arg(dir.path().join("out.json"))
-        .arg(if speeds { "1" } else { "0" })
         .arg(today)
         .current_dir(core.parent().unwrap())
         .output()
@@ -139,28 +142,37 @@ writeFileSync(process.argv[3], JSON.stringify(result))
     serde_json::from_slice(&std::fs::read(dir.path().join("out.json")).unwrap()).unwrap()
 }
 
-/// The bundled catalog is the compiled snapshot the 2.4.5 release binary embeds (#67369): ocd decodes it, merges the
-/// speeds and applies the dated prices exactly as upstream's `decodeCompiledSnapshot`, on a day before and a day
-/// after an introductory price ends.
+/// The bundled catalog is the compiled snapshot the 2.4.5 release binary embeds (#67369), still in the old
+/// `{base, speeds, dateCosts: {base, speeds}}` shape until P5 regenerates it: ocd's decoder ignores `speeds`
+/// and flattens the dated prices. Upstream's post-95389f6 decoder only takes the new flat shape, so this test
+/// hands both sides the same flattened `{base, dateCosts}` text (the old-shape equivalence itself is covered
+/// without Bun in `catalog_models_dev.rs`), and applies the dated prices exactly as upstream's
+/// `decodeCompiledSnapshot`, on a day before and a day after an introductory price ends.
 #[test]
 fn bundled_compiled_snapshot_decodes_like_upstream() {
     let Some((core, bun)) = upstream_core() else {
-        eprintln!("upstream 2.4.5 checkout or bun not found (set OCD_SCRATCH and OCD_BUN_PATH); skipping");
+        eprintln!("upstream checkout (post-95389f6) or bun not found (set OCD_SCRATCH and OCD_BUN_PATH); skipping");
         return;
     };
-    let compiled: CompiledSnapshot = serde_json::from_str(COMPILED).unwrap();
-    for speeds in [false, true] {
-        for today in ["2026-12-07", "2027-03-01"] {
-            let expected = numbers(upstream_compiled(&core, &bun, speeds, today));
-            let actual = numbers(ours(&decode_compiled_snapshot(&compiled, speeds, today).unwrap()));
-            let (a, e) = (actual.as_array().unwrap(), expected.as_array().unwrap());
-            assert_eq!(a.len(), e.len(), "providers (speeds {speeds}, {today})");
-            for (a, e) in a.iter().zip(e) {
-                // Upstream's `voices` (realtime models) are not ported: ocd has no voice routes.
-                let mut e = e.clone();
-                e.as_object_mut().unwrap().remove("voices");
-                assert_eq!(*a, e, "provider {} (speeds {speeds}, {today})", e["info"]["id"]);
-            }
+    let value: Value = serde_json::from_str(COMPILED).unwrap();
+    let flat_text = if value["dateCosts"].is_object() {
+        let mut flat = value["dateCosts"]["base"].as_array().unwrap().clone();
+        flat.extend(value["dateCosts"]["speeds"].as_array().unwrap().iter().cloned());
+        json!({"base": value["base"], "dateCosts": flat}).to_string()
+    } else {
+        COMPILED.to_string()
+    };
+    let compiled: CompiledSnapshot = serde_json::from_str(&flat_text).unwrap();
+    for today in ["2026-12-07", "2027-03-01"] {
+        let expected = numbers(upstream_compiled(&core, &bun, &flat_text, today));
+        let actual = numbers(ours(&decode_compiled_snapshot(&compiled, today).unwrap()));
+        let (a, e) = (actual.as_array().unwrap(), expected.as_array().unwrap());
+        assert_eq!(a.len(), e.len(), "providers ({today})");
+        for (a, e) in a.iter().zip(e) {
+            // Upstream's `voices` (realtime models) are not ported: ocd has no voice routes.
+            let mut e = e.clone();
+            e.as_object_mut().unwrap().remove("voices");
+            assert_eq!(*a, e, "provider {} ({today})", e["info"]["id"]);
         }
     }
 }
@@ -170,12 +182,9 @@ fn bundled_snapshot_normalizes_like_upstream() {
     compare(SNAPSHOT);
 }
 
-#[test]
-fn bundled_snapshot_with_speeds_normalizes_like_upstream() {
-    compare_with(SNAPSHOT, true);
-}
-
-/// models.test.ts "lists each service tier as a model of its own, marked as a speed of the model".
+/// models.test.ts "lists each service tier as a model of its own, marked as a speed of the model" (2.4.3), as it
+/// stands after 95389f6 deleted that test: the `capabilities.service_tier` lists here add no models on either
+/// side; only the modes become `<id>-<mode>` models, priced by their tiers' multipliers.
 #[test]
 fn service_tiers_normalize_like_upstream() {
     let api = |protocol: &str, package: &str| json!({protocol: {"base_url": "https://api.acme.test/v1", "sdk": {"opencodeai": package}}});
@@ -235,8 +244,7 @@ fn service_tiers_normalize_like_upstream() {
         }}
     })
     .to_string();
-    compare_with(&catalog, true);
-    compare_with(&catalog, false);
+    compare(&catalog);
 }
 
 #[test]
@@ -364,5 +372,4 @@ fn edge_cases_normalize_like_upstream() {
         "invalid": {"id": "invalid", "name": 1, "env": [], "models": {}},
     });
     compare(&catalog.to_string());
-    compare_with(&catalog.to_string(), true);
 }

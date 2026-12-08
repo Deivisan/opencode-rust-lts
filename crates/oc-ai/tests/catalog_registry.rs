@@ -701,26 +701,26 @@ fn responses_websocket_transport_defaults() {
     assert!(!azure_websocket_capable(&p));
 }
 
-/// model.ts (2.4.3): a model's speeds ("gpt-5.5-fast") are offered only while the model is; whatever disabled or
-/// removed the model, such as a workspace's settings, did not name its speeds.
+/// model.ts (2.4.6): speeds are gone, so a model whose ID looks like a speed ("gpt-5.5-fast", a mode model) is
+/// just a model: disabling or removing its base model does not take it with it (the old speed-enable rule and
+/// `Model.experimental.speed` marking were removed with the `model_speeds` flag).
 #[test]
-fn a_speed_is_offered_only_while_its_model_is() {
-    use oc_ai::catalog::types::{ModelExperimental, ModelSpeed};
-    let speed = |base: &str, id: &str| Some(ModelExperimental { speed: Some(ModelSpeed { base: base.into(), id: id.into(), faster: true }) });
+fn a_model_named_like_a_speed_is_offered_on_its_own() {
     let catalog = build(vec![providers(|e| {
         e.update("openai", |_| {});
         e.update_model("openai", "gpt-5.5", |m| m.enabled = false);
-        e.update_model("openai", "gpt-5.5-fast", |m| m.experimental = speed("gpt-5.5", "fast"));
+        e.update_model("openai", "gpt-5.5-fast", |_| {});
         e.update_model("openai", "gpt-6", |_| {});
-        e.update_model("openai", "gpt-6-fast", |m| m.experimental = speed("gpt-6", "fast"));
-        // The base model isn't listed at all.
-        e.update_model("openai", "gone-fast", |m| m.experimental = speed("gone", "fast"));
+        e.update_model("openai", "gpt-6-fast", |_| {});
+        // Its base model isn't listed at all.
+        e.update_model("openai", "gone-fast", |_| {});
     })]);
     let enabled = |id: &str| catalog.model("openai", id).map(|m| m.enabled);
     assert_eq!(enabled("gpt-5.5"), Some(false));
-    assert_eq!(enabled("gpt-5.5-fast"), Some(false));
-    assert_eq!(enabled("gpt-6-fast"), Some(true));
-    assert_eq!(enabled("gone-fast"), Some(false));
+    assert_eq!(enabled("gpt-5.5-fast"), Some(true));
+    assert_eq!(enabled("gone-fast"), Some(true));
     let available: Vec<&str> = catalog.available_models().iter().map(|m| m.id.as_str()).collect();
-    assert!(available.contains(&"gpt-6-fast") && !available.contains(&"gpt-5.5-fast"), "{available:?}");
+    assert!(available.contains(&"gpt-5.5-fast") && available.contains(&"gpt-6-fast") && !available.contains(&"gpt-5.5"), "{available:?}");
+    assert_eq!(catalog.model("openai", "gpt-5.5-fast").unwrap().id, "gpt-5.5-fast");
+    assert!(v(catalog.model("openai", "gpt-5.5-fast").unwrap()).get("experimental").is_none());
 }

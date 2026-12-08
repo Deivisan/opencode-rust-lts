@@ -250,11 +250,13 @@ overrides as tiers and service-tier multipliers for modes. The provider package 
 of its models. v1 catalogs (`OPENCODE_MODELS_PATH`, or a custom `OPENCODE_MODELS_URL` mirror that answers 404 for the
 v2 path) are converted first (`models_dev_v1`). Refreshes revalidate with the stored `ETag` and treat a 304 or an
 identical digest as unchanged. The catalog a fresh install boots from is `assets/models-dev/compiled.json`, the
-compiled snapshot the 2.4.5 release binary embeds (#67369: the catalog its build fetched, normalized with and without
-speeds and gzipped, with the dated prices applied for the current UTC day); `assets/models-dev/snapshot.txt`, a raw
+compiled snapshot the 2.4.5 release binary embeds (#67369: the catalog its build fetched, normalized and gzipped,
+with the dated prices applied for the current UTC day; 2.4.6 removed the `model_speeds` speed models, and the
+decoder still accepts this asset's pre-2.4.6 `{speeds, dateCosts: {base, speeds}}` shape — ignoring `speeds` and
+flattening the dated prices — until the asset is regenerated); `assets/models-dev/snapshot.txt`, a raw
 catalog, stays as the normalization tests' input. `tests/catalog_models_dev_upstream.rs` compares the normalization
 of that snapshot, the v1 fixture and edge cases with upstream's own `decodeSnapshot`, and the decoding of the compiled
-catalog with its `decodeCompiledSnapshot` (run with Bun on the 2.4.5 checkout).
+catalog with its `decodeCompiledSnapshot` (run with Bun on a post-95389f6 checkout).
 
 `catalog::transforms::ProviderTransforms` holds the provider transforms of the Amazon Bedrock (ambient AWS
 configuration enables the provider; `region` and `endpoint`), Google Vertex (project, location, `${GOOGLE_VERTEX_*}`

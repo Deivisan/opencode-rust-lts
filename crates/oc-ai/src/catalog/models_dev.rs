@@ -7,8 +7,8 @@ use super::config::{ConfigReasoning, ConfigReasoningBudget};
 use super::models_dev_v1::{is_v1, to_v2};
 use super::native::{native, NativeContext};
 use super::types::{
-    aisdk, headers_from_value, is_aisdk, package_name, supports_text, Activation, Capabilities, Cost, CostCache, CostTier,
-    HeaderMap, Limit, ModelExperimental, ModelInfo, ModelSpeed, ModelStatus, ModelTime, ProviderInfo, Variant, CATALOG_PACKAGES,
+    aisdk, headers_from_value, package_name, supports_text, Activation, Capabilities, Cost, CostCache, CostTier, HeaderMap, Limit,
+    ModelInfo, ModelStatus, ModelTime, ProviderInfo, Variant, CATALOG_PACKAGES,
 };
 use super::variant;
 use crate::json::Object;
@@ -36,9 +36,10 @@ pub const FETCH_TIMEOUT: Duration = Duration::from_secs(10);
 pub const SNAPSHOT: &str = include_str!("../../../../assets/models-dev/snapshot.txt");
 
 /// The bundled catalog: the `ModelsDev.CompiledSnapshot` the 2.4.5 release binary embeds (#67369), byte for byte as
-/// JSON. A release build fetches models.dev, normalizes it with and without speeds and gzips the result, so boot
-/// skips normalization: `base` is the base64 of the gzipped snapshots, `speeds` those that differ with speeds on (or
-/// `""`), and `dateCosts` the dated prices, applied for the current UTC day.
+/// JSON. A release build fetches models.dev, normalizes it and gzips the result, so boot skips normalization: `base`
+/// is the base64 of the gzipped snapshots, and `dateCosts` the dated prices, applied for the current UTC day. The
+/// asset on this base is still the pre-2.4.6 shape (`{base, speeds, dateCosts: {base, speeds}}`); [`CompiledSnapshot`]
+/// accepts both shapes and ignores `speeds` until the asset is regenerated (P5).
 pub const COMPILED: &str = include_str!("../../../../assets/models-dev/compiled.json");
 
 /// One normalized provider (`ModelsDev.Snapshot`).
@@ -397,8 +398,6 @@ struct SourceModel {
     tools: bool,
     reasoning: ConfigReasoning,
     temperature: Option<bool>,
-    /// `capabilities.service_tier`: the speeds (`model_speeds`) list each tier as a model of its own.
-    service_tier: Option<Vec<String>>,
     limit: Option<SourceLimit>,
     cost: Option<SourceCost>,
     /// Ordered: the first API is the model's default.
@@ -438,11 +437,6 @@ fn d_model(value: &Value) -> Decoded<SourceModel> {
         tools: d_bool(tools.get("supported"), "[\"capabilities\"][\"tools\"][\"supported\"]")?,
         reasoning: d_reasoning(capabilities.get("reasoning"), "[\"capabilities\"][\"reasoning\"]")?,
         temperature: d_opt_bool(capabilities.get("temperature"), "[\"capabilities\"][\"temperature\"]")?,
-        // The faster and slower ways the provider serves the model, such as "priority" or "flex".
-        service_tier: match capabilities.get("service_tier") {
-            None => None,
-            value => Some(d_strings(value, "[\"capabilities\"][\"service_tier\"]")?),
-        },
         limit,
         cost: d_cost(o.get("cost"), &field("cost"))?,
         api: d_record(o.get("api"), &field("api"))?.clone(),
@@ -542,8 +536,6 @@ fn d_provider(value: &Value) -> Option<SourceProvider<'_>> {
 
 #[derive(Debug, Clone)]
 struct Route {
-    /// The API's name (`messages`, `responses`, `converse`…), which says where a service tier goes in a request.
-    protocol: String,
     /// Unset for a realtime model: a voice session starts through its API, not a package.
     package: Option<String>,
     freeform: Option<Vec<FreeformFormat>>,
@@ -606,8 +598,7 @@ fn route(provider_id: &str, model: &SourceModel, unknown: &mut IndexSet<String>)
             (protocol, api, opencodeai)
         })
         .collect();
-    let bare = |protocol: &str, package: Option<String>, api: &SourceApi| Route {
-        protocol: protocol.to_string(),
+    let bare = |package: Option<String>, api: &SourceApi| Route {
         package,
         freeform: None,
         base_url: api.base_url.clone().filter(|u| !u.is_empty()),
@@ -615,14 +606,14 @@ fn route(provider_id: &str, model: &SourceModel, unknown: &mut IndexSet<String>)
     };
     // A voice session starts through the model's first API, by the API's name, with no package.
     if model.kind == "realtime" {
-        let (protocol, api, _) = apis.first()?;
-        return Some(bare(protocol, None, api));
+        let (_, api, _) = apis.first()?;
+        return Some(bare(None, api));
     }
     // A transcription model names the transcription protocol of its `transcriptions` API
     // (`protocols/openai-transcription`), which isn't a provider package: it's kept for the model's caller to load.
     if model.kind == "transcription" {
         let (_, api, _) = apis.iter().find(|(protocol, api, _)| protocol == "transcriptions" && truthy(&api.opencodeai))?;
-        return Some(bare("transcriptions", api.opencodeai.clone(), api));
+        return Some(bare(api.opencodeai.clone(), api));
     }
     let suffix = format!("/{}s", model.kind);
     let eligible = |(_, api, opencodeai): &(String, SourceApi, Option<String>)| {
@@ -675,7 +666,7 @@ fn route(provider_id: &str, model: &SourceModel, unknown: &mut IndexSet<String>)
     // An empty base_url is how models.dev says it has no URL for the API.
     let base_url = if BUILDS_OWN_URL.contains(&package.as_str()) { None } else { api.base_url.clone().filter(|u| !u.is_empty()) };
     let freeform = api.freeform.as_ref().map(|names| names.iter().filter_map(|name| FreeformFormat::parse(name)).collect());
-    Some(Route { protocol, package: Some(package), freeform, base_url, compatibility: has_compatibility.then_some(compatibility) })
+    Some(Route { package: Some(package), freeform, base_url, compatibility: has_compatibility.then_some(compatibility) })
 }
 
 /// `mostCommon(values)`: the most frequent value, the first seen on ties.
@@ -955,7 +946,6 @@ struct ModelInput {
     /// Request settings, over the per-model ones (`request.settings`).
     settings: Option<Object>,
     variants: Option<Vec<Variant>>,
-    speed: Option<ModelSpeed>,
 }
 
 fn model_info(provider_id: &str, provider: &ProviderDefaults<'_>, id: String, model: &SourceModel, route: &Route, input: ModelInput) -> ModelInfo {
@@ -994,7 +984,6 @@ fn model_info(provider_id: &str, provider: &ProviderDefaults<'_>, id: String, mo
             temperature: model.temperature,
         },
         variants: input.variants.unwrap_or_default(),
-        experimental: input.speed.map(|speed| ModelExperimental { speed: Some(speed) }),
         time: ModelTime { released: released(&model.release_date) },
         cost: input.cost.unwrap_or_else(|| cost(model.cost.as_ref())),
         status: match model.status.as_deref() {
@@ -1012,28 +1001,6 @@ fn model_info(provider_id: &str, provider: &ProviderDefaults<'_>, id: String, mo
     }
 }
 
-/// The service tiers models.dev names, slowest first. Any other tier counts as faster than the standard one.
-const TIERS: [&str; 5] = ["standby", "flex", "priority", "fast", "ultrafast"];
-const SLOWER: [&str; 2] = ["standby", "flex"];
-
-fn tier_rank(tier: &str) -> usize {
-    TIERS.iter().position(|t| *t == tier).unwrap_or(TIERS.len())
-}
-
-/// `tierRequest`: how a model is asked for a service tier. The request code of each API puts the `serviceTier`
-/// setting where that API reads it; the Messages API calls its fast tier a speed, and Converse only names Bedrock's
-/// own tiers, read as one of a model's request fields.
-fn tier_request(protocol: &str, tier: &str) -> (Option<Object>, Option<Object>) {
-    let object = |value: Value| value.as_object().cloned();
-    if protocol == "messages" && tier == "fast" {
-        return (object(json!({"speed": "fast"})), None);
-    }
-    if protocol == "converse" && tier != "priority" && tier != "flex" {
-        return (None, object(json!({"additionalModelRequestFields": {"service_tier": tier}})));
-    }
-    (object(json!({"serviceTier": tier})), None)
-}
-
 fn capitalized(text: &str) -> String {
     let mut chars = text.chars();
     match chars.next() {
@@ -1042,14 +1009,10 @@ fn capitalized(text: &str) -> String {
     }
 }
 
-/// `normalize(catalog)`: models.dev v2 (or v1, converted) providers → catalog snapshots.
+/// `normalize(catalog)`: models.dev v2 (or v1, converted) providers → catalog snapshots. A model's
+/// `experimental.modes` map straight to `<id>-<mode>` models; `capabilities.service_tier` is no longer read
+/// (2.4.6 removed the `model_speeds` flag and its speed models).
 pub fn normalize(input: &Object) -> Vec<Snapshot> {
-    normalize_with(input, false)
-}
-
-/// `normalize(catalog, speeds)`: `speeds` (`model_speeds`) also lists each of a model's service tiers as a model of
-/// its own ("gpt-5.5-fast"), marked as a speed of it.
-pub fn normalize_with(input: &Object, speeds: bool) -> Vec<Snapshot> {
     let converted;
     let catalog = if is_v1(input) {
         converted = to_v2(input);
@@ -1135,48 +1098,8 @@ pub fn normalize_with(input: &Object, speeds: bool) -> Vec<Snapshot> {
             base.variants = variants.clone();
             models.push(base);
             let modes: Vec<(&String, SourceMode)> = model.modes.iter().flatten().filter_map(|(k, v)| d_mode(v).map(|m| (k, m))).collect();
-            // Each service tier is a model of its own ("gpt-5.5-fast"), marked as a speed of this one. Only the request
-            // code of an @opencode/ai package knows where a tier goes in the request.
-            let mut tiers: Vec<&str> = if speeds && !is_aisdk(route.package.as_deref()) {
-                model.service_tier.iter().flatten().map(String::as_str).collect()
-            } else {
-                vec![]
-            };
-            tiers.sort_by_key(|tier| tier_rank(tier));
-            let speed = |name: &str, tier: &str| {
-                speeds.then(|| ModelSpeed { base: model.id.clone(), id: name.to_string(), faster: !SLOWER.contains(&tier) })
-            };
-            for tier in &tiers {
-                // "priority" is the tier people know as fast.
-                let name = if *tier == "priority" && !tiers.contains(&"fast") { "fast" } else { tier };
-                let speed_id = format!("{}-{name}", model.id);
-                if sources.iter().any(|(m, _)| m.id == speed_id) {
-                    continue;
-                }
-                // Until every tier has a multiplier, a mode for the tier may still carry its price.
-                let mode = modes.iter().find(|(key, options)| options.service_tier.as_deref().unwrap_or(key) == *tier);
-                let priced = SourceMode { cost: mode.and_then(|(_, m)| m.cost.clone()), ..Default::default() };
-                let (settings, body) = tier_request(&route.protocol, tier);
-                models.push(model_info(
-                    &provider_id,
-                    &defaults,
-                    speed_id,
-                    model,
-                    route,
-                    ModelInput {
-                        name: Some(format!("{} {}", model.name, capitalized(name))),
-                        cost: Some(mode_cost(model, &base_cost, tier, &priced)),
-                        settings,
-                        body,
-                        variants: Some(variants.clone()),
-                        speed: speed(name, tier),
-                        ..Default::default()
-                    },
-                ));
-            }
-            // A mode says how to ask for it itself. models.dev keeps the modes of a service tier for versions that
-            // don't read the tiers, so here they only add what the tiers don't cover, such as OpenAI's "pro".
-            for (mode, options) in modes.iter().filter(|(mode, options)| !tiers.contains(&options.service_tier.as_deref().unwrap_or(mode))) {
+            // A mode says how to ask for it itself: each one is a model of its own (`<id>-<mode>`).
+            for (mode, options) in &modes {
                 models.push(model_info(
                     &provider_id,
                     &defaults,
@@ -1189,7 +1112,6 @@ pub fn normalize_with(input: &Object, speeds: bool) -> Vec<Snapshot> {
                         headers: options.headers.clone(),
                         body: options.body.clone(),
                         variants: Some(variants.clone()),
-                        speed: if TIERS.contains(&mode.as_str()) { speed(mode, mode) } else { None },
                         ..Default::default()
                     },
                 ));
@@ -1242,12 +1164,7 @@ pub fn decode_catalog(text: &str) -> Result<Object, String> {
 
 /// `decodeSnapshot(text)`: decode and normalize a catalog text.
 pub fn decode_snapshot(text: &str) -> Result<Vec<Snapshot>, String> {
-    decode_snapshot_with(text, false)
-}
-
-/// `decodeSnapshot(text, speeds)`.
-pub fn decode_snapshot_with(text: &str, speeds: bool) -> Result<Vec<Snapshot>, String> {
-    decode_catalog(text).map(|catalog| normalize_with(&catalog, speeds))
+    decode_catalog(text).map(|catalog| normalize(&catalog))
 }
 
 /// Bedrock entries that require inference profiles on Bedrock Runtime.
@@ -1300,22 +1217,38 @@ pub fn filter_snapshots(data: &[Snapshot]) -> Vec<Snapshot> {
         .collect()
 }
 
-/// `ModelsDev.CompiledSnapshot`.
+/// `ModelsDev.CompiledSnapshot` (2.4.6 shape): `{base, dateCosts}`. Deserialization also accepts the
+/// pre-2.4.6 shape still shipped in `assets/models-dev/compiled.json` — `{base, speeds, dateCosts: {base,
+/// speeds}}` — by ignoring the `speeds` blob (an unknown field here) and flattening its two `dateCosts`
+/// lists, base first (regeneration to the new shape is P5).
 #[derive(Debug, Clone, serde::Deserialize)]
 pub struct CompiledSnapshot {
-    /// Base64 of the gzipped JSON of the snapshots normalized without speeds.
+    /// Base64 of the gzipped JSON of the normalized snapshots.
     pub base: String,
-    /// Base64 of the gzipped JSON of the providers that differ with speeds on, or `""` when none do.
-    pub speeds: String,
-    #[serde(rename = "dateCosts")]
-    pub date_costs: CompiledDateCosts,
+    #[serde(rename = "dateCosts", default, deserialize_with = "de_date_costs")]
+    pub date_costs: Vec<DateCost>,
 }
 
-/// `CompiledSnapshot.dateCosts`.
-#[derive(Debug, Clone, serde::Deserialize)]
-pub struct CompiledDateCosts {
-    pub base: Vec<DateCost>,
-    pub speeds: Vec<DateCost>,
+/// `CompiledSnapshot.dateCosts`: a flat list (2.4.6), or the old `{base, speeds}` pair flattened base-first.
+fn de_date_costs<'de, D>(deserializer: D) -> Result<Vec<DateCost>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    use serde::Deserialize as _;
+    let value = Value::deserialize(deserializer)?;
+    match value {
+        Value::Array(_) => serde_json::from_value(value).map_err(serde::de::Error::custom),
+        Value::Object(old) => {
+            let list = |key: &str| -> Result<Vec<DateCost>, D::Error> {
+                match old.get(key) {
+                    None => Ok(vec![]),
+                    Some(v) => serde_json::from_value(v.clone()).map_err(serde::de::Error::custom),
+                }
+            };
+            Ok(list("base")?.into_iter().chain(list("speeds")?).collect())
+        }
+        other => Err(serde::de::Error::custom(format!("expected an array (or the old {{base, speeds}} object) for dateCosts, got {other}"))),
+    }
 }
 
 /// `ModelsDev.DateCost`: a model whose price depends on the day. Its compiled cost is the fallback; the first case
@@ -1396,27 +1329,11 @@ fn apply_date_costs(mut snapshots: Vec<Snapshot>, overrides: &[DateCost], today:
     snapshots
 }
 
-/// `decodeCompiledSnapshot(compiled, speeds, today)`: the base snapshots, with speeds the providers that differ put
-/// in their place (and any new ones after them), and the dated prices for `today` (`YYYY-MM-DD`).
-pub fn decode_compiled_snapshot(compiled: &CompiledSnapshot, speeds: bool, today: &str) -> Result<Vec<Snapshot>, String> {
+/// `decodeCompiledSnapshot(compiled, today)`: the bundled snapshots with the dated prices for `today`
+/// (`YYYY-MM-DD`) applied. A pre-2.4.6 compiled snapshot's `speeds` blob is ignored (see [`CompiledSnapshot`]).
+pub fn decode_compiled_snapshot(compiled: &CompiledSnapshot, today: &str) -> Result<Vec<Snapshot>, String> {
     let base = gunzip_json(&compiled.base)?;
-    if !speeds || compiled.speeds.is_empty() {
-        let overrides = if speeds { &compiled.date_costs.speeds } else { &compiled.date_costs.base };
-        return Ok(apply_date_costs(base, overrides, today));
-    }
-    let diff = gunzip_json(&compiled.speeds)?;
-    let seen: IndexSet<String> = base.iter().map(|s| s.info.id.clone()).collect();
-    let mut overrides: IndexMap<String, Snapshot> = IndexMap::new();
-    let mut added = vec![];
-    for snapshot in diff {
-        if !seen.contains(&snapshot.info.id) {
-            added.push(snapshot.clone());
-        }
-        overrides.insert(snapshot.info.id.clone(), snapshot);
-    }
-    let merged: Vec<Snapshot> =
-        base.into_iter().map(|s| overrides.get(&s.info.id).cloned().unwrap_or(s)).chain(added).collect();
-    Ok(apply_date_costs(merged, &compiled.date_costs.speeds, today))
+    Ok(apply_date_costs(base, &compiled.date_costs, today))
 }
 
 /// The current UTC day (`utcDay()`).
@@ -1424,24 +1341,17 @@ fn utc_day() -> String {
     chrono::Utc::now().format("%Y-%m-%d").to_string()
 }
 
-/// The decoded bundled catalog for each speeds value, for one UTC day (dated prices change at midnight UTC).
-static BUNDLED: std::sync::Mutex<Option<(String, [Option<Arc<Vec<Snapshot>>>; 2])>> = std::sync::Mutex::new(None);
+/// The decoded bundled catalog, for one UTC day (dated prices change at midnight UTC).
+static BUNDLED: std::sync::Mutex<Option<(String, Option<Arc<Vec<Snapshot>>>)>> = std::sync::Mutex::new(None);
 
-/// The bundled catalog ([`COMPILED`]), decoded once per UTC day.
+/// The bundled catalog ([`COMPILED`]), decoded once per UTC day (`bundledSnapshot`).
 pub fn bundled() -> Arc<Vec<Snapshot>> {
-    bundled_with(false)
-}
-
-/// [`bundled`] with or without speeds, each decoded once per UTC day (`bundledSnapshot(speeds)`).
-pub fn bundled_with(speeds: bool) -> Arc<Vec<Snapshot>> {
     let day = utc_day();
     {
         let cache = BUNDLED.lock().unwrap_or_else(|e| e.into_inner());
-        if let Some((cached_day, values)) = cache.as_ref() {
+        if let Some((cached_day, Some(value))) = cache.as_ref() {
             if *cached_day == day {
-                if let Some(value) = &values[speeds as usize] {
-                    return value.clone();
-                }
+                return value.clone();
             }
         }
     }
@@ -1449,7 +1359,7 @@ pub fn bundled_with(speeds: bool) -> Arc<Vec<Snapshot>> {
     let decoded = Arc::new(
         serde_json::from_str::<CompiledSnapshot>(COMPILED)
             .map_err(|e| e.to_string())
-            .and_then(|compiled| decode_compiled_snapshot(&compiled, speeds, &day))
+            .and_then(|compiled| decode_compiled_snapshot(&compiled, &day))
             .unwrap_or_else(|e| {
                 tracing::warn!(cause = %e, "Failed to decode the bundled models.dev catalog");
                 vec![]
@@ -1457,10 +1367,10 @@ pub fn bundled_with(speeds: bool) -> Arc<Vec<Snapshot>> {
     );
     let mut cache = BUNDLED.lock().unwrap_or_else(|e| e.into_inner());
     if cache.as_ref().is_none_or(|(cached_day, _)| *cached_day != day) {
-        *cache = Some((day, [None, None]));
+        *cache = Some((day, None));
     }
-    if let Some((_, values)) = cache.as_mut() {
-        values[speeds as usize] = Some(decoded.clone());
+    if let Some((_, value)) = cache.as_mut() {
+        *value = Some(decoded.clone());
     }
     decoded
 }
@@ -1485,8 +1395,8 @@ async fn decode_off_worker(text: String) -> Result<Object, ModelsDevError> {
 }
 
 /// [`normalize`] off the runtime's workers.
-async fn normalize_off_worker(catalog: Object, speeds: bool) -> Result<Vec<Snapshot>, ModelsDevError> {
-    off_worker(move || normalize_with(&catalog, speeds)).await.ok_or_else(|| ModelsDevError(CANCELLED.into()))
+async fn normalize_off_worker(catalog: Object) -> Result<Vec<Snapshot>, ModelsDevError> {
+    off_worker(move || normalize(&catalog)).await.ok_or_else(|| ModelsDevError(CANCELLED.into()))
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -1668,8 +1578,7 @@ pub struct ModelsDev {
     http: Arc<dyn HttpGet>,
     key: String,
     meta_key: String,
-    /// Without and with speeds.
-    memo: parking_lot::Mutex<[Option<Arc<Vec<Snapshot>>>; 2]>,
+    memo: parking_lot::Mutex<Option<Arc<Vec<Snapshot>>>>,
     /// Bumped (under `memo`) by every [`ModelsDev::invalidate`], so a read that began before one is not memoized.
     generation: std::sync::atomic::AtomicU64,
     populating: tokio::sync::Mutex<()>,
@@ -1692,7 +1601,7 @@ impl ModelsDev {
             http,
             key,
             meta_key,
-            memo: parking_lot::Mutex::new([None, None]),
+            memo: parking_lot::Mutex::new(None),
             generation: std::sync::atomic::AtomicU64::new(0),
             populating: tokio::sync::Mutex::new(()),
             lock: tokio::sync::Mutex::new(()),
@@ -1836,21 +1745,21 @@ impl ModelsDev {
         Ok(catalog)
     }
 
-    async fn populate(&self, speeds: bool) -> Result<Vec<Snapshot>, ModelsDevError> {
+    async fn populate(&self) -> Result<Vec<Snapshot>, ModelsDevError> {
         if let Some(file) = &self.options.file {
             if let Ok(text) = tokio::fs::read_to_string(file).await {
-                if let Some(Ok(snapshots)) = off_worker(move || decode_snapshot_with(&text, speeds)).await {
+                if let Some(Ok(snapshots)) = off_worker(move || decode_snapshot(&text)).await {
                     return Ok(snapshots);
                 }
             }
         }
         if self.options.file.is_none() {
             if let Some(cached) = self.load_from_cache().await {
-                return normalize_off_worker(cached.catalog, speeds).await;
+                return normalize_off_worker(cached.catalog).await;
             }
         }
         if self.options.snapshot {
-            return off_worker(move || bundled_with(speeds).as_ref().clone()).await.ok_or_else(|| ModelsDevError(CANCELLED.into()));
+            return off_worker(move || bundled().as_ref().clone()).await.ok_or_else(|| ModelsDevError(CANCELLED.into()));
         }
         if !self.options.fetch {
             return Ok(vec![]);
@@ -1858,35 +1767,29 @@ impl ModelsDev {
         let _guard = self.lock.lock().await;
         if self.options.file.is_none() {
             if let Some(stored) = self.load_from_cache().await {
-                return normalize_off_worker(stored.catalog, speeds).await;
+                return normalize_off_worker(stored.catalog).await;
             }
         }
-        normalize_off_worker(self.fetch_and_write().await?, speeds).await
+        normalize_off_worker(self.fetch_and_write().await?).await
     }
 
-    /// The memoized catalog (single-flight; failures are not memoized).
+    /// `get()`: the memoized catalog (single-flight; failures are not memoized).
     pub async fn get(&self) -> Result<Arc<Vec<Snapshot>>, ModelsDevError> {
-        self.get_with(false).await
-    }
-
-    /// `get(speeds)`: the memoized catalog, normalized with or without speeds and cached for each.
-    pub async fn get_with(&self, speeds: bool) -> Result<Arc<Vec<Snapshot>>, ModelsDevError> {
-        let slot = speeds as usize;
         self.start().await;
         self.start_pending_refresh();
-        if let Some(value) = self.memo.lock()[slot].clone() {
+        if let Some(value) = self.memo.lock().clone() {
             return Ok(value);
         }
         let _flight = self.populating.lock().await;
         loop {
-            if let Some(value) = self.memo.lock()[slot].clone() {
+            if let Some(value) = self.memo.lock().clone() {
                 return Ok(value);
             }
             let generation = self.generation.load(std::sync::atomic::Ordering::SeqCst);
-            let value = Arc::new(self.populate(speeds).await?);
+            let value = Arc::new(self.populate().await?);
             let mut memo = self.memo.lock();
             if self.generation.load(std::sync::atomic::Ordering::SeqCst) == generation {
-                memo[slot] = Some(value.clone());
+                *memo = Some(value.clone());
                 return Ok(value);
             }
             // A refresh replaced the catalog while this read decoded the previous one: read it again.
@@ -1896,7 +1799,7 @@ impl ModelsDev {
     /// Drop the memoized catalog.
     pub fn invalidate(&self) {
         let mut memo = self.memo.lock();
-        *memo = [None, None];
+        *memo = None;
         self.generation.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
     }
 
