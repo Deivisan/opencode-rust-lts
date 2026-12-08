@@ -64,11 +64,13 @@ pub struct RunInput {
     pub event: Option<Value>,
 }
 
-/// `{ send: { prompt, to?: { subagent } } }`
+/// `{ send: { prompt, to?: { subagent, model? } } }` (2.4.6, #68503). The run does not use `model` yet:
+/// picking the child's model from it is C5's business, this decode only carries and validates it.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Send {
     pub prompt: String,
     pub subagent: Option<String>,
+    pub model: Option<String>,
 }
 
 /// The result of one run.
@@ -330,17 +332,29 @@ pub fn decode_result(value: &Value) -> Result<(Option<Value>, bool, Option<Send>
                 return Err(issue("Expected no excess property", &["send", key]));
             }
             let prompt = non_blank(send, "prompt", &["send"])?;
-            let subagent = match send.get("to") {
-                None => None,
+            let (subagent, model) = match send.get("to") {
+                None => (None, None),
                 Some(Value::Object(to)) => {
-                    if let Some(key) = excess(to, &["subagent"]) {
+                    if let Some(key) = excess(to, &["subagent", "model"]) {
                         return Err(issue("Expected no excess property", &["send", "to", key]));
                     }
-                    Some(non_blank(to, "subagent", &["send", "to"])?)
+                    let subagent = non_blank(to, "subagent", &["send", "to"])?;
+                    let model = match to.get("model") {
+                        None => None,
+                        Some(Value::String(model)) if super::valid_model_ref(model) => Some(model.clone()),
+                        Some(Value::String(_)) => {
+                            return Err(issue(
+                                r"Expected a string matching the RegExp /^[^/#]+\/[^#]+(?:#[^#]+)?$/u",
+                                &["send", "to", "model"],
+                            ));
+                        }
+                        Some(_) => return Err(issue("Expected string", &["send", "to", "model"])),
+                    };
+                    (Some(subagent), model)
                 }
                 Some(_) => return Err(issue("Expected object", &["send", "to"])),
             };
-            Some(Send { prompt, subagent })
+            Some(Send { prompt, subagent, model })
         }
         Some(_) => return Err(issue("Expected object", &["send"])),
     };
@@ -459,7 +473,32 @@ mod tests {
         assert_eq!(decode_result(&json!({"state": null})), Ok((Some(Value::Null), false, None)));
         assert_eq!(
             decode_result(&json!({"state": 1, "done": true, "send": {"prompt": "\n x", "to": {"subagent": "general"}}})),
-            Ok((Some(json!(1)), true, Some(Send { prompt: "\n x".into(), subagent: Some("general".into()) })))
+            Ok((
+                Some(json!(1)),
+                true,
+                Some(Send { prompt: "\n x".into(), subagent: Some("general".into()), model: None })
+            ))
+        );
+        // 2.4.6 (#68503): `send.to` may carry a model ref, validated like the target's.
+        assert_eq!(
+            decode_result(&json!({"send": {"prompt": "triage", "to": {"subagent": "reviewer", "model": "provider/model#low"}}})),
+            Ok((
+                None,
+                false,
+                Some(Send { prompt: "triage".into(), subagent: Some("reviewer".into()), model: Some("provider/model#low".into()) })
+            ))
+        );
+        assert_eq!(
+            failure(json!({"send": {"prompt": "x", "to": {"subagent": "helper", "model": ""}}})),
+            "Expected a string matching the RegExp /^[^/#]+\\/[^#]+(?:#[^#]+)?$/u\n  at [\"send\"][\"to\"][\"model\"]"
+        );
+        assert_eq!(
+            failure(json!({"send": {"prompt": "x", "to": {"subagent": "helper", "model": "model"}}})),
+            "Expected a string matching the RegExp /^[^/#]+\\/[^#]+(?:#[^#]+)?$/u\n  at [\"send\"][\"to\"][\"model\"]"
+        );
+        assert_eq!(
+            failure(json!({"send": {"prompt": "x", "to": {"subagent": "helper", "model": 5}}})),
+            "Expected string\n  at [\"send\"][\"to\"][\"model\"]"
         );
     }
 

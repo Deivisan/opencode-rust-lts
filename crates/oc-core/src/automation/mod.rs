@@ -223,13 +223,52 @@ pub fn encode_trigger(trigger: &Value) -> Value {
     }
 }
 
+/// The `Automation.Target` model pattern (`^[^/#]+\/[^#]+(?:#[^#]+)?$`, 2.4.6 #68503): "providerID/modelID", or
+/// "providerID/modelID#variant" to include a variant. The model part may itself contain slashes. Checked by hand
+/// rather than with a regex so the character classes match the schema exactly (newlines and spaces count as
+/// ordinary characters in both halves, as they do in the schema's negated classes).
+pub(crate) fn valid_model_ref(model: &str) -> bool {
+    let Some(slash) = model.find('/') else { return false };
+    let (provider, rest) = model.split_at(slash);
+    let rest = &rest[1..];
+    if provider.is_empty() || provider.contains('#') {
+        return false;
+    }
+    match rest.find('#') {
+        None => !rest.is_empty(),
+        Some(hash) => {
+            let (id, variant) = rest.split_at(hash);
+            let variant = &variant[1..];
+            !id.is_empty() && !variant.is_empty() && !variant.contains('#')
+        }
+    }
+}
+
+/// `Automation.Target` decode (2.4.6, #68503): a `{session}` target rejects a `model` key outright (the schema
+/// declares it absent there), and a `{subagent}` target's optional `model` must be a valid model ref. Returns the
+/// target in schema key order; a stored target without `model` (every row written before 2.4.6) passes unchanged.
+/// Whether the model is then used is the run's business (C5), not the decode's.
+pub fn decode_target(value: &Value) -> Result<Value, AutomationError> {
+    if let Some(model) = value.get("model") {
+        if value.get("session").is_some() {
+            return Err(AutomationError::Invalid("A session target cannot carry a `model`".into()));
+        }
+        match model {
+            Value::String(model) if valid_model_ref(model) => {}
+            Value::String(model) => return Err(AutomationError::Invalid(format!("Invalid model: {model}"))),
+            _ => return Err(AutomationError::Invalid("Invalid model: expected a string".into())),
+        }
+    }
+    Ok(pick(value, &["session", "subagent", "model"]))
+}
+
 /// `Automation.Action` in schema key order.
 pub fn encode_action(action: &Value) -> Value {
     match kind(action) {
         "prompt" => {
             let mut out = pick(action, &["type", "prompt"]);
             if let Some(to) = action.get("to") {
-                out["to"] = pick(to, &["session", "subagent"]);
+                out["to"] = pick(to, &["session", "subagent", "model"]);
             }
             out
         }
@@ -1524,7 +1563,7 @@ impl Automations {
         let action = &input.action;
         if kind(action) == "prompt" {
             let to = match (action.get("to").filter(|t| !t.is_null()), owner) {
-                (Some(to), _) => pick(to, &["session", "subagent"]),
+                (Some(to), _) => decode_target(to)?,
                 (None, Some(owner)) => json!({ "session": owner.id }),
                 (None, None) => return Err(AutomationError::Invalid("A prompt action needs `to` when there is no session".into())),
             };
@@ -1808,5 +1847,47 @@ pub fn settings_of(entries: &[oc_config::Entry]) -> Settings {
     Settings {
         enabled: oc_config::fold::latest(entries, |i| i.automations.as_ref()).copied().unwrap_or(DEFAULT_ENABLED),
         timezone: oc_config::fold::latest(entries, |i| i.timezone.as_ref()).cloned(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// `schema/test/automation.test.ts` "subagent targets accept an optional model and leave the old shape
+    /// unchanged" (2.4.6, #68503), adapted to this Value-shaped decode.
+    #[test]
+    fn subagent_targets_accept_an_optional_model_and_leave_the_old_shape_unchanged() {
+        for model in ["provider/model#low", "openrouter/openai/gpt-5#high", "provider/model"] {
+            assert_eq!(
+                decode_target(&json!({"subagent": "helper", "model": model})).unwrap(),
+                json!({"subagent": "helper", "model": model}),
+                "{model}"
+            );
+        }
+        // The pre-2.4.6 shape (every automation row already stored) decodes and encodes unchanged.
+        assert_eq!(decode_target(&json!({"subagent": "helper"})).unwrap(), json!({"subagent": "helper"}));
+        assert_eq!(decode_target(&json!({"session": "ses_1"})).unwrap(), json!({"session": "ses_1"}));
+        let stored = json!({"type": "prompt", "prompt": "x", "to": {"subagent": "helper"}});
+        assert_eq!(encode_action(&stored), stored);
+        let stored = json!({"type": "prompt", "prompt": "x", "to": {"subagent": "helper", "model": "provider/model#low"}});
+        assert_eq!(encode_action(&stored), stored);
+
+        for model in ["", "model", "provider/", "/model", "provider/model#", "provider/model#x#y", "pro#vider/model"] {
+            assert_eq!(
+                decode_target(&json!({"subagent": "helper", "model": model})).unwrap_err(),
+                AutomationError::Invalid(format!("Invalid model: {model}")),
+                "{model:?}"
+            );
+        }
+        assert_eq!(
+            decode_target(&json!({"subagent": "helper", "model": 5})).unwrap_err(),
+            AutomationError::Invalid("Invalid model: expected a string".into())
+        );
+        // The session variant declares `model` absent: any present model key rejects it.
+        assert_eq!(
+            decode_target(&json!({"session": "ses_other", "model": "provider/model"})).unwrap_err(),
+            AutomationError::Invalid("A session target cannot carry a `model`".into())
+        );
     }
 }

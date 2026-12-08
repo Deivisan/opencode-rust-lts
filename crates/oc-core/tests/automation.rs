@@ -611,6 +611,37 @@ async fn starts_a_child_of_the_creating_session_with_the_agent_on_each_run_witho
     subset(&h.get(id(&automation)), json!({"runCount": 2, "lastOutput": format!("Started subagent {}", children[1])}));
 }
 
+/// `Automation.Target` (2.4.6, #68503): a subagent target stores its optional model ref, a malformed one is
+/// rejected at create, and a session target carrying a model is rejected outright. (Which model the child then
+/// runs on is C5, not this decode.)
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn stores_a_subagent_targets_model_and_rejects_malformed_ones() {
+    let h = harness();
+    let s = h.session().await;
+    let prompt_with = |to: Value| {
+        let s = s.clone();
+        json!({"sessionID": s, "name": "triage", "trigger": every("1 minute"),
+               "action": {"type": "prompt", "prompt": "triage the inbox", "to": to}})
+    };
+    let automation =
+        h.create(prompt_with(json!({"subagent": "helper", "model": "provider/model#low"}))).await.unwrap();
+    assert_eq!(
+        automation["action"],
+        json!({"type": "prompt", "prompt": "triage the inbox", "to": {"subagent": "helper", "model": "provider/model#low"}})
+    );
+    for model in ["", "model", "provider/", "/model", "provider/model#", "provider/model#x#y", "pro#vider/model"] {
+        assert_eq!(
+            invalid(h.create(prompt_with(json!({"subagent": "helper", "model": model}))).await),
+            format!("Invalid model: {model}"),
+            "{model:?}"
+        );
+    }
+    assert_eq!(
+        invalid(h.create(prompt_with(json!({"session": s, "model": "provider/model"}))).await),
+        "A session target cannot carry a `model`"
+    );
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn adopts_the_child_a_crashed_run_already_started() {
     let h = harness();
