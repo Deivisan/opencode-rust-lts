@@ -604,12 +604,12 @@ fn acp_pushes_a_sessions_goal_changes() {
     let sid = acp.open_session(&env);
     let cwd = env.path("work").display().to_string();
     let other = acp.request("session/new", json!({"cwd": cwd, "mcpServers": []}))["result"]["sessionId"].as_str().unwrap().to_string();
-    let goal_meta = |v: &Value| -> Option<&Value> {
+    fn goal_meta<'a>(v: &'a Value) -> Option<&'a Value> {
         if v.get("method") != Some(&json!("session/update")) {
             return None;
         }
         v.pointer("/params/update/_meta")?.get("opencode/goal")
-    };
+    }
     let prompt = |acp: &mut Client, session: &str, text: &str| {
         let id = acp.start_request("session/prompt", json!({"sessionId": session, "prompt": [{"type": "text", "text": text}]}));
         let response = acp.response(id);
