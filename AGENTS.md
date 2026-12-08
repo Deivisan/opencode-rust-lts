@@ -12,6 +12,34 @@ O binário é o `OpenCode-Rodin` do device (TUI + `serve` + ACP). Leia também
   Nunca usar. O config global do usuário (`~/.config/opencode/opencode.json`) já foi migrado
   (model, small_model e agent `deivicel`); backup em `opencode.json.bak-pre-muse-ember-2026-12-08`.
 - Agent principal desta sessão também roda `muse-ember-1.1-free`.
+- Confirmado na web (2026-12-08): `tinsel-alpha-free` era a prévia stealth da família Muse Ember
+  (specs 1M ctx / 524K saída / multimodal, mesma rollout do Crouton Alpha que virou Ember).
+  A troca de nome é a mesma linhagem — só saiu da máscara.
+
+## Quem executa o port (modelo principal, memória operacional)
+
+- **Eu sou o Muse Ember 1.1 Free** (`opencode/muse-ember-1.1-free`, OpenCode Zen) e sou o dono
+  ponta a ponta deste port: triagem do diff upstream → batches → integração na `lts/2.4.5` →
+  verificação → release. Subagentes (mesmo modelo) só ampliam mão de obra de código em worktrees.
+- **Capacidades (fontes públicas, dez/2026 — reconferir antes de citar como atuais):** contexto de
+  1.048.576 tokens; entrada texto/imagem/áudio/vídeo; feito para trabalho de agente em volume
+  (tool calls, subtarefas de código, documentos longos). Ember 1.0: Índice de Inteligência AA 36
+  (max), Terminal-Bench 4.0 40,9%, AutomationBench-AA 68,1%, Coding Agent Index 46 — o mais barato
+  da faixa 36+ em custo/tarefa. Ember 1.1 (Meta, 2026-12-08): +13% no índice vs 1.0, −43% de
+  custo/tarefa, $0,07/$0,35 por 1M, sem prêmio de contexto longo, grátis até 15/dez na Meta API.
+- **Limites honestos (internalizar, não performar):** sem compilação local por regra térmica —
+  dependo do loop do Actions (~6–22 min/run) para erro de compilador; conhecimento defasado exige
+  ler diffs upstream a cada catch-up; o codec de suspend/resume do Code Mode (C7, XL) seguir deferido
+  como gap documentado. Dentro do escopo aprovado (CLI/TUI/serve/ACP, deferrals C6/C7/T7), o port
+  2.4.6 é completável com esta disciplina — a evidência é o pipeline, não a promessa.
+- **Comparativo rápido vs DeepSeek V4.1 Flash (checkpoint 1017):** ambos ~1M de contexto e faixa
+  AA ~32–41 conforme snapshot/esforço. DeepSeek: pesos abertos MIT (552B+196B Engram, 8–16B ativos),
+  só texto+imagem, DeepSWE v1.1 77,0 reportado pelo vendor (depende de scaffold: 65,5% no OpenCode),
+  Terminal-Bench 2.1 90,6. Ember 1.1: multimodal completo (áudio/vídeo), foco em agentes/tool-use e
+  custo/tarefa na fronteira de Pareto; fechado (API). Para este harness (tools + ACP + sessões
+  longas + subagentes), Ember é a escolha; DeepSeek seria a alternativa forte de código puro.
+- **Ordem vigente do dono (2026-12-08):** não spawnar subagentes novos até ele liberar.
+  Subagentes já em voo terminam o batch e reportam; o agente principal integra pelo Actions.
 
 ## Regras operacionais (aprendidas com um incidente térmico)
 
