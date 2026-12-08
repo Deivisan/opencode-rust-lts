@@ -1,7 +1,8 @@
 # Prompt — Sessão revisora DeepSeek (revisão ponta a ponta do port 2.4.6)
 
 > Cole este texto inteiro como primeira mensagem da sessão DeepSeek V4 Flash
-> (OpenCode Go). Modelo sugerido: o DeepSeek V4 Flash do OpenCode Go.
+> (OpenCode Go). Modelo (confirmado via `models` tool, 2026-12-08):
+> `opencode-go/deepseek-v4.1-flash` (DeepSeek V4.1 Flash 1017).
 > Papel: revisar e corrigir o que **já está integrado** — não escrever batch novo.
 
 ---
