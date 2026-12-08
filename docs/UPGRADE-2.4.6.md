@@ -15,6 +15,25 @@ foundation/API+storage+config, core/jobs/Code Mode, providers+MCP, TUI/CLI/ACP/w
 where a TS twin exists — same rule as the 2.4.5 catch-up. All four area reviews are in
 (2026-12-08); batches F/T/P/C below are the implementation plan.
 
+## Operating rules (aligned 2026-12-08 after a thermal incident)
+
+The phone hit 93 °C when three local `cargo` builds ran at once (main + two subagents sharing one
+target dir). The rules from here, no exceptions:
+
+- **Subagents review and write code only.** No `cargo`/`rustc` locally — ever. Allowed: reading,
+  editing their worktree, `grep`/`git diff`, single-file `rustfmt --check`. Verification results
+  come back from Actions and are fixed as code edits.
+- **Builds/tests run on GitHub Actions** (`test-rodin` per ref, `release-rodin` per tag), dispatched
+  by the main agent — off-device, so parallel is free there. The main agent commits and integrates;
+  subagents never commit.
+- **Local compiles by the main agent only**, one crate at a time, short bursts, paused when hot
+  (stop starting new work above ~80 °C). One worktree per batch; per-worktree `target/` dirs —
+  never a shared `CARGO_TARGET_DIR` across worktrees (it silently swaps build artifacts).
+- **One canonical branch** at the end (`lts/2.4.5`, renamed by pin to the 2.4.6 LTS), Rodin design
+  kept (banner, thinking rows, tab glyph, mimalloc, Arch/Cortex-A725), `opencode` compat surfaces
+  untouched. Documented deferrals: C7 suspend/resume codec + REPL, C6 external artifact providers,
+  T7 rich-media playback.
+
 ## What changes upstream
 
 ### TUI / CLI / ACP / web (triagem concluída)
