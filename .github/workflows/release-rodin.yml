@@ -111,9 +111,11 @@ jobs:
           fi
           sudo mkdir -p /opt/archroot/workspace /opt/archroot/webui
           sudo tar -xzf "$RUNNER_TEMP/ArchLinuxARM-aarch64-latest.tar.gz" -C /opt/archroot
-          printf 'nameserver 1.1.1.1\nnameserver 8.8.8.8\n' | sudo tee /opt/archroot/etc/resolv.conf > /dev/null
+          printf 'nameserver 168.63.129.16\nnameserver 1.1.1.1\n' | sudo tee /opt/archroot/etc/resolv.conf > /dev/null
           sudo mount --bind "$GITHUB_WORKSPACE" /opt/archroot/workspace
           sudo mount --bind "$RUNNER_TEMP/web-ui" /opt/archroot/webui
+          sudo mount -t proc proc /opt/archroot/proc
+          sudo mount --rbind /dev /opt/archroot/dev
       - name: Build in Arch chroot (device glibc)
         shell: bash
         run: |
@@ -138,6 +140,8 @@ jobs:
         if: always()
         shell: bash
         run: |
+          sudo umount /opt/archroot/dev || true
+          sudo umount /opt/archroot/proc || true
           sudo umount /opt/archroot/webui || true
           sudo umount /opt/archroot/workspace || true
       - name: Assert binary fits device glibc (2.43)
