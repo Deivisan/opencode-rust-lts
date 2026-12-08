@@ -185,9 +185,11 @@ async fn code_mode_runs_are_reported_after_a_restart() {
     insert_job(&app, "msg_workernotice", "cm_0001work", &worker, "running");
     app.db.with(|c| c.execute("UPDATE session_v2 SET time_suspended = NULL WHERE id = ?", [&worker])).unwrap();
 
-    // `CodeModeSnapshotSweep.keep`: runs referenced by a running call of a claimed session or a running job.
+    // `CodeModeSnapshotSweep.keep`: runs referenced by a running call of a claimed session, a running
+    // job's session, or the running job itself -- a backgrounded script's session may be idle
+    // (`snapshot-sweep.test.ts` "keeps a snapshot a running Code Mode job refers to", claimed: false).
     let kept: HashSet<String> = app.db.with(oc_core::codemode_snapshots::keep).unwrap();
-    assert_eq!(kept, ["cmr_0001fg", "cm_0001job", "cmr_0001off"].into_iter().map(String::from).collect());
+    assert_eq!(kept, ["cmr_0001fg", "cm_0001job", "cmr_0001off", "cm_0001idle", "cm_0001work"].into_iter().map(String::from).collect());
 
     let engine = Engine::new(app.clone(), &oc_core::services::default_services(&app));
     engine.install();
