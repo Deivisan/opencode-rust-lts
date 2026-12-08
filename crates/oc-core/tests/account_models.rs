@@ -26,6 +26,9 @@ struct Remote {
     requests: Mutex<Vec<(String, HeaderMap)>>,
     status: Mutex<u16>,
     body: Mutex<Value>,
+    /// Holds every answer until released, so a test can observe the catalog before a background load lands
+    /// (the list loads asynchronously; without the gate that state races the first request).
+    gate: Mutex<Option<Arc<tokio::sync::Notify>>>,
 }
 
 async fn serve(remote: Arc<Remote>) -> String {
@@ -35,6 +38,10 @@ async fn serve(remote: Arc<Remote>) -> String {
         let status = StatusCode::from_u16(*remote.status.lock()).unwrap();
         let body = remote.body.lock().clone();
         remote.requests.lock().push((path, headers));
+        let gate = remote.gate.lock().clone();
+        if let Some(gate) = gate {
+            gate.notified().await;
+        }
         (status, Json(body))
     }
     *remote.status.lock() = 200;
@@ -139,6 +146,10 @@ async fn the_chatgpt_accounts_own_list_replaces_the_models_dev_list_once_it_load
         {"slug": "gpt-6.1-sol", "visibility": "hide", "supported_in_api": true},
         {"slug": "gpt-5.4", "visibility": "list", "supported_in_api": false},
     ]});
+    // Hold the answer: the account's list stands in for models.dev's only until the first load, which starts
+    // with the location's first build. The gate makes the interim state deterministic instead of racing it.
+    let gate = Arc::new(tokio::sync::Notify::new());
+    *remote.gate.lock() = Some(gate.clone());
     create(
         &env,
         "openai",
@@ -154,6 +165,7 @@ async fn the_chatgpt_accounts_own_list_replaces_the_models_dev_list_once_it_load
     let config = entries(json!({}));
     let before = ids(&env, &config, "openai").await;
     assert!(before.iter().any(|id| id == "gpt-6.1-sol"), "{before:?}");
+    gate.notify_one();
 
     // Only the listed model is left; a fast variant of it would stay, as the account offers the priority tier.
     let catalog = env.models.catalog_at(&config, Some(KEY)).await.unwrap();
