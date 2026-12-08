@@ -5,7 +5,8 @@
 //! close/fork/set_config_option/set_mode/prompt, `session/cancel` and `$/cancel_request`,
 //! catalog + config options, the event fold (text, reasoning, tools, retries, compaction, child
 //! sessions), permission requests, form elicitation, usage updates, history replay, additional
-//! directories, MCP registration and the JSON-RPC error mapping.
+//! directories, MCP registration and the JSON-RPC error mapping. A session's goal changes
+//! (`rpc.opencode.goal.changed`) are reported as `session_info_update` `_meta.opencode/goal` (2.4.6).
 //! File diffs on permission requests and completed edit/patch calls (`acp/permission.ts`).
 //! Child sessions still running when the root turn ends (or is cancelled) are followed in the background after the
 //! prompt's response: their child updates and asks keep reaching the client, and so do the root's own turns that
@@ -2879,7 +2880,7 @@ fn form_answer(form: &Value, content: &Value) -> Option<Value> {
 }
 
 // ---------------------------------------------------------------------------------------------
-// selection / catalog event subscription (`acp/sessions.ts`, `acp/catalog.ts`)
+// selection / catalog / goal event subscription (`acp/sessions.ts`, `acp/catalog.ts`)
 
 async fn watch_events(agent: Arc<Agent>) {
     let Ok(mut stream) = agent.client.subscribe().await else {
@@ -2947,6 +2948,45 @@ async fn watch_events(agent: Arc<Agent>) {
     }
 }
 
+/// One `rpc.opencode.goal.changed` event (`Goal.Changed`): the session it belongs to and the goal to report
+/// (`null` once cleared), decoded through `Goal.State` schema order. Anything else is malformed and dropped.
+fn goal_change(event: &Value) -> Option<(String, Value)> {
+    let data = event.get("data")?;
+    let session = data.get("sessionID")?.as_str()?;
+    let goal = match data.get("goal")? {
+        Value::Null => Value::Null,
+        value => oc_core::goal::Goal::decode(value)?.encoded(),
+    };
+    Some((session.to_string(), goal))
+}
+
+/// `rpc(Goal.Definition).events.subscribe("changed")` (`acp/sessions.ts`): ACP has no goal update, so each change
+/// to an attached session's goal is sent as `session_info_update` metadata. A failed send is ignored (the
+/// connection's `update` never fails here), a malformed event is dropped without ending the stream, and a failed
+/// stream logs once and ends, like every other subscription in `make`.
+async fn watch_goal_events(agent: Arc<Agent>) {
+    let Ok(mut stream) = agent.client.subscribe().await else {
+        tracing::warn!("ACP goal event stream failed");
+        return;
+    };
+    while let Some(event) = stream.next().await {
+        let event = match event {
+            Ok(event) => event,
+            Err(error) => {
+                tracing::warn!(cause = %error, "ACP goal event stream failed");
+                return;
+            }
+        };
+        if s(&event, "type") != "rpc.opencode.goal.changed" {
+            continue;
+        }
+        let Some((sid, goal)) = goal_change(&event) else { continue };
+        if agent.sessions.lock().contains_key(&sid) {
+            agent.conn.update(&sid, json!({"sessionUpdate": "session_info_update", "_meta": {"opencode/goal": goal}}));
+        }
+    }
+}
+
 // ---------------------------------------------------------------------------------------------
 // entry (`handlers/acp.ts`)
 
@@ -2975,6 +3015,7 @@ pub async fn run(global: &Global, input: &Input) -> anyhow::Result<i32> {
         responded: Mutex::new(HashMap::new()),
     });
     tokio::spawn(watch_events(agent.clone()));
+    tokio::spawn(watch_goal_events(agent.clone()));
 
     // stdin reader (blocking thread)
     let (line_tx, mut line_rx) = mpsc::unbounded_channel::<Result<String, String>>();
@@ -3139,6 +3180,39 @@ mod tests {
         assert_eq!(resolve_change(&c, &sel, "model", "z/q").err().unwrap().message, "Invalid params: model not found: z/q");
         assert_eq!(resolve_change(&c, &sel, "mode", "nope").err().unwrap().data, json!({"mode": "nope"}));
         assert_eq!(resolve_change(&c, &sel, "other", "x").err().unwrap().message, "Invalid params: unknown config option: other");
+    }
+
+    // session.test.ts "pushes a session's goal changes to the client" (2.4.6, #68394): the event's session and
+    // goal (`null` once cleared), decoded through `Goal.State`; anything malformed is dropped.
+    #[test]
+    fn goal_changes() {
+        let goal = json!({"id": "goal_1", "objective": "keep the pool healthy", "status": "active", "rounds": 0, "maxRounds": 50, "boot": "boot_1", "updatedAt": 1});
+        let changed = |data: Value| json!({"id": "evt_1", "created": 1, "type": "rpc.opencode.goal.changed", "location": {"directory": "/workspace"}, "data": data});
+        assert_eq!(goal_change(&changed(json!({"sessionID": "ses_1", "goal": goal.clone()}))), Some(("ses_1".into(), goal.clone())));
+        assert_eq!(goal_change(&changed(json!({"sessionID": "ses_1", "goal": null}))), Some(("ses_1".into(), Value::Null)));
+        // Optional fields ride along; undeclared keys do not survive the schema decode.
+        let mut noted = goal.clone();
+        noted.as_object_mut().unwrap().insert("reason".into(), json!("Paused by the user"));
+        noted.as_object_mut().unwrap().insert("stalls".into(), json!(1));
+        noted.as_object_mut().unwrap().insert("extra".into(), json!(true));
+        let want = json!({"id": "goal_1", "objective": "keep the pool healthy", "status": "active", "reason": "Paused by the user", "rounds": 0, "maxRounds": 50, "stalls": 1, "boot": "boot_1", "updatedAt": 1});
+        assert_eq!(goal_change(&changed(json!({"sessionID": "ses_1", "goal": noted}))), Some(("ses_1".into(), want)));
+        for data in [
+            json!({"goal": goal.clone()}),
+            json!({"sessionID": 1, "goal": goal.clone()}),
+            json!({"sessionID": "ses_1"}),
+            json!({"sessionID": "ses_1", "goal": 1}),
+            json!({"sessionID": "ses_1", "goal": "active"}),
+            json!({"sessionID": "ses_1", "goal": []}),
+            json!({"sessionID": "ses_1", "goal": {}}),
+            json!({"sessionID": "ses_1", "goal": {"id": "g", "objective": "o", "status": "waiting", "rounds": 0, "maxRounds": 50, "boot": "b", "updatedAt": 1}}),
+            json!({"sessionID": "ses_1", "goal": {"id": "g", "objective": "o", "status": "active", "rounds": "0", "maxRounds": 50, "boot": "b", "updatedAt": 1}}),
+            json!({"sessionID": "ses_1", "goal": {"id": "g", "objective": "o", "status": "active", "reason": 1, "rounds": 0, "maxRounds": 50, "boot": "b", "updatedAt": 1}}),
+        ] {
+            assert_eq!(goal_change(&changed(data.clone())), None, "{data}");
+        }
+        assert_eq!(goal_change(&json!({"type": "rpc.opencode.goal.changed"})), None);
+        assert_eq!(goal_change(&json!({"type": "rpc.opencode.goal.changed", "data": "ses_1"})), None);
     }
 
     #[test]

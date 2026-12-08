@@ -590,3 +590,71 @@ fn acp_streams_turns_woken_by_background_shells() {
     assert!(acp.after(next).iter().all(|v| !v.to_string().contains("(script exhausted)")));
     acp.close();
 }
+
+/// session.test.ts "pushes a session's goal changes to the client" (2.4.6, #68394): setting and clearing a
+/// session's goal each push a `session_info_update` carrying `_meta.opencode/goal` (the goal, then `null`) for
+/// that session only. Over the wire the fake server injects `rpc.opencode.goal.changed` events; here the real
+/// server publishes them for `/goal` prompts. The goal's id/boot/timestamps are the server's own, so the pushed
+/// object is checked field by field, and a later reviewer settle of the same goal is tolerated.
+#[test]
+fn acp_pushes_a_sessions_goal_changes() {
+    let env = common::Env::new();
+    let (port, _script) = scripted_provider(vec![text_turn("keep the pool healthy", "Working on it.")]);
+    let mut acp = Client::start(&env, port, json!({}));
+    let sid = acp.open_session(&env);
+    let cwd = env.path("work").display().to_string();
+    let other = acp.request("session/new", json!({"cwd": cwd, "mcpServers": []}))["result"]["sessionId"].as_str().unwrap().to_string();
+    let goal_meta = |v: &Value| -> Option<&Value> {
+        if v.get("method") != Some(&json!("session/update")) {
+            return None;
+        }
+        v.pointer("/params/update/_meta")?.get("opencode/goal")
+    };
+    let prompt = |acp: &mut Client, session: &str, text: &str| {
+        let id = acp.start_request("session/prompt", json!({"sessionId": session, "prompt": [{"type": "text", "text": text}]}));
+        let response = acp.response(id);
+        assert_eq!(response["result"]["stopReason"], "end_turn", "{response}");
+    };
+
+    prompt(&mut acp, &sid, "/goal keep the pool healthy");
+    let active = acp
+        .wait(30, |v| {
+            goal_meta(v).is_some_and(|g| g.get("objective") == Some(&json!("keep the pool healthy")) && g.get("status") == Some(&json!("active")))
+        })
+        .expect("setting the goal pushes it");
+    assert_eq!(active["params"]["sessionId"], json!(sid));
+
+    prompt(&mut acp, &sid, "/goal clear");
+    assert!(acp.wait(30, |v| goal_meta(v) == Some(&Value::Null)).is_some(), "clearing the goal pushes null");
+    acp.drain(1000);
+
+    let goals: Vec<Value> = acp.seen.iter().filter(|v| goal_meta(v).is_some()).cloned().collect();
+    assert!(!goals.is_empty(), "{goals:?}");
+    for update in &goals {
+        assert_eq!(update["params"]["sessionId"], json!(sid), "{update}");
+        assert_ne!(update["params"]["sessionId"], json!(other));
+        let shaped = update["params"]["update"].as_object().unwrap();
+        assert_eq!(shaped.len(), 2, "{update}");
+        assert_eq!(shaped.get("sessionUpdate"), Some(&json!("session_info_update")));
+        assert_eq!(
+            shaped.get("_meta").unwrap().as_object().unwrap().keys().cloned().collect::<Vec<_>>(),
+            ["opencode/goal".to_string()]
+        );
+        let goal = goal_meta(update).unwrap();
+        if !goal.is_null() {
+            assert_eq!(goal["objective"], json!("keep the pool healthy"), "{goal}");
+        }
+    }
+    let first = goal_meta(&goals[0]).unwrap();
+    assert_eq!(first["status"], json!("active"), "{first}");
+    assert_eq!(first["objective"], json!("keep the pool healthy"));
+    assert_eq!(first["rounds"], json!(0));
+    assert_eq!(first["maxRounds"], json!(50));
+    assert!(!first["id"].as_str().unwrap_or("").is_empty(), "{first}");
+    assert!(!first["boot"].as_str().unwrap_or("").is_empty(), "{first}");
+    assert!(first["updatedAt"].as_f64().is_some_and(|n| n > 0.0), "{first}");
+    let cleared: Vec<usize> = goals.iter().enumerate().filter(|(_, v)| goal_meta(v) == Some(&Value::Null)).map(|(i, _)| i).collect();
+    assert_eq!(cleared.len(), 1, "{goals:?}");
+    assert!(cleared[0] > 0, "{goals:?}");
+    acp.close();
+}
