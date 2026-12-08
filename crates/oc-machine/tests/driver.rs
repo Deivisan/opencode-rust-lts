@@ -429,9 +429,10 @@ async fn serves_no_connection_that_arrives_after_close() {
         MachineError::NotSent { machine: "gpu".into(), offline: Offline::Disconnected }
     );
     assert!(matches!(machine.stat("/work").await, Err(FileError::Failed { .. })));
-    // Nothing the dropped connection could answer was asked of it.
+    // Nothing the dropped connection could answer was asked of it: a silent timeout, or the closed
+    // machine's `connect` dropping the outbox sender at once (`Ok(None)`) -- either way, no message.
     let nothing = tokio::time::timeout(Duration::from_millis(200), late.from_home.recv()).await;
-    assert!(nothing.is_err(), "the closed machine sent {nothing:?}");
+    assert!(!matches!(nothing, Ok(Some(_))), "the closed machine sent {nothing:?}");
     worker.lose();
 }
 
