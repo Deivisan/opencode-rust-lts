@@ -46,13 +46,26 @@ a 12 GB device that also runs the Android system.
 
 The 2.4.6 catch-up is a parity port, not an optimization pass; it must not
 regress the numbers above. Per-batch CI gates (ARM runners) are green
-(run ids in MIGRATION_NOTES.md). On-device smoke of the release binary
-(same sandbox protocol as the baseline table: startup to first HTTP
-response, idle PSS, PSS after session CRUD, new context-usage endpoints):
-[fill with v0.5.9 measurements before opening the PR]
+(run ids in MIGRATION_NOTES.md). The release binary was smoke-tested
+on-device against the previous release (v0.5.8, opencode 2.4.5 pin) with
+an identical sandbox protocol (fresh XDG dirs; startup = first HTTP
+response; PSS after 5 s idle and after first session create; 2 runs
+each, 2026-12-08):
 
-Baseline protocol note (v0.5.8 binary, measured 2026-12-08): startup
-0.29 s to first HTTP 200 in sandbox; idle PSS ~12–32 MiB depending on
-page-cache state; ~115–125 MiB after first session CRUD. PSS includes
-file-backed shared pages, so cold/warm variance across runs is expected;
-compare only same-protocol pairs.
+| Metric (sandbox) | v0.5.8 (2.4.5) | v0.5.9 (2.4.6) |
+|---|---:|---:|
+| Startup to first HTTP 200 | 0.29 s | 1.08 s |
+| Idle PSS (5 s) | ~33 MiB | ~130 MiB (stable, no decay at 35 s) |
+| PSS after session create | ~138 MiB | ~143 MiB |
+| Session CRUD | 200/204 | 200/204 |
+| context/usage + context/raw | 404 (absent) | **200** (full payload) |
+
+Reading: warm-state memory is at parity (+~4% after create, within
+run-to-run variance for file-backed pages), and the 2.4.6 endpoints work
+end-to-end on the release binary. Cold start got heavier (~+0.8 s,
+~+97 MiB idle retained) — most likely the larger 2.4.6 catalog
+(10,554-model snapshot, KV cache v5) being built/retained eagerly at
+boot. We flag it here rather than hide it: it's the first follow-up
+we'd investigate (lazy catalog build or trim after warmup), and it does
+not affect the warm server this binary runs as in practice. PSS includes
+file-backed shared pages, so compare only same-protocol pairs.

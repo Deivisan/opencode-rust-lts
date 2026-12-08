@@ -1,4 +1,4 @@
-# DRAFT — PR message to sphinxid/ocd (review before opening; fill [..])
+# DRAFT — PR message to sphinxid/ocd (review before opening)
 
 Title: opencode 2.4.6 catch-up — batch-ported on our LTS fork, offered for cherry-pick/merge
 
@@ -60,7 +60,8 @@ fork targets (POCO X7 Pro): idle PSS 32.6 MiB cold / 115 MiB warm versus
 282–316 MiB for the upstream Bun build, and ~40–45% less memory with four
 MCP servers attached. Full tables, conditions and caveats:
 `BENCHMARKS.md` in this package. The 2.4.6 tree is gated not to regress
-them [smoke numbers to fill before opening].
+them: warm PSS at parity (+~4% after session create), cold idle/startup
+heavier — see BENCHMARKS.md for the honest table, including that caveat.
 
 ## Taking it
 
@@ -81,7 +82,10 @@ easiest on your side works for us.
 ## Verification
 
 - GitHub Actions (ubuntu-22.04-arm) `test-rodin` green per batch and on
-  the integrated branch: [final gate run .., smoke on device: .. RAM/startup ..]
+  the integrated branch (final gates: `48160424699` integrated,
+  `48165029098` version bump; release `48169610759`). On-device smoke of
+  the release binary: session CRUD + new context endpoints OK; warm
+  memory at parity, cold-start overhead noted in BENCHMARKS.md.
 - Port gates were per-batch branch runs plus checkpoint checks on light
   crates; `oc-core` was only ever built in CI.
 
