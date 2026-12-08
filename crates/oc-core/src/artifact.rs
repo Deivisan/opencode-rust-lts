@@ -197,6 +197,10 @@ pub struct Provider {
     pub id: String,
     pub name: String,
     pub capabilities: Vec<String>,
+    /// Who can open this provider's artifacts (`Artifact.Visibility` values, 2.4.6).
+    pub audiences: Vec<String>,
+    /// The audience new artifacts get when none is named (`Artifact.Visibility`).
+    pub default_audience: String,
     pub prompt: String,
     handles: Option<Handles>,
 }
@@ -215,6 +219,8 @@ impl Provider {
             id: LOCAL.into(),
             name: LOCAL_NAME.into(),
             capabilities: vec!["static".into()],
+            audiences: vec![LOCAL.into()],
+            default_audience: LOCAL.into(),
             prompt: LOCAL_PROMPT.into(),
             handles: None,
         }
@@ -226,6 +232,8 @@ impl Provider {
             id: crate::console_artifacts::PROVIDER_ID.into(),
             name: crate::console_artifacts::NAME.into(),
             capabilities: vec!["static".into()],
+            audiences: vec!["private".into()],
+            default_audience: "private".into(),
             prompt,
             handles: None,
         }
@@ -237,7 +245,7 @@ impl Provider {
     }
 
     fn native_json(&self) -> Value {
-        json!({ "id": self.id, "name": self.name, "capabilities": self.capabilities, "prompt": self.prompt, "native": true })
+        json!({ "id": self.id, "name": self.name, "capabilities": self.capabilities, "audiences": self.audiences, "defaultAudience": self.default_audience, "prompt": self.prompt, "native": true })
     }
 
     fn from_json(value: &Value) -> Option<Self> {
@@ -249,13 +257,30 @@ impl Provider {
             .map(|a| a.iter().filter_map(|c| c.as_str().map(String::from)).collect())
             .unwrap_or_default();
         let prompt = value.get("prompt").and_then(Value::as_str).unwrap_or_default().to_string();
+        // 2.4.6 makes audiences/defaultAudience required on the wire. Registrations from a pre-2.4.6
+        // plugin host lack them: default like the native providers of the same kind (local stays
+        // local-only, everything else private) until the sidecar is rebuilt on the 2.4.6 plugin API.
+        let mut audiences: Vec<String> = value
+            .get("audiences")
+            .and_then(Value::as_array)
+            .map(|a| a.iter().filter_map(|v| v.as_str().map(str::to_string)).filter(|s| matches!(s.as_str(), "local" | "private" | "public")).collect())
+            .unwrap_or_default();
+        if audiences.is_empty() {
+            audiences = vec![if id == LOCAL { LOCAL.into() } else { "private".into() }];
+        }
+        let default_audience = value
+            .get("defaultAudience")
+            .and_then(Value::as_str)
+            .filter(|s| audiences.iter().any(|a| a == s))
+            .map(str::to_string)
+            .unwrap_or_else(|| audiences[0].clone());
         let handles = if value.get("native").and_then(Value::as_bool) == Some(true) {
             None
         } else {
             let handle = |k: &str| value.get(k).and_then(oc_plugin::protocol::function_handle).map(str::to_string);
             Some(Handles { create: handle("create")?, read: handle("read")?, update: handle("update")?, delete: handle("delete")? })
         };
-        Some(Provider { id, name, capabilities, prompt, handles })
+        Some(Provider { id, name, capabilities, audiences, default_audience, prompt, handles })
     }
 }
 
@@ -427,7 +452,7 @@ impl<'a> Service<'a> {
         }
     }
 
-    /// `providers()`: `[{id, name, capabilities, default}]`, the default first, then by name.
+    /// `providers()`: `[{id, name, capabilities, audiences, defaultAudience, default}]`, the default first, then by name.
     pub async fn providers(&self) -> Result<Vec<Value>, Error> {
         self.require_enabled()?;
         let registry = self.registry().await;
@@ -436,7 +461,7 @@ impl<'a> Service<'a> {
         list.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| locale_compare(&a.1.name, &b.1.name)));
         Ok(list
             .into_iter()
-            .map(|(d, p)| json!({ "id": p.id, "name": p.name, "capabilities": p.capabilities, "default": d }))
+            .map(|(d, p)| json!({ "id": p.id, "name": p.name, "capabilities": p.capabilities, "audiences": p.audiences, "defaultAudience": p.default_audience, "default": d }))
             .collect())
     }
 
@@ -905,6 +930,8 @@ mod tests {
             id: "pages".into(),
             name: "Pages".into(),
             capabilities: vec!["static".into(), "server-code".into()],
+            audiences: vec!["private".into()],
+            default_audience: "private".into(),
             prompt: "Pages prompt.".into(),
             handles: None,
         });

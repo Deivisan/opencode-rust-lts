@@ -57,7 +57,7 @@ async fn manages_local_artifacts_through_the_api_when_enabled() {
     assert_eq!(r.json()["_tag"], "ForbiddenError");
 
     let r = h.req_in(Some(&enabled), "GET", "/api/experimental/artifacts/providers", None).await;
-    assert_eq!(r.json()["data"], json!([{ "id": "local", "name": "Local", "capabilities": ["static"], "default": true }]));
+    assert_eq!(r.json()["data"], json!([{ "id": "local", "name": "Local", "capabilities": ["static"], "audiences": ["local"], "defaultAudience": "local", "default": true }]));
 
     let r = h.req_in(None, "POST", "/api/session", Some(json!({ "location": { "directory": enabled } }))).await;
     let session = r.json()["data"]["id"].as_str().unwrap().to_string();
