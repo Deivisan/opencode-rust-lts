@@ -4,7 +4,6 @@
 //! bytes as latin1 text, exactly like the upstream `Buffer.toString("latin1")` view.
 
 use md5::Digest as _;
-use sha2::Digest as _;
 
 /// The standard security handler's password padding; it also stands for an empty password.
 const PADDING: [u8; 32] = [
