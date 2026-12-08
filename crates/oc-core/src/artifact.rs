@@ -571,9 +571,27 @@ impl<'a> Service<'a> {
                 }))
             }
         };
-        let files: Map<String, Value> =
-            js_entries(files.into_iter().map(|(k, bytes)| (k, decode_text(&bytes)))).into_iter().map(|(k, v)| (k, Value::String(v))).collect();
-        Ok(json!({ "info": existing.info, "files": files }))
+        // 2.4.6 `Artifact.Content` (`inlineFiles`): UTF-8 text inlined up to 64 KiB a file and
+        // 256 KiB in all, entry first then by path; binary or over-limit files are listed in
+        // `omitted` with their byte size. `source` is "live": every read above came from the
+        // provider itself and this port has no saved-snapshot fallback yet.
+        let entry = existing.info.entry.clone();
+        let mut sorted = files;
+        sorted.sort_by(|a, b| (b.0 == entry).cmp(&(a.0 == entry)).then_with(|| locale_compare(&a.0, &b.0)));
+        let mut total = 0usize;
+        let mut inline: Vec<(String, String)> = Vec::new();
+        let mut omitted: Vec<(String, Value)> = Vec::new();
+        for (path, bytes) in sorted {
+            if bytes.len() > 64 * 1024 || total + bytes.len() > 256 * 1024 || std::str::from_utf8(&bytes).is_err() {
+                omitted.push((path, json!(bytes.len() as f64)));
+                continue;
+            }
+            total += bytes.len();
+            inline.push((path, decode_text(&bytes)));
+        }
+        let files: Map<String, Value> = js_entries(inline).into_iter().map(|(k, v)| (k, Value::String(v))).collect();
+        let omitted: Map<String, Value> = js_entries(omitted).into_iter().collect();
+        Ok(json!({ "info": existing.info, "files": files, "omitted": omitted, "source": "live" }))
     }
 
     pub async fn update(&self, id: &str, input: UpdateInput) -> Result<Info, Error> {

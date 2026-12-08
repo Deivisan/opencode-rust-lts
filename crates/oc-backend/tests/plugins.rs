@@ -926,9 +926,9 @@ async fn plugin_artifact_providers_back_the_tools_and_routes() {
     assert_eq!(
         providers["data"],
         json!([
-            { "id": "pages", "name": "Pages", "capabilities": ["static", "server-code"], "default": true },
-            { "id": "broken", "name": "Broken", "capabilities": ["static"], "default": false },
-            { "id": "local", "name": "Local", "capabilities": ["static"], "default": false },
+            { "id": "pages", "name": "Pages", "capabilities": ["static", "server-code"], "audiences": ["private"], "defaultAudience": "private", "default": true },
+            { "id": "broken", "name": "Broken", "capabilities": ["static"], "audiences": ["private"], "defaultAudience": "private", "default": false },
+            { "id": "local", "name": "Local", "capabilities": ["static"], "audiences": ["local"], "defaultAudience": "local", "default": false },
         ])
     );
     let session = s.h.session().await;
