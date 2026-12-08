@@ -74,3 +74,24 @@ usou o v2 — validar na troca real; SIGTERM no ocd deixou o node do github
   p/ app de outro device: `service set hostname 0.0.0.0` ou `--url`/forward.
 - O binário compartilha config/banco/service com o upstream (mesmos caminhos).
   Testar sempre com `XDG_*_HOME` em sandbox antes da troca real no PATH.
+
+## Torneio de allocator + build Arch glibc (2026-12-08)
+
+### Resultado do torneio (medianas de 3 reps, config remota atual)
+
+| Variante | Startup | PSS pos-burst | PSS retido (+5s) | AnonHugePages |
+|---|---:|---:|---:|---:|
+| mimalloc (default) | 56 ms | 139 MiB | 139 MiB | 0 |
+| jemalloc (tikv, background_threads) | 58 ms | 264 MiB | 154 MiB | 0 |
+| system (glibc) | 57 ms | 334 MiB | 334 MiB | 0 |
+
+Vencedor: mimalloc (ja era o default do fork, nenhuma mudanca de codigo na promocao).
+O jemalloc decai bem (264 para 154 MiB) mas parte de pico maior; o glibc retem tudo (334 MiB).
+Nenhuma variante capturou THP sob madvise neste workload (AnonHugePages = 0 nas tres).
+
+### Build oficial rodin
+
+O workflow release-rodin.yml builda dentro do container menci/archlinuxarm (Arch Linux ARM
+rolling, glibc 2.43, a mesma do chroot do device), publica o binario como OpenCode-Rodin e
+asserta teto de simbolos GLIBC_2.43 no binario (medido no v0.5.6: 2.39). Parede medida do
+run Arch v0.5.6: 16,3 min. Caches CI ativos: web-ui por commit upstream e registry do cargo.
