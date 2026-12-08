@@ -229,7 +229,7 @@ impl H {
     }
 
     fn get(&self, id: &str) -> Value {
-        self.automations.row(id).unwrap().info()
+        self.automations.info_of(&self.automations.row(id).unwrap())
     }
 
     /// Waits for durable results of a push.

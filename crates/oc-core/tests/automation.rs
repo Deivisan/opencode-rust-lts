@@ -16,7 +16,7 @@ use oc_core::automation::{AutomationError, Automations, Clock, CreateInput, Invo
 use oc_core::permission::Source;
 use oc_core::runner::Engine;
 use oc_core::session::{CreateInput as SessionInput, PromptInput};
-use oc_schema::types::{LocationRef, PermissionRule};
+use oc_schema::types::{LocationRef, ModelRef, PermissionRule};
 use oc_tools::tool::{DefinitionContext, ToolOptions};
 use oc_tools::{Tool, ToolContext, ToolDefinition, ToolError, ToolResult};
 use parking_lot::Mutex;
@@ -404,7 +404,7 @@ impl H {
     }
 
     fn get(&self, id: &str) -> Value {
-        self.automations.row(id).unwrap().info()
+        self.automations.info_of(&self.automations.row(id).unwrap())
     }
 
     fn wakes(&self) -> Vec<String> {
@@ -640,6 +640,267 @@ async fn stores_a_subagent_targets_model_and_rejects_malformed_ones() {
         invalid(h.create(prompt_with(json!({"session": s, "model": "provider/model"}))).await),
         "A session target cannot carry a `model`"
     );
+}
+
+/// The `enabled` directory's config with a `test` provider (`subagent` with a `low` variant, an image model and
+/// a decision model) and, when asked, a model on the `helper` agent (2.4.6, #68503/#68644).
+fn models_config(agent_model: bool, subagent_model: bool) -> Value {
+    let mut extra = json!({
+        "agent": {"helper": {"mode": "subagent", "model": "test/agent-default"}, "internal": {"mode": "subagent", "hidden": true}},
+        "provider": {"test": {
+            "name": "Test",
+            "package": "@opencode/ai/providers/openai-compatible",
+            "settings": {"baseURL": "http://127.0.0.1:9/v1", "apiKey": "test"},
+            "models": {
+                "subagent": {"name": "Subagent", "variants": {"low": {}}},
+                "agent-default": {"name": "Agent Default"},
+                "parent": {"name": "Parent"},
+                "other": {"name": "Other"},
+                "painter": {"name": "Painter", "type": "image"},
+                "judge": {"name": "Judge", "type": "decision"},
+            },
+        }},
+    });
+    if !agent_model {
+        extra["agent"]["helper"] = json!({"mode": "subagent"});
+    }
+    if !subagent_model {
+        extra["provider"]["test"]["models"].as_object_mut().unwrap().remove("subagent");
+    }
+    config(true, extra)
+}
+
+fn model_ref(id: &str, variant: Option<&str>) -> ModelRef {
+    ModelRef { provider_id: "test".into(), id: id.into(), variant: variant.map(String::from) }
+}
+
+/// Writes the models config into `enabled` and reloads the location, so its catalog carries the test models.
+async fn with_models(h: &H, agent_model: bool, subagent_model: bool) {
+    write_config(&h.root.join("enabled"), models_config(agent_model, subagent_model));
+    h.reload("enabled").await;
+}
+
+/// Whether `enabled`'s registry offers `classify`, and as a Code Mode tool when it does.
+async fn classify_codemode(h: &H) -> Option<bool> {
+    let location = h.engine.location(&h.dir("enabled")).await.unwrap();
+    let mcp = h.engine.mcp(&location).await;
+    let registry = h.engine.base_registry(&location, &mcp).await;
+    registry.list().iter().find(|(name, _)| name == "classify").map(|(_, tool)| tool.options().codemode)
+}
+
+/// `automation.test.ts` "starts a prompt subagent on the model the automation names" (2.4.6, #68503).
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn starts_a_prompt_subagent_on_the_model_the_automation_names() {
+    let h = harness();
+    with_models(&h, true, true).await;
+    let s = h.session().await;
+    h.app.sessions.switch_model(&s, model_ref("parent", None)).unwrap();
+    let named = h
+        .create(json!({"sessionID": s, "name": "triage", "trigger": every("1 minute"),
+                       "action": {"type": "prompt", "prompt": "triage the inbox", "to": {"subagent": "helper", "model": "test/subagent#low"}}}))
+        .await
+        .unwrap();
+    let inherited = h
+        .create(json!({"sessionID": s, "name": "triage without a model", "trigger": every("1 minute"),
+                       "action": {"type": "prompt", "prompt": "triage the inbox", "to": {"subagent": "helper"}}}))
+        .await
+        .unwrap();
+    assert_eq!(
+        named["action"],
+        json!({"type": "prompt", "prompt": "triage the inbox", "to": {"subagent": "helper", "model": "test/subagent#low"}})
+    );
+    h.minute().await;
+    // `to.model` wins over both the agent's model and the creating session's.
+    let named_child = h.app.sessions.get(&format!("ses_{}_1", id(&named))).unwrap();
+    assert_eq!(named_child.agent.as_deref(), Some("helper"));
+    assert_eq!(named_child.model, Some(model_ref("subagent", Some("low"))));
+    // Without `to.model` the agent's model wins over the creating session's.
+    let inherited_child = h.app.sessions.get(&format!("ses_{}_1", id(&inherited))).unwrap();
+    assert_eq!(inherited_child.model, Some(model_ref("agent-default", None)));
+    // A prompt run only enqueues: it never reports `running`.
+    assert!(h.get(id(&named)).get("running").is_none());
+
+    // A model that goes away before the next run pauses the automation without starting another child.
+    h.automations.pause(id(&inherited)).await.unwrap();
+    with_models(&h, true, false).await;
+    h.minute().await;
+    let paused = h.get(id(&named));
+    subset(&paused, json!({"status": "paused", "runCount": 1, "lastOutcome": "failed"}));
+    assert!(
+        paused["lastOutput"].as_str().unwrap().contains("Model \"test/subagent\" is not available"),
+        "{}",
+        paused["lastOutput"]
+    );
+    assert_eq!(h.children(&s).len(), 2);
+    assert!(h.app.sessions.get(&format!("ses_{}_2", id(&named))).is_err());
+}
+
+/// `automation.test.ts` "starts a code handoff's child on the model it names" (2.4.6, #68503).
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn starts_a_code_handoffs_child_on_the_model_it_names() {
+    let h = harness();
+    with_models(&h, true, true).await;
+    let s = h.session().await;
+    h.app.sessions.switch_model(&s, model_ref("parent", None)).unwrap();
+    let automation = h
+        .create(json!({"sessionID": s, "name": "triage", "trigger": every("1 minute"),
+                       "action": code("return { done: true, send: { to: { subagent: \"helper\", model: \"test/subagent\" }, prompt: \"triage\" } }")}))
+        .await
+        .unwrap();
+    h.minute().await;
+    let child_id = format!("ses_{}_1", id(&automation));
+    let child = h.app.sessions.get(&child_id).unwrap();
+    assert_eq!(child.agent.as_deref(), Some("helper"));
+    assert_eq!(child.model, Some(model_ref("subagent", None)));
+    subset(&h.get(id(&automation)), json!({"lastOutput": format!("Started subagent {child_id}")}));
+}
+
+/// `automation.test.ts` "keeps inheriting the creating Session's model when a subagent target names none"
+/// (2.4.6, #68503): with no model on the agent either, the creating session's model is the fallback.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn keeps_inheriting_the_creating_sessions_model_when_a_subagent_target_names_none() {
+    let h = harness();
+    with_models(&h, false, true).await;
+    let s = h.session().await;
+    h.app.sessions.switch_model(&s, model_ref("parent", None)).unwrap();
+    let automation = h
+        .create(json!({"sessionID": s, "name": "triage", "trigger": every("1 minute"),
+                       "action": {"type": "prompt", "prompt": "triage the inbox", "to": {"subagent": "helper"}}}))
+        .await
+        .unwrap();
+    h.minute().await;
+    let child = h.app.sessions.get(&format!("ses_{}_1", id(&automation))).unwrap();
+    assert_eq!(child.model, Some(model_ref("parent", None)));
+}
+
+/// `automation.test.ts` "rejects an unavailable model when the automation is created" (2.4.6, #68503): the
+/// shared `Model.resolveRef` reasons, word for word the subagent tool's.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn rejects_an_unavailable_model_when_the_automation_is_created() {
+    let h = harness();
+    with_models(&h, true, true).await;
+    let s = h.session().await;
+    for (model, expected) in [
+        ("missing/model", "Model \"missing/model\" is not available. Use the models tool to see what is available."),
+        (
+            "test/painter",
+            "Model \"test/painter\" is an image model; subagents need a chat model. Use the models tool to find one.",
+        ),
+        ("test/subagent#high", "Variant \"high\" is not available for \"test/subagent\". Available: low."),
+    ] {
+        let created = h
+            .create(json!({"sessionID": s, "name": "triage", "trigger": every("1 minute"),
+                           "action": {"type": "prompt", "prompt": "triage", "to": {"subagent": "helper", "model": model}}}))
+            .await;
+        assert_eq!(invalid(created), expected, "{model}");
+    }
+    assert!(h.automations.list(&ListInput::default()).await.unwrap().is_empty());
+}
+
+/// `automation.test.ts` "adopts the child a crashed run already started", on the model the automation names
+/// (2.4.6, #68503): the child's stored model has no variant, which must match a target without one.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn adopts_the_child_a_crashed_run_already_started_on_the_named_model() {
+    let h = harness();
+    with_models(&h, true, true).await;
+    let s = h.session().await;
+    let automation = h
+        .create(json!({"sessionID": s, "name": "triage", "trigger": at("in 1 minute"),
+                       "action": {"type": "prompt", "prompt": "once", "to": {"subagent": "helper", "model": "test/subagent"}}}))
+        .await
+        .unwrap();
+    h.adjust(MINUTE);
+    // The previous process started run 1's child on the same model, admitted its prompt, and died before
+    // advancing the row.
+    let child = format!("ses_{}_1", id(&automation));
+    h.app
+        .sessions
+        .create(SessionInput {
+            id: Some(child.clone()),
+            parent_id: Some(s.clone()),
+            agent: Some("helper".into()),
+            model: Some(model_ref("subagent", None)),
+            title: Some("triage".into()),
+            ..Default::default()
+        })
+        .await
+        .unwrap();
+    h.app.sessions.prompt(&child, PromptInput { id: Some(msg(&automation, 1)), text: "once".into(), ..Default::default() }).await.unwrap();
+    h.tick().await;
+    assert_eq!(h.pending(), vec![(msg(&automation, 1), child.clone())]);
+    assert_eq!(h.children(&s), vec![child]);
+    subset(&h.get(id(&automation)), json!({"status": "done", "runCount": 1}));
+}
+
+/// `automation.test.ts` "refuses to adopt a crashed run's child that is on another model" (2.4.6, #68503).
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn refuses_to_adopt_a_crashed_runs_child_that_is_on_another_model() {
+    let h = harness();
+    with_models(&h, true, true).await;
+    let s = h.session().await;
+    let automation = h
+        .create(json!({"sessionID": s, "name": "triage", "trigger": at("in 1 minute"),
+                       "action": {"type": "prompt", "prompt": "once", "to": {"subagent": "helper", "model": "test/subagent"}}}))
+        .await
+        .unwrap();
+    h.adjust(MINUTE);
+    // The child a crashed run left behind is on a different model, so the retry must not prompt it.
+    let child = format!("ses_{}_1", id(&automation));
+    h.app
+        .sessions
+        .create(SessionInput {
+            id: Some(child.clone()),
+            parent_id: Some(s.clone()),
+            agent: Some("helper".into()),
+            model: Some(model_ref("other", None)),
+            title: Some("triage".into()),
+            ..Default::default()
+        })
+        .await
+        .unwrap();
+    h.tick().await;
+    let paused = h.get(id(&automation));
+    subset(&paused, json!({"status": "paused", "runCount": 0, "lastOutcome": "failed"}));
+    assert!(
+        paused["lastOutput"].as_str().unwrap().contains("has a different parent, agent, model or project"),
+        "{}",
+        paused["lastOutput"]
+    );
+    assert!(h.pending().is_empty());
+}
+
+/// `automation.test.ts` (2.4.6, #68973): a code return Code Mode replaced with its truncation notice fails the
+/// run with the return-value text, instead of a schema complaint about the notice.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn explains_an_oversized_code_return_value() {
+    let h = harness();
+    let s = h.session().await;
+    let automation = h
+        .create(json!({"sessionID": s, "name": "oversized", "trigger": every("1 minute"), "action": code("return { state: \"x\".repeat(40_000) }")}))
+        .await
+        .unwrap();
+    h.minute().await;
+    let failed = h.get(id(&automation));
+    subset(&failed, json!({"status": "active", "runCount": 0, "lastOutcome": "failed"}));
+    assert!(
+        failed["lastOutput"].as_str().unwrap().contains("return value exceeded the 32768-byte output limit"),
+        "{}",
+        failed["lastOutput"]
+    );
+}
+
+/// `tool-video-generate.test.ts` "classify" (2.4.6, #68644): registered only while a decision model is
+/// available, re-evaluated when the location's registry is rebuilt. Free bundled models are hidden so the
+/// starting catalog has no decision model at all.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn classify_registers_only_while_a_decision_model_is_available() {
+    // SAFETY: the automation harness sets process env the same way; restored before the test ends.
+    unsafe { std::env::set_var("OPENCODE_DISABLE_FREE_MODELS", "1") };
+    let h = harness();
+    assert_eq!(classify_codemode(&h).await, None);
+    with_models(&h, true, true).await;
+    assert_eq!(classify_codemode(&h).await, Some(true));
+    unsafe { std::env::remove_var("OPENCODE_DISABLE_FREE_MODELS") };
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -1987,6 +2248,66 @@ async fn shell_approves_the_fixed_command_once_and_records_a_failed_exit_without
     assert!(h.wakes().is_empty());
 }
 
+/// `automation-shell.test.ts` "reports a manual shell run as running until its command exits" (2.4.6,
+/// #68521): `runNow` returns once the command launches, while it still runs on this server.
+#[cfg(unix)]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn reports_a_manual_shell_run_as_running_until_its_command_exits() {
+    let h = harness();
+    let s = h.session().await;
+    let created = h
+        .create(json!({"sessionID": s, "name": "slow", "trigger": every("1 hour"), "action": {"type": "shell", "command": "sleep 1; echo slow-done"}}))
+        .await
+        .unwrap();
+    assert!(created.get("running").is_none());
+    let aut = id(&created).to_string();
+    let ran = h.automations.run_now(&aut).await.unwrap();
+    subset(&ran, json!({"runCount": 1, "running": true}));
+    assert!(h.automations.is_running(&aut));
+    for _ in 0..1000 {
+        let info = h.get(&aut);
+        if info.get("running").is_none()
+            && info["lastOutput"].as_str().is_some_and(|output| output.contains("slow-done"))
+        {
+            subset(&info, json!({"lastOutcome": "fired"}));
+            assert!(!h.automations.is_running(&aut));
+            return;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+    }
+    panic!("shell run never finished: {}", h.get(&aut));
+}
+
+/// A code run reports `running` while its program is still executing (here: gated in `slack.wait`), and not
+/// after (2.4.6, #68521).
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn reports_a_code_run_as_running_until_it_finishes() {
+    let h = harness();
+    let s = h.session().await;
+    let automation = h
+        .create(json!({"sessionID": s, "name": "wait", "trigger": every("1 minute"), "action": code("await tools.slack.wait({}); return")}))
+        .await
+        .unwrap();
+    let aut = id(&automation).to_string();
+    h.adjust(MINUTE);
+    let ticking = tokio::spawn({
+        let automations = h.automations.clone();
+        async move { automations.tick().await }
+    });
+    for _ in 0..1000 {
+        if h.slack.entered.load(Ordering::SeqCst) >= 1 {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+    }
+    assert_eq!(h.slack.entered.load(Ordering::SeqCst), 1, "the code run never started");
+    assert_eq!(h.get(&aut)["running"], json!(true));
+    h.slack.gate.0.add_permits(1);
+    ticking.await.unwrap();
+    assert!(h.get(&aut).get("running").is_none());
+    assert!(!h.automations.is_running(&aut));
+}
+
 /// "uses the saved location after the creating session moves and pauses if that directory disappears".
 #[cfg(unix)]
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -2094,6 +2415,18 @@ fn the_tools_live_in_the_automation_namespace() {
         "Create an automation that runs a prompt, a Code Mode script, or a shell command once at a set time, on an interval, on a cron, or when an MCP server sends an event."
     );
     assert_eq!(tools[2].definition(&Default::default()).input_schema["properties"]["id"]["description"], "Automation id from automation.list.");
+    // `tool-automation.test.ts` (2.4.6, #68503): a subagent target's model rides along in the summary line.
+    let view = oc_core::automation::tools::view(&json!({
+        "id": "aut_2", "name": "triage", "projectID": "prj", "directory": "/p",
+        "trigger": every("1 hour"), "tz": "UTC",
+        "action": {"type": "prompt", "prompt": "check", "to": {"subagent": "helper", "model": "test/subagent#low"}},
+        "status": "active", "runCount": 0,
+        "time": {"created": 0, "updated": 0},
+    }));
+    assert_eq!(
+        oc_core::automation::tools::summary(&view),
+        "aut_2 \"triage\": every 1 hour (UTC), active, prompt subagent helper on test/subagent#low: \"check\""
+    );
     // The view puts the small fields before the large action and output.
     let view = oc_core::automation::tools::view(&json!({
         "id": "aut_1", "name": "ci", "projectID": "prj", "directory": "/p", "trigger": every("1 hour"), "tz": "UTC",

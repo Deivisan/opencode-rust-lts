@@ -35,7 +35,7 @@ use rusqlite::OptionalExtension;
 use rusqlite::types::Value as Sql;
 use serde_json::{Map, Value, json};
 
-use oc_schema::types::SessionInfo;
+use oc_schema::types::{ModelRef, SessionInfo};
 use oc_storage::Database;
 
 use crate::permission::{AssertInput, PermissionError, Source};
@@ -247,7 +247,8 @@ pub(crate) fn valid_model_ref(model: &str) -> bool {
 /// `Automation.Target` decode (2.4.6, #68503): a `{session}` target rejects a `model` key outright (the schema
 /// declares it absent there), and a `{subagent}` target's optional `model` must be a valid model ref. Returns the
 /// target in schema key order; a stored target without `model` (every row written before 2.4.6) passes unchanged.
-/// Whether the model is then used is the run's business (C5), not the decode's.
+/// Whether the model is available is the run's business (`Model.resolveRef` in `Automations::subagent`), not
+/// the decode's.
 pub fn decode_target(value: &Value) -> Result<Value, AutomationError> {
     if let Some(model) = value.get("model") {
         if value.get("session").is_some() {
@@ -350,8 +351,9 @@ impl Row {
         kind(&self.trigger)
     }
 
-    /// `toInfo(row)`: `Automation.Info` JSON in schema key order (times in epoch ms).
-    pub fn info(&self) -> Value {
+    /// `toInfo(row, running)`: `Automation.Info` JSON in schema key order (times in epoch ms). `running` is
+    /// present only while true, as upstream's spread (`...(running && { running })`).
+    pub fn info(&self, running: bool) -> Value {
         let mut out = Map::new();
         out.insert("id".into(), json!(self.id));
         out.insert("name".into(), json!(self.name));
@@ -379,6 +381,9 @@ impl Row {
         }
         if let Some(v) = &self.last_output {
             out.insert("lastOutput".into(), json!(v));
+        }
+        if running {
+            out.insert("running".into(), json!(true));
         }
         if !self.state.is_null() {
             out.insert("state".into(), self.state.clone());
@@ -575,6 +580,21 @@ impl Doorbell {
     }
 }
 
+/// One in-flight run: entering increments the automation's count, dropping decrements it (deleted at zero),
+/// including when a shell completion task outlives the tick that spawned it.
+struct RunGuard {
+    service: Weak<Automations>,
+    id: String,
+}
+
+impl Drop for RunGuard {
+    fn drop(&mut self) {
+        if let Some(service) = self.service.upgrade() {
+            service.leave_run(&self.id);
+        }
+    }
+}
+
 #[derive(Default)]
 struct Lease {
     leading: bool,
@@ -604,6 +624,9 @@ pub struct Automations {
     clock: Clock,
     /// The running event watches, by automation (`watches`, a FiberMap).
     watches: Mutex<HashMap<String, tokio::task::JoinHandle<()>>>,
+    /// Runs in progress in this process, counted because a timer slot can start before the previous command
+    /// exits (`inflight`): shell completions and code runs, never prompt runs (they only enqueue).
+    inflight: Mutex<HashMap<String, u64>>,
     /// This service, for the shell commands a run leaves running (forked in the service's scope).
     this: Weak<Automations>,
 }
@@ -638,6 +661,7 @@ impl Automations {
             lease: Mutex::new(Lease::default()),
             clock,
             watches: Mutex::new(HashMap::new()),
+            inflight: Mutex::new(HashMap::new()),
             this: this.clone(),
         })
     }
@@ -657,6 +681,37 @@ impl Automations {
     /// This process's lease owner id.
     pub fn owner(&self) -> &str {
         &self.owner
+    }
+
+    /// Whether a shell command or code run of `id` is in progress on this server (`inflight.has(id)`).
+    pub fn is_running(&self, id: &str) -> bool {
+        self.inflight.lock().contains_key(id)
+    }
+
+    fn enter_run(&self, id: &str) {
+        *self.inflight.lock().entry(id.to_string()).or_insert(0) += 1;
+    }
+
+    fn leave_run(&self, id: &str) {
+        let mut inflight = self.inflight.lock();
+        match inflight.get_mut(id) {
+            Some(left) if *left > 1 => *left -= 1,
+            Some(_) => {
+                inflight.remove(id);
+            }
+            None => {}
+        }
+    }
+
+    /// `info(row)`: the row's `Automation.Info` with this process's `running` state.
+    pub fn info_of(&self, row: &Row) -> Value {
+        row.info(self.is_running(&row.id))
+    }
+
+    /// Marks a run of `id` in progress until the guard drops (`running(id, effect)`).
+    fn run_guard(&self, id: &str) -> RunGuard {
+        self.enter_run(id);
+        RunGuard { service: self.this.clone(), id: id.to_string() }
     }
 
     pub(crate) fn engine(&self) -> Option<Arc<crate::runner::Engine>> {
@@ -826,11 +881,44 @@ impl Automations {
         }
     }
 
-    /// `subagent(owner, id, invocation?)`: the agent a run's child starts with, if `owner` could start it with the
-    /// subagent tool: not hidden, not primary-only, within the depth limit and already allowed in the owner's
-    /// current location. The tools authorized when the automation was created do not grant permission to start a
-    /// child.
-    async fn subagent(&self, owner: &SessionInfo, id: &str, invocation: Option<&Invocation>) -> Result<crate::agent::Agent, AutomationError> {
+    /// `Model.resolveRef(models, model)` (2.4.6, #68503) in `env`'s location: the shared resolution the subagent
+    /// tool uses, against this location's catalog — its failure reason becomes the run's invalid reason.
+    async fn resolve_target_model(&self, env: &crate::runner::CheckEnv, model: &str) -> Result<ModelRef, AutomationError> {
+        let engine = self.runner()?;
+        let catalog = engine
+            .models
+            .catalog_at(&env.location.entries, Some(&env.location.key))
+            .await
+            .map_err(|e| AutomationError::Other(e.to_string()))?;
+        let candidate = |m: &oc_ai::catalog::ModelInfo, kind: &str| {
+            oc_tools::tools::subagent::RefModel::new(
+                m.provider_id.clone(),
+                m.id.clone(),
+                m.variants.iter().map(|v| v.id.clone()).collect(),
+                kind.to_string(),
+            )
+        };
+        let chat: Vec<oc_tools::tools::subagent::RefModel> =
+            catalog.available_models().into_iter().map(|m| candidate(m, "chat")).collect();
+        let mut other = Vec::new();
+        for kind in ["image", "video", "decision"] {
+            other.extend(catalog.available_models_of(&[kind.to_string()]).into_iter().map(|m| candidate(m, kind)));
+        }
+        oc_tools::tools::subagent::resolve_ref(model, &chat, &other).map_err(AutomationError::Invalid)
+    }
+
+    /// `subagent(owner, id, invocation?, model?)`: the agent a run's child starts with, if `owner` could start it
+    /// with the subagent tool: not hidden, not primary-only, within the depth limit and already allowed in the
+    /// owner's current location. A `model` the target names is resolved here too, in the same location as the
+    /// agent, and returned beside it. The tools authorized when the automation was created do not grant permission
+    /// to start a child.
+    async fn subagent(
+        &self,
+        owner: &SessionInfo,
+        id: &str,
+        invocation: Option<&Invocation>,
+        model: Option<&str>,
+    ) -> Result<(crate::agent::Agent, Option<ModelRef>), AutomationError> {
         let env = self.env(owner, &owner.location.directory).await?;
         if env.location.project.id != owner.project_id {
             return Err(AutomationError::Invalid("The creating session's location is no longer in its project".into()));
@@ -869,6 +957,10 @@ impl Automations {
         {
             return Err(AutomationError::Invalid("Create the automation with the session's current agent".into()));
         }
+        let resolved = match model {
+            None => None,
+            Some(model) => Some(self.resolve_target_model(&env, model).await?),
+        };
         let app = self.app().ok_or(AutomationError::Declined)?;
         let input = AssertInput {
             id: None,
@@ -887,7 +979,7 @@ impl Automations {
             effect: oc_schema::types::Effect::Deny,
         }];
         match crate::permission::unattended(deny, app.permissions.assert(input)).await {
-            Ok(()) => Ok(agent),
+            Ok(()) => Ok((agent, resolved)),
             Err(blocked @ PermissionError::Blocked { .. }) => Err(AutomationError::Invalid(format!("Cannot start subagent {id}: {blocked}"))),
             Err(other) => Err(AutomationError::from_permission(other)),
         }
@@ -912,7 +1004,7 @@ impl Automations {
         if owner.project_id != row.project_id {
             return Err(AutomationError::Invalid("The session that created this automation moved to another project".into()));
         }
-        let agent = self.subagent(&owner, subagent, None).await?;
+        let (agent, target_model) = self.subagent(&owner, subagent, None, to.get("model").and_then(Value::as_str)).await?;
         let app = self.app().ok_or_else(|| AutomationError::Other("The server is shutting down".into()))?;
         // The id is derived from the run too, so a retry adopts the child it already started instead of leaking one.
         // Like the subagent tool's children it inherits the parent's location and permissions, but it reports to no
@@ -923,18 +1015,33 @@ impl Automations {
                 id: Some(run_session_id(&row.id, row.run_count + 1)),
                 parent_id: Some(owner.id.clone()),
                 agent: Some(agent.id.clone()),
-                model: agent.model.clone().or_else(|| owner.model.clone()),
+                // The target's model wins over the agent's, which wins over the creating session's.
+                model: target_model.clone().or_else(|| agent.model.clone()).or_else(|| owner.model.clone()),
                 title: Some(row.name.clone()),
                 ..Default::default()
             })
             .await
             .map_err(|e| AutomationError::Other(e.to_string()))?;
-        // Session.create adopts an existing ID, even if its caller requested a different parent or agent.
+        // Session.create adopts an existing ID, even if its caller requested a different parent, agent or model.
+        // A target naming no model adopts whatever model the crashed run's child was left on.
+        let model_mismatch = match (&target_model, &child.model) {
+            (Some(target), Some(child)) => {
+                child.provider_id != target.provider_id
+                    || child.id != target.id
+                    || child.variant.as_deref().unwrap_or("default") != target.variant.as_deref().unwrap_or("default")
+            }
+            (Some(_), None) => true,
+            _ => false,
+        };
         if child.parent_id.as_deref() != Some(owner.id.as_str())
             || child.agent.as_deref() != Some(agent.id.as_str())
             || child.project_id != row.project_id
+            || model_mismatch
         {
-            return Err(AutomationError::Invalid(format!("Run child {} has a different parent, agent or project", child.id)));
+            return Err(AutomationError::Invalid(format!(
+                "Run child {} has a different parent, agent, model or project",
+                child.id
+            )));
         }
         if child.location != owner.location {
             return Err(AutomationError::Invalid(format!("Run child {} is no longer in the creator's location", child.id)));
@@ -1054,7 +1161,10 @@ impl Automations {
         self.settle(row, &values, true);
         let id = row.id.clone();
         let this = self.this.clone();
+        // The run counts as in progress from launch until its completion is recorded, in the spawned task.
+        let guard = self.run_guard(&row.id);
         let finish = async move {
+            let _guard = guard;
             let (output, fired) = match started {
                 Ok(started) => started.wait().await,
                 Err(error) => (error.message(), false),
@@ -1141,7 +1251,11 @@ impl Automations {
             runs: row.run_count,
             event: event.map(event::input),
         };
-        let outcome = code::run(self, &owner, action, input, &row.directory).await?;
+        // Only the code run counts as running; handing its prompt off afterwards does not.
+        let outcome = {
+            let _guard = self.run_guard(&row.id);
+            code::run(self, &owner, action, input, &row.directory).await?
+        };
         let (state, done, send, output) = match outcome {
             // A tool the program names is missing from the catalog right now: this run is skipped.
             code::Outcome::Failed { error, unavailable: true, .. } => {
@@ -1169,7 +1283,13 @@ impl Automations {
             return Ok(());
         };
         let to = match &send.subagent {
-            Some(agent) => json!({ "subagent": agent }),
+            Some(agent) => {
+                let mut to = json!({ "subagent": agent });
+                if let Some(model) = &send.model {
+                    to["model"] = json!(model);
+                }
+                to
+            }
             None => json!({ "session": owner.id }),
         };
         let sent = async {
@@ -1578,7 +1698,7 @@ impl Automations {
                 let Some(owner) = owner else {
                     return Err(AutomationError::Invalid("A prompt to a subagent needs a session to be its parent".into()));
                 };
-                self.subagent(owner, subagent, invocation).await?;
+                self.subagent(owner, subagent, invocation, to.get("model").and_then(Value::as_str)).await?;
             }
             return Ok(json!({ "type": "prompt", "prompt": action.get("prompt").cloned().unwrap_or(json!("")), "to": to }));
         }
@@ -1677,7 +1797,7 @@ impl Automations {
             .with(|c| c.query_row(&sql, rusqlite::params_from_iter(params), Row::read))
             .map_err(|e| AutomationError::Other(e.to_string()))?;
         self.doorbell.open();
-        Ok(row.info())
+        Ok(self.info_of(&row))
     }
 
     /// `list({sessionID, projectID, directory})`: oldest first, leaving out automations whose directory has
@@ -1718,7 +1838,7 @@ impl Automations {
                 shown.insert(row.directory.clone());
             }
         }
-        Ok(matching.iter().filter(|row| shown.contains(&row.directory)).map(Row::info).collect())
+        Ok(matching.iter().filter(|row| shown.contains(&row.directory)).map(|row| self.info_of(row)).collect())
     }
 
     pub fn rows(&self, input: &ListInput) -> Vec<Row> {
@@ -1748,13 +1868,14 @@ impl Automations {
 
     /// `get(id, { projectID })`: an automation in another project is missing, whatever its directory's config.
     pub async fn get_in(&self, id: &str, project_id: Option<&str>) -> Result<Value, AutomationError> {
-        Ok(self.find_visible_in(id, project_id).await?.info())
+        let row = self.find_visible_in(id, project_id).await?;
+        Ok(self.info_of(&row))
     }
 
     pub async fn pause(&self, id: &str) -> Result<Value, AutomationError> {
         let row = self.find_visible(id).await?;
         if row.status != "active" {
-            return Ok(row.info());
+            return Ok(self.info_of(&row));
         }
         let now = self.clock.now();
         let _ = self.db.with(|c| {
@@ -1763,13 +1884,14 @@ impl Automations {
         if row.trigger_type() == "event" {
             self.remove_watch(id);
         }
-        Ok(self.find(id)?.info())
+        let row = self.find(id)?;
+        Ok(self.info_of(&row))
     }
 
     pub async fn resume(&self, id: &str) -> Result<Value, AutomationError> {
         let row = self.find_visible(id).await?;
         if row.status != "paused" {
-            return Ok(row.info());
+            return Ok(self.info_of(&row));
         }
         let now = self.clock.now();
         // An `at` that fell due while paused runs once, late, unless it has expired; a repeating automation resumes
@@ -1787,7 +1909,8 @@ impl Automations {
             )
         });
         self.doorbell.open();
-        Ok(self.find(id)?.info())
+        let row = self.find(id)?;
+        Ok(self.info_of(&row))
     }
 
     /// `runNow(id)` (2.4.5): runs an active timer automation once now, leaving its schedule as it was. Event watches
@@ -1817,7 +1940,8 @@ impl Automations {
                 false,
             ),
         }
-        Ok(self.find(id)?.info())
+        let row = self.find(id)?;
+        Ok(self.info_of(&row))
     }
 
     pub async fn remove(&self, id: &str) -> Result<(), AutomationError> {

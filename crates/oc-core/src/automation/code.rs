@@ -27,6 +27,12 @@ pub fn code_limits() -> ExecutionLimits {
     ExecutionLimits { timeout_ms: Some(TIMEOUT_MS as f64), max_tool_calls: None, max_output_bytes: Some(MAX_OUTPUT_BYTES as f64) }
 }
 
+/// Code Mode's own truncation notice suffix (`bound_output`): a returned value replaced by that notice ends
+/// with it, which is how a lost result is told from logs that were merely cut.
+fn value_truncated(value: &str) -> bool {
+    value.ends_with(&format!("exceeds the {MAX_OUTPUT_BYTES}-byte output limit; return a smaller value]"))
+}
+
 /// `boundedOutput(text)`: at most 32 KB of UTF-8, cut at a character and marked with `…`.
 pub fn bounded_output(text: &str) -> String {
     if text.len() <= MAX_OUTPUT_BYTES {
@@ -64,8 +70,8 @@ pub struct RunInput {
     pub event: Option<Value>,
 }
 
-/// `{ send: { prompt, to?: { subagent, model? } } }` (2.4.6, #68503). The run does not use `model` yet:
-/// picking the child's model from it is C5's business, this decode only carries and validates it.
+/// `{ send: { prompt, to?: { subagent, model? } } }` (2.4.6, #68503): `model` picks the child's model when the
+/// run hands the prompt off (resolved like a prompt target's).
 #[derive(Debug, Clone, PartialEq)]
 pub struct Send {
     pub prompt: String,
@@ -427,8 +433,17 @@ async fn run_once(automations: &Automations, session: &SessionInfo, action: &Val
         ExecResult::Failure { error, logs, .. } => {
             Ok(Outcome::Failed { error: error.message, output: output(logs.as_ref()), unavailable: false })
         }
-        ExecResult::Success { value, logs, .. } => {
+        ExecResult::Success { value, logs, truncated, .. } => {
             let output = output(logs.as_ref());
+            // Logs can be cut too, so only a value replaced by Code Mode's truncation notice means the result
+            // was lost (2.4.6, #68973).
+            if truncated && value.as_str().is_some_and(value_truncated) {
+                return Ok(Outcome::Failed {
+                    error: format!("The automation's return value exceeded the {MAX_OUTPUT_BYTES}-byte output limit; return a smaller value"),
+                    output,
+                    unavailable: false,
+                });
+            }
             match decode_result(&value) {
                 Err(failure) => Ok(Outcome::Failed {
                     error: format!("An automation must return nothing or {{ state?, done?, send? }}: SchemaError({failure})"),

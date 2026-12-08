@@ -110,14 +110,10 @@ fn managed(error: AutomationError, id: &str) -> ApiError {
 }
 
 fn info(value: Value) -> Result<api::AutomationInfo, ApiError> {
-    let mut info: api::AutomationInfo = from_json(value)?;
-    // `Automation.Info.running` (2.4.6, 0cf4bec): true only while a shell command or code run is in progress on
-    // the server that answered (prompt runs only enqueue, so they never count). This process keeps no queryable
-    // in-flight registry for runs -- shell completions are detached tasks and code runs are awaited inline in the
-    // tick -- so report false here until C5 wires the runner state in. TODO-C5: populate `running` from that
-    // state instead of inventing a parallel registry at this layer.
-    info.running = Some(false);
-    Ok(info)
+    // `Automation.Info.running` (2.4.6, 0cf4bec) comes from the automation service's own in-flight registry:
+    // true only while a shell command or code run is in progress on this server (prompt runs only enqueue, so
+    // they never count), and absent otherwise.
+    from_json(value)
 }
 
 impl Engine {

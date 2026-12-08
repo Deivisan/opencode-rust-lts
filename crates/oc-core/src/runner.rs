@@ -829,6 +829,15 @@ impl Engine {
         if !video_models || video_off {
             registry.remove(oc_tools::tools::video_generate::NAME);
         }
+        // `opencode.tool.classify` (2.4.6, #68644) likewise registers `classify` only while a decision model is
+        // available; the registry is rebuilt per location load, which is when a `model.updated` lands here.
+        let decision_models = match self.models.catalog_at(&location.entries, Some(key)).await {
+            Ok(catalog) => !catalog.available_models_of(&["decision".to_string()]).is_empty(),
+            Err(_) => false,
+        };
+        if !decision_models {
+            registry.remove(oc_tools::tools::classify::NAME);
+        }
         // Built-in tool plugins removed by configuration (`-opencode.tool.read`, `-*`, ...).
         if let Some(enabled) = self.app.plugins.enabled(key) {
             for (id, tool) in registry.list() {

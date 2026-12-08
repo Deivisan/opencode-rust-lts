@@ -37,6 +37,76 @@ pub fn background_text(session_id: &str) -> String {
     .join("\n")
 }
 
+/// One model [`resolve_ref`] checks a reference against (`Model.Info` subset): its provider, id, variant ids and
+/// type (`kind`: `chat`, `image`, `video` or `decision`).
+#[derive(Debug, Clone, PartialEq)]
+pub struct RefModel {
+    pub provider_id: String,
+    pub id: String,
+    pub variants: Vec<String>,
+    pub kind: String,
+}
+
+impl RefModel {
+    pub fn new(provider_id: impl Into<String>, id: impl Into<String>, variants: Vec<String>, kind: impl Into<String>) -> RefModel {
+        RefModel { provider_id: provider_id.into(), id: id.into(), variants, kind: kind.into() }
+    }
+
+    /// From a [`crate::host::ModelSummary`] listed under `kind`.
+    pub fn summary(model: &crate::host::ModelSummary, kind: &str) -> RefModel {
+        RefModel {
+            provider_id: model.provider_id.clone(),
+            id: model.id.clone(),
+            variants: model.variants.clone(),
+            kind: kind.into(),
+        }
+    }
+}
+
+/// `Model.resolveRef` (2.4.6, #68503): a model a caller named as `"providerID/modelID"` or
+/// `"providerID/modelID#variant"`, checked to be an available chat model. `chat` is `models.available()`;
+/// `other` is `models.available(["image", "video", "decision"])` in that order. The failure reason is the exact
+/// text the subagent tool has always reported; callers wrap it in their own error type.
+pub fn resolve_ref(input: &str, chat: &[RefModel], other: &[RefModel]) -> Result<ModelRef, String> {
+    let reference = parse_model(input)
+        .ok_or_else(|| format!("Invalid model \"{input}\". Use \"providerID/modelID\" or \"providerID/modelID#variant\"."))?;
+    let matches = |m: &RefModel| m.provider_id == reference.provider_id && m.id == reference.id;
+    let Some(model) = chat.iter().find(|m| matches(m)) else {
+        return Err(match other.iter().find(|m| matches(m)) {
+            Some(found) => {
+                let article = match found.kind.as_str() {
+                    "image" => "an image",
+                    "video" => "a video",
+                    _ => "a decision",
+                };
+                format!(
+                    "Model \"{}/{}\" is {article} model; subagents need a chat model. Use the models tool to find one.",
+                    reference.provider_id, reference.id
+                )
+            }
+            None => format!(
+                "Model \"{}/{}\" is not available. Use the models tool to see what is available.",
+                reference.provider_id, reference.id
+            ),
+        });
+    };
+    if let Some(variant) = &reference.variant
+        && !model.variants.iter().any(|v| v == variant)
+    {
+        return Err(if model.variants.is_empty() {
+            format!("Model \"{}/{}\" has no variants. Omit the variant.", reference.provider_id, reference.id)
+        } else {
+            format!(
+                "Variant \"{variant}\" is not available for \"{}/{}\". Available: {}.",
+                reference.provider_id,
+                reference.id,
+                model.variants.join(", ")
+            )
+        });
+    }
+    Ok(reference)
+}
+
 /// `Model.Ref.parse`.
 pub fn parse_model(input: &str) -> Option<ModelRef> {
     let provider_end = input.find('/').filter(|i| *i > 0)?;
@@ -67,47 +137,26 @@ pub struct SubagentTool;
 impl SubagentTool {
     #[allow(clippy::result_large_err)]
     pub async fn resolve_model(&self, ctx: &ToolContext, input: &str) -> Result<ModelRef, ToolError> {
-        let reference = parse_model(input).ok_or_else(|| {
-            ToolError::new(format!("Invalid model \"{input}\". Use \"providerID/modelID\" or \"providerID/modelID#variant\"."))
-        })?;
         let unable = |m: String| ToolError::with_cause("Unable to list models", ErrorCause::Error(m));
-        let matches = |m: &crate::host::ModelSummary| m.provider_id == reference.provider_id && m.id == reference.id;
-        let models = ctx.host.models_available().await.map_err(unable)?;
-        let Some(model) = models.iter().find(|m| matches(m)) else {
-            // `models.available(["image", "decision"])`: image models are listed first.
-            let mut other = None;
-            for (kind, article) in [("image", "an image"), ("decision", "a decision")] {
-                if ctx.host.models_list(&[kind.to_string()]).await.map_err(unable)?.iter().any(matches) {
-                    other = Some(article);
-                    break;
-                }
-            }
-            return Err(ToolError::new(match other {
-                Some(article) => format!(
-                    "Model \"{}/{}\" is {article} model; subagents need a chat model. Use the models tool to find one.",
-                    reference.provider_id, reference.id
-                ),
-                None => format!(
-                    "Model \"{}/{}\" is not available. Use the models tool to see what is available.",
-                    reference.provider_id, reference.id
-                ),
-            }));
+        // The parse reports before any listing, as upstream's resolveRef does.
+        let Some(reference) = parse_model(input) else {
+            return Err(ToolError::new(format!(
+                "Invalid model \"{input}\". Use \"providerID/modelID\" or \"providerID/modelID#variant\"."
+            )));
         };
-        if let Some(variant) = &reference.variant {
-            if !model.variants.iter().any(|v| v == variant) {
-                return Err(ToolError::new(if model.variants.is_empty() {
-                    format!("Model \"{}/{}\" has no variants. Omit the variant.", reference.provider_id, reference.id)
-                } else {
-                    format!(
-                        "Variant \"{variant}\" is not available for \"{}/{}\". Available: {}.",
-                        reference.provider_id,
-                        reference.id,
-                        model.variants.join(", ")
-                    )
-                }));
+        let chat: Vec<RefModel> =
+            ctx.host.models_available().await.map_err(unable)?.iter().map(|m| RefModel::summary(m, "chat")).collect();
+        // Like upstream, the other types are listed only on a chat miss.
+        let mut other = Vec::new();
+        if !chat.iter().any(|m| m.provider_id == reference.provider_id && m.id == reference.id) {
+            // `models.available(["image", "video", "decision"])`: image models are listed first.
+            for kind in ["image", "video", "decision"] {
+                other.extend(
+                    ctx.host.models_list(&[kind.to_string()]).await.map_err(|m| unable(m))?.iter().map(|m| RefModel::summary(m, kind)),
+                );
             }
         }
-        Ok(reference)
+        resolve_ref(input, &chat, &other).map_err(ToolError::new)
     }
 }
 
