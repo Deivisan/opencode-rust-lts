@@ -676,6 +676,7 @@ impl Backend for Engine {
             files: oc_core::artifact::js_entries(body.files),
             entry: body.entry,
             provider: body.provider.map(|p| oc_tools::util::js::trim(&p).to_string()),
+            visibility: body.visibility.and_then(|v| oc_core::artifact::Visibility::parse(v.as_str())),
             session_id: body.session_id,
         };
         let info = oc_core::artifact::Service::new(&self.app, &loc.location).create(input).await.map_err(artifact_error)?;

@@ -122,7 +122,7 @@ responses always match `openapi.json` key order and shapes (a mismatch is a defe
 * **disabled features**: `plugin.gui` is always 404 `PluginNotFoundError`.
 * **artifacts** (`server/src/handlers/artifact.ts` over `oc_core::artifact`, `experimental.artifacts`): after
   param/body validation the location resolves from an explicit directory, else the session (404), else the stored
-  `artifact:item:<id>` record, else the request (404 `LocationNotFoundError`), and boots it (2.2.7: without waiting
+  `artifact` row, else the request (404 `LocationNotFoundError`), and boots it (2.2.7: without waiting
   for its plugins); a
   location without the flag answers 403 `Artifacts are disabled; set experimental.artifacts in config`. Errors map
   like `mapCommon`: `ArtifactNotFoundError`, `ProviderNotFoundError{providerID, message:"Artifact provider not

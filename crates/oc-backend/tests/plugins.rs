@@ -923,6 +923,8 @@ async fn plugin_artifact_providers_back_the_tools_and_routes() {
     )
     .await;
     let providers = s.h.get("/api/experimental/artifacts/providers").await.json();
+    // The fixture declares no audiences (and the committed plugin host does not pass them through yet), so its
+    // providers publish `private` only; `local` publishes `local`.
     assert_eq!(
         providers["data"],
         json!([

@@ -1,5 +1,5 @@
 """Opt-in artifacts (`experimental.artifacts`): the HTTP routes with the local provider (view redirect and headers,
-files on disk, KV records), the `artifact_*` tools (direct and through Code Mode) and plugin providers
+files on disk, `artifact` table rows), the `artifact_*` tools (direct and through Code Mode) and plugin providers
 (`ctx.experimental.artifact.transform`, the `artifact-plugin` fixture)."""
 import glob
 import http.client
@@ -62,13 +62,14 @@ def database(ctx):
     return None
 
 
-def kv(ctx, label):
+def artifact_rows(ctx, label):
     con = sqlite3.connect(database(ctx))
     try:
-        rows = con.execute("SELECT key, value FROM kv WHERE key LIKE 'artifact:%' ORDER BY time_created, key").fetchall()
+        cols = [r[1] for r in con.execute("PRAGMA table_info(artifact)")]
+        rows = con.execute(f"SELECT {', '.join(cols)} FROM artifact ORDER BY time_created, id").fetchall()
     finally:
         con.close()
-    ctx.rec(label, [{"key": k, "value": json.loads(v)} for k, v in rows])
+    ctx.rec(label, [dict(zip(cols, row)) for row in rows])
 
 
 def created_id(data):
@@ -78,7 +79,7 @@ def created_id(data):
 @scenario("artifact", hold_for_title=0)
 def artifact_http(ctx):
     """local provider over HTTP: providers, create (validation, entry rules), list, get, view (308, entry, files,
-    headers, missing), update, delete; files on disk and KV records."""
+    headers, missing), update, delete; files on disk and `artifact` rows."""
     ctx.set_script([])
     ctx.make_project(config_extra=ON)
     ctx.start()
@@ -107,7 +108,7 @@ def artifact_http(ctx):
     ctx.call("create.index.md", "POST", "/api/experimental/artifacts",
              {"title": "Md", "files": {"index.md": "# x", "z.txt": "z"}})
     disk(ctx, "disk.created")
-    kv(ctx, "kv.created")
+    artifact_rows(ctx, "rows.created")
     ctx.call("list", "GET", "/api/experimental/artifacts")
     ctx.call("list.session", "GET", f"/api/experimental/artifacts?sessionID={sid}")
     ctx.call("list.provider", "GET", "/api/experimental/artifacts?provider=nope")
@@ -151,7 +152,7 @@ def artifact_http(ctx):
     raw(ctx, "view.deleted", "GET", base + "/")
     ctx.call("list.after.delete", "GET", "/api/experimental/artifacts")
     disk(ctx, "disk.deleted")
-    kv(ctx, "kv.deleted")
+    artifact_rows(ctx, "rows.deleted")
     ctx.record_events(filt=lambda e: e.get("type", "").startswith("artifact"))
 
 
@@ -184,7 +185,7 @@ def artifact_locations(ctx):
              {"title": "s", "files": {"b.txt": "b"}, "sessionID": sid}, headers={})
     ctx.call("list.session.off.header", "GET", f"/api/experimental/artifacts?sessionID={sid}",
              headers={"x-opencode-directory": off})
-    kv(ctx, "kv")
+    artifact_rows(ctx, "rows")
 
 
 def _tools_project(ctx, script, config_extra=None, plugins=None):
@@ -284,7 +285,7 @@ def artifact_plugin_provider(ctx):
     ctx.call("delete", "DELETE", f"/api/experimental/artifacts/{art}")
     ctx.call("get.deleted", "GET", f"/api/experimental/artifacts/{art}")
     ctx.call("list.after", "GET", "/api/experimental/artifacts")
-    kv(ctx, "kv")
+    artifact_rows(ctx, "rows")
     ctx.call("messages", "GET", f"/api/session/{sid}/message?order=asc")
     ctx.record_llm(full=True)
     ctx.record_events(filt=lambda e: e.get("type", "").endswith(".updated") and not e.get("type", "").startswith("session."))
@@ -308,12 +309,15 @@ def artifact_plugin_failures(ctx):
     db = database(ctx)
     info = dict((created or {}).get("data") or {})
     info["id"] = "art_000000000000bbbbbbbbbbbbbb"
-    info["provider"] = "broken"
     con = sqlite3.connect(db)
     try:
-        project = con.execute("SELECT json_extract(value, '$.projectID') FROM kv WHERE key LIKE 'artifact:item:%'").fetchone()[0]
-        con.execute("INSERT INTO kv (key, value, time_created, time_updated) VALUES (?, ?, 1, 1)",
-                    (f"artifact:item:{info['id']}", json.dumps({"info": info, "directory": ctx.project, "projectID": project})))
+        project = con.execute("SELECT project_id FROM artifact LIMIT 1").fetchone()[0]
+        con.execute(
+            "INSERT INTO artifact (id, project_id, session_id, directory, provider, title, entry, url, visibility,"
+            " destination, manifest, receipt, time_created, time_updated)"
+            " VALUES (?, ?, ?, ?, 'broken', ?, ?, ?, NULL, NULL, ?, NULL, ?, ?)",
+            (info["id"], project, info.get("sessionID"), ctx.project, info["title"], info["entry"], info["url"],
+             '{"spa":false,"bindings":[],"crons":[]}', int(info["time"]["created"]), int(info["time"]["updated"])))
         con.commit()
     finally:
         con.close()

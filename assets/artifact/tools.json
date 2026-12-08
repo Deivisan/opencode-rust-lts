@@ -20,6 +20,15 @@
     },
     "provider": {
      "type": "string"
+    },
+    "visibility": {
+     "type": "string",
+     "enum": [
+      "local",
+      "private",
+      "public"
+     ],
+     "description": "Who can open it: one of the provider's audiences. Defaults to the provider's default audience."
     }
    },
    "required": [
@@ -50,6 +59,14 @@
     },
     "url": {
      "type": "string"
+    },
+    "visibility": {
+     "type": "string",
+     "enum": [
+      "local",
+      "private",
+      "public"
+     ]
     },
     "time": {
      "type": "object",
@@ -121,6 +138,14 @@
       "url": {
        "type": "string"
       },
+      "visibility": {
+       "type": "string",
+       "enum": [
+        "local",
+        "private",
+        "public"
+       ]
+      },
       "time": {
        "type": "object",
        "properties": {
@@ -153,11 +178,26 @@
      "additionalProperties": {
       "type": "string"
      }
+    },
+    "omitted": {
+     "type": "object",
+     "additionalProperties": {
+      "type": "number"
+     }
+    },
+    "source": {
+     "type": "string",
+     "enum": [
+      "live",
+      "snapshot"
+     ]
     }
    },
    "required": [
     "info",
-    "files"
+    "files",
+    "omitted",
+    "source"
    ],
    "additionalProperties": false
   }
@@ -214,6 +254,14 @@
     },
     "url": {
      "type": "string"
+    },
+    "visibility": {
+     "type": "string",
+     "enum": [
+      "local",
+      "private",
+      "public"
+     ]
     },
     "time": {
      "type": "object",

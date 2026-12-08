@@ -112,8 +112,8 @@ impl Tool for ArtifactTool {
     fn definition(&self, _ctx: &DefinitionContext) -> ToolDefinition {
         let description = match self.kind {
             Kind::Create => self.description.clone(),
-            Kind::Read => "Read an artifact's metadata and file contents so you can inspect or update it.".into(),
-            Kind::Update => "Replace an existing artifact's files at the same ID and URL.".into(),
+            Kind::Read => "Read an artifact's metadata and file contents so you can inspect or update it. Binary files and text past 64 KiB a file or 256 KiB in all are listed in omitted with their byte size instead.".into(),
+            Kind::Update => "Replace an existing artifact's files at the same ID and URL. Files a read listed in omitted are kept unless you send that path, and can be overwritten but not deleted; text files you were shown and leave out are removed.".into(),
             Kind::Delete => "Delete an artifact and remove its stored copy.".into(),
         };
         let (input, output) = SCHEMAS
@@ -135,6 +135,7 @@ impl Tool for ArtifactTool {
                         files,
                         entry: opt_string(&input, "entry"),
                         provider: opt_string(&input, "provider"),
+                        visibility: opt_string(&input, "visibility").and_then(|v| super::Visibility::parse(&v)),
                         session_id: Some(ctx.session_id.clone()),
                     })
                     .await
@@ -146,8 +147,16 @@ impl Tool for ArtifactTool {
                 let id = opt_string(&input, "id").unwrap_or_default();
                 let content = service.get(&id).await.map_err(failure)?;
                 let count = content.get("files").and_then(Value::as_object).map(|m| m.len()).unwrap_or(0);
+                let omitted: Vec<String> = content
+                    .get("omitted")
+                    .and_then(Value::as_object)
+                    .into_iter()
+                    .flatten()
+                    .map(|(path, bytes)| format!("{path} ({} bytes)", bytes.as_f64().unwrap_or_default() as i64))
+                    .collect();
+                let omitted = if omitted.is_empty() { String::new() } else { format!("; omitted: {}", omitted.join(", ")) };
                 let text = format!(
-                    "{} ({} · {count} files)",
+                    "{} ({} · {count} files){omitted}",
                     content.pointer("/info/title").and_then(Value::as_str).unwrap_or_default(),
                     content.pointer("/info/id").and_then(Value::as_str).unwrap_or_default(),
                 );

@@ -57,7 +57,10 @@ async fn manages_local_artifacts_through_the_api_when_enabled() {
     assert_eq!(r.json()["_tag"], "ForbiddenError");
 
     let r = h.req_in(Some(&enabled), "GET", "/api/experimental/artifacts/providers", None).await;
-    assert_eq!(r.json()["data"], json!([{ "id": "local", "name": "Local", "capabilities": ["static"], "audiences": ["local"], "defaultAudience": "local", "default": true }]));
+    assert_eq!(
+        r.json()["data"],
+        json!([{ "id": "local", "name": "Local", "capabilities": ["static"], "audiences": ["local"], "defaultAudience": "local", "default": true }])
+    );
 
     let r = h.req_in(None, "POST", "/api/session", Some(json!({ "location": { "directory": enabled } }))).await;
     let session = r.json()["data"]["id"].as_str().unwrap().to_string();
@@ -86,12 +89,31 @@ async fn manages_local_artifacts_through_the_api_when_enabled() {
     assert_eq!(created["title"], "Wait stats");
     assert_eq!(created["entry"], "index.html");
     assert_eq!(created["url"], json!(format!("/api/experimental/artifacts/{id}/view/")));
-    // The files and the KV record.
+    // A create names no audience, so the artifact takes the provider's default: `local` for the local provider.
+    assert_eq!(created["visibility"], json!("local"));
+    // The files and the `artifact` table row (no KV record anymore).
     let dir = h.app.global.data.join("artifacts").join(&id);
     assert_eq!(std::fs::read_to_string(dir.join("assets/app.js")).unwrap(), "window.VERSION = 1");
-    let record = h.app.db.kv_get(&format!("artifact:item:{id}")).unwrap().unwrap();
-    assert_eq!(record["directory"], json!(enabled));
-    assert_eq!(serde_json::to_string(&record["info"]).unwrap().find("\"id\""), Some(1));
+    let record = h
+        .app
+        .db
+        .with(|c| {
+            c.query_row("SELECT directory, provider, visibility, destination, manifest FROM artifact WHERE id = ?1", [&id], |r| {
+                Ok((
+                    r.get::<_, String>(0)?,
+                    r.get::<_, String>(1)?,
+                    r.get::<_, Option<String>>(2)?,
+                    r.get::<_, Option<String>>(3)?,
+                    r.get::<_, String>(4)?,
+                ))
+            })
+        })
+        .unwrap();
+    assert_eq!(
+        record,
+        (enabled.clone(), "local".to_string(), Some("local".to_string()), Some("local".to_string()), r#"{"spa":false,"bindings":[],"crons":[]}"#.to_string())
+    );
+    assert!(h.app.db.kv_get(&format!("artifact:item:{id}")).unwrap().is_none());
 
     // `/view` redirects to `/view/` (relative assets resolve); the view needs no location.
     let r = send(&h, "GET", &format!("/api/experimental/artifacts/{id}/view?x=1"), &[], None).await;
@@ -131,6 +153,9 @@ async fn manages_local_artifacts_through_the_api_when_enabled() {
     assert!(!dir.join("assets").exists());
     let r = send(&h, "GET", &format!("/api/experimental/artifacts/{id}"), &[], None).await;
     assert_eq!(r.json()["data"]["files"], json!({ "index.html": "<h1>v2</h1>" }));
+    // The local provider serves the snapshot saved at publish, with nothing left out.
+    assert_eq!(r.json()["data"]["omitted"], json!({}));
+    assert_eq!(r.json()["data"]["source"], json!("snapshot"));
 
     // Validation.
     for (body, field, message) in [
@@ -159,9 +184,160 @@ async fn manages_local_artifacts_through_the_api_when_enabled() {
     let r = h.req_in(Some(&enabled), "DELETE", &format!("/api/experimental/artifacts/{id}"), None).await;
     assert_eq!(r.status, 204);
     assert!(!dir.exists());
-    assert!(h.app.db.kv_get(&format!("artifact:item:{id}")).unwrap().is_none());
+    let rows: i64 = h.app.db.with(|c| c.query_row("SELECT COUNT(*) FROM artifact WHERE id = ?1", [&id], |r| r.get(0))).unwrap();
+    assert_eq!(rows, 0);
     let r = h.req_in(Some(&enabled), "GET", &format!("/api/experimental/artifacts/{id}"), None).await;
     assert_eq!(r.json()["_tag"], "ArtifactNotFoundError");
+}
+
+/// `Artifact.Content` caps (`core/test/artifact.test.ts`, #66209): text inlines up to 64 KiB a file and 256 KiB
+/// in all, everything else is listed in `omitted` by size; an update keeps the omitted files it wasn't sent. An
+/// artifact whose provider is gone still reads from its snapshot, but update/delete answer 404
+/// `ProviderNotFoundError` (`server/test/artifact.test.ts`, #69023), and an unknown artifact answers
+/// `ArtifactNotFoundError` first.
+#[tokio::test]
+async fn caps_content_and_distinguishes_missing_artifacts_from_missing_providers() {
+    let h = harness();
+    let enabled = h.root.path().join("enabled");
+    write_config(&enabled, json!({ "experimental": { "artifacts": true } }));
+    let enabled = enabled.display().to_string();
+    let chunk = "x".repeat(64 * 1024);
+
+    let r = h
+        .req_in(
+            Some(&enabled),
+            "POST",
+            "/api/experimental/artifacts",
+            Some(json!({
+                "title": "Large",
+                "files": {
+                    "index.html": "<h1>hi</h1>",
+                    "a.txt": chunk,
+                    "b.txt": chunk,
+                    "c.txt": chunk,
+                    "d.txt": chunk,
+                    "big.txt": "x".repeat(65 * 1024),
+                },
+            })),
+        )
+        .await;
+    assert_eq!(r.status, 200, "{}", String::from_utf8_lossy(&r.body));
+    let id = r.json()["data"]["id"].as_str().unwrap().to_string();
+    assert_eq!(r.json()["data"]["visibility"], json!("local"));
+
+    // Entry first, then the 64 KiB files until the 256 KiB total is spent; the rest is omitted by size.
+    let r = h.req_in(Some(&enabled), "GET", &format!("/api/experimental/artifacts/{id}"), None).await;
+    let data = r.json()["data"].clone();
+    assert_eq!(data["source"], json!("snapshot"));
+    assert_eq!(data["omitted"], json!({ "big.txt": 65 * 1024, "d.txt": 64 * 1024 }));
+    assert_eq!(data["files"].as_object().unwrap().len(), 4);
+    assert_eq!(data["files"]["index.html"], json!("<h1>hi</h1>"));
+    assert_eq!(data["files"]["a.txt"], json!(chunk));
+
+    // An update keeps the files a read omitted (they can't be sent back) and drops the rest it omitted not.
+    let r = send(
+        &h,
+        "PATCH",
+        &format!("/api/experimental/artifacts/{id}"),
+        &[],
+        Some(json!({ "files": { "index.html": "<h1>v2</h1>", "d.txt": "d" } })),
+    )
+    .await;
+    assert_eq!(r.status, 200, "{}", String::from_utf8_lossy(&r.body));
+    let dir = h.app.global.data.join("artifacts").join(&id);
+    let mut names: Vec<String> = std::fs::read_dir(&dir).unwrap().map(|e| e.unwrap().file_name().to_string_lossy().into_owned()).collect();
+    names.sort();
+    assert_eq!(names, ["big.txt", "d.txt", "index.html"]);
+    let r = h.req_in(Some(&enabled), "GET", &format!("/api/experimental/artifacts/{id}"), None).await;
+    assert_eq!(r.json()["data"]["files"], json!({ "index.html": "<h1>v2</h1>", "d.txt": "d" }));
+    assert_eq!(r.json()["data"]["omitted"], json!({ "big.txt": 65 * 1024 }));
+
+    // The local provider serves only `local`: a wider audience names that no provider can publish it.
+    let r = h
+        .req_in(
+            Some(&enabled),
+            "POST",
+            "/api/experimental/artifacts",
+            Some(json!({ "title": "Open", "files": { "index.html": "" }, "visibility": "public" })),
+        )
+        .await;
+    assert_eq!(
+        (r.status.as_u16(), r.json()),
+        (
+            400,
+            json!({
+                "_tag": "InvalidRequestError",
+                "message": "Provider local can't publish this artifact: it doesn't support public artifacts. No active provider can.",
+                "kind": "artifact_invalid",
+                "field": "provider",
+            })
+        )
+    );
+
+    // An unknown artifact is `ArtifactNotFoundError` on every item route, provider known or not.
+    for (method, body) in [("GET", None), ("PATCH", Some(json!({ "files": { "a": "b" } }))), ("DELETE", None)] {
+        let r = h.req_in(Some(&enabled), method, "/api/experimental/artifacts/art_000000000000aaaaaaaaaaaaaa", body).await;
+        assert_eq!(
+            (r.status.as_u16(), r.json()),
+            (
+                404,
+                json!({
+                    "_tag": "ArtifactNotFoundError",
+                    "artifactID": "art_000000000000aaaaaaaaaaaaaa",
+                    "message": "Artifact not found: art_000000000000aaaaaaaaaaaaaa",
+                })
+            ),
+            "{method}"
+        );
+    }
+
+    // Its provider unregistered: reads fall back to the snapshot, but update and delete need the host, so they
+    // answer `ProviderNotFoundError` and keep the record.
+    h.app
+        .db
+        .with(|c| {
+            c.execute("UPDATE artifact SET provider = 'gone' WHERE id = ?1", [&id])?;
+            Ok(())
+        })
+        .unwrap();
+    let r = h.req_in(Some(&enabled), "GET", &format!("/api/experimental/artifacts/{id}"), None).await;
+    assert_eq!(r.status, 200, "{}", String::from_utf8_lossy(&r.body));
+    assert_eq!(r.json()["data"]["source"], json!("snapshot"));
+    assert_eq!(r.json()["data"]["info"]["provider"], json!("gone"));
+    for (method, body) in [("PATCH", Some(json!({ "files": { "index.html": "x" } }))), ("DELETE", None)] {
+        let r = h.req_in(Some(&enabled), method, &format!("/api/experimental/artifacts/{id}"), body).await;
+        assert_eq!(
+            (r.status.as_u16(), r.json()),
+            (404, json!({ "_tag": "ProviderNotFoundError", "providerID": "gone", "message": "Artifact provider not found: gone" })),
+            "{method}"
+        );
+    }
+    let r = h.req_in(Some(&enabled), "GET", "/api/experimental/artifacts", None).await;
+    assert_eq!(r.json()["data"][0]["id"], json!(id));
+
+    // A record with neither a registered provider nor a snapshot (as migrated from KV for another host) cannot
+    // be read at all: `ProviderNotFoundError`, not a snapshot fallback.
+    let project_id: String = h
+        .app
+        .db
+        .with(|c| c.query_row("SELECT project_id FROM artifact WHERE id = ?1", [&id], |r| r.get(0)))
+        .unwrap();
+    h.app
+        .db
+        .with(|c| {
+            c.execute(
+                "INSERT INTO artifact (id, project_id, session_id, directory, provider, title, entry, url, visibility, destination, manifest, receipt, time_created, time_updated) \
+                 VALUES ('art_000000000000bbbbbbbbbbbbbb', ?1, NULL, ?2, 'gone', 'Ghost', 'index.html', 'https://example.test/', 'private', NULL, '{\"spa\":false,\"bindings\":[],\"crons\":[]}', NULL, 1, 1)",
+                rusqlite::params![project_id, enabled],
+            )?;
+            Ok(())
+        })
+        .unwrap();
+    let r = h.req_in(Some(&enabled), "GET", "/api/experimental/artifacts/art_000000000000bbbbbbbbbbbbbb", None).await;
+    assert_eq!(
+        (r.status.as_u16(), r.json()),
+        (404, json!({ "_tag": "ProviderNotFoundError", "providerID": "gone", "message": "Artifact provider not found: gone" }))
+    );
 }
 
 // ---- media -------------------------------------------------------------------------------------------------------

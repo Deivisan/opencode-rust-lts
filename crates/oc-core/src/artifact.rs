@@ -1,11 +1,13 @@
-//! Opt-in artifacts (`core/src/artifact.ts`, `experimental.artifacts`, #60351).
+//! Opt-in artifacts (`core/src/artifact.ts`, `experimental.artifacts`, #60351; the `artifact` table and the
+//! provider interface of #66209/#66227).
 //!
-//! An artifact is a set of files published through a provider. Records live in the KV store under
-//! `artifact:item:<id>` (`{info, directory, projectID}`), scoped to the project of the location that
-//! created them. The built-in `local` provider keeps the files under `<data>/artifacts/<id>/` and
-//! serves them from `/api/experimental/artifacts/<id>/view/`; plugins add providers through
-//! `ctx.experimental.artifact.transform` (the sidecar's `artifact` transform domain), which may also
-//! replace `local` or pick another default.
+//! An artifact is a set of files published through a provider. Its record lives in the `artifact` table
+//! (`session_id` has no foreign key, so deleting the session that published it keeps the artifact), scoped to
+//! the project of the location that created it. The last published files of every artifact are also saved as a
+//! snapshot under `<data>/artifacts/<id>/`: the built-in `local` provider serves that snapshot from
+//! `/api/experimental/artifacts/<id>/view/`, and a read falls back to it when the provider has no live copy.
+//! Plugins add providers through `ctx.experimental.artifact.transform` (the sidecar's `artifact` transform
+//! domain), which may also replace `local` or pick another default.
 
 use std::cmp::Ordering;
 use std::path::{Path, PathBuf};
@@ -25,7 +27,13 @@ pub const LOCAL: &str = "local";
 const LOCAL_NAME: &str = "Local";
 const LOCAL_PROMPT: &str =
     "Artifacts are served as HTML by this OpenCode server. Only people who can reach this server can open them.";
-const ITEM_PREFIX: &str = "artifact:item:";
+/// The `manifest` column's default (`20261125002931_artifact-provider`): without an `artifact.json` bundle every
+/// file is a public static asset.
+const DEFAULT_MANIFEST: &str = r#"{"spa":false,"bindings":[],"crons":[]}"#;
+/// `Artifact.Content`: a file inlines only up to this many bytes.
+const MAX_INLINE_FILE: usize = 64 * 1024;
+/// `Artifact.Content`: files inline only up to this many bytes in all.
+const MAX_INLINE_TOTAL: usize = 256 * 1024;
 
 /// The transform domain plugin providers register in.
 pub const DOMAIN: &str = "artifact";
@@ -105,6 +113,43 @@ pub struct Time {
     pub updated: f64,
 }
 
+/// `Artifact.Visibility`: who can open an artifact — people who reach this server (`local`), the provider's
+/// signed-in members (`private`), or anyone (`public`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum Visibility {
+    #[serde(rename = "local")]
+    Local,
+    #[serde(rename = "private")]
+    Private,
+    #[serde(rename = "public")]
+    Public,
+}
+
+impl Visibility {
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            Visibility::Local => "local",
+            Visibility::Private => "private",
+            Visibility::Public => "public",
+        }
+    }
+
+    pub fn parse(value: &str) -> Option<Self> {
+        match value {
+            "local" => Some(Visibility::Local),
+            "private" => Some(Visibility::Private),
+            "public" => Some(Visibility::Public),
+            _ => None,
+        }
+    }
+}
+
+impl std::fmt::Display for Visibility {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(self.as_str())
+    }
+}
+
 /// `Artifact.Info` (field order as upstream encodes it).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Info {
@@ -115,23 +160,67 @@ pub struct Info {
     pub title: String,
     pub entry: String,
     pub url: String,
+    /// Unknown for an artifact published before providers declared their audiences.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub visibility: Option<Visibility>,
     pub time: Time,
 }
 
-/// The KV record (`StoredRecord`).
-#[derive(Debug, Clone, Serialize, Deserialize)]
-struct Stored {
-    info: Info,
-    directory: String,
-    #[serde(rename = "projectID")]
+/// One `artifact` table row (`core/src/artifact/sql.ts`).
+#[derive(Debug, Clone)]
+struct Row {
+    id: String,
     project_id: String,
+    session_id: Option<String>,
+    directory: String,
+    provider: String,
+    title: String,
+    entry: String,
+    url: String,
+    visibility: Option<Visibility>,
+    destination: Option<String>,
+    manifest: String,
+    receipt: Option<String>,
+    time_created: i64,
+    time_updated: i64,
 }
 
-fn decode_stored(value: Value) -> Option<Stored> {
-    let stored: Stored = serde_json::from_value(value).ok()?;
-    // `Artifact.ID` / `ProviderID` checks of the decode.
-    (stored.info.id.starts_with("art_") && !stored.info.provider.is_empty() && stored.info.provider.trim() == stored.info.provider)
-        .then_some(stored)
+const ROW_COLUMNS: &str =
+    "id, project_id, session_id, directory, provider, title, entry, url, visibility, destination, manifest, receipt, time_created, time_updated";
+
+fn read_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<Row> {
+    let visibility: Option<String> = row.get("visibility")?;
+    Ok(Row {
+        id: row.get("id")?,
+        project_id: row.get("project_id")?,
+        session_id: row.get("session_id")?,
+        directory: row.get("directory")?,
+        provider: row.get("provider")?,
+        title: row.get("title")?,
+        entry: row.get("entry")?,
+        url: row.get("url")?,
+        visibility: visibility.as_deref().and_then(Visibility::parse),
+        destination: row.get("destination")?,
+        manifest: row.get("manifest")?,
+        receipt: row.get("receipt")?,
+        time_created: row.get("time_created")?,
+        time_updated: row.get("time_updated")?,
+    })
+}
+
+impl Row {
+    fn to_info(&self) -> Info {
+        Info {
+            id: self.id.clone(),
+            provider: self.provider.clone(),
+            session_id: self.session_id.clone(),
+            title: self.title.clone(),
+            entry: self.entry.clone(),
+            url: self.url.clone(),
+            visibility: self.visibility,
+            time: Time { created: self.time_created as f64, updated: self.time_updated as f64 },
+        }
+    }
 }
 
 /// `Artifact.CreateInput`.
@@ -142,6 +231,8 @@ pub struct CreateInput {
     pub files: Vec<(String, String)>,
     pub entry: Option<String>,
     pub provider: Option<String>,
+    /// Defaults to the provider's default audience. Updates keep it.
+    pub visibility: Option<Visibility>,
     pub session_id: Option<String>,
 }
 
@@ -197,10 +288,10 @@ pub struct Provider {
     pub id: String,
     pub name: String,
     pub capabilities: Vec<String>,
-    /// Who can open this provider's artifacts (`Artifact.Visibility` values, 2.4.6).
-    pub audiences: Vec<String>,
-    /// The audience new artifacts get when none is named (`Artifact.Visibility`).
-    pub default_audience: String,
+    /// The visibilities this provider can publish to (`Artifact.Provider.audiences`).
+    pub audiences: Vec<Visibility>,
+    /// The visibility a new artifact gets when its create names none.
+    pub default_audience: Visibility,
     pub prompt: String,
     handles: Option<Handles>,
 }
@@ -219,21 +310,22 @@ impl Provider {
             id: LOCAL.into(),
             name: LOCAL_NAME.into(),
             capabilities: vec!["static".into()],
-            audiences: vec![LOCAL.into()],
-            default_audience: LOCAL.into(),
+            audiences: vec![Visibility::Local],
+            default_audience: Visibility::Local,
             prompt: LOCAL_PROMPT.into(),
             handles: None,
         }
     }
 
-    /// The OpenCode Console plugin's provider (`opencode-artifacts.ts`), offered with `prompt`.
+    /// The OpenCode Console plugin's provider (`opencode-artifacts.ts`), offered with `prompt`. Its artifacts are
+    /// its members', so its audience is `private` (the migration's backfill for pre-audience rows).
     fn console(prompt: String) -> Self {
         Provider {
             id: crate::console_artifacts::PROVIDER_ID.into(),
             name: crate::console_artifacts::NAME.into(),
             capabilities: vec!["static".into()],
-            audiences: vec!["private".into()],
-            default_audience: "private".into(),
+            audiences: vec![Visibility::Private],
+            default_audience: Visibility::Private,
             prompt,
             handles: None,
         }
@@ -245,7 +337,15 @@ impl Provider {
     }
 
     fn native_json(&self) -> Value {
-        json!({ "id": self.id, "name": self.name, "capabilities": self.capabilities, "audiences": self.audiences, "defaultAudience": self.default_audience, "prompt": self.prompt, "native": true })
+        json!({
+            "id": self.id,
+            "name": self.name,
+            "capabilities": self.capabilities,
+            "audiences": self.audiences.iter().map(|a| a.as_str()).collect::<Vec<_>>(),
+            "defaultAudience": self.default_audience.as_str(),
+            "prompt": self.prompt,
+            "native": true,
+        })
     }
 
     fn from_json(value: &Value) -> Option<Self> {
@@ -256,24 +356,22 @@ impl Provider {
             .and_then(Value::as_array)
             .map(|a| a.iter().filter_map(|c| c.as_str().map(String::from)).collect())
             .unwrap_or_default();
-        let prompt = value.get("prompt").and_then(Value::as_str).unwrap_or_default().to_string();
-        // 2.4.6 makes audiences/defaultAudience required on the wire. Registrations from a pre-2.4.6
-        // plugin host lack them: default like the native providers of the same kind (local stays
-        // local-only, everything else private) until the sidecar is rebuilt on the 2.4.6 plugin API.
-        let mut audiences: Vec<String> = value
+        // Providers that predate declared audiences (or an older plugin host that does not pass them through yet)
+        // publish to `private` only.
+        let mut audiences: Vec<Visibility> = value
             .get("audiences")
             .and_then(Value::as_array)
-            .map(|a| a.iter().filter_map(|v| v.as_str().map(str::to_string)).filter(|s| matches!(s.as_str(), "local" | "private" | "public")).collect())
+            .map(|a| a.iter().filter_map(|v| v.as_str().and_then(Visibility::parse)).collect())
             .unwrap_or_default();
-        if audiences.is_empty() {
-            audiences = vec![if id == LOCAL { LOCAL.into() } else { "private".into() }];
-        }
         let default_audience = value
             .get("defaultAudience")
             .and_then(Value::as_str)
-            .filter(|s| audiences.iter().any(|a| a == s))
-            .map(str::to_string)
-            .unwrap_or_else(|| audiences[0].clone());
+            .and_then(Visibility::parse)
+            .unwrap_or_else(|| audiences.first().copied().unwrap_or(Visibility::Private));
+        if audiences.is_empty() {
+            audiences.push(default_audience);
+        }
+        let prompt = value.get("prompt").and_then(Value::as_str).unwrap_or_default().to_string();
         let handles = if value.get("native").and_then(Value::as_bool) == Some(true) {
             None
         } else {
@@ -321,6 +419,7 @@ impl Providers {
                     m.insert("id".into(), json!(p.id));
                     m.insert("name".into(), json!(p.name));
                     m.insert("capabilities".into(), json!(p.capabilities));
+                    m.insert("audiences".into(), json!(p.audiences.iter().map(|a| a.as_str()).collect::<Vec<_>>()));
                     if let Some(s) = &self.selection {
                         m.insert("selection".into(), json!(s));
                     }
@@ -411,8 +510,10 @@ pub fn enabled(location: &Location) -> bool {
 
 /// `Artifact.locate`: the directory an artifact was created in, for routes without an explicit location.
 pub fn locate(db: &oc_storage::Database, id: &str) -> Option<String> {
-    let stored = db.kv_get(&format!("{ITEM_PREFIX}{id}")).ok().flatten()?;
-    decode_stored(stored).map(|s| s.directory)
+    use rusqlite::OptionalExtension as _;
+    db.with(|c| c.query_row("SELECT directory FROM artifact WHERE id = ?1", [id], |r| r.get::<_, String>(0)).optional())
+        .ok()
+        .flatten()
 }
 
 impl<'a> Service<'a> {
@@ -452,7 +553,8 @@ impl<'a> Service<'a> {
         }
     }
 
-    /// `providers()`: `[{id, name, capabilities, audiences, defaultAudience, default}]`, the default first, then by name.
+    /// `providers()`: `[{id, name, capabilities, audiences, defaultAudience, default}]`, the default first, then
+    /// by name.
     pub async fn providers(&self) -> Result<Vec<Value>, Error> {
         self.require_enabled()?;
         let registry = self.registry().await;
@@ -461,7 +563,16 @@ impl<'a> Service<'a> {
         list.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| locale_compare(&a.1.name, &b.1.name)));
         Ok(list
             .into_iter()
-            .map(|(d, p)| json!({ "id": p.id, "name": p.name, "capabilities": p.capabilities, "audiences": p.audiences, "defaultAudience": p.default_audience, "default": d }))
+            .map(|(d, p)| {
+                json!({
+                    "id": p.id,
+                    "name": p.name,
+                    "capabilities": p.capabilities,
+                    "audiences": p.audiences.iter().map(|a| a.as_str()).collect::<Vec<_>>(),
+                    "defaultAudience": p.default_audience.as_str(),
+                    "default": d,
+                })
+            })
             .collect())
     }
 
@@ -469,44 +580,115 @@ impl<'a> Service<'a> {
     pub fn list(&self, session_id: Option<&str>, provider: Option<&str>) -> Result<Vec<Info>, Error> {
         self.require_enabled()?;
         self.check_session(session_id)?;
-        let mut items = self.scan()?;
-        items.retain(|i| {
-            session_id.is_none_or(|s| i.session_id.as_deref() == Some(s)) && provider.is_none_or(|p| i.provider == p)
-        });
-        items.sort_by(|a, b| {
-            b.time.updated.partial_cmp(&a.time.updated).unwrap_or(Ordering::Equal).then_with(|| locale_compare(&b.id, &a.id))
-        });
-        Ok(items)
-    }
-
-    fn scan(&self) -> Result<Vec<Info>, Error> {
-        let mut out = Vec::new();
-        let mut after: Option<String> = None;
-        loop {
-            let (entries, next) = self.app.db.kv_scan(ITEM_PREFIX, after.as_deref(), Some(500))?;
-            for (_, value) in entries {
-                if let Some(stored) = decode_stored(value)
-                    && stored.project_id == self.project_id()
-                {
-                    out.push(stored.info);
-                }
-            }
-            match next {
-                Some(n) => after = Some(n),
-                None => return Ok(out),
-            }
+        let mut sql = format!("SELECT {ROW_COLUMNS} FROM artifact WHERE project_id = ?1");
+        if session_id.is_some() {
+            sql.push_str(" AND session_id = ?2");
         }
+        if provider.is_some() {
+            sql.push_str(if session_id.is_some() { " AND provider = ?3" } else { " AND provider = ?2" });
+        }
+        sql.push_str(" ORDER BY time_updated DESC, id DESC");
+        let project_id = self.project_id().to_string();
+        let session_id = session_id.map(str::to_string);
+        let provider = provider.map(str::to_string);
+        let rows: Vec<Row> = self.app.db.with(|c| {
+            let mut stmt = c.prepare(&sql)?;
+            let params: Vec<&dyn rusqlite::ToSql> = match (&session_id, &provider) {
+                (Some(s), Some(p)) => vec![&project_id, s, p],
+                (Some(s), None) => vec![&project_id, s],
+                (None, Some(p)) => vec![&project_id, p],
+                (None, None) => vec![&project_id],
+            };
+            let mut rows = stmt.query(rusqlite::params_from_iter(params))?;
+            let mut out = Vec::new();
+            while let Some(row) = rows.next()? {
+                out.push(read_row(row)?);
+            }
+            Ok(out)
+        })?;
+        Ok(rows.iter().map(Row::to_info).collect())
     }
 
-    fn load(&self, id: &str) -> Result<Option<Stored>, Error> {
-        let Some(value) = self.app.db.kv_get(&format!("{ITEM_PREFIX}{id}"))? else { return Ok(None) };
-        Ok(decode_stored(value).filter(|s| s.project_id == self.project_id()))
+    /// `requireRecord`: this project's row for `id`, if any.
+    fn load(&self, id: &str) -> Result<Option<Row>, Error> {
+        use rusqlite::OptionalExtension as _;
+        let project_id = self.project_id();
+        Ok(self
+            .app
+            .db
+            .with(|c| {
+                c.query_row(
+                    &format!("SELECT {ROW_COLUMNS} FROM artifact WHERE id = ?1 AND project_id = ?2"),
+                    rusqlite::params![id, project_id],
+                    read_row,
+                )
+                .optional()
+            })?)
     }
 
-    fn store(&self, stored: &Stored) -> Result<(), Error> {
-        let value = serde_json::to_value(stored).map_err(|e| Error::Defect(e.to_string()))?;
-        self.app.db.kv_set(&format!("{ITEM_PREFIX}{}", stored.info.id), &value)?;
+    fn insert(&self, row: &Row) -> Result<(), Error> {
+        self.app.db.with(|c| {
+            c.execute(
+                &format!("INSERT INTO artifact ({ROW_COLUMNS}) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14)"),
+                rusqlite::params![
+                    &row.id,
+                    &row.project_id,
+                    &row.session_id,
+                    &row.directory,
+                    &row.provider,
+                    &row.title,
+                    &row.entry,
+                    &row.url,
+                    row.visibility.map(|v| v.as_str()),
+                    &row.destination,
+                    &row.manifest,
+                    &row.receipt,
+                    &row.time_created,
+                    &row.time_updated,
+                ],
+            )?;
+            Ok(())
+        })?;
         Ok(())
+    }
+
+    fn update_row(&self, row: &Row) -> Result<(), Error> {
+        self.app.db.with(|c| {
+            c.execute(
+                "UPDATE artifact SET session_id = ?1, title = ?2, entry = ?3, url = ?4, visibility = ?5, destination = ?6, manifest = ?7, receipt = ?8, time_updated = ?9 WHERE id = ?10",
+                rusqlite::params![
+                    &row.session_id,
+                    &row.title,
+                    &row.entry,
+                    &row.url,
+                    row.visibility.map(|v| v.as_str()),
+                    &row.destination,
+                    &row.manifest,
+                    &row.receipt,
+                    &row.time_updated,
+                    &row.id,
+                ],
+            )?;
+            Ok(())
+        })?;
+        Ok(())
+    }
+
+    fn delete_row(&self, id: &str) -> Result<(), Error> {
+        self.app.db.with(|c| c.execute("DELETE FROM artifact WHERE id = ?1", [id]))?;
+        Ok(())
+    }
+
+    /// `saveSnapshot`: the last published files, whatever the provider. The local provider serves this snapshot,
+    /// so publishing locally has nothing more to do.
+    fn save_snapshot(&self, id: &str, files: &[(String, Vec<u8>)]) -> Result<(), Error> {
+        let lock = write_lock(id);
+        let _held = lock.lock();
+        replace_directory_files(&self.item_dir(id), files).map_err(|e| Error::Defect(e.to_string()))
+    }
+
+    fn snapshot_exists(&self, id: &str) -> bool {
+        std::fs::metadata(self.item_dir(id)).is_ok()
     }
 
     fn resolve_provider(&self, registry: &Providers, requested: Option<&str>) -> Result<Provider, Error> {
@@ -525,73 +707,88 @@ impl<'a> Service<'a> {
         let entry = resolve_entry(&files, input.entry.as_deref())?;
         let registry = self.registry().await;
         let provider = self.resolve_provider(&registry, input.provider.as_deref())?;
+        let visibility = input.visibility.unwrap_or(provider.default_audience);
+        require_support(&registry, &provider, visibility, input.visibility)?;
         let id = oc_schema::id::ascending("art");
-        let now = oc_schema::id::now_ms() as f64;
+        let now = oc_schema::id::now_ms() as i64;
         let url = self
-            .provider_write(&provider, &id, &title, &entry, &files, input.session_id.as_deref(), true)
+            .provider_write(&provider, &id, &title, &entry, &files, input.session_id.as_deref(), visibility, true)
             .await?;
-        let info = Info {
+        self.save_snapshot(&id, &files)?;
+        let row = Row {
             id: id.clone(),
-            provider: provider.id.clone(),
+            project_id: self.project_id().to_string(),
             session_id: input.session_id.clone(),
+            directory: self.key().to_string(),
+            provider: provider.id.clone(),
             title,
             entry,
             url: url.unwrap_or_else(|| view_url(&id)),
-            time: Time { created: now, updated: now },
+            visibility: Some(visibility),
+            // The local server's own destination is pinned `local` (the migration's backfill); other providers
+            // are not pinned here (external providers are deferred, C6).
+            destination: (provider.id == LOCAL).then(|| LOCAL.to_string()),
+            manifest: DEFAULT_MANIFEST.to_string(),
+            receipt: None,
+            time_created: now,
+            time_updated: now,
         };
-        self.store(&Stored { info: info.clone(), directory: self.key().to_string(), project_id: self.project_id().to_string() })?;
+        let info = row.to_info();
+        self.insert(&row)?;
         Ok(info)
     }
 
     pub fn info(&self, id: &str) -> Result<Info, Error> {
         self.require_enabled()?;
-        self.load(id)?.map(|s| s.info).ok_or_else(|| Error::NotFound(id.to_string()))
+        match self.load(id)? {
+            Some(row) => Ok(row.to_info()),
+            None => Err(Error::NotFound(id.to_string())),
+        }
     }
 
-    /// `get(id)`: metadata and file contents (`Artifact.Content`).
+    /// `get(id)`: metadata and file contents (`Artifact.Content`). A provider with a live read (Console, a
+    /// plugin) serves its live files and the snapshot follows them; anyone else serves the snapshot — including
+    /// a provider that is no longer registered, while its snapshot lasts. With neither, the provider is reported
+    /// not found (an artifact migrated from KV has no snapshot unless its provider was local).
     pub async fn get(&self, id: &str) -> Result<Value, Error> {
         self.require_enabled()?;
         let existing = self.load(id)?.ok_or_else(|| Error::NotFound(id.to_string()))?;
         let registry = self.registry().await;
-        let provider = self.resolve_provider(&registry, Some(&existing.info.provider))?;
-        let files = match &provider.handles {
-            None if provider.is_console() => {
-                crate::console_artifacts::read(&self.app.db, self.key(), id).await.map_err(|m| provider_error(&provider, m))?
+        let provider = registry.get(&existing.provider).cloned();
+        let live = match &provider {
+            Some(p) if p.is_console() => Some(
+                crate::console_artifacts::read(&self.app.db, self.key(), id)
+                    .await
+                    .map_err(|m| provider_error(p, m))?,
+            ),
+            Some(p) => match &p.handles {
+                Some(h) => {
+                    let out = self.call(p, &h.read, vec![json!(id)]).await?;
+                    Some(js_entries(out.as_object().into_iter().flatten().map(|(k, v)| {
+                        let bytes = v.as_str().and_then(|s| STANDARD.decode(s).ok()).unwrap_or_default();
+                        (k.clone(), bytes)
+                    })))
+                }
+                None => None,
+            },
+            None => None,
+        };
+        let (files, source) = match live {
+            Some(live) => {
+                self.save_snapshot(id, &live)?;
+                (live, "live")
             }
-            None => {
+            None if self.snapshot_exists(id) => {
                 let lock = write_lock(id);
                 let _held = lock.lock();
-                read_directory_files(&self.item_dir(id))
+                (read_directory_files(&self.item_dir(id)), "snapshot")
             }
-            Some(h) => {
-                let out = self.call(&provider, &h.read, vec![json!(id)]).await?;
-                js_entries(out.as_object().into_iter().flatten().map(|(k, v)| {
-                    let bytes = v.as_str().and_then(|s| STANDARD.decode(s).ok()).unwrap_or_default();
-                    (k.clone(), bytes)
-                }))
-            }
+            None => return Err(Error::ProviderNotFound(existing.provider.clone())),
         };
-        // 2.4.6 `Artifact.Content` (`inlineFiles`): UTF-8 text inlined up to 64 KiB a file and
-        // 256 KiB in all, entry first then by path; binary or over-limit files are listed in
-        // `omitted` with their byte size. `source` is "live": every read above came from the
-        // provider itself and this port has no saved-snapshot fallback yet.
-        let entry = existing.info.entry.clone();
-        let mut sorted = files;
-        sorted.sort_by(|a, b| (b.0 == entry).cmp(&(a.0 == entry)).then_with(|| locale_compare(&a.0, &b.0)));
-        let mut total = 0usize;
-        let mut inline: Vec<(String, String)> = Vec::new();
-        let mut omitted: Vec<(String, Value)> = Vec::new();
-        for (path, bytes) in sorted {
-            if bytes.len() > 64 * 1024 || total + bytes.len() > 256 * 1024 || std::str::from_utf8(&bytes).is_err() {
-                omitted.push((path, json!(bytes.len() as f64)));
-                continue;
-            }
-            total += bytes.len();
-            inline.push((path, decode_text(&bytes)));
-        }
-        let files: Map<String, Value> = js_entries(inline).into_iter().map(|(k, v)| (k, Value::String(v))).collect();
-        let omitted: Map<String, Value> = js_entries(omitted).into_iter().collect();
-        Ok(json!({ "info": existing.info, "files": files, "omitted": omitted, "source": "live" }))
+        let (files, omitted) = inline_files(&files, &existing.entry);
+        let files: Map<String, Value> = files.into_iter().map(|(k, v)| (k, Value::String(v))).collect();
+        let omitted: Map<String, Value> = omitted.into_iter().map(|(k, v)| (k, json!(v))).collect();
+        Ok(json!({ "info": existing.to_info(), "files": files, "omitted": omitted, "source": source }))
     }
 
     pub async fn update(&self, id: &str, input: UpdateInput) -> Result<Info, Error> {
@@ -599,69 +796,85 @@ impl<'a> Service<'a> {
         self.check_session(input.session_id.as_deref())?;
         let existing = self.load(id)?.ok_or_else(|| Error::NotFound(id.to_string()))?;
         let title = match &input.title {
-            None => existing.info.title.clone(),
+            None => existing.title.clone(),
             Some(t) => js_trim(t).to_string(),
         };
         if title.is_empty() {
             return Err(Error::invalid("Artifact title must not be empty", "title"));
         }
-        let files = normalize_files(input.files)?;
-        let keep = files.iter().any(|(k, _)| *k == existing.info.entry).then(|| existing.info.entry.clone());
+        let supplied = normalize_files(input.files)?;
+        // Files a read leaves out (binary, or past its limits) can't be sent back, so they stay unless replaced.
+        let previous = {
+            let lock = write_lock(id);
+            let _held = lock.lock();
+            read_directory_files(&self.item_dir(id))
+        };
+        let omitted_files = inline_files(&previous, &existing.entry).1;
+        let omitted: std::collections::HashSet<&str> = omitted_files.iter().map(|(k, _)| k.as_str()).collect();
+        let kept: Vec<(String, Vec<u8>)> = previous.into_iter().filter(|(k, _)| omitted.contains(k.as_str())).collect();
+        let files = js_entries(kept.into_iter().chain(supplied));
+        let keep = files.iter().any(|(k, _)| *k == existing.entry).then(|| existing.entry.clone());
         let entry = resolve_entry(&files, input.entry.as_deref().or(keep.as_deref()))?;
         let registry = self.registry().await;
-        let provider = self.resolve_provider(&registry, Some(&existing.info.provider))?;
-        let now = oc_schema::id::now_ms() as f64;
-        let session_id = input.session_id.clone().or(existing.info.session_id.clone());
-        let url = self.provider_write(&provider, id, &title, &entry, &files, session_id.as_deref(), false).await?;
-        let info = Info {
-            id: id.to_string(),
-            provider: existing.info.provider.clone(),
+        let provider = self.resolve_provider(&registry, Some(&existing.provider))?;
+        // Only a create picks the audience, so an update never publishes wider than the artifact was.
+        let visibility = existing.visibility.unwrap_or(provider.default_audience);
+        require_support(&registry, &provider, visibility, Some(visibility))?;
+        let now = oc_schema::id::now_ms() as i64;
+        let session_id = input.session_id.clone().or(existing.session_id.clone());
+        let url = self.provider_write(&provider, id, &title, &entry, &files, session_id.as_deref(), visibility, false).await?;
+        self.save_snapshot(id, &files)?;
+        let row = Row {
             session_id,
             title,
             entry,
-            url: url.unwrap_or(existing.info.url.clone()),
-            time: Time { created: existing.info.time.created, updated: now },
+            url: url.unwrap_or(existing.url.clone()),
+            visibility: Some(visibility),
+            time_updated: now,
+            ..existing
         };
-        self.store(&Stored { info: info.clone(), directory: existing.directory, project_id: existing.project_id })?;
+        let info = row.to_info();
+        self.update_row(&row)?;
         Ok(info)
     }
 
+    /// Keeps the record unless its host deleted the artifact, so it is never lost while the host still serves it:
+    /// an unknown provider (or a failing delete) leaves the row and the snapshot in place.
     pub async fn remove(&self, id: &str) -> Result<(), Error> {
         self.require_enabled()?;
         let existing = self.load(id)?.ok_or_else(|| Error::NotFound(id.to_string()))?;
         let registry = self.registry().await;
-        if let Some(provider) = registry.get(&existing.info.provider).cloned() {
-            match &provider.handles {
-                None if provider.is_console() => {
-                    crate::console_artifacts::delete(&self.app.db, self.key(), id).await.map_err(|m| provider_error(&provider, m))?;
-                }
-                None => {
-                    let lock = write_lock(id);
-                    let _held = lock.lock();
-                    let _ = std::fs::remove_dir_all(self.item_dir(id));
-                }
-                Some(h) => {
-                    self.call(&provider, &h.delete, vec![json!(id)]).await?;
-                }
+        let provider = self.resolve_provider(&registry, Some(&existing.provider))?;
+        match &provider.handles {
+            None if provider.is_console() => {
+                crate::console_artifacts::delete(&self.app.db, self.key(), id).await.map_err(|m| provider_error(&provider, m))?;
+            }
+            None => {}
+            Some(h) => {
+                self.call(&provider, &h.delete, vec![json!(id)]).await?;
             }
         }
-        self.app.db.kv_remove(&format!("{ITEM_PREFIX}{id}"))?;
-        Ok(())
+        {
+            let lock = write_lock(id);
+            let _held = lock.lock();
+            let _ = std::fs::remove_dir_all(self.item_dir(id));
+        }
+        self.delete_row(id)
     }
 
     /// `readLocalFile(id, subpath?)`: a file of a local artifact (its entry without a subpath).
     pub fn read_local_file(&self, id: &str, subpath: Option<&str>) -> Result<LocalFile, Error> {
         self.require_enabled()?;
         let existing = self.load(id)?.ok_or_else(|| Error::NotFound(id.to_string()))?;
-        if existing.info.provider != LOCAL {
+        if existing.provider != LOCAL {
             return Err(Error::invalid(
-                format!("Artifact {id} is hosted by provider \"{}\", not the local server", existing.info.provider),
+                format!("Artifact {id} is hosted by provider \"{}\", not the local server", existing.provider),
                 "artifactID",
             ));
         }
         let requested = match subpath {
             Some(s) if !js_trim(s).is_empty() => normalize_path(s)?,
-            _ => existing.info.entry.clone(),
+            _ => existing.entry.clone(),
         };
         let mut target = self.item_dir(id);
         for part in requested.split('/') {
@@ -675,7 +888,8 @@ impl<'a> Service<'a> {
         Ok(LocalFile { bytes, mime })
     }
 
-    /// The provider's `create` (or `update`): the URL it reports, if any.
+    /// The provider's `create` (or `update`): the URL it reports, if any. The caller saves the snapshot next;
+    /// for the local provider that snapshot is the whole publish.
     #[allow(clippy::too_many_arguments)]
     async fn provider_write(
         &self,
@@ -685,6 +899,7 @@ impl<'a> Service<'a> {
         entry: &str,
         files: &[(String, Vec<u8>)],
         session_id: Option<&str>,
+        visibility: Visibility,
         create: bool,
     ) -> Result<Option<String>, Error> {
         match &provider.handles {
@@ -696,13 +911,7 @@ impl<'a> Service<'a> {
                 };
                 url.map(Some).map_err(|m| provider_error(provider, m))
             }
-            None => {
-                let lock = write_lock(id);
-                let _held = lock.lock();
-                replace_directory_files(&self.item_dir(id), files)
-                    .map_err(|_| Error::Provider { provider_id: provider.id.clone(), message: None })?;
-                Ok(Some(view_url(id)))
-            }
+            None => Ok(Some(view_url(id))),
             Some(h) => {
                 let mut input = Map::new();
                 if create {
@@ -710,6 +919,7 @@ impl<'a> Service<'a> {
                 }
                 input.insert("title".into(), json!(title));
                 input.insert("entry".into(), json!(entry));
+                input.insert("visibility".into(), json!(visibility.as_str()));
                 let encoded: Map<String, Value> = files.iter().map(|(k, v)| (k.clone(), Value::String(STANDARD.encode(v)))).collect();
                 input.insert("files".into(), Value::Object(encoded));
                 if let Some(s) = session_id {
@@ -808,6 +1018,54 @@ fn resolve_entry(files: &[(String, Vec<u8>)], requested: Option<&str>) -> Result
 fn decode_text(bytes: &[u8]) -> String {
     let bytes = bytes.strip_prefix(&[0xEF, 0xBB, 0xBF]).unwrap_or(bytes);
     String::from_utf8_lossy(bytes).into_owned()
+}
+
+/// `inlineFiles`: UTF-8 text up to 64 KiB a file and 256 KiB in all, entry first, and the byte size of the rest
+/// (binary, or past those limits) as `omitted`.
+fn inline_files(files: &[(String, Vec<u8>)], entry: &str) -> (Vec<(String, String)>, Vec<(String, usize)>) {
+    let mut ordered: Vec<&(String, Vec<u8>)> = files.iter().collect();
+    ordered.sort_by(|a, b| (b.0 == entry).cmp(&(a.0 == entry)).then_with(|| locale_compare(&a.0, &b.0)));
+    let mut inline = Vec::new();
+    let mut omitted = Vec::new();
+    let mut total = 0usize;
+    for (path, bytes) in ordered {
+        if bytes.len() > MAX_INLINE_FILE || total + bytes.len() > MAX_INLINE_TOTAL || std::str::from_utf8(bytes).is_err() {
+            omitted.push((path.clone(), bytes.len()));
+            continue;
+        }
+        inline.push((path.clone(), decode_text(bytes)));
+        total += bytes.len();
+    }
+    (inline, omitted)
+}
+
+/// `requireSupport`: checked before any prompt or upload, so a provider never publishes what it can't serve to
+/// whom it can't. The publishing here is static files only; the providers it suggests need the same audience
+/// only when one was chosen (`chosen`).
+fn require_support(registry: &Providers, provider: &Provider, visibility: Visibility, chosen: Option<Visibility>) -> Result<(), Error> {
+    let fits = |item: &Provider, audience: Option<Visibility>| {
+        audience.is_none_or(|a| item.audiences.contains(&a)) && item.capabilities.iter().any(|c| c == "static")
+    };
+    if fits(provider, Some(visibility)) {
+        return Ok(());
+    }
+    let mut lacks: Vec<String> = Vec::new();
+    if !provider.capabilities.iter().any(|c| c == "static") {
+        lacks.push("static".into());
+    }
+    if !provider.audiences.contains(&visibility) {
+        lacks.push(format!("{visibility} artifacts"));
+    }
+    let capable: Vec<&str> = registry.list.iter().filter(|item| fits(item, chosen)).map(|item| item.id.as_str()).collect();
+    let remedy = if capable.is_empty() {
+        "No active provider can.".to_string()
+    } else {
+        format!("Active providers that can: {}.", capable.join(", "))
+    };
+    Err(Error::invalid(
+        format!("Provider {} can't publish this artifact: it doesn't support {}. {}", provider.id, lacks.join(", "), remedy),
+        "provider",
+    ))
 }
 
 /// `detectFileMime`: the extension's type (text, JavaScript and JSON with `; charset=utf-8`), else
@@ -948,8 +1206,8 @@ mod tests {
             id: "pages".into(),
             name: "Pages".into(),
             capabilities: vec!["static".into(), "server-code".into()],
-            audiences: vec!["private".into()],
-            default_audience: "private".into(),
+            audiences: vec![Visibility::Public],
+            default_audience: Visibility::Public,
             prompt: "Pages prompt.".into(),
             handles: None,
         });
@@ -960,6 +1218,62 @@ mod tests {
         providers.selection = Some("pages".into());
         assert!(create_description(&providers).contains("Default provider (pages [static, server-code]): Pages prompt."));
         assert!(create_description(&providers).ends_with("Other active providers (pass provider to override): local [static]."));
+    }
+
+    #[test]
+    fn inlines_files_up_to_the_caps_and_lists_the_rest() {
+        // `core/test/artifact.test.ts`: 64 KiB a file and 256 KiB in all, entry first.
+        let file = |name: &str, bytes: Vec<u8>| (name.to_string(), bytes);
+        let files = vec![
+            file("d.txt", vec![b'd'; 64 * 1024]),
+            file("big.txt", vec![b'x'; 65 * 1024]),
+            file("index.html", b"<h1>hi</h1>".to_vec()),
+            file("b.txt", vec![b'b'; 64 * 1024]),
+            file("a.txt", vec![b'a'; 64 * 1024]),
+            file("c.txt", vec![b'c'; 64 * 1024]),
+            file("logo.png", vec![0x89, 0x50, 0x4e, 0x47]),
+        ];
+        let (inline, omitted) = inline_files(&files, "index.html");
+        assert_eq!(inline.iter().map(|(k, _)| k.as_str()).collect::<Vec<_>>(), ["index.html", "a.txt", "b.txt", "c.txt"]);
+        assert_eq!(omitted, [("big.txt".to_string(), 65 * 1024), ("d.txt".to_string(), 64 * 1024), ("logo.png".to_string(), 4)]);
+    }
+
+    #[test]
+    fn refuses_an_audience_the_provider_cannot_serve() {
+        let mut registry = Providers::default();
+        registry.list.push(Provider {
+            id: "cloud".into(),
+            name: "Cloud".into(),
+            capabilities: vec!["static".into()],
+            audiences: vec![Visibility::Public, Visibility::Private],
+            default_audience: Visibility::Public,
+            prompt: "Cloud prompt.".into(),
+            handles: None,
+        });
+        let local = registry.get(LOCAL).unwrap().clone();
+        assert!(require_support(&registry, &local, Visibility::Local, Some(Visibility::Local)).is_ok());
+        // A chosen public audience on the local provider names who can publish it instead.
+        let error = require_support(&registry, &local, Visibility::Public, Some(Visibility::Public)).unwrap_err();
+        assert_eq!(
+            error.message(),
+            "Provider local can't publish this artifact: it doesn't support public artifacts. Active providers that can: cloud."
+        );
+        assert_eq!(error, Error::Invalid { reason: error.message(), field: Some("provider") });
+        // Without a chosen audience every fitting provider is suggested, local included.
+        let error = require_support(&registry, &registry.get("cloud").unwrap().clone(), Visibility::Local, None).unwrap_err();
+        assert_eq!(
+            error.message(),
+            "Provider cloud can't publish this artifact: it doesn't support local artifacts. Active providers that can: local, cloud."
+        );
+    }
+
+    #[test]
+    fn visibility_round_trips_by_its_wire_names() {
+        for (visibility, name) in [(Visibility::Local, "local"), (Visibility::Private, "private"), (Visibility::Public, "public")] {
+            assert_eq!(serde_json::to_value(visibility).unwrap(), json!(name));
+            assert_eq!(Visibility::parse(name), Some(visibility));
+        }
+        assert_eq!(Visibility::parse("everyone"), None);
     }
 
     #[test]

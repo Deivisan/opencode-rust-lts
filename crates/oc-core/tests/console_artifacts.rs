@@ -198,7 +198,10 @@ fn files() -> Vec<(String, String)> {
 async fn adds_no_console_provider_while_the_console_config_doesnt_advertise_artifacts() {
     let h = start().await;
     let providers = h.service().providers().await.unwrap();
-    assert_eq!(providers, [json!({"id": "local", "name": "Local", "capabilities": ["static"], "audiences": ["local"], "defaultAudience": "local", "default": true})]);
+    assert_eq!(
+        providers,
+        [json!({"id": "local", "name": "Local", "capabilities": ["static"], "audiences": ["local"], "defaultAudience": "local", "default": true})]
+    );
 }
 
 #[tokio::test]
@@ -221,7 +224,10 @@ async fn makes_console_the_default_provider_while_advertised_and_removes_it_when
         "Default provider (console [static]): Artifacts are private pages the workspace's members open and comment on inside OpenCode Console. Each needs an index.html. Comments wake this session.\nOther active providers (pass provider to override): local [static]."
     ));
     // `artifact.updated` compares the providers with their selection.
-    assert_eq!(registry.snapshot()[0], json!({"id": "console", "name": "OpenCode Console", "capabilities": ["static"], "selection": "console"}));
+    assert_eq!(
+        registry.snapshot()[0],
+        json!({"id": "console", "name": "OpenCode Console", "capabilities": ["static"], "audiences": ["private"], "selection": "console"})
+    );
 
     assert!(console_artifacts::sync(&h.location.key, None));
     let providers = h.service().providers().await.unwrap();
@@ -241,6 +247,8 @@ async fn publishes_with_the_session_and_returns_consoles_url_an_update_keeps_the
     let slug = h.console.state.lock().published[0].0.clone();
     assert!(regex::Regex::new(r"^q3-report-[a-z0-9]{6}$").unwrap().is_match(&slug), "{slug}");
     assert_eq!(created.provider, "console");
+    // No audience named, so the artifact takes Console's default: `private`.
+    assert_eq!(created.visibility, Some(artifact::Visibility::Private));
     assert_eq!(created.url, format!("https://opencode.ai/console/org_1/artifacts/{slug}"));
     {
         let state = h.console.state.lock();
@@ -308,6 +316,9 @@ async fn reads_the_files_back_downloading_the_ones_console_doesnt_inline_from_th
     h.offer(true).await;
     let created = h.service().create(CreateInput { title: "Report".into(), files: files(), ..Default::default() }).await.unwrap();
     let content = h.service().get(&created.id).await.unwrap();
+    // Console has a live read, so the content is live (and the snapshot follows it).
+    assert_eq!(content["source"], json!("live"));
+    assert_eq!(content["omitted"], json!({}));
     let read: Vec<(String, String)> =
         content["files"].as_object().unwrap().iter().map(|(path, text)| (path.clone(), text.as_str().unwrap().to_string())).collect();
     let mut expected = files();
