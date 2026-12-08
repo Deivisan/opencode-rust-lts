@@ -1,6 +1,6 @@
 # upstream-pr/ — draft PR to sphinxid/ocd (NOT opened)
 
-Status: **draft prepared 2026-12-08 for owner review. No PR was opened.**
+Status: **PR opened 2026-12-08: https://github.com/sphinxid/ocd/pull/8** (after upstream re-check confirmed `main` still at `dbe2549`).
 Nothing in this folder is merged into `lts/2.4.5` product history — it lives
 only on branch `rodin/upstream-pr-draft`.
 
