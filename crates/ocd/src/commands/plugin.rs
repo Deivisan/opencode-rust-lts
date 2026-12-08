@@ -499,7 +499,7 @@ mod tests {
             (&[], None),
         ];
         for (i, (want, target)) in cases.iter().enumerate() {
-            let root = std::env::temp_dir().join(format!("ocd-plugin-add-{}-{i}", std::process::id()));
+            let root = std::env::temp_dir().join(format!("opencode-rodin-plugin-add-{}-{i}", std::process::id()));
             let directory = root.join("node_modules").join(name);
             std::fs::create_dir_all(&directory).unwrap();
             let mut exports = serde_json::Map::new();

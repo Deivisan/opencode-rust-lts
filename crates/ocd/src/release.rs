@@ -329,7 +329,7 @@ impl Release {
 }
 
 fn user_agent() -> String {
-    format!("ocd/{} (opencode {})", crate::BUILD.unwrap_or("local"), oc_util::version::VERSION)
+    format!("OpenCode-Rodin/{} (opencode {})", crate::BUILD.unwrap_or("local"), oc_util::version::VERSION)
 }
 
 fn client() -> reqwest::Client {
@@ -345,9 +345,9 @@ pub fn tag_of(target: &str) -> String {
     format!("v{}", target.trim().trim_start_matches('v'))
 }
 
-const RETRY_NETWORK: &str = "Check your network, then run ocd upgrade again.";
+const RETRY_NETWORK: &str = "Check your network, then run OpenCode-Rodin upgrade again.";
 const RETRY_LATER: &str = "Try again in a few minutes.";
-const CHECK_TITLE: &str = "Could not check for ocd updates";
+const CHECK_TITLE: &str = "Could not check for OpenCode Rodin Rs updates";
 
 /// The latest release, or the release tagged `target`.
 pub async fn fetch(source: &Source, target: Option<&str>, timeout: Duration) -> Result<Release, UpgradeError> {
@@ -378,26 +378,26 @@ pub async fn fetch(source: &Source, target: Option<&str>, timeout: Duration) -> 
             return Err(UpgradeError::new(
                 "GitHub API rate limit reached",
                 format!("GitHub refuses more release lookups from this address{reset} (HTTP {}).", status.as_u16()),
-                "Wait for the limit to reset, or set GITHUB_TOKEN to a GitHub token, then run ocd upgrade again.",
+                "Wait for the limit to reset, or set GITHUB_TOKEN to a GitHub token, then run OpenCode-Rodin upgrade again.",
             ));
         }
         if status.as_u16() == 404 {
             return Err(match target {
                 None => UpgradeError::new(
-                    "No ocd release found",
-                    "sphinxid/ocd has no published release yet.",
-                    format!("Check {RELEASES}, or build ocd from source."),
+                    "No OpenCode Rodin Rs release found",
+                    "No release has been published yet.",
+                    format!("Check {RELEASES}, or build OpenCode Rodin Rs from source."),
                 ),
                 Some(t) => UpgradeError::new(
-                    format!("ocd {} was not found", tag_of(t)),
-                    format!("There is no release tagged {} in sphinxid/ocd.", tag_of(t)),
-                    format!("Check the versions at {RELEASES}, then run ocd upgrade again."),
+                    format!("OpenCode Rodin Rs {} was not found", tag_of(t)),
+                    format!("There is no release tagged {}.", tag_of(t)),
+                    format!("Check the versions at {RELEASES}, then run OpenCode-Rodin upgrade again."),
                 ),
             });
         }
         return Err(UpgradeError::new(CHECK_TITLE, format!("The GitHub API returned HTTP {}.", status.as_u16()), RETRY_LATER));
     }
-    let read_error = |detail: String| UpgradeError::new("Could not read the ocd release information", detail, RETRY_LATER);
+    let read_error = |detail: String| UpgradeError::new("Could not read the OpenCode Rodin Rs release information", detail, RETRY_LATER);
     let body: Value = res.json().await.map_err(|e| read_error(error_detail(&e)))?;
     parse_release(&body).map_err(read_error)
 }
@@ -443,13 +443,13 @@ pub const PLATFORM: Option<&str> = match option_env!("OCD_RELEASE_PLATFORM") {
 
 pub fn unsupported_platform() -> UpgradeError {
     UpgradeError::new(
-        "No ocd release for this platform",
+        "No OpenCode Rodin Rs release for this platform",
         format!(
-            "ocd releases are built for Linux (x86_64, ARM64), macOS on Apple silicon and Windows (x86_64); this is {} {}.",
+            "OpenCode Rodin Rs releases are built for Linux (x86_64, ARM64), macOS on Apple silicon and Windows (x86_64); this is {} {}.",
             std::env::consts::OS,
             std::env::consts::ARCH
         ),
-        "Build ocd from source: cargo build --release -p ocd",
+        "Build OpenCode Rodin Rs from source: cargo build --release -p ocd",
     )
 }
 
@@ -500,7 +500,7 @@ pub fn extract(archive: &[u8], tag: &str, platform: &str) -> Result<Vec<u8>, Str
 }
 
 async fn get_bytes(url: &str, what: &str, version: &Version) -> Result<Vec<u8>, UpgradeError> {
-    let failed = |detail: String| UpgradeError::new(format!("Could not download ocd {version}"), detail, RETRY_NETWORK);
+    let failed = |detail: String| UpgradeError::new(format!("Could not download OpenCode Rodin Rs {version}"), detail, RETRY_NETWORK);
     let res = client().get(url).timeout(Duration::from_secs(10 * 60)).send().await.map_err(|e| failed(error_detail(&e)))?;
     if !res.status().is_success() {
         return Err(failed(format!("Downloading {what} returned HTTP {}.", res.status().as_u16())));
@@ -512,11 +512,11 @@ async fn get_bytes(url: &str, what: &str, version: &Version) -> Result<Vec<u8>, 
 pub async fn download(release: &Release, platform: &str) -> Result<Vec<u8>, UpgradeError> {
     let v = &release.version;
     let name = archive_name(&release.tag, platform);
-    let manual = format!("Download it from {} and replace the binary yourself, or build ocd from source.", release.page);
+    let manual = format!("Download it from {} and replace the binary yourself, or build OpenCode Rodin Rs from source.", release.page);
     let asset = release.asset(&name).ok_or_else(|| {
-        UpgradeError::new(format!("ocd {v} has no download for {platform}"), format!("The release has no {name}."), manual.clone())
+        UpgradeError::new(format!("OpenCode Rodin Rs {v} has no download for {platform}"), format!("The release has no {name}."), manual.clone())
     })?;
-    let unverified = |detail: String| UpgradeError::new(format!("ocd {v} cannot be verified"), detail, manual.clone());
+    let unverified = |detail: String| UpgradeError::new(format!("OpenCode Rodin Rs {v} cannot be verified"), detail, manual.clone());
     let sums = release.asset("SHA256SUMS").ok_or_else(|| unverified("The release has no SHA256SUMS file.".into()))?;
     let sums = get_bytes(&sums.url, "SHA256SUMS", v).await?;
     let expected = checksum_for(&String::from_utf8_lossy(&sums), &name)
@@ -529,12 +529,12 @@ pub async fn download(release: &Release, platform: &str) -> Result<Vec<u8>, Upgr
             return Err(UpgradeError::new(
                 format!("Checksum mismatch for {name}"),
                 format!("Expected sha256 {want}, but the download has {actual}. Nothing was installed."),
-                "Run ocd upgrade again. If it keeps failing, report it at https://github.com/sphinxid/ocd/issues.",
+                "Run OpenCode-Rodin upgrade again. If it keeps failing, report it at https://github.com/sphinxid/ocd/issues.",
             ));
         }
     }
     extract(&archive, &release.tag, platform)
-        .map_err(|e| UpgradeError::new(format!("Could not unpack {name}"), e, "Run ocd upgrade again."))
+        .map_err(|e| UpgradeError::new(format!("Could not unpack {name}"), e, "Run OpenCode-Rodin upgrade again."))
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -543,12 +543,12 @@ pub async fn download(release: &Release, platform: &str) -> Result<Vec<u8>, Upgr
 /// The real path of the running executable.
 pub fn executable() -> Result<PathBuf, UpgradeError> {
     let exe = std::env::current_exe()
-        .map_err(|e| UpgradeError::new("Could not find the ocd executable", e.to_string(), "Replace the binary yourself."))?;
+        .map_err(|e| UpgradeError::new("Could not find the OpenCode Rodin Rs executable", e.to_string(), "Replace the binary yourself."))?;
     Ok(oc_util::fs::canonicalize(&exe).unwrap_or(exe))
 }
 
 fn file_name(exe: &Path) -> String {
-    exe.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| "ocd".into())
+    exe.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| "OpenCode-Rodin".into())
 }
 
 /// Fails unless the directory of `exe` can take a new file (checked before downloading anything).
@@ -564,9 +564,9 @@ pub fn check_writable(exe: &Path, page: &str) -> Result<(), UpgradeError> {
             format!("Cannot replace {}", exe.display()),
             format!("{} is not writable by this user ({e}).", dir.display()),
             if cfg!(windows) {
-                format!("Run ocd upgrade from an administrator terminal, or download the release from {page} and replace the binary yourself.")
+                format!("Run OpenCode-Rodin upgrade from an administrator terminal, or download the release from {page} and replace the binary yourself.")
             } else {
-                format!("Run sudo ocd upgrade, or download the release from {page} and replace the binary yourself.")
+                format!("Run sudo OpenCode-Rodin upgrade, or download the release from {page} and replace the binary yourself.")
             },
         )),
     }
@@ -599,7 +599,7 @@ pub fn cleanup_old() {
 fn staging_path(exe: &Path) -> PathBuf {
     let pid = std::process::id();
     if cfg!(windows) {
-        let stem = exe.file_stem().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| "ocd".into());
+        let stem = exe.file_stem().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| "OpenCode-Rodin".into());
         exe.with_file_name(format!("{stem}.upgrade-{pid}.exe"))
     } else {
         exe.with_file_name(format!(".{}.upgrade-{pid}", file_name(exe)))
@@ -626,7 +626,7 @@ fn remove_stale_staging(exe: &Path) {
 /// Runs `bin --version` with empty home, config, data, state and cache directories and checks that it reports
 /// `version`.
 async fn sanity_check(bin: &Path, version: &Version) -> Result<(), String> {
-    let root = std::env::temp_dir().join(format!("ocd-upgrade-check-{}-{:08x}", std::process::id(), rand::random::<u32>()));
+    let root = std::env::temp_dir().join(format!("opencode-rodin-upgrade-check-{}-{:08x}", std::process::id(), rand::random::<u32>()));
     let result = async {
         for d in ["home", "config", "data", "state", "cache"] {
             std::fs::create_dir_all(root.join(d)).map_err(|e| e.to_string())?;
@@ -649,15 +649,15 @@ async fn sanity_check(bin: &Path, version: &Version) -> Result<(), String> {
             .kill_on_drop(true);
         let out = tokio::time::timeout(Duration::from_secs(30), cmd.output())
             .await
-            .map_err(|_| "ocd --version did not finish within 30 seconds".to_string())?
+            .map_err(|_| "OpenCode-Rodin --version did not finish within 30 seconds".to_string())?
             .map_err(|e| format!("could not run it: {e}"))?;
         let stdout = crate::cli::help::strip_ansi(&String::from_utf8_lossy(&out.stdout));
         if !out.status.success() {
             let stderr = String::from_utf8_lossy(&out.stderr);
-            return Err(format!("ocd --version exited with {}: {}", out.status, stderr.trim()));
+            return Err(format!("OpenCode-Rodin --version exited with {}: {}", out.status, stderr.trim()));
         }
-        if !stdout.contains(&format!("ocd v{version}+")) {
-            return Err(format!("ocd --version printed {:?}, not version {version}", stdout.trim()));
+        if !stdout.contains(&format!("OpenCode Rodin Rs v{version}+")) {
+            return Err(format!("OpenCode-Rodin --version printed {:?}, not version {version}", stdout.trim()));
         }
         Ok(())
     }
@@ -690,7 +690,7 @@ fn swap(staged: &Path, exe: &Path) -> std::io::Result<()> {
 /// place of `exe`.
 pub async fn replace(exe: &Path, binary: &[u8], version: &Version) -> Result<(), UpgradeError> {
     let staged = staging_path(exe);
-    let retry = "Run ocd upgrade again.";
+    let retry = "Run OpenCode-Rodin upgrade again.";
     let write = || -> std::io::Result<()> {
         std::fs::write(&staged, binary)?;
         #[cfg(unix)]
@@ -709,9 +709,9 @@ pub async fn replace(exe: &Path, binary: &[u8], version: &Version) -> Result<(),
     if let Err(e) = sanity_check(&staged, version).await {
         let _ = std::fs::remove_file(&staged);
         return Err(UpgradeError::new(
-            format!("The downloaded ocd {version} does not run on this system"),
+            format!("The downloaded OpenCode Rodin Rs {version} does not run on this system"),
             format!("{e}. Nothing was replaced."),
-            format!("Download a build from {RELEASES}, or build ocd from source."),
+            format!("Download a build from {RELEASES}, or build OpenCode Rodin Rs from source."),
         ));
     }
     if let Err(e) = swap(&staged, exe) {
@@ -725,7 +725,7 @@ pub async fn replace(exe: &Path, binary: &[u8], version: &Version) -> Result<(),
 pub async fn install(global: &Global, release: &Release, platform: &str, exe: &Path) -> Result<(), UpgradeError> {
     let opts = oc_util::flock::Options { timeout: Duration::from_secs(15 * 60), ..Default::default() };
     let lease = oc_util::flock::acquire(&global.locks(), "cli-upgrade", opts).await.map_err(|e| {
-        UpgradeError::new("Could not prepare the ocd upgrade", e.to_string(), "Fix the issue above, then run ocd upgrade again.")
+        UpgradeError::new("Could not prepare the OpenCode Rodin Rs upgrade", e.to_string(), "Fix the issue above, then run OpenCode-Rodin upgrade again.")
     })?;
     let result = async {
         check_writable(exe, &release.page)?;
@@ -839,7 +839,7 @@ pub async fn inspect(global: &Global, source: &Source) -> Option<Notice> {
     if latest <= *current {
         return None;
     }
-    tracing::info!(current = %current, latest = %latest, policy = policy.as_str(), "ocd update available");
+    tracing::info!(current = %current, latest = %latest, policy = policy.as_str(), "OpenCode Rodin Rs update available");
     Some(Notice { policy, version: latest })
 }
 
@@ -869,7 +869,7 @@ pub async fn run(global: &Global, source: &Source, on_install: impl FnOnce(&str)
     }
 }
 
-pub const LOCAL_BUILD: &str = "This ocd is a local build, not a release. Run ocd upgrade to replace it with the latest release.";
+pub const LOCAL_BUILD: &str = "This OpenCode Rodin Rs is a local build, not a release. Run OpenCode-Rodin upgrade to replace it with the latest release.";
 
 /// `updater.check()` (the TUI's `/update`): looks the latest release up now.
 pub async fn check(source: &Source) -> Result<Option<Outcome>, UpgradeError> {
@@ -890,7 +890,7 @@ pub async fn apply(global: &Global, source: &Source, version: &str) -> Result<()
     let exe = source.executable()?;
     let release = fetch(source, Some(version), Duration::from_secs(10)).await?;
     install(global, &release, platform, &exe).await?;
-    tracing::info!(to = %release.version, "updated ocd");
+    tracing::info!(to = %release.version, "updated OpenCode Rodin Rs");
     Ok(())
 }
 

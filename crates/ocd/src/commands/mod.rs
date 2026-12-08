@@ -250,7 +250,7 @@ fn updater_hooks(global: &Global) -> oc_tui::UpdaterHooks {
 
 async fn mini(global: &Global, input: &Input) -> anyhow::Result<i32> {
     if !crate::term::stdout_is_tty() {
-        write_stderr("\x1b[91m\x1b[1mError: \x1b[0mocd mini requires a TTY stdout\n");
+        write_stderr("\x1b[91m\x1b[1mError: \x1b[0mOpenCode-Rodin mini requires a TTY stdout\n");
         return Ok(1);
     }
     let requested = input.str("server");
@@ -687,7 +687,7 @@ async fn pair(global: &Global, input: &Input) -> anyhow::Result<i32> {
     let config = ServiceConfig::new(global);
     let info = config.read()?;
     if info.disabled == Some(true) {
-        anyhow::bail!("Pairing requires the background service; run `ocd service unset disabled` first");
+        anyhow::bail!("Pairing requires the background service; run `OpenCode-Rodin service unset disabled` first");
     }
     let remote = input.flag("remote");
     let url = input.str("url");
@@ -764,7 +764,7 @@ async fn pair(global: &Global, input: &Input) -> anyhow::Result<i32> {
             format!("  ssh -L {port}:{host}:{port} <host>"),
             format!("  If port {port} is busy locally, forward another port and use it in the link."),
             String::new(),
-            "  To connect from other devices, run `ocd service set hostname 0.0.0.0`.".to_string(),
+            "  To connect from other devices, run `OpenCode-Rodin service set hostname 0.0.0.0`.".to_string(),
             String::new(),
         ]
         .join(EOL)
@@ -778,12 +778,12 @@ pub fn remote_warning() -> String {
     [
         "This will expose your OpenCode server to the internet.",
         "Traffic is end-to-end encrypted, and access requires your server password.",
-        "To pair locally instead, run `ocd pair` without the --remote flag.",
+        "To pair locally instead, run `OpenCode-Rodin pair` without the --remote flag.",
     ]
     .join(EOL)
 }
 
-const REMOTE_NOT_ENABLED: &str = "Remote access was not enabled. To pair locally, run `ocd pair`.";
+const REMOTE_NOT_ENABLED: &str = "Remote access was not enabled. To pair locally, run `OpenCode-Rodin pair`.";
 
 /// The consent prompt's terminal (`RemoteConsentPrompt`).
 pub trait ConsentPrompt {
@@ -871,7 +871,7 @@ async fn remote_url(client: &Client, config: &ServiceConfig) -> anyhow::Result<S
         Ok(url) => Ok(url),
         // The service may not inherit the shell's environment.
         Err(_) => anyhow::bail!(
-            "Timed out waiting for the remote tunnel; run `ocd pair --remote` again to retry.{EOL}Behind an HTTP proxy, give the background service its address with `ocd service set env HTTPS_PROXY <url>` (and `NO_PROXY` for hosts to reach directly)."
+            "Timed out waiting for the remote tunnel; run `OpenCode-Rodin pair --remote` again to retry.{EOL}Behind an HTTP proxy, give the background service its address with `OpenCode-Rodin service set env HTTPS_PROXY <url>` (and `NO_PROXY` for hosts to reach directly)."
         ),
     }
 }
@@ -972,7 +972,7 @@ async fn service_get(global: &Global, input: &Input) -> anyhow::Result<i32> {
         Some(key) => {
             let selected = config_key(&key)?;
             if selected != "env" && name.is_some() {
-                anyhow::bail!("Usage: ocd service get {selected}");
+                anyhow::bail!("Usage: OpenCode-Rodin service get {selected}");
             }
             let info = config.read()?;
             match selected {
@@ -1007,7 +1007,7 @@ async fn service_set(global: &Global, input: &Input) -> anyhow::Result<i32> {
     let nested = input.str("nestedValue");
     let selected = config_key(&key)?;
     if selected != "env" && nested.is_some() {
-        anyhow::bail!("Usage: ocd service set {selected} <value>");
+        anyhow::bail!("Usage: OpenCode-Rodin service set {selected} <value>");
     }
     match selected {
         "disabled" => {
@@ -1053,7 +1053,7 @@ async fn service_set(global: &Global, input: &Input) -> anyhow::Result<i32> {
             config.password(Some(&value))?;
         }
         "env" => {
-            let Some(nested) = nested else { anyhow::bail!("Usage: ocd service set env <key> <value>") };
+            let Some(nested) = nested else { anyhow::bail!("Usage: OpenCode-Rodin service set env <key> <value>") };
             stop_service(&config).await?;
             let mut info = config.read()?;
             info.env.get_or_insert_with(Default::default).insert(value, nested);
@@ -1098,10 +1098,10 @@ async fn service_unset(global: &Global, input: &Input) -> anyhow::Result<i32> {
     let name = input.str("name");
     let selected = config_key(&key)?;
     if selected != "env" && name.is_some() {
-        anyhow::bail!("Usage: ocd service unset {selected}");
+        anyhow::bail!("Usage: OpenCode-Rodin service unset {selected}");
     }
     if selected == "env" && name.is_none() {
-        anyhow::bail!("Usage: ocd service unset env <key>");
+        anyhow::bail!("Usage: OpenCode-Rodin service unset env <key>");
     }
     if selected != "disabled" {
         stop_service(&config).await?;

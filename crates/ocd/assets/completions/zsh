@@ -1,21 +1,21 @@
-#compdef ocd
-###-begin-ocd-completions-###
+#compdef OpenCode-Rodin
+###-begin-opencode-rodin-completions-###
 #
 # Static completion script for Zsh
 #
 # Installation:
-#   ocd --completions zsh > ~/.zsh/completions/_ocd
+#   OpenCode-Rodin --completions zsh > ~/.zsh/completions/_OpenCode-Rodin
 #   then add ~/.zsh/completions to your fpath
 #
 
-_ocd() {
+_OpenCode-Rodin() {
   local context state state_descr line
   typeset -A opt_args
 
   local -a commands
   commands=(
-    'upgrade:Upgrade ocd to the latest GitHub release, or to the given version'
-    'update:Upgrade ocd to the latest GitHub release, or to the given version'
+    'upgrade:Upgrade OpenCode Rodin Rs to the latest GitHub release, or to the given version'
+    'update:Upgrade OpenCode Rodin Rs to the latest GitHub release, or to the given version'
     'uninstall:Uninstall OpenCode, keeping session data, configuration, and state'
     'acp:Start an Agent Client Protocol server'
     'api:Make a request to the running server'
@@ -67,72 +67,72 @@ _ocd() {
     args)
       case "$words[1]" in
         upgrade)
-          _ocd_upgrade
+          _OpenCode-Rodin_upgrade
           ;;
         update)
-          _ocd_update
+          _OpenCode-Rodin_update
           ;;
         uninstall)
-          _ocd_uninstall
+          _OpenCode-Rodin_uninstall
           ;;
         acp)
-          _ocd_acp
+          _OpenCode-Rodin_acp
           ;;
         api)
-          _ocd_api
+          _OpenCode-Rodin_api
           ;;
         debug)
-          _ocd_debug
+          _OpenCode-Rodin_debug
           ;;
         auth)
-          _ocd_auth
+          _OpenCode-Rodin_auth
           ;;
         mcp)
-          _ocd_mcp
+          _OpenCode-Rodin_mcp
           ;;
         plugin)
-          _ocd_plugin
+          _OpenCode-Rodin_plugin
           ;;
         models)
-          _ocd_models
+          _OpenCode-Rodin_models
           ;;
         stats)
-          _ocd_stats
+          _OpenCode-Rodin_stats
           ;;
         mini)
-          _ocd_mini
+          _OpenCode-Rodin_mini
           ;;
         run)
-          _ocd_run
+          _OpenCode-Rodin_run
           ;;
         session)
-          _ocd_session
+          _OpenCode-Rodin_session
           ;;
         service)
-          _ocd_service
+          _OpenCode-Rodin_service
           ;;
         reload)
-          _ocd_reload
+          _OpenCode-Rodin_reload
           ;;
         machine)
-          _ocd_machine
+          _OpenCode-Rodin_machine
           ;;
         pair)
-          _ocd_pair
+          _OpenCode-Rodin_pair
           ;;
         serve)
-          _ocd_serve
+          _OpenCode-Rodin_serve
           ;;
       esac
       ;;
   esac
 }
 
-_ocd_upgrade() {
+_OpenCode-Rodin_upgrade() {
   local -a specs
   specs=(
-    '(--method -m)--method[Ignored\: ocd installs only from its GitHub releases]:value:(curl npm pnpm bun yarn vp brew winget)'
-    '(--method -m)-m[Ignored\: ocd installs only from its GitHub releases]:value:(curl npm pnpm bun yarn vp brew winget)'
+    '(--method -m)--method[Ignored\: OpenCode-Rodin installs only from its GitHub releases]:value:(curl npm pnpm bun yarn vp brew winget)'
+    '(--method -m)-m[Ignored\: OpenCode-Rodin installs only from its GitHub releases]:value:(curl npm pnpm bun yarn vp brew winget)'
     '(--yes -y --no-yes)--yes[Replace a local build without asking (required without an interactive terminal)]'
     '(--yes -y --no-yes)-y[Replace a local build without asking (required without an interactive terminal)]'
     '(--yes -y --no-yes)--no-yes[Disable yes]'
@@ -141,11 +141,11 @@ _ocd_upgrade() {
   _arguments "${specs[@]}"
 }
 
-_ocd_update() {
+_OpenCode-Rodin_update() {
   local -a specs
   specs=(
-    '(--method -m)--method[Ignored\: ocd installs only from its GitHub releases]:value:(curl npm pnpm bun yarn vp brew winget)'
-    '(--method -m)-m[Ignored\: ocd installs only from its GitHub releases]:value:(curl npm pnpm bun yarn vp brew winget)'
+    '(--method -m)--method[Ignored\: OpenCode-Rodin installs only from its GitHub releases]:value:(curl npm pnpm bun yarn vp brew winget)'
+    '(--method -m)-m[Ignored\: OpenCode-Rodin installs only from its GitHub releases]:value:(curl npm pnpm bun yarn vp brew winget)'
     '(--yes -y --no-yes)--yes[Replace a local build without asking (required without an interactive terminal)]'
     '(--yes -y --no-yes)-y[Replace a local build without asking (required without an interactive terminal)]'
     '(--yes -y --no-yes)--no-yes[Disable yes]'
@@ -154,7 +154,7 @@ _ocd_update() {
   _arguments "${specs[@]}"
 }
 
-_ocd_uninstall() {
+_OpenCode-Rodin_uninstall() {
   local -a specs
   specs=(
     '(--dry-run --no-dry-run)--dry-run[Show what would be removed without removing]'
@@ -166,7 +166,7 @@ _ocd_uninstall() {
   _arguments "${specs[@]}"
 }
 
-_ocd_acp() {
+_OpenCode-Rodin_acp() {
   local -a specs
   specs=(
     '(--login --no-login)--login[Run auth login instead of starting the server]'
@@ -175,7 +175,7 @@ _ocd_acp() {
   _arguments "${specs[@]}"
 }
 
-_ocd_api() {
+_OpenCode-Rodin_api() {
   local -a specs
   specs=(
     '(--data -d)--data[Request body]:value:'
@@ -188,7 +188,7 @@ _ocd_api() {
   _arguments "${specs[@]}"
 }
 
-_ocd_debug() {
+_OpenCode-Rodin_debug() {
   local context state state_descr line
   typeset -A opt_args
 
@@ -215,29 +215,29 @@ _ocd_debug() {
     args)
       case "$words[1]" in
         agents)
-          _ocd_debug_agents
+          _OpenCode-Rodin_debug_agents
           ;;
         config)
-          _ocd_debug_config
+          _OpenCode-Rodin_debug_config
           ;;
         heap-dump)
-          _ocd_debug_heap_dump
+          _OpenCode-Rodin_debug_heap_dump
           ;;
         paths)
-          _ocd_debug_paths
+          _OpenCode-Rodin_debug_paths
           ;;
       esac
       ;;
   esac
 }
 
-_ocd_debug_agents() {
+_OpenCode-Rodin_debug_agents() {
 }
 
-_ocd_debug_config() {
+_OpenCode-Rodin_debug_config() {
 }
 
-_ocd_debug_heap_dump() {
+_OpenCode-Rodin_debug_heap_dump() {
   local -a specs
   specs=(
     '(--directory)--directory[Directory to write the snapshot into instead of the server'\''s log directory]:value:'
@@ -245,7 +245,7 @@ _ocd_debug_heap_dump() {
   _arguments "${specs[@]}"
 }
 
-_ocd_debug_paths() {
+_OpenCode-Rodin_debug_paths() {
   local -a specs
   specs=(
     ':Print only one path\: db, home, data, config, cache, state, tmp, bin, log, repos:(db home data config cache state tmp bin log repos)'
@@ -253,7 +253,7 @@ _ocd_debug_paths() {
   _arguments "${specs[@]}"
 }
 
-_ocd_auth() {
+_OpenCode-Rodin_auth() {
   local context state state_descr line
   typeset -A opt_args
 
@@ -282,29 +282,29 @@ _ocd_auth() {
     args)
       case "$words[1]" in
         list)
-          _ocd_auth_list
+          _OpenCode-Rodin_auth_list
           ;;
         login)
-          _ocd_auth_login
+          _OpenCode-Rodin_auth_login
           ;;
         logout)
-          _ocd_auth_logout
+          _OpenCode-Rodin_auth_logout
           ;;
         export)
-          _ocd_auth_export
+          _OpenCode-Rodin_auth_export
           ;;
         import)
-          _ocd_auth_import
+          _OpenCode-Rodin_auth_import
           ;;
         switch)
-          _ocd_auth_switch
+          _OpenCode-Rodin_auth_switch
           ;;
       esac
       ;;
   esac
 }
 
-_ocd_auth_list() {
+_OpenCode-Rodin_auth_list() {
   local -a specs
   specs=(
     '(--format)--format[Output format]:value:(default json)'
@@ -312,7 +312,7 @@ _ocd_auth_list() {
   _arguments "${specs[@]}"
 }
 
-_ocd_auth_login() {
+_OpenCode-Rodin_auth_login() {
   local -a specs
   specs=(
     '(--method)--method[Authentication method ID]:value:'
@@ -322,7 +322,7 @@ _ocd_auth_login() {
   _arguments "${specs[@]}"
 }
 
-_ocd_auth_logout() {
+_OpenCode-Rodin_auth_logout() {
   local -a specs
   specs=(
     ':Integration ID or name:'
@@ -331,7 +331,7 @@ _ocd_auth_logout() {
   _arguments "${specs[@]}"
 }
 
-_ocd_auth_export() {
+_OpenCode-Rodin_auth_export() {
   local -a specs
   specs=(
     ':Integration ID or name (exports every integration when omitted):'
@@ -339,7 +339,7 @@ _ocd_auth_export() {
   _arguments "${specs[@]}"
 }
 
-_ocd_auth_import() {
+_OpenCode-Rodin_auth_import() {
   local -a specs
   specs=(
     ':JSON file to import (reads stdin when omitted):'
@@ -347,7 +347,7 @@ _ocd_auth_import() {
   _arguments "${specs[@]}"
 }
 
-_ocd_auth_switch() {
+_OpenCode-Rodin_auth_switch() {
   local -a specs
   specs=(
     ':Integration ID or name:'
@@ -356,7 +356,7 @@ _ocd_auth_switch() {
   _arguments "${specs[@]}"
 }
 
-_ocd_mcp() {
+_OpenCode-Rodin_mcp() {
   local context state state_descr line
   typeset -A opt_args
 
@@ -383,26 +383,26 @@ _ocd_mcp() {
     args)
       case "$words[1]" in
         list)
-          _ocd_mcp_list
+          _OpenCode-Rodin_mcp_list
           ;;
         add)
-          _ocd_mcp_add
+          _OpenCode-Rodin_mcp_add
           ;;
         auth)
-          _ocd_mcp_auth
+          _OpenCode-Rodin_mcp_auth
           ;;
         logout)
-          _ocd_mcp_logout
+          _OpenCode-Rodin_mcp_logout
           ;;
       esac
       ;;
   esac
 }
 
-_ocd_mcp_list() {
+_OpenCode-Rodin_mcp_list() {
 }
 
-_ocd_mcp_add() {
+_OpenCode-Rodin_mcp_add() {
   local -a specs
   specs=(
     '(--url)--url[URL for a remote MCP server]:value:'
@@ -416,7 +416,7 @@ _ocd_mcp_add() {
   _arguments "${specs[@]}"
 }
 
-_ocd_mcp_auth() {
+_OpenCode-Rodin_mcp_auth() {
   local -a specs
   specs=(
     ':Name of the MCP server:'
@@ -424,7 +424,7 @@ _ocd_mcp_auth() {
   _arguments "${specs[@]}"
 }
 
-_ocd_mcp_logout() {
+_OpenCode-Rodin_mcp_logout() {
   local -a specs
   specs=(
     ':Name of the MCP server:'
@@ -432,7 +432,7 @@ _ocd_mcp_logout() {
   _arguments "${specs[@]}"
 }
 
-_ocd_plugin() {
+_OpenCode-Rodin_plugin() {
   local context state state_descr line
   typeset -A opt_args
 
@@ -460,26 +460,26 @@ _ocd_plugin() {
     args)
       case "$words[1]" in
         list)
-          _ocd_plugin_list
+          _OpenCode-Rodin_plugin_list
           ;;
         add)
-          _ocd_plugin_add
+          _OpenCode-Rodin_plugin_add
           ;;
         check)
-          _ocd_plugin_check
+          _OpenCode-Rodin_plugin_check
           ;;
         update)
-          _ocd_plugin_update
+          _OpenCode-Rodin_plugin_update
           ;;
         remove)
-          _ocd_plugin_remove
+          _OpenCode-Rodin_plugin_remove
           ;;
       esac
       ;;
   esac
 }
 
-_ocd_plugin_list() {
+_OpenCode-Rodin_plugin_list() {
   local -a specs
   specs=(
     '(--builtin --no-builtin)--builtin[Include built-in server plugins]'
@@ -488,7 +488,7 @@ _ocd_plugin_list() {
   _arguments "${specs[@]}"
 }
 
-_ocd_plugin_add() {
+_OpenCode-Rodin_plugin_add() {
   local -a specs
   specs=(
     ':npm registry or Git package specifier:'
@@ -496,7 +496,7 @@ _ocd_plugin_add() {
   _arguments "${specs[@]}"
 }
 
-_ocd_plugin_check() {
+_OpenCode-Rodin_plugin_check() {
   local -a specs
   specs=(
     ':Configured package target:'
@@ -504,7 +504,7 @@ _ocd_plugin_check() {
   _arguments "${specs[@]}"
 }
 
-_ocd_plugin_update() {
+_OpenCode-Rodin_plugin_update() {
   local -a specs
   specs=(
     ':Configured package target; omit to update all outdated plugins:'
@@ -512,7 +512,7 @@ _ocd_plugin_update() {
   _arguments "${specs[@]}"
 }
 
-_ocd_plugin_remove() {
+_OpenCode-Rodin_plugin_remove() {
   local -a specs
   specs=(
     ':configured package specifier:'
@@ -520,10 +520,10 @@ _ocd_plugin_remove() {
   _arguments "${specs[@]}"
 }
 
-_ocd_models() {
+_OpenCode-Rodin_models() {
 }
 
-_ocd_stats() {
+_OpenCode-Rodin_stats() {
   local -a specs
   specs=(
     '(--days)--days[Show the last N days; 0 means today]:integer:'
@@ -546,7 +546,7 @@ _ocd_stats() {
   _arguments "${specs[@]}"
 }
 
-_ocd_mini() {
+_OpenCode-Rodin_mini() {
   local -a specs
   specs=(
     '(--continue -c --no-continue)--continue[Continue the last session]'
@@ -568,7 +568,7 @@ _ocd_mini() {
   _arguments "${specs[@]}"
 }
 
-_ocd_run() {
+_OpenCode-Rodin_run() {
   local -a specs
   specs=(
     '(--continue -c --no-continue)--continue[Continue the last session]'
@@ -598,7 +598,7 @@ _ocd_run() {
   _arguments "${specs[@]}"
 }
 
-_ocd_session() {
+_OpenCode-Rodin_session() {
   local context state state_descr line
   typeset -A opt_args
 
@@ -625,23 +625,23 @@ _ocd_session() {
     args)
       case "$words[1]" in
         list)
-          _ocd_session_list
+          _OpenCode-Rodin_session_list
           ;;
         delete)
-          _ocd_session_delete
+          _OpenCode-Rodin_session_delete
           ;;
         export)
-          _ocd_session_export
+          _OpenCode-Rodin_session_export
           ;;
         import)
-          _ocd_session_import
+          _OpenCode-Rodin_session_import
           ;;
       esac
       ;;
   esac
 }
 
-_ocd_session_list() {
+_OpenCode-Rodin_session_list() {
   local -a specs
   specs=(
     '(--max-count -n)--max-count[Limit to N most recent sessions (default\: 100)]:integer:'
@@ -651,7 +651,7 @@ _ocd_session_list() {
   _arguments "${specs[@]}"
 }
 
-_ocd_session_delete() {
+_OpenCode-Rodin_session_delete() {
   local -a specs
   specs=(
     ':Session ID to delete:'
@@ -659,7 +659,7 @@ _ocd_session_delete() {
   _arguments "${specs[@]}"
 }
 
-_ocd_session_export() {
+_OpenCode-Rodin_session_export() {
   local -a specs
   specs=(
     '(--sanitize --no-sanitize)--sanitize[Redact sensitive transcript and file data]'
@@ -669,7 +669,7 @@ _ocd_session_export() {
   _arguments "${specs[@]}"
 }
 
-_ocd_session_import() {
+_OpenCode-Rodin_session_import() {
   local -a specs
   specs=(
     '(--directory)--directory[Directory in which to import the session]:value:'
@@ -678,7 +678,7 @@ _ocd_session_import() {
   _arguments "${specs[@]}"
 }
 
-_ocd_service() {
+_OpenCode-Rodin_service() {
   local context state state_descr line
   typeset -A opt_args
 
@@ -708,44 +708,44 @@ _ocd_service() {
     args)
       case "$words[1]" in
         start)
-          _ocd_service_start
+          _OpenCode-Rodin_service_start
           ;;
         restart)
-          _ocd_service_restart
+          _OpenCode-Rodin_service_restart
           ;;
         status)
-          _ocd_service_status
+          _OpenCode-Rodin_service_status
           ;;
         stop)
-          _ocd_service_stop
+          _OpenCode-Rodin_service_stop
           ;;
         get)
-          _ocd_service_get
+          _OpenCode-Rodin_service_get
           ;;
         set)
-          _ocd_service_set
+          _OpenCode-Rodin_service_set
           ;;
         unset)
-          _ocd_service_unset
+          _OpenCode-Rodin_service_unset
           ;;
       esac
       ;;
   esac
 }
 
-_ocd_service_start() {
+_OpenCode-Rodin_service_start() {
 }
 
-_ocd_service_restart() {
+_OpenCode-Rodin_service_restart() {
 }
 
-_ocd_service_status() {
+_OpenCode-Rodin_service_status() {
 }
 
-_ocd_service_stop() {
+_OpenCode-Rodin_service_stop() {
 }
 
-_ocd_service_get() {
+_OpenCode-Rodin_service_get() {
   local -a specs
   specs=(
     ':Service setting or env:'
@@ -754,7 +754,7 @@ _ocd_service_get() {
   _arguments "${specs[@]}"
 }
 
-_ocd_service_set() {
+_OpenCode-Rodin_service_set() {
   local -a specs
   specs=(
     ':Service setting or env:'
@@ -764,7 +764,7 @@ _ocd_service_set() {
   _arguments "${specs[@]}"
 }
 
-_ocd_service_unset() {
+_OpenCode-Rodin_service_unset() {
   local -a specs
   specs=(
     ':Service setting or env:'
@@ -773,10 +773,10 @@ _ocd_service_unset() {
   _arguments "${specs[@]}"
 }
 
-_ocd_reload() {
+_OpenCode-Rodin_reload() {
 }
 
-_ocd_machine() {
+_OpenCode-Rodin_machine() {
   local context state state_descr line
   typeset -A opt_args
 
@@ -803,23 +803,23 @@ _ocd_machine() {
     args)
       case "$words[1]" in
         add)
-          _ocd_machine_add
+          _OpenCode-Rodin_machine_add
           ;;
         list)
-          _ocd_machine_list
+          _OpenCode-Rodin_machine_list
           ;;
         remove)
-          _ocd_machine_remove
+          _OpenCode-Rodin_machine_remove
           ;;
         update)
-          _ocd_machine_update
+          _OpenCode-Rodin_machine_update
           ;;
       esac
       ;;
   esac
 }
 
-_ocd_machine_add() {
+_OpenCode-Rodin_machine_add() {
   local -a specs
   specs=(
     '(--url)--url[Use an external HTTP(S) server URL in the join string]:value:'
@@ -830,10 +830,10 @@ _ocd_machine_add() {
   _arguments "${specs[@]}"
 }
 
-_ocd_machine_list() {
+_OpenCode-Rodin_machine_list() {
 }
 
-_ocd_machine_remove() {
+_OpenCode-Rodin_machine_remove() {
   local -a specs
   specs=(
     ':Name of the machine:'
@@ -841,7 +841,7 @@ _ocd_machine_remove() {
   _arguments "${specs[@]}"
 }
 
-_ocd_machine_update() {
+_OpenCode-Rodin_machine_update() {
   local -a specs
   specs=(
     '(--all --no-all)--all[Update every online machine]'
@@ -856,7 +856,7 @@ _ocd_machine_update() {
   _arguments "${specs[@]}"
 }
 
-_ocd_pair() {
+_OpenCode-Rodin_pair() {
   local -a specs
   specs=(
     '(--url)--url[Use an external HTTP(S) server URL in pairing links]:value:'
@@ -869,7 +869,7 @@ _ocd_pair() {
   _arguments "${specs[@]}"
 }
 
-_ocd_serve() {
+_OpenCode-Rodin_serve() {
   local -a specs
   specs=(
     '(--hostname)--hostname:value:'
@@ -885,8 +885,8 @@ _ocd_serve() {
 
 # Handle both direct invocation and autoload
 if [[ "${zsh_eval_context[-1]}" == "loadautofunc" ]]; then
-  _ocd "$@"
+  _OpenCode-Rodin "$@"
 else
-  compdef _ocd ocd
+  compdef _OpenCode-Rodin OpenCode-Rodin
 fi
-###-end-ocd-completions-###
+###-end-opencode-rodin-completions-###

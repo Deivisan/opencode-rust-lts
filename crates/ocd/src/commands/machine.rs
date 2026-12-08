@@ -50,7 +50,7 @@ async fn ensure_client(global: &Global) -> Result<(connection::Resolved, Client)
     }
     if settings.server.is_none() && ServiceConfig::new(global).read()?.disabled == Some(true) {
         return Err(Failure::Other(
-            "Managing machines requires the background service; run `ocd service unset disabled` first.".into(),
+            "Managing machines requires the background service; run `OpenCode-Rodin service unset disabled` first.".into(),
         ));
     }
     let server = connection::resolve(global, Args::default()).await?;

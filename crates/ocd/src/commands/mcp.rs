@@ -186,7 +186,7 @@ async fn auth_flow(global: &Global, name: Option<String>) -> Result<(), Flow> {
     choices.sort_by(|a, b| locale_cmp(&a.label, &b.label).then(locale_cmp(&a.value, &b.value)));
     if name.is_none() && choices.is_empty() {
         ui::log::warn(oc_mcp::cli::AUTH_NONE);
-        ui::log::info(&format!("{}\n{}", oc_mcp::cli::AUTH_NONE_HINT.replace("`opencode ", "`ocd "), oc_mcp::cli::AUTH_NONE_EXAMPLE));
+        ui::log::info(&format!("{}\n{}", oc_mcp::cli::AUTH_NONE_HINT.replace("`opencode ", "`OpenCode-Rodin "), oc_mcp::cli::AUTH_NONE_EXAMPLE));
         ui::outro("Done");
         return Ok(());
     }

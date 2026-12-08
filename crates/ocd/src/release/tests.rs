@@ -116,14 +116,14 @@ fn real_release_archive() {
 #[test]
 fn errors_format_like_upstream() {
     let e = UpgradeError {
-        title: "Could not check for ocd updates".into(),
+        title: "Could not check for OpenCode Rodin Rs updates".into(),
         detail: "error sending request".into(),
-        command: Some("ocd upgrade 0.2.0".into()),
-        retry: "Check your network, then run ocd upgrade again.".into(),
+        command: Some("OpenCode-Rodin upgrade 0.2.0".into()),
+        retry: "Check your network, then run OpenCode-Rodin upgrade again.".into(),
     };
     assert_eq!(
         format_error(&e, 80),
-        "Could not check for ocd updates\n\nerror sending request\n\nCommand  ocd upgrade 0.2.0\nRetry    Check your network, then run ocd upgrade again."
+        "Could not check for OpenCode Rodin Rs updates\n\nerror sending request\n\nCommand  OpenCode-Rodin upgrade 0.2.0\nRetry    Check your network, then run OpenCode-Rodin upgrade again."
     );
     let long = UpgradeError { command: None, retry: "word ".repeat(20), ..e };
     let text = format_error(&long, 40);
@@ -158,7 +158,7 @@ async fn fetch_latest_and_tags() {
     assert!(latest.asset("SHA256SUMS").is_some());
     let headers = gh.headers(&gh.latest_path());
     let header = |k: &str| headers.iter().find(|(n, _)| n == k).map(|(_, v)| v.clone());
-    assert!(header("user-agent").is_some_and(|ua| ua.starts_with("ocd/")), "{headers:?}");
+    assert!(header("user-agent").is_some_and(|ua| ua.starts_with("OpenCode-Rodin/")), "{headers:?}");
     assert_eq!(header("accept").as_deref(), Some("application/vnd.github+json"));
     assert_eq!(header("authorization"), None);
     assert_eq!(fetch(&src, Some("0.1.0"), Duration::from_secs(5)).await.unwrap().tag, "v0.1.0");
@@ -169,8 +169,8 @@ async fn fetch_latest_and_tags() {
     assert!(gh.headers(&gh.latest_path()).contains(&("authorization".into(), "Bearer t0ken".into())));
 
     let missing = fetch(&src, Some("9.9.9"), Duration::from_secs(5)).await.unwrap_err();
-    assert_eq!(missing.title, "ocd v9.9.9 was not found");
-    assert_eq!(missing.detail, "There is no release tagged v9.9.9 in sphinxid/ocd.");
+    assert_eq!(missing.title, "OpenCode Rodin Rs v9.9.9 was not found");
+    assert_eq!(missing.detail, "There is no release tagged v9.9.9.");
 }
 
 #[tokio::test]
@@ -178,8 +178,8 @@ async fn fetch_errors() {
     let gh = MockGitHub::start().await;
     let src = source(&gh.api, Some("0.1.0+abc"));
     let none = fetch(&src, None, Duration::from_secs(5)).await.unwrap_err();
-    assert_eq!(none.title, "No ocd release found");
-    assert_eq!(none.detail, "sphinxid/ocd has no published release yet.");
+    assert_eq!(none.title, "No OpenCode Rodin Rs release found");
+    assert_eq!(none.detail, "No release has been published yet.");
 
     gh.set(&gh.latest_path(), Reply::status(403).header("x-ratelimit-remaining", "0").header("x-ratelimit-reset", "1793114029"));
     let limited = fetch(&src, None, Duration::from_secs(5)).await.unwrap_err();
@@ -195,7 +195,7 @@ async fn fetch_errors() {
 
     gh.set(&gh.latest_path(), Reply::json(serde_json::json!({ "tag_name": "nightly" })));
     let bad = fetch(&src, None, Duration::from_secs(5)).await.unwrap_err();
-    assert_eq!((bad.title.as_str(), bad.detail.as_str()), ("Could not read the ocd release information", "The release tag nightly is not a version."));
+    assert_eq!((bad.title.as_str(), bad.detail.as_str()), ("Could not read the OpenCode Rodin Rs release information", "The release tag nightly is not a version."));
 
     // Nothing listens on the port any more.
     let closed = {
@@ -228,12 +228,12 @@ async fn download_checks_the_archive() {
 
     gh.publish("v0.4.0", b"NEW", Publish { no_checksum_line: true, ..Default::default() });
     let e = download(&get("v0.4.0").await, platform).await.unwrap_err();
-    assert_eq!(e.title, "ocd 0.4.0 cannot be verified");
+    assert_eq!(e.title, "OpenCode Rodin Rs 0.4.0 cannot be verified");
     assert!(e.detail.starts_with("SHA256SUMS has no entry for ocd-v0.4.0-"), "{}", e.detail);
 
     gh.publish("v0.5.0", b"NEW", Publish { no_archive: true, ..Default::default() });
     let e = download(&get("v0.5.0").await, platform).await.unwrap_err();
-    assert_eq!(e.title, format!("ocd 0.5.0 has no download for {platform}"));
+    assert_eq!(e.title, format!("OpenCode Rodin Rs 0.5.0 has no download for {platform}"));
     assert!(e.retry.contains("/releases/tag/v0.5.0"), "{}", e.retry);
 
     // GitHub's own digest must agree too.
@@ -265,7 +265,7 @@ async fn replace_swaps_a_copied_binary_after_checking_it() {
     // A binary that reports another version is refused, and nothing changes.
     let wrong = mock::fake_binary("0.3.0+abc1234", None);
     let e = replace(&exe, &wrong, &v("0.2.0")).await.unwrap_err();
-    assert_eq!(e.title, "The downloaded ocd 0.2.0 does not run on this system");
+    assert_eq!(e.title, "The downloaded OpenCode Rodin Rs 0.2.0 does not run on this system");
     assert!(e.detail.contains("not version 0.2.0"), "{}", e.detail);
     assert_eq!(std::fs::read(&exe).unwrap(), b"#!/bin/sh\necho old\n");
     assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 1, "the staged file is removed");
@@ -300,7 +300,7 @@ fn unwritable_directories_are_refused_up_front() {
     std::fs::set_permissions(&bin, std::fs::Permissions::from_mode(0o755)).unwrap();
     assert_eq!(e.title, format!("Cannot replace {}", exe.display()));
     assert!(e.detail.starts_with(&format!("{} is not writable by this user", bin.display())), "{}", e.detail);
-    assert_eq!(e.retry, "Run sudo ocd upgrade, or download the release from https://example.test/r and replace the binary yourself.");
+    assert_eq!(e.retry, "Run sudo OpenCode-Rodin upgrade, or download the release from https://example.test/r and replace the binary yourself.");
     assert_eq!(std::fs::read_dir(&bin).unwrap().count(), 1);
 }
 

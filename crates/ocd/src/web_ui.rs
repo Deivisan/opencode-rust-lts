@@ -104,7 +104,7 @@ mod tests {
     #[test]
     fn nothing_found_serves_an_empty_ui() {
         let dir = tempfile::tempdir().unwrap();
-        let (ui, origin) = locate(None, &[], Some(&dir.path().join("ocd"))).unwrap();
+        let (ui, origin) = locate(None, &[], Some(&dir.path().join("OpenCode-Rodin"))).unwrap();
         assert_eq!(origin, Origin::Missing);
         assert!(ui.is_empty());
     }
@@ -114,11 +114,11 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         std::fs::write(dir.path().join(FILE), archive(&[("index.html", b"beside"), ("a.js", b"x")])).unwrap();
         let embedded = leak(archive(&[("index.html", b"embedded")]));
-        let (ui, origin) = locate(None, embedded, Some(&dir.path().join("ocd"))).unwrap();
+        let (ui, origin) = locate(None, embedded, Some(&dir.path().join("OpenCode-Rodin"))).unwrap();
         assert_eq!(origin, Origin::Embedded);
         assert_eq!(ui.len(), 1);
         // An empty embedded archive (upstream `--skip-web-ui`) still counts as embedded.
-        let (ui, origin) = locate(None, leak(WebUi::encode_archive(&[])), Some(&dir.path().join("ocd"))).unwrap();
+        let (ui, origin) = locate(None, leak(WebUi::encode_archive(&[])), Some(&dir.path().join("OpenCode-Rodin"))).unwrap();
         assert_eq!(origin, Origin::Embedded);
         assert!(ui.is_empty());
     }
@@ -128,12 +128,12 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let file = dir.path().join(FILE);
         std::fs::write(&file, archive(&[("index.html", b"beside"), ("_assets/a.js", b"x")])).unwrap();
-        let (ui, origin) = locate(None, &[], Some(&dir.path().join("ocd"))).unwrap();
+        let (ui, origin) = locate(None, &[], Some(&dir.path().join("OpenCode-Rodin"))).unwrap();
         assert_eq!(origin, Origin::Beside(file.clone()));
         assert!(ui.contains("_assets/a.js"));
         // An unreadable file is skipped with a warning.
         std::fs::write(&file, b"\xff\xff\xff\xff{").unwrap();
-        let (_, origin) = locate(None, &[], Some(&dir.path().join("ocd"))).unwrap();
+        let (_, origin) = locate(None, &[], Some(&dir.path().join("OpenCode-Rodin"))).unwrap();
         assert_eq!(origin, Origin::Missing);
     }
 

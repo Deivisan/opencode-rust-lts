@@ -9,7 +9,7 @@ use std::time::{Duration, Instant};
 use oc_tunnel::fake::{FakeRelay, Options};
 use serde_json::{Value, json};
 
-const WARNING: &str = "This will expose your OpenCode server to the internet.\nTraffic is end-to-end encrypted, and access requires your server password.\nTo pair locally instead, run `ocd pair` without the --remote flag.";
+const WARNING: &str = "This will expose your OpenCode server to the internet.\nTraffic is end-to-end encrypted, and access requires your server password.\nTo pair locally instead, run `OpenCode-Rodin pair` without the --remote flag.";
 
 fn free_port() -> u16 {
     loop {
@@ -174,7 +174,7 @@ async fn pair_remote_creates_the_tunnel_and_serves_the_route_through_the_relay()
     assert_eq!(service.run(&["service", "stop"]).status.code(), Some(0));
     assert_eq!(service.run(&["service", "start"]).status.code(), Some(0));
     let deadline = Instant::now() + Duration::from_secs(20);
-    let expected = "remote access tunnel stopped; run `ocd service set remote true` to retry";
+    let expected = "remote access tunnel stopped; run `OpenCode-Rodin service set remote true` to retry";
     let line = loop {
         let found = files_under(&env.path("data"))
             .iter()

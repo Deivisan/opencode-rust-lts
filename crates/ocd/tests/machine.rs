@@ -173,7 +173,7 @@ fn the_commands_refuse_a_server_that_does_not_keep_running() {
 
     std::fs::create_dir_all(env.path("config/opencode")).unwrap();
     std::fs::write(env.path("config/opencode/service.json"), r#"{"disabled": true}"#).unwrap();
-    let disabled = "Managing machines requires the background service; run `ocd service unset disabled` first.\n";
+    let disabled = "Managing machines requires the background service; run `OpenCode-Rodin service unset disabled` first.\n";
     for args in [vec!["machine", "list"], vec!["machine", "add", "gpu"], vec!["machine", "remove", "gpu"]] {
         assert_eq!(run(&env, &args), failed(disabled), "{args:?}");
     }

@@ -129,7 +129,7 @@ pub async fn run(
                 let kind = if matches!(error, oc_tunnel::Error::Defect(_)) { "Die" } else { "Fail" };
                 tracing::error!(
                     cause = %format!("Cause([{kind}({})])", describe(&error)),
-                    "remote access tunnel stopped; run `ocd service set remote true` to retry"
+                    "remote access tunnel stopped; run `OpenCode-Rodin service set remote true` to retry"
                 );
                 return;
             }

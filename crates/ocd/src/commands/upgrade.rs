@@ -152,7 +152,7 @@ pub async fn upgrade(global: &Global, input: &Input) -> anyhow::Result<i32> {
         async {
             ui::intro("Upgrade");
             if let Some(method) = input.str("method") {
-                ui::log::warn(&format!("ocd installs only from its GitHub releases; ignoring --method {method}"));
+                ui::log::warn(&format!("OpenCode Rodin Rs installs only from its GitHub releases; ignoring --method {method}"));
             }
             release::cleanup_old();
             let platform = release::PLATFORM.ok_or_else(release::unsupported_platform)?;
@@ -170,13 +170,13 @@ pub async fn upgrade(global: &Global, input: &Input) -> anyhow::Result<i32> {
             match &installed {
                 release::Installed::Release { version: current, .. } => {
                     if current == version {
-                        ui::log::warn(&format!("ocd upgrade skipped: {version} is already installed"));
+                        ui::log::warn(&format!("OpenCode-Rodin upgrade skipped: {version} is already installed"));
                         ui::outro("Done");
                         return Ok(());
                     }
                     if current > version && target.is_none() {
                         ui::log::warn(&format!(
-                            "ocd upgrade skipped: {current} is already installed, newer than the latest release ({version})"
+                            "OpenCode-Rodin upgrade skipped: {current} is already installed, newer than the latest release ({version})"
                         ));
                         ui::outro("Done");
                         return Ok(());
@@ -184,14 +184,14 @@ pub async fn upgrade(global: &Global, input: &Input) -> anyhow::Result<i32> {
                 }
                 release::Installed::Local { build } => {
                     let build = build.as_deref().map(|b| format!(" ({b})")).unwrap_or_default();
-                    ui::log::warn(&format!("This ocd is a local build{build}, not a release."));
+                    ui::log::warn(&format!("This OpenCode Rodin Rs is a local build{build}, not a release."));
                     if !input.flag("yes") {
                         if !ui::interactive() {
                             return Err(Flow::Error(anyhow::anyhow!(
                                 "Pass --yes to replace a local build without an interactive terminal."
                             )));
                         }
-                        if !ui::confirm(&format!("Replace it with ocd {version}?"), false)? {
+                        if !ui::confirm(&format!("Replace it with OpenCode Rodin Rs {version}?"), false)? {
                             ui::outro("Cancelled");
                             return Ok(());
                         }
@@ -233,7 +233,7 @@ async fn restart_running_service(global: &Global, exe: &Path) {
         Ok(_) => progress.stop("Background service restarted", 0),
         Err(e) => {
             progress.stop("Could not restart the background service", 1);
-            ui::log::warn(&format!("{e}\nRun ocd service restart to use the new version."));
+            ui::log::warn(&format!("{e}\nRun OpenCode-Rodin service restart to use the new version."));
         }
     }
 }

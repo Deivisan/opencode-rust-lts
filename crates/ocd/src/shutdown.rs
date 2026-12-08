@@ -113,8 +113,8 @@ mod tests {
     #[test]
     fn reports_tracked_work() {
         assert_eq!(
-            report_with("received SIGINT again during shutdown", &[("child 7 running: /bin/ocd serve --stdio --port 0".into(), Duration::from_millis(3849))]),
-            "received SIGINT again during shutdown; exiting. Still pending:\n  3.8s  child 7 running: /bin/ocd serve --stdio --port 0\n"
+            report_with("received SIGINT again during shutdown", &[("child 7 running: /bin/OpenCode-Rodin serve --stdio --port 0".into(), Duration::from_millis(3849))]),
+            "received SIGINT again during shutdown; exiting. Still pending:\n  3.8s  child 7 running: /bin/OpenCode-Rodin serve --stdio --port 0\n"
         );
         let a = track("a");
         let b = track("b");

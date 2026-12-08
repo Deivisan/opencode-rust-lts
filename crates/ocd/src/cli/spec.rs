@@ -225,12 +225,16 @@ fn with(mut a: Vec<Param>, b: Vec<Param>) -> Vec<Param> {
     a
 }
 
-/// The executable's own name (`OPENCODE_CLI_NAME` build constant upstream).
-pub const CLI_NAME: &str = "ocd";
+/// The product name as shown to users, with spaces: prose, descriptions and `--version` name the product;
+/// command position (usage lines, the wizard's built command line, spawnable hints) uses [`CLI_NAME`].
+pub const DISPLAY_NAME: &str = "OpenCode Rodin Rs";
+/// The command token (`OPENCODE_CLI_NAME` build constant upstream): the name the shipped binary carries
+/// (`OpenCode-Rodin`), kept a single token so usage lines and completions stay runnable as printed.
+pub const CLI_NAME: &str = "OpenCode-Rodin";
 
-/// ocd's own `upgrade` texts (upstream upgrades through an install method; ocd installs its GitHub releases).
-pub const UPGRADE_DESCRIPTION: &str = "Upgrade ocd to the latest GitHub release, or to the given version";
-pub const METHOD_DESCRIPTION: &str = "Ignored: ocd installs only from its GitHub releases";
+/// OpenCode Rodin Rs's own `upgrade` texts (upstream upgrades through an install method; it installs its GitHub releases).
+pub const UPGRADE_DESCRIPTION: &str = "Upgrade OpenCode Rodin Rs to the latest GitHub release, or to the given version";
+pub const METHOD_DESCRIPTION: &str = "Ignored: OpenCode Rodin Rs installs only from its GitHub releases";
 pub const YES_DESCRIPTION: &str = "Replace a local build without asking (required without an interactive terminal)";
 
 pub const UPDATER_METHODS: &[&str] = &["curl", "npm", "pnpm", "bun", "yarn", "vp", "brew", "winget"];
@@ -264,7 +268,7 @@ pub fn root() -> Cmd {
         || string("session", "session").alias("s").desc("Session ID to continue, or to create if it does not exist").p();
     let mut root = cmd(
         CLI_NAME,
-        "ocd command line interface",
+        "OpenCode Rodin Rs command line interface",
         with(
             with(server_params(), permission_params()),
             vec![

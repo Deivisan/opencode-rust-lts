@@ -1,18 +1,18 @@
-###-begin-ocd-completions-###
+###-begin-opencode-rodin-completions-###
 #
 # Static completion script for PowerShell
 #
 # Installation:
-#   ocd --completions powershell > ocd-completion.ps1
+#   OpenCode-Rodin --completions powershell > OpenCode-Rodin-completion.ps1
 #   then add this line to your $PROFILE (use the full path to the file):
-#   . <PATH>\ocd-completion.ps1
+#   . <PATH>\OpenCode-Rodin-completion.ps1
 #
 
-$global:_ocd_Completions = [hashtable]::new([System.StringComparer]::Ordinal)
-$global:_ocd_Completions[''] = @{
+$global:_OpenCode_Rodin_Completions = [hashtable]::new([System.StringComparer]::Ordinal)
+$global:_OpenCode_Rodin_Completions[''] = @{
   subcommands = @(
-    @{ name = 'upgrade'; description = 'Upgrade ocd to the latest GitHub release, or to the given version' }
-    @{ name = 'update'; description = 'Upgrade ocd to the latest GitHub release, or to the given version' }
+    @{ name = 'upgrade'; description = 'Upgrade OpenCode Rodin Rs to the latest GitHub release, or to the given version' }
+    @{ name = 'update'; description = 'Upgrade OpenCode Rodin Rs to the latest GitHub release, or to the given version' }
     @{ name = 'uninstall'; description = 'Uninstall OpenCode, keeping session data, configuration, and state' }
     @{ name = 'acp'; description = 'Start an Agent Client Protocol server' }
     @{ name = 'api'; description = 'Make a request to the running server' }
@@ -43,27 +43,27 @@ $global:_ocd_Completions[''] = @{
     @{ name = 'directory'; variadic = $false; values = @(); pathType = $null; description = 'Directory to start OpenCode in' }
   )
 }
-$global:_ocd_Completions['upgrade'] = @{
+$global:_OpenCode_Rodin_Completions['upgrade'] = @{
   subcommands = @()
   flags = @(
-    @{ name = 'method'; forms = @('--method', '-m'); takesValue = $true; values = @('curl', 'npm', 'pnpm', 'bun', 'yarn', 'vp', 'brew', 'winget'); pathType = $null; description = 'Ignored: ocd installs only from its GitHub releases' }
+    @{ name = 'method'; forms = @('--method', '-m'); takesValue = $true; values = @('curl', 'npm', 'pnpm', 'bun', 'yarn', 'vp', 'brew', 'winget'); pathType = $null; description = 'Ignored: OpenCode Rodin Rs installs only from its GitHub releases' }
     @{ name = 'yes'; forms = @('--yes', '-y'); takesValue = $false; negation = '--no-yes'; values = @(); pathType = $null; description = 'Replace a local build without asking (required without an interactive terminal)' }
   )
   arguments = @(
     @{ name = 'target'; variadic = $false; values = @(); pathType = $null; description = 'Version to upgrade to (with or without a leading v)' }
   )
 }
-$global:_ocd_Completions['update'] = @{
+$global:_OpenCode_Rodin_Completions['update'] = @{
   subcommands = @()
   flags = @(
-    @{ name = 'method'; forms = @('--method', '-m'); takesValue = $true; values = @('curl', 'npm', 'pnpm', 'bun', 'yarn', 'vp', 'brew', 'winget'); pathType = $null; description = 'Ignored: ocd installs only from its GitHub releases' }
+    @{ name = 'method'; forms = @('--method', '-m'); takesValue = $true; values = @('curl', 'npm', 'pnpm', 'bun', 'yarn', 'vp', 'brew', 'winget'); pathType = $null; description = 'Ignored: OpenCode Rodin Rs installs only from its GitHub releases' }
     @{ name = 'yes'; forms = @('--yes', '-y'); takesValue = $false; negation = '--no-yes'; values = @(); pathType = $null; description = 'Replace a local build without asking (required without an interactive terminal)' }
   )
   arguments = @(
     @{ name = 'target'; variadic = $false; values = @(); pathType = $null; description = 'Version to upgrade to (with or without a leading v)' }
   )
 }
-$global:_ocd_Completions['uninstall'] = @{
+$global:_OpenCode_Rodin_Completions['uninstall'] = @{
   subcommands = @()
   flags = @(
     @{ name = 'dry-run'; forms = @('--dry-run'); takesValue = $false; negation = '--no-dry-run'; values = @(); pathType = $null; description = 'Show what would be removed without removing' }
@@ -71,14 +71,14 @@ $global:_ocd_Completions['uninstall'] = @{
   )
   arguments = @()
 }
-$global:_ocd_Completions['acp'] = @{
+$global:_OpenCode_Rodin_Completions['acp'] = @{
   subcommands = @()
   flags = @(
     @{ name = 'login'; forms = @('--login'); takesValue = $false; negation = '--no-login'; values = @(); pathType = $null; description = 'Run auth login instead of starting the server' }
   )
   arguments = @()
 }
-$global:_ocd_Completions['api'] = @{
+$global:_OpenCode_Rodin_Completions['api'] = @{
   subcommands = @()
   flags = @(
     @{ name = 'data'; forms = @('--data', '-d'); takesValue = $true; values = @(); pathType = $null; description = 'Request body' }
@@ -89,7 +89,7 @@ $global:_ocd_Completions['api'] = @{
     @{ name = 'operation | method path'; variadic = $true; values = @(); pathType = $null; description = 'OpenAPI operation ID, or an HTTP method followed by a path' }
   )
 }
-$global:_ocd_Completions['debug'] = @{
+$global:_OpenCode_Rodin_Completions['debug'] = @{
   subcommands = @(
     @{ name = 'agents'; description = 'List all agents' }
     @{ name = 'config'; description = 'List configuration sources' }
@@ -99,31 +99,31 @@ $global:_ocd_Completions['debug'] = @{
   flags = @()
   arguments = @()
 }
-$global:_ocd_Completions['debug agents'] = @{
+$global:_OpenCode_Rodin_Completions['debug agents'] = @{
   subcommands = @()
   flags = @()
   arguments = @()
 }
-$global:_ocd_Completions['debug config'] = @{
+$global:_OpenCode_Rodin_Completions['debug config'] = @{
   subcommands = @()
   flags = @()
   arguments = @()
 }
-$global:_ocd_Completions['debug heap-dump'] = @{
+$global:_OpenCode_Rodin_Completions['debug heap-dump'] = @{
   subcommands = @()
   flags = @(
     @{ name = 'directory'; forms = @('--directory'); takesValue = $true; values = @(); pathType = $null; description = 'Directory to write the snapshot into instead of the server''s log directory' }
   )
   arguments = @()
 }
-$global:_ocd_Completions['debug paths'] = @{
+$global:_OpenCode_Rodin_Completions['debug paths'] = @{
   subcommands = @()
   flags = @()
   arguments = @(
     @{ name = 'name'; variadic = $false; values = @('db', 'home', 'data', 'config', 'cache', 'state', 'tmp', 'bin', 'log', 'repos'); pathType = $null; description = 'Print only one path: db, home, data, config, cache, state, tmp, bin, log, repos' }
   )
 }
-$global:_ocd_Completions['auth'] = @{
+$global:_OpenCode_Rodin_Completions['auth'] = @{
   subcommands = @(
     @{ name = 'list'; description = 'list integrations and credentials' }
     @{ name = 'login'; description = 'connect an integration' }
@@ -135,14 +135,14 @@ $global:_ocd_Completions['auth'] = @{
   flags = @()
   arguments = @()
 }
-$global:_ocd_Completions['auth list'] = @{
+$global:_OpenCode_Rodin_Completions['auth list'] = @{
   subcommands = @()
   flags = @(
     @{ name = 'format'; forms = @('--format'); takesValue = $true; values = @('default', 'json'); pathType = $null; description = 'Output format' }
   )
   arguments = @()
 }
-$global:_ocd_Completions['auth login'] = @{
+$global:_OpenCode_Rodin_Completions['auth login'] = @{
   subcommands = @()
   flags = @(
     @{ name = 'method'; forms = @('--method'); takesValue = $true; values = @(); pathType = $null; description = 'Authentication method ID' }
@@ -152,7 +152,7 @@ $global:_ocd_Completions['auth login'] = @{
     @{ name = 'target'; variadic = $false; values = @(); pathType = $null; description = 'Integration ID, name, or well-known provider URL' }
   )
 }
-$global:_ocd_Completions['auth logout'] = @{
+$global:_OpenCode_Rodin_Completions['auth logout'] = @{
   subcommands = @()
   flags = @()
   arguments = @(
@@ -160,21 +160,21 @@ $global:_ocd_Completions['auth logout'] = @{
     @{ name = 'credential'; variadic = $false; values = @(); pathType = $null; description = 'Credential ID or label (opens an account picker when omitted)' }
   )
 }
-$global:_ocd_Completions['auth export'] = @{
+$global:_OpenCode_Rodin_Completions['auth export'] = @{
   subcommands = @()
   flags = @()
   arguments = @(
     @{ name = 'target'; variadic = $false; values = @(); pathType = $null; description = 'Integration ID or name (exports every integration when omitted)' }
   )
 }
-$global:_ocd_Completions['auth import'] = @{
+$global:_OpenCode_Rodin_Completions['auth import'] = @{
   subcommands = @()
   flags = @()
   arguments = @(
     @{ name = 'file'; variadic = $false; values = @(); pathType = $null; description = 'JSON file to import (reads stdin when omitted)' }
   )
 }
-$global:_ocd_Completions['auth switch'] = @{
+$global:_OpenCode_Rodin_Completions['auth switch'] = @{
   subcommands = @()
   flags = @()
   arguments = @(
@@ -182,7 +182,7 @@ $global:_ocd_Completions['auth switch'] = @{
     @{ name = 'credential'; variadic = $false; values = @(); pathType = $null; description = 'Credential ID or label (opens an account picker when omitted)' }
   )
 }
-$global:_ocd_Completions['mcp'] = @{
+$global:_OpenCode_Rodin_Completions['mcp'] = @{
   subcommands = @(
     @{ name = 'list'; description = 'List configured MCP servers and their status' }
     @{ name = 'add'; description = 'Add an MCP server to your configuration' }
@@ -192,12 +192,12 @@ $global:_ocd_Completions['mcp'] = @{
   flags = @()
   arguments = @()
 }
-$global:_ocd_Completions['mcp list'] = @{
+$global:_OpenCode_Rodin_Completions['mcp list'] = @{
   subcommands = @()
   flags = @()
   arguments = @()
 }
-$global:_ocd_Completions['mcp add'] = @{
+$global:_OpenCode_Rodin_Completions['mcp add'] = @{
   subcommands = @()
   flags = @(
     @{ name = 'url'; forms = @('--url'); takesValue = $true; values = @(); pathType = $null; description = 'URL for a remote MCP server' }
@@ -210,21 +210,21 @@ $global:_ocd_Completions['mcp add'] = @{
     @{ name = 'command'; variadic = $true; values = @(); pathType = $null; description = 'Command and arguments for a local server, passed after --' }
   )
 }
-$global:_ocd_Completions['mcp auth'] = @{
+$global:_OpenCode_Rodin_Completions['mcp auth'] = @{
   subcommands = @()
   flags = @()
   arguments = @(
     @{ name = 'name'; variadic = $false; values = @(); pathType = $null; description = 'Name of the MCP server' }
   )
 }
-$global:_ocd_Completions['mcp logout'] = @{
+$global:_OpenCode_Rodin_Completions['mcp logout'] = @{
   subcommands = @()
   flags = @()
   arguments = @(
     @{ name = 'name'; variadic = $false; values = @(); pathType = $null; description = 'Name of the MCP server' }
   )
 }
-$global:_ocd_Completions['plugin'] = @{
+$global:_OpenCode_Rodin_Completions['plugin'] = @{
   subcommands = @(
     @{ name = 'list'; description = 'List plugins' }
     @{ name = 'add'; description = 'Install a plugin and add it to the global configuration' }
@@ -235,47 +235,47 @@ $global:_ocd_Completions['plugin'] = @{
   flags = @()
   arguments = @()
 }
-$global:_ocd_Completions['plugin list'] = @{
+$global:_OpenCode_Rodin_Completions['plugin list'] = @{
   subcommands = @()
   flags = @(
     @{ name = 'builtin'; forms = @('--builtin'); takesValue = $false; negation = '--no-builtin'; values = @(); pathType = $null; description = 'Include built-in server plugins' }
   )
   arguments = @()
 }
-$global:_ocd_Completions['plugin add'] = @{
+$global:_OpenCode_Rodin_Completions['plugin add'] = @{
   subcommands = @()
   flags = @()
   arguments = @(
     @{ name = 'package'; variadic = $false; values = @(); pathType = $null; description = 'npm registry or Git package specifier' }
   )
 }
-$global:_ocd_Completions['plugin check'] = @{
+$global:_OpenCode_Rodin_Completions['plugin check'] = @{
   subcommands = @()
   flags = @()
   arguments = @(
     @{ name = 'target'; variadic = $false; values = @(); pathType = $null; description = 'Configured package target' }
   )
 }
-$global:_ocd_Completions['plugin update'] = @{
+$global:_OpenCode_Rodin_Completions['plugin update'] = @{
   subcommands = @()
   flags = @()
   arguments = @(
     @{ name = 'target'; variadic = $false; values = @(); pathType = $null; description = 'Configured package target; omit to update all outdated plugins' }
   )
 }
-$global:_ocd_Completions['plugin remove'] = @{
+$global:_OpenCode_Rodin_Completions['plugin remove'] = @{
   subcommands = @()
   flags = @()
   arguments = @(
     @{ name = 'package'; variadic = $false; values = @(); pathType = $null; description = 'configured package specifier' }
   )
 }
-$global:_ocd_Completions['models'] = @{
+$global:_OpenCode_Rodin_Completions['models'] = @{
   subcommands = @()
   flags = @()
   arguments = @()
 }
-$global:_ocd_Completions['stats'] = @{
+$global:_OpenCode_Rodin_Completions['stats'] = @{
   subcommands = @()
   flags = @(
     @{ name = 'days'; forms = @('--days'); takesValue = $true; values = @(); pathType = $null; description = 'Show the last N days; 0 means today' }
@@ -291,7 +291,7 @@ $global:_ocd_Completions['stats'] = @{
   )
   arguments = @()
 }
-$global:_ocd_Completions['mini'] = @{
+$global:_OpenCode_Rodin_Completions['mini'] = @{
   subcommands = @()
   flags = @(
     @{ name = 'continue'; forms = @('--continue', '-c'); takesValue = $false; negation = '--no-continue'; values = @(); pathType = $null; description = 'Continue the last session' }
@@ -305,7 +305,7 @@ $global:_ocd_Completions['mini'] = @{
   )
   arguments = @()
 }
-$global:_ocd_Completions['run'] = @{
+$global:_OpenCode_Rodin_Completions['run'] = @{
   subcommands = @()
   flags = @(
     @{ name = 'continue'; forms = @('--continue', '-c'); takesValue = $false; negation = '--no-continue'; values = @(); pathType = $null; description = 'Continue the last session' }
@@ -325,7 +325,7 @@ $global:_ocd_Completions['run'] = @{
     @{ name = 'message'; variadic = $true; values = @(); pathType = $null; description = 'Message to send' }
   )
 }
-$global:_ocd_Completions['session'] = @{
+$global:_OpenCode_Rodin_Completions['session'] = @{
   subcommands = @(
     @{ name = 'list'; description = 'List top-level sessions in the current project, newest first' }
     @{ name = 'delete'; description = 'Delete a session and its child sessions' }
@@ -335,7 +335,7 @@ $global:_ocd_Completions['session'] = @{
   flags = @()
   arguments = @()
 }
-$global:_ocd_Completions['session list'] = @{
+$global:_OpenCode_Rodin_Completions['session list'] = @{
   subcommands = @()
   flags = @(
     @{ name = 'max-count'; forms = @('--max-count', '-n'); takesValue = $true; values = @(); pathType = $null; description = 'Limit to N most recent sessions (default: 100)' }
@@ -343,14 +343,14 @@ $global:_ocd_Completions['session list'] = @{
   )
   arguments = @()
 }
-$global:_ocd_Completions['session delete'] = @{
+$global:_OpenCode_Rodin_Completions['session delete'] = @{
   subcommands = @()
   flags = @()
   arguments = @(
     @{ name = 'sessionID'; variadic = $false; values = @(); pathType = $null; description = 'Session ID to delete' }
   )
 }
-$global:_ocd_Completions['session export'] = @{
+$global:_OpenCode_Rodin_Completions['session export'] = @{
   subcommands = @()
   flags = @(
     @{ name = 'sanitize'; forms = @('--sanitize'); takesValue = $false; negation = '--no-sanitize'; values = @(); pathType = $null; description = 'Redact sensitive transcript and file data' }
@@ -359,7 +359,7 @@ $global:_ocd_Completions['session export'] = @{
     @{ name = 'session'; variadic = $false; values = @(); pathType = $null; description = 'Session ID to export' }
   )
 }
-$global:_ocd_Completions['session import'] = @{
+$global:_OpenCode_Rodin_Completions['session import'] = @{
   subcommands = @()
   flags = @(
     @{ name = 'directory'; forms = @('--directory'); takesValue = $true; values = @(); pathType = $null; description = 'Directory in which to import the session' }
@@ -368,7 +368,7 @@ $global:_ocd_Completions['session import'] = @{
     @{ name = 'file'; variadic = $false; values = @(); pathType = $null; description = 'JSON file or URL to import' }
   )
 }
-$global:_ocd_Completions['service'] = @{
+$global:_OpenCode_Rodin_Completions['service'] = @{
   subcommands = @(
     @{ name = 'start'; description = 'Start the background server' }
     @{ name = 'restart'; description = 'Restart the background server' }
@@ -381,27 +381,27 @@ $global:_ocd_Completions['service'] = @{
   flags = @()
   arguments = @()
 }
-$global:_ocd_Completions['service start'] = @{
+$global:_OpenCode_Rodin_Completions['service start'] = @{
   subcommands = @()
   flags = @()
   arguments = @()
 }
-$global:_ocd_Completions['service restart'] = @{
+$global:_OpenCode_Rodin_Completions['service restart'] = @{
   subcommands = @()
   flags = @()
   arguments = @()
 }
-$global:_ocd_Completions['service status'] = @{
+$global:_OpenCode_Rodin_Completions['service status'] = @{
   subcommands = @()
   flags = @()
   arguments = @()
 }
-$global:_ocd_Completions['service stop'] = @{
+$global:_OpenCode_Rodin_Completions['service stop'] = @{
   subcommands = @()
   flags = @()
   arguments = @()
 }
-$global:_ocd_Completions['service get'] = @{
+$global:_OpenCode_Rodin_Completions['service get'] = @{
   subcommands = @()
   flags = @()
   arguments = @(
@@ -409,7 +409,7 @@ $global:_ocd_Completions['service get'] = @{
     @{ name = 'name'; variadic = $false; values = @(); pathType = $null; description = 'Environment variable name' }
   )
 }
-$global:_ocd_Completions['service set'] = @{
+$global:_OpenCode_Rodin_Completions['service set'] = @{
   subcommands = @()
   flags = @()
   arguments = @(
@@ -418,7 +418,7 @@ $global:_ocd_Completions['service set'] = @{
     @{ name = 'env-value'; variadic = $false; values = @(); pathType = $null; description = 'Environment variable value' }
   )
 }
-$global:_ocd_Completions['service unset'] = @{
+$global:_OpenCode_Rodin_Completions['service unset'] = @{
   subcommands = @()
   flags = @()
   arguments = @(
@@ -426,12 +426,12 @@ $global:_ocd_Completions['service unset'] = @{
     @{ name = 'name'; variadic = $false; values = @(); pathType = $null; description = 'Environment variable name' }
   )
 }
-$global:_ocd_Completions['reload'] = @{
+$global:_OpenCode_Rodin_Completions['reload'] = @{
   subcommands = @()
   flags = @()
   arguments = @()
 }
-$global:_ocd_Completions['machine'] = @{
+$global:_OpenCode_Rodin_Completions['machine'] = @{
   subcommands = @(
     @{ name = 'add'; description = 'Add a machine and print a one-time join string' }
     @{ name = 'list'; description = 'List machines' }
@@ -441,7 +441,7 @@ $global:_ocd_Completions['machine'] = @{
   flags = @()
   arguments = @()
 }
-$global:_ocd_Completions['machine add'] = @{
+$global:_OpenCode_Rodin_Completions['machine add'] = @{
   subcommands = @()
   flags = @(
     @{ name = 'url'; forms = @('--url'); takesValue = $true; values = @(); pathType = $null; description = 'Use an external HTTP(S) server URL in the join string' }
@@ -451,19 +451,19 @@ $global:_ocd_Completions['machine add'] = @{
     @{ name = 'name'; variadic = $false; values = @(); pathType = $null; description = 'Name of the machine' }
   )
 }
-$global:_ocd_Completions['machine list'] = @{
+$global:_OpenCode_Rodin_Completions['machine list'] = @{
   subcommands = @()
   flags = @()
   arguments = @()
 }
-$global:_ocd_Completions['machine remove'] = @{
+$global:_OpenCode_Rodin_Completions['machine remove'] = @{
   subcommands = @()
   flags = @()
   arguments = @(
     @{ name = 'name'; variadic = $false; values = @(); pathType = $null; description = 'Name of the machine' }
   )
 }
-$global:_ocd_Completions['machine update'] = @{
+$global:_OpenCode_Rodin_Completions['machine update'] = @{
   subcommands = @()
   flags = @(
     @{ name = 'all'; forms = @('--all'); takesValue = $false; negation = '--no-all'; values = @(); pathType = $null; description = 'Update every online machine' }
@@ -475,7 +475,7 @@ $global:_ocd_Completions['machine update'] = @{
     @{ name = 'name'; variadic = $false; values = @(); pathType = $null; description = 'Name of the machine' }
   )
 }
-$global:_ocd_Completions['pair'] = @{
+$global:_OpenCode_Rodin_Completions['pair'] = @{
   subcommands = @()
   flags = @(
     @{ name = 'url'; forms = @('--url'); takesValue = $true; values = @(); pathType = $null; description = 'Use an external HTTP(S) server URL in pairing links' }
@@ -484,7 +484,7 @@ $global:_ocd_Completions['pair'] = @{
   )
   arguments = @()
 }
-$global:_ocd_Completions['serve'] = @{
+$global:_OpenCode_Rodin_Completions['serve'] = @{
   subcommands = @()
   flags = @(
     @{ name = 'hostname'; forms = @('--hostname'); takesValue = $true; values = @(); pathType = $null; description = $null }
@@ -496,10 +496,10 @@ $global:_ocd_Completions['serve'] = @{
   arguments = @()
 }
 
-Register-ArgumentCompleter -Native -CommandName 'ocd' -ScriptBlock {
+Register-ArgumentCompleter -Native -CommandName 'OpenCode-Rodin' -ScriptBlock {
   param($wordToComplete, $commandAst, $cursorPosition)
 
-  $spec = $global:_ocd_Completions
+  $spec = $global:_OpenCode_Rodin_Completions
   $results = [System.Collections.Generic.List[System.Management.Automation.CompletionResult]]::new()
   $booleanLiterals = @('true', 'yes', 'on', '1', 'y', 'false', 'no', 'off', '0', 'n')
 
@@ -689,4 +689,4 @@ Register-ArgumentCompleter -Native -CommandName 'ocd' -ScriptBlock {
   return $results
 }
 
-###-end-ocd-completions-###
+###-end-opencode-rodin-completions-###

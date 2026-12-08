@@ -66,11 +66,11 @@ pub fn exists(p: &Path) -> bool {
     p.exists()
 }
 
-/// What `ocd --version` prints: the ocd build (`OCD_BUILD_VERSION`, always set by build.rs unless set empty) and
+/// What `OpenCode-Rodin --version` prints: the OpenCode Rodin Rs build (`OCD_BUILD_VERSION`, always set by build.rs unless set empty) and
 /// the opencode version.
 pub fn version_line() -> String {
     match option_env!("OCD_BUILD_VERSION") {
-        Some(build) if !build.is_empty() => format!("ocd v{build} (opencode {})\n", env!("CARGO_PKG_VERSION")),
-        _ => format!("ocd v{}\n", env!("CARGO_PKG_VERSION")),
+        Some(build) if !build.is_empty() => format!("OpenCode Rodin Rs v{build} (opencode {})\n", env!("CARGO_PKG_VERSION")),
+        _ => format!("OpenCode Rodin Rs v{}\n", env!("CARGO_PKG_VERSION")),
     }
 }

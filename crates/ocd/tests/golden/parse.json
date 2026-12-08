@@ -1,7 +1,7 @@
 [
  {
   "args": [],
-  "stdout": "HANDLER ocd {\"standalone\":false,\"server\":{\"_id\":\"Option\",\"_tag\":\"None\"},\"auto\":false,\"yolo\":false,\"dangerouslySkipPermissions\":false,\"directory\":{\"_id\":\"Option\",\"_tag\":\"None\"},\"continue\":false,\"session\":{\"_id\":\"Option\",\"_tag\":\"None\"},\"prompt\":{\"_id\":\"Option\",\"_tag\":\"None\"}} {\"server\":null,\"standalone\":null}\n",
+  "stdout": "HANDLER OpenCode-Rodin {\"standalone\":false,\"server\":{\"_id\":\"Option\",\"_tag\":\"None\"},\"auto\":false,\"yolo\":false,\"dangerouslySkipPermissions\":false,\"directory\":{\"_id\":\"Option\",\"_tag\":\"None\"},\"continue\":false,\"session\":{\"_id\":\"Option\",\"_tag\":\"None\"},\"prompt\":{\"_id\":\"Option\",\"_tag\":\"None\"}} {\"server\":null,\"standalone\":null}\n",
   "stderr": "",
   "code": 0
  },
@@ -9,7 +9,7 @@
   "args": [
    "somedir"
   ],
-  "stdout": "HANDLER ocd {\"standalone\":false,\"server\":{\"_id\":\"Option\",\"_tag\":\"None\"},\"auto\":false,\"yolo\":false,\"dangerouslySkipPermissions\":false,\"directory\":{\"_id\":\"Option\",\"_tag\":\"Some\",\"value\":\"somedir\"},\"continue\":false,\"session\":{\"_id\":\"Option\",\"_tag\":\"None\"},\"prompt\":{\"_id\":\"Option\",\"_tag\":\"None\"}} {\"server\":null,\"standalone\":null}\n",
+  "stdout": "HANDLER OpenCode-Rodin {\"standalone\":false,\"server\":{\"_id\":\"Option\",\"_tag\":\"None\"},\"auto\":false,\"yolo\":false,\"dangerouslySkipPermissions\":false,\"directory\":{\"_id\":\"Option\",\"_tag\":\"Some\",\"value\":\"somedir\"},\"continue\":false,\"session\":{\"_id\":\"Option\",\"_tag\":\"None\"},\"prompt\":{\"_id\":\"Option\",\"_tag\":\"None\"}} {\"server\":null,\"standalone\":null}\n",
   "stderr": "",
   "code": 0
  },
@@ -17,7 +17,7 @@
   "args": [
    "-c"
   ],
-  "stdout": "HANDLER ocd {\"standalone\":false,\"server\":{\"_id\":\"Option\",\"_tag\":\"None\"},\"auto\":false,\"yolo\":false,\"dangerouslySkipPermissions\":false,\"directory\":{\"_id\":\"Option\",\"_tag\":\"None\"},\"continue\":true,\"session\":{\"_id\":\"Option\",\"_tag\":\"None\"},\"prompt\":{\"_id\":\"Option\",\"_tag\":\"None\"}} {\"server\":null,\"standalone\":null}\n",
+  "stdout": "HANDLER OpenCode-Rodin {\"standalone\":false,\"server\":{\"_id\":\"Option\",\"_tag\":\"None\"},\"auto\":false,\"yolo\":false,\"dangerouslySkipPermissions\":false,\"directory\":{\"_id\":\"Option\",\"_tag\":\"None\"},\"continue\":true,\"session\":{\"_id\":\"Option\",\"_tag\":\"None\"},\"prompt\":{\"_id\":\"Option\",\"_tag\":\"None\"}} {\"server\":null,\"standalone\":null}\n",
   "stderr": "",
   "code": 0
  },
@@ -29,7 +29,7 @@
    "hi",
    "--auto"
   ],
-  "stdout": "HANDLER ocd {\"standalone\":false,\"server\":{\"_id\":\"Option\",\"_tag\":\"None\"},\"auto\":true,\"yolo\":false,\"dangerouslySkipPermissions\":false,\"directory\":{\"_id\":\"Option\",\"_tag\":\"None\"},\"continue\":false,\"session\":{\"_id\":\"Option\",\"_tag\":\"Some\",\"value\":\"ses_1\"},\"prompt\":{\"_id\":\"Option\",\"_tag\":\"Some\",\"value\":\"hi\"}} {\"server\":null,\"standalone\":null}\n",
+  "stdout": "HANDLER OpenCode-Rodin {\"standalone\":false,\"server\":{\"_id\":\"Option\",\"_tag\":\"None\"},\"auto\":true,\"yolo\":false,\"dangerouslySkipPermissions\":false,\"directory\":{\"_id\":\"Option\",\"_tag\":\"None\"},\"continue\":false,\"session\":{\"_id\":\"Option\",\"_tag\":\"Some\",\"value\":\"ses_1\"},\"prompt\":{\"_id\":\"Option\",\"_tag\":\"Some\",\"value\":\"hi\"}} {\"server\":null,\"standalone\":null}\n",
   "stderr": "",
   "code": 0
  },
@@ -38,7 +38,7 @@
    "--session",
    "run"
   ],
-  "stdout": "HANDLER ocd {\"standalone\":false,\"server\":{\"_id\":\"Option\",\"_tag\":\"None\"},\"auto\":false,\"yolo\":false,\"dangerouslySkipPermissions\":false,\"directory\":{\"_id\":\"Option\",\"_tag\":\"None\"},\"continue\":false,\"session\":{\"_id\":\"Option\",\"_tag\":\"Some\",\"value\":\"run\"},\"prompt\":{\"_id\":\"Option\",\"_tag\":\"None\"}} {\"server\":null,\"standalone\":null}\n",
+  "stdout": "HANDLER OpenCode-Rodin {\"standalone\":false,\"server\":{\"_id\":\"Option\",\"_tag\":\"None\"},\"auto\":false,\"yolo\":false,\"dangerouslySkipPermissions\":false,\"directory\":{\"_id\":\"Option\",\"_tag\":\"None\"},\"continue\":false,\"session\":{\"_id\":\"Option\",\"_tag\":\"Some\",\"value\":\"run\"},\"prompt\":{\"_id\":\"Option\",\"_tag\":\"None\"}} {\"server\":null,\"standalone\":null}\n",
   "stderr": "",
   "code": 0
  },
@@ -46,7 +46,7 @@
   "args": [
    "--yolo"
   ],
-  "stdout": "HANDLER ocd {\"standalone\":false,\"server\":{\"_id\":\"Option\",\"_tag\":\"None\"},\"auto\":false,\"yolo\":true,\"dangerouslySkipPermissions\":false,\"directory\":{\"_id\":\"Option\",\"_tag\":\"None\"},\"continue\":false,\"session\":{\"_id\":\"Option\",\"_tag\":\"None\"},\"prompt\":{\"_id\":\"Option\",\"_tag\":\"None\"}} {\"server\":null,\"standalone\":null}\n",
+  "stdout": "HANDLER OpenCode-Rodin {\"standalone\":false,\"server\":{\"_id\":\"Option\",\"_tag\":\"None\"},\"auto\":false,\"yolo\":true,\"dangerouslySkipPermissions\":false,\"directory\":{\"_id\":\"Option\",\"_tag\":\"None\"},\"continue\":false,\"session\":{\"_id\":\"Option\",\"_tag\":\"None\"},\"prompt\":{\"_id\":\"Option\",\"_tag\":\"None\"}} {\"server\":null,\"standalone\":null}\n",
   "stderr": "",
   "code": 0
  },
@@ -54,7 +54,7 @@
   "args": [
    "--dangerously-skip-permissions"
   ],
-  "stdout": "HANDLER ocd {\"standalone\":false,\"server\":{\"_id\":\"Option\",\"_tag\":\"None\"},\"auto\":false,\"yolo\":false,\"dangerouslySkipPermissions\":true,\"directory\":{\"_id\":\"Option\",\"_tag\":\"None\"},\"continue\":false,\"session\":{\"_id\":\"Option\",\"_tag\":\"None\"},\"prompt\":{\"_id\":\"Option\",\"_tag\":\"None\"}} {\"server\":null,\"standalone\":null}\n",
+  "stdout": "HANDLER OpenCode-Rodin {\"standalone\":false,\"server\":{\"_id\":\"Option\",\"_tag\":\"None\"},\"auto\":false,\"yolo\":false,\"dangerouslySkipPermissions\":true,\"directory\":{\"_id\":\"Option\",\"_tag\":\"None\"},\"continue\":false,\"session\":{\"_id\":\"Option\",\"_tag\":\"None\"},\"prompt\":{\"_id\":\"Option\",\"_tag\":\"None\"}} {\"server\":null,\"standalone\":null}\n",
   "stderr": "",
   "code": 0
  },
@@ -64,7 +64,7 @@
    "--server",
    "http://x"
   ],
-  "stdout": "HANDLER ocd {\"standalone\":true,\"server\":{\"_id\":\"Option\",\"_tag\":\"Some\",\"value\":\"http://x\"},\"auto\":false,\"yolo\":false,\"dangerouslySkipPermissions\":false,\"directory\":{\"_id\":\"Option\",\"_tag\":\"None\"},\"continue\":false,\"session\":{\"_id\":\"Option\",\"_tag\":\"None\"},\"prompt\":{\"_id\":\"Option\",\"_tag\":\"None\"}} {\"server\":null,\"standalone\":null}\n",
+  "stdout": "HANDLER OpenCode-Rodin {\"standalone\":true,\"server\":{\"_id\":\"Option\",\"_tag\":\"Some\",\"value\":\"http://x\"},\"auto\":false,\"yolo\":false,\"dangerouslySkipPermissions\":false,\"directory\":{\"_id\":\"Option\",\"_tag\":\"None\"},\"continue\":false,\"session\":{\"_id\":\"Option\",\"_tag\":\"None\"},\"prompt\":{\"_id\":\"Option\",\"_tag\":\"None\"}} {\"server\":null,\"standalone\":null}\n",
   "stderr": "",
   "code": 0
  },
@@ -979,7 +979,7 @@
    "--server",
    "http://127.0.0.1:1"
   ],
-  "stdout": "HANDLER ocd {\"standalone\":false,\"server\":{\"_id\":\"Option\",\"_tag\":\"Some\",\"value\":\"http://127.0.0.1:1\"},\"auto\":false,\"yolo\":false,\"dangerouslySkipPermissions\":false,\"directory\":{\"_id\":\"Option\",\"_tag\":\"None\"},\"continue\":false,\"session\":{\"_id\":\"Option\",\"_tag\":\"None\"},\"prompt\":{\"_id\":\"Option\",\"_tag\":\"None\"}} {\"server\":null,\"standalone\":null}\n",
+  "stdout": "HANDLER OpenCode-Rodin {\"standalone\":false,\"server\":{\"_id\":\"Option\",\"_tag\":\"Some\",\"value\":\"http://127.0.0.1:1\"},\"auto\":false,\"yolo\":false,\"dangerouslySkipPermissions\":false,\"directory\":{\"_id\":\"Option\",\"_tag\":\"None\"},\"continue\":false,\"session\":{\"_id\":\"Option\",\"_tag\":\"None\"},\"prompt\":{\"_id\":\"Option\",\"_tag\":\"None\"}} {\"server\":null,\"standalone\":null}\n",
   "stderr": "",
   "code": 0
  },
@@ -1372,7 +1372,7 @@
    "-p",
    "hi"
   ],
-  "stdout": "HANDLER ocd {\"standalone\":false,\"server\":{\"_id\":\"Option\",\"_tag\":\"None\"},\"auto\":false,\"yolo\":false,\"dangerouslySkipPermissions\":false,\"directory\":{\"_id\":\"Option\",\"_tag\":\"None\"},\"continue\":false,\"session\":{\"_id\":\"Option\",\"_tag\":\"None\"},\"prompt\":{\"_id\":\"Option\",\"_tag\":\"Some\",\"value\":\"hi\"}} {\"server\":null,\"standalone\":null}\n",
+  "stdout": "HANDLER OpenCode-Rodin {\"standalone\":false,\"server\":{\"_id\":\"Option\",\"_tag\":\"None\"},\"auto\":false,\"yolo\":false,\"dangerouslySkipPermissions\":false,\"directory\":{\"_id\":\"Option\",\"_tag\":\"None\"},\"continue\":false,\"session\":{\"_id\":\"Option\",\"_tag\":\"None\"},\"prompt\":{\"_id\":\"Option\",\"_tag\":\"Some\",\"value\":\"hi\"}} {\"server\":null,\"standalone\":null}\n",
   "stderr": "",
   "code": 0
  },

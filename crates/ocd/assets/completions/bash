@@ -1,9 +1,9 @@
-###-begin-ocd-completions-###
+###-begin-opencode-rodin-completions-###
 #
 # Static completion script for Bash
 #
 # Installation:
-#   ocd --completions bash >> ~/.bashrc
+#   OpenCode-Rodin --completions bash >> ~/.bashrc
 #
 
 if ! type _init_completion &>/dev/null; then
@@ -32,7 +32,7 @@ if ! type _init_completion &>/dev/null; then
   }
 fi
 
-_ocd--choices()
+_OpenCode-Rodin--choices()
 {
   local _cur="$1" _word="$2"; shift 2
 
@@ -77,7 +77,7 @@ _ocd--choices()
   done
 }
 
-_ocd--paths()
+_OpenCode-Rodin--paths()
 {
   local _kind="$1" _cur="$2" _word="$3"
 
@@ -114,13 +114,13 @@ _ocd--paths()
     _rest="${_prefix##*/}"
   fi
 
-  _ocd--choices "${_cur%"$_word"}$_rest" "$_rest" "${_names[@]}"
+  _OpenCode-Rodin--choices "${_cur%"$_word"}$_rest" "$_rest" "${_names[@]}"
   for ((_i = 0; _i < ${#COMPREPLY[@]}; _i++)); do
     COMPREPLY[_i]="$_typed${COMPREPLY[_i]}"
   done
 }
 
-_ocd()
+_OpenCode-Rodin()
 {
   local cur prev words cword i
   local _command_index=0
@@ -146,79 +146,79 @@ _ocd()
       --prompt|-p) _skip_next=1 ;;
       --prompt=*|-p=*) ;;
       upgrade)
-        _ocd_upgrade "$i"
+        _OpenCode-Rodin_upgrade "$i"
         return
         ;;
       update)
-        _ocd_update "$i"
+        _OpenCode-Rodin_update "$i"
         return
         ;;
       uninstall)
-        _ocd_uninstall "$i"
+        _OpenCode-Rodin_uninstall "$i"
         return
         ;;
       acp)
-        _ocd_acp "$i"
+        _OpenCode-Rodin_acp "$i"
         return
         ;;
       api)
-        _ocd_api "$i"
+        _OpenCode-Rodin_api "$i"
         return
         ;;
       debug)
-        _ocd_debug "$i"
+        _OpenCode-Rodin_debug "$i"
         return
         ;;
       auth)
-        _ocd_auth "$i"
+        _OpenCode-Rodin_auth "$i"
         return
         ;;
       mcp)
-        _ocd_mcp "$i"
+        _OpenCode-Rodin_mcp "$i"
         return
         ;;
       plugin)
-        _ocd_plugin "$i"
+        _OpenCode-Rodin_plugin "$i"
         return
         ;;
       models)
-        _ocd_models "$i"
+        _OpenCode-Rodin_models "$i"
         return
         ;;
       stats)
-        _ocd_stats "$i"
+        _OpenCode-Rodin_stats "$i"
         return
         ;;
       mini)
-        _ocd_mini "$i"
+        _OpenCode-Rodin_mini "$i"
         return
         ;;
       run)
-        _ocd_run "$i"
+        _OpenCode-Rodin_run "$i"
         return
         ;;
       session)
-        _ocd_session "$i"
+        _OpenCode-Rodin_session "$i"
         return
         ;;
       service)
-        _ocd_service "$i"
+        _OpenCode-Rodin_service "$i"
         return
         ;;
       reload)
-        _ocd_reload "$i"
+        _OpenCode-Rodin_reload "$i"
         return
         ;;
       machine)
-        _ocd_machine "$i"
+        _OpenCode-Rodin_machine "$i"
         return
         ;;
       pair)
-        _ocd_pair "$i"
+        _OpenCode-Rodin_pair "$i"
         return
         ;;
       serve)
-        _ocd_serve "$i"
+        _OpenCode-Rodin_serve "$i"
         return
         ;;
     esac
@@ -252,7 +252,7 @@ _ocd()
   COMPREPLY=( $(compgen -W 'upgrade update uninstall acp api debug auth mcp plugin models stats mini run session service reload machine pair serve' -- "$cur") )
 }
 
-_ocd_upgrade()
+_OpenCode-Rodin_upgrade()
 {
   local cur prev words cword i
   local _command_index="$1"
@@ -261,7 +261,7 @@ _ocd_upgrade()
   # Flag value completions
   case "$prev" in
     --method|-m)
-      _ocd--choices "$cur" "$_comp_word" 'curl' 'npm' 'pnpm' 'bun' 'yarn' 'vp' 'brew' 'winget'
+      _OpenCode-Rodin--choices "$cur" "$_comp_word" 'curl' 'npm' 'pnpm' 'bun' 'yarn' 'vp' 'brew' 'winget'
       return
       ;;
   esac
@@ -285,7 +285,7 @@ _ocd_upgrade()
 
 }
 
-_ocd_update()
+_OpenCode-Rodin_update()
 {
   local cur prev words cword i
   local _command_index="$1"
@@ -294,7 +294,7 @@ _ocd_update()
   # Flag value completions
   case "$prev" in
     --method|-m)
-      _ocd--choices "$cur" "$_comp_word" 'curl' 'npm' 'pnpm' 'bun' 'yarn' 'vp' 'brew' 'winget'
+      _OpenCode-Rodin--choices "$cur" "$_comp_word" 'curl' 'npm' 'pnpm' 'bun' 'yarn' 'vp' 'brew' 'winget'
       return
       ;;
   esac
@@ -318,7 +318,7 @@ _ocd_update()
 
 }
 
-_ocd_uninstall()
+_OpenCode-Rodin_uninstall()
 {
   local cur prev words cword i
   local _command_index="$1"
@@ -343,7 +343,7 @@ _ocd_uninstall()
 
 }
 
-_ocd_acp()
+_OpenCode-Rodin_acp()
 {
   local cur prev words cword i
   local _command_index="$1"
@@ -366,7 +366,7 @@ _ocd_acp()
 
 }
 
-_ocd_api()
+_OpenCode-Rodin_api()
 {
   local cur prev words cword i
   local _command_index="$1"
@@ -397,7 +397,7 @@ _ocd_api()
 
 }
 
-_ocd_debug()
+_OpenCode-Rodin_debug()
 {
   local cur prev words cword i
   local _command_index="$1"
@@ -412,19 +412,19 @@ _ocd_debug()
     fi
     case "${words[i]}" in
       agents)
-        _ocd_debug_agents "$i"
+        _OpenCode-Rodin_debug_agents "$i"
         return
         ;;
       config)
-        _ocd_debug_config "$i"
+        _OpenCode-Rodin_debug_config "$i"
         return
         ;;
       heap-dump)
-        _ocd_debug_heap_dump "$i"
+        _OpenCode-Rodin_debug_heap_dump "$i"
         return
         ;;
       paths)
-        _ocd_debug_paths "$i"
+        _OpenCode-Rodin_debug_paths "$i"
         return
         ;;
     esac
@@ -438,7 +438,7 @@ _ocd_debug()
   COMPREPLY=( $(compgen -W 'agents config heap-dump paths' -- "$cur") )
 }
 
-_ocd_debug_agents()
+_OpenCode-Rodin_debug_agents()
 {
   local cur prev words cword i
   local _command_index="$1"
@@ -446,7 +446,7 @@ _ocd_debug_agents()
 
 }
 
-_ocd_debug_config()
+_OpenCode-Rodin_debug_config()
 {
   local cur prev words cword i
   local _command_index="$1"
@@ -454,7 +454,7 @@ _ocd_debug_config()
 
 }
 
-_ocd_debug_heap_dump()
+_OpenCode-Rodin_debug_heap_dump()
 {
   local cur prev words cword i
   local _command_index="$1"
@@ -481,7 +481,7 @@ _ocd_debug_heap_dump()
 
 }
 
-_ocd_debug_paths()
+_OpenCode-Rodin_debug_paths()
 {
   local cur prev words cword i
   local _command_index="$1"
@@ -506,13 +506,13 @@ _ocd_debug_paths()
   done
   case "$_position" in
     0)
-      _ocd--choices "$cur" "$_comp_word" 'db' 'home' 'data' 'config' 'cache' 'state' 'tmp' 'bin' 'log' 'repos'
+      _OpenCode-Rodin--choices "$cur" "$_comp_word" 'db' 'home' 'data' 'config' 'cache' 'state' 'tmp' 'bin' 'log' 'repos'
       return
       ;;
   esac
 }
 
-_ocd_auth()
+_OpenCode-Rodin_auth()
 {
   local cur prev words cword i
   local _command_index="$1"
@@ -527,27 +527,27 @@ _ocd_auth()
     fi
     case "${words[i]}" in
       list)
-        _ocd_auth_list "$i"
+        _OpenCode-Rodin_auth_list "$i"
         return
         ;;
       login)
-        _ocd_auth_login "$i"
+        _OpenCode-Rodin_auth_login "$i"
         return
         ;;
       logout)
-        _ocd_auth_logout "$i"
+        _OpenCode-Rodin_auth_logout "$i"
         return
         ;;
       export)
-        _ocd_auth_export "$i"
+        _OpenCode-Rodin_auth_export "$i"
         return
         ;;
       import)
-        _ocd_auth_import "$i"
+        _OpenCode-Rodin_auth_import "$i"
         return
         ;;
       switch)
-        _ocd_auth_switch "$i"
+        _OpenCode-Rodin_auth_switch "$i"
         return
         ;;
     esac
@@ -561,7 +561,7 @@ _ocd_auth()
   COMPREPLY=( $(compgen -W 'list login logout export import switch' -- "$cur") )
 }
 
-_ocd_auth_list()
+_OpenCode-Rodin_auth_list()
 {
   local cur prev words cword i
   local _command_index="$1"
@@ -570,7 +570,7 @@ _ocd_auth_list()
   # Flag value completions
   case "$prev" in
     --format)
-      _ocd--choices "$cur" "$_comp_word" 'default' 'json'
+      _OpenCode-Rodin--choices "$cur" "$_comp_word" 'default' 'json'
       return
       ;;
   esac
@@ -592,7 +592,7 @@ _ocd_auth_list()
 
 }
 
-_ocd_auth_login()
+_OpenCode-Rodin_auth_login()
 {
   local cur prev words cword i
   local _command_index="$1"
@@ -621,7 +621,7 @@ _ocd_auth_login()
 
 }
 
-_ocd_auth_logout()
+_OpenCode-Rodin_auth_logout()
 {
   local cur prev words cword i
   local _command_index="$1"
@@ -629,7 +629,7 @@ _ocd_auth_logout()
 
 }
 
-_ocd_auth_export()
+_OpenCode-Rodin_auth_export()
 {
   local cur prev words cword i
   local _command_index="$1"
@@ -637,7 +637,7 @@ _ocd_auth_export()
 
 }
 
-_ocd_auth_import()
+_OpenCode-Rodin_auth_import()
 {
   local cur prev words cword i
   local _command_index="$1"
@@ -645,7 +645,7 @@ _ocd_auth_import()
 
 }
 
-_ocd_auth_switch()
+_OpenCode-Rodin_auth_switch()
 {
   local cur prev words cword i
   local _command_index="$1"
@@ -653,7 +653,7 @@ _ocd_auth_switch()
 
 }
 
-_ocd_mcp()
+_OpenCode-Rodin_mcp()
 {
   local cur prev words cword i
   local _command_index="$1"
@@ -668,19 +668,19 @@ _ocd_mcp()
     fi
     case "${words[i]}" in
       list)
-        _ocd_mcp_list "$i"
+        _OpenCode-Rodin_mcp_list "$i"
         return
         ;;
       add)
-        _ocd_mcp_add "$i"
+        _OpenCode-Rodin_mcp_add "$i"
         return
         ;;
       auth)
-        _ocd_mcp_auth "$i"
+        _OpenCode-Rodin_mcp_auth "$i"
         return
         ;;
       logout)
-        _ocd_mcp_logout "$i"
+        _OpenCode-Rodin_mcp_logout "$i"
         return
         ;;
     esac
@@ -694,7 +694,7 @@ _ocd_mcp()
   COMPREPLY=( $(compgen -W 'list add auth logout' -- "$cur") )
 }
 
-_ocd_mcp_list()
+_OpenCode-Rodin_mcp_list()
 {
   local cur prev words cword i
   local _command_index="$1"
@@ -702,7 +702,7 @@ _ocd_mcp_list()
 
 }
 
-_ocd_mcp_add()
+_OpenCode-Rodin_mcp_add()
 {
   local cur prev words cword i
   local _command_index="$1"
@@ -735,7 +735,7 @@ _ocd_mcp_add()
 
 }
 
-_ocd_mcp_auth()
+_OpenCode-Rodin_mcp_auth()
 {
   local cur prev words cword i
   local _command_index="$1"
@@ -743,7 +743,7 @@ _ocd_mcp_auth()
 
 }
 
-_ocd_mcp_logout()
+_OpenCode-Rodin_mcp_logout()
 {
   local cur prev words cword i
   local _command_index="$1"
@@ -751,7 +751,7 @@ _ocd_mcp_logout()
 
 }
 
-_ocd_plugin()
+_OpenCode-Rodin_plugin()
 {
   local cur prev words cword i
   local _command_index="$1"
@@ -766,23 +766,23 @@ _ocd_plugin()
     fi
     case "${words[i]}" in
       list)
-        _ocd_plugin_list "$i"
+        _OpenCode-Rodin_plugin_list "$i"
         return
         ;;
       add)
-        _ocd_plugin_add "$i"
+        _OpenCode-Rodin_plugin_add "$i"
         return
         ;;
       check)
-        _ocd_plugin_check "$i"
+        _OpenCode-Rodin_plugin_check "$i"
         return
         ;;
       update)
-        _ocd_plugin_update "$i"
+        _OpenCode-Rodin_plugin_update "$i"
         return
         ;;
       remove)
-        _ocd_plugin_remove "$i"
+        _OpenCode-Rodin_plugin_remove "$i"
         return
         ;;
     esac
@@ -796,7 +796,7 @@ _ocd_plugin()
   COMPREPLY=( $(compgen -W 'list add check update remove' -- "$cur") )
 }
 
-_ocd_plugin_list()
+_OpenCode-Rodin_plugin_list()
 {
   local cur prev words cword i
   local _command_index="$1"
@@ -819,7 +819,7 @@ _ocd_plugin_list()
 
 }
 
-_ocd_plugin_add()
+_OpenCode-Rodin_plugin_add()
 {
   local cur prev words cword i
   local _command_index="$1"
@@ -827,7 +827,7 @@ _ocd_plugin_add()
 
 }
 
-_ocd_plugin_check()
+_OpenCode-Rodin_plugin_check()
 {
   local cur prev words cword i
   local _command_index="$1"
@@ -835,7 +835,7 @@ _ocd_plugin_check()
 
 }
 
-_ocd_plugin_update()
+_OpenCode-Rodin_plugin_update()
 {
   local cur prev words cword i
   local _command_index="$1"
@@ -843,7 +843,7 @@ _ocd_plugin_update()
 
 }
 
-_ocd_plugin_remove()
+_OpenCode-Rodin_plugin_remove()
 {
   local cur prev words cword i
   local _command_index="$1"
@@ -851,7 +851,7 @@ _ocd_plugin_remove()
 
 }
 
-_ocd_models()
+_OpenCode-Rodin_models()
 {
   local cur prev words cword i
   local _command_index="$1"
@@ -859,7 +859,7 @@ _ocd_models()
 
 }
 
-_ocd_stats()
+_OpenCode-Rodin_stats()
 {
   local cur prev words cword i
   local _command_index="$1"
@@ -904,7 +904,7 @@ _ocd_stats()
 
 }
 
-_ocd_mini()
+_OpenCode-Rodin_mini()
 {
   local cur prev words cword i
   local _command_index="$1"
@@ -945,7 +945,7 @@ _ocd_mini()
 
 }
 
-_ocd_run()
+_OpenCode-Rodin_run()
 {
   local cur prev words cword i
   local _command_index="$1"
@@ -954,7 +954,7 @@ _ocd_run()
   # Flag value completions
   case "$prev" in
     --format)
-      _ocd--choices "$cur" "$_comp_word" 'default' 'json'
+      _OpenCode-Rodin--choices "$cur" "$_comp_word" 'default' 'json'
       return
       ;;
   esac
@@ -998,7 +998,7 @@ _ocd_run()
 
 }
 
-_ocd_session()
+_OpenCode-Rodin_session()
 {
   local cur prev words cword i
   local _command_index="$1"
@@ -1013,19 +1013,19 @@ _ocd_session()
     fi
     case "${words[i]}" in
       list)
-        _ocd_session_list "$i"
+        _OpenCode-Rodin_session_list "$i"
         return
         ;;
       delete)
-        _ocd_session_delete "$i"
+        _OpenCode-Rodin_session_delete "$i"
         return
         ;;
       export)
-        _ocd_session_export "$i"
+        _OpenCode-Rodin_session_export "$i"
         return
         ;;
       import)
-        _ocd_session_import "$i"
+        _OpenCode-Rodin_session_import "$i"
         return
         ;;
     esac
@@ -1039,7 +1039,7 @@ _ocd_session()
   COMPREPLY=( $(compgen -W 'list delete export import' -- "$cur") )
 }
 
-_ocd_session_list()
+_OpenCode-Rodin_session_list()
 {
   local cur prev words cword i
   local _command_index="$1"
@@ -1048,7 +1048,7 @@ _ocd_session_list()
   # Flag value completions
   case "$prev" in
     --format)
-      _ocd--choices "$cur" "$_comp_word" 'table' 'json'
+      _OpenCode-Rodin--choices "$cur" "$_comp_word" 'table' 'json'
       return
       ;;
   esac
@@ -1072,7 +1072,7 @@ _ocd_session_list()
 
 }
 
-_ocd_session_delete()
+_OpenCode-Rodin_session_delete()
 {
   local cur prev words cword i
   local _command_index="$1"
@@ -1080,7 +1080,7 @@ _ocd_session_delete()
 
 }
 
-_ocd_session_export()
+_OpenCode-Rodin_session_export()
 {
   local cur prev words cword i
   local _command_index="$1"
@@ -1103,7 +1103,7 @@ _ocd_session_export()
 
 }
 
-_ocd_session_import()
+_OpenCode-Rodin_session_import()
 {
   local cur prev words cword i
   local _command_index="$1"
@@ -1130,7 +1130,7 @@ _ocd_session_import()
 
 }
 
-_ocd_service()
+_OpenCode-Rodin_service()
 {
   local cur prev words cword i
   local _command_index="$1"
@@ -1145,31 +1145,31 @@ _ocd_service()
     fi
     case "${words[i]}" in
       start)
-        _ocd_service_start "$i"
+        _OpenCode-Rodin_service_start "$i"
         return
         ;;
       restart)
-        _ocd_service_restart "$i"
+        _OpenCode-Rodin_service_restart "$i"
         return
         ;;
       status)
-        _ocd_service_status "$i"
+        _OpenCode-Rodin_service_status "$i"
         return
         ;;
       stop)
-        _ocd_service_stop "$i"
+        _OpenCode-Rodin_service_stop "$i"
         return
         ;;
       get)
-        _ocd_service_get "$i"
+        _OpenCode-Rodin_service_get "$i"
         return
         ;;
       set)
-        _ocd_service_set "$i"
+        _OpenCode-Rodin_service_set "$i"
         return
         ;;
       unset)
-        _ocd_service_unset "$i"
+        _OpenCode-Rodin_service_unset "$i"
         return
         ;;
     esac
@@ -1183,7 +1183,7 @@ _ocd_service()
   COMPREPLY=( $(compgen -W 'start restart status stop get set unset' -- "$cur") )
 }
 
-_ocd_service_start()
+_OpenCode-Rodin_service_start()
 {
   local cur prev words cword i
   local _command_index="$1"
@@ -1191,7 +1191,7 @@ _ocd_service_start()
 
 }
 
-_ocd_service_restart()
+_OpenCode-Rodin_service_restart()
 {
   local cur prev words cword i
   local _command_index="$1"
@@ -1199,7 +1199,7 @@ _ocd_service_restart()
 
 }
 
-_ocd_service_status()
+_OpenCode-Rodin_service_status()
 {
   local cur prev words cword i
   local _command_index="$1"
@@ -1207,7 +1207,7 @@ _ocd_service_status()
 
 }
 
-_ocd_service_stop()
+_OpenCode-Rodin_service_stop()
 {
   local cur prev words cword i
   local _command_index="$1"
@@ -1215,7 +1215,7 @@ _ocd_service_stop()
 
 }
 
-_ocd_service_get()
+_OpenCode-Rodin_service_get()
 {
   local cur prev words cword i
   local _command_index="$1"
@@ -1223,7 +1223,7 @@ _ocd_service_get()
 
 }
 
-_ocd_service_set()
+_OpenCode-Rodin_service_set()
 {
   local cur prev words cword i
   local _command_index="$1"
@@ -1231,7 +1231,7 @@ _ocd_service_set()
 
 }
 
-_ocd_service_unset()
+_OpenCode-Rodin_service_unset()
 {
   local cur prev words cword i
   local _command_index="$1"
@@ -1239,7 +1239,7 @@ _ocd_service_unset()
 
 }
 
-_ocd_reload()
+_OpenCode-Rodin_reload()
 {
   local cur prev words cword i
   local _command_index="$1"
@@ -1247,7 +1247,7 @@ _ocd_reload()
 
 }
 
-_ocd_machine()
+_OpenCode-Rodin_machine()
 {
   local cur prev words cword i
   local _command_index="$1"
@@ -1262,19 +1262,19 @@ _ocd_machine()
     fi
     case "${words[i]}" in
       add)
-        _ocd_machine_add "$i"
+        _OpenCode-Rodin_machine_add "$i"
         return
         ;;
       list)
-        _ocd_machine_list "$i"
+        _OpenCode-Rodin_machine_list "$i"
         return
         ;;
       remove)
-        _ocd_machine_remove "$i"
+        _OpenCode-Rodin_machine_remove "$i"
         return
         ;;
       update)
-        _ocd_machine_update "$i"
+        _OpenCode-Rodin_machine_update "$i"
         return
         ;;
     esac
@@ -1288,7 +1288,7 @@ _ocd_machine()
   COMPREPLY=( $(compgen -W 'add list remove update' -- "$cur") )
 }
 
-_ocd_machine_add()
+_OpenCode-Rodin_machine_add()
 {
   local cur prev words cword i
   local _command_index="$1"
@@ -1317,7 +1317,7 @@ _ocd_machine_add()
 
 }
 
-_ocd_machine_list()
+_OpenCode-Rodin_machine_list()
 {
   local cur prev words cword i
   local _command_index="$1"
@@ -1325,7 +1325,7 @@ _ocd_machine_list()
 
 }
 
-_ocd_machine_remove()
+_OpenCode-Rodin_machine_remove()
 {
   local cur prev words cword i
   local _command_index="$1"
@@ -1333,7 +1333,7 @@ _ocd_machine_remove()
 
 }
 
-_ocd_machine_update()
+_OpenCode-Rodin_machine_update()
 {
   local cur prev words cword i
   local _command_index="$1"
@@ -1366,7 +1366,7 @@ _ocd_machine_update()
 
 }
 
-_ocd_pair()
+_OpenCode-Rodin_pair()
 {
   local cur prev words cword i
   local _command_index="$1"
@@ -1397,7 +1397,7 @@ _ocd_pair()
 
 }
 
-_ocd_serve()
+_OpenCode-Rodin_serve()
 {
   local cur prev words cword i
   local _command_index="$1"
@@ -1432,5 +1432,5 @@ _ocd_serve()
 
 }
 
-complete -F _ocd ocd
-###-end-ocd-completions-###
+complete -F _OpenCode-Rodin OpenCode-Rodin
+###-end-opencode-rodin-completions-###

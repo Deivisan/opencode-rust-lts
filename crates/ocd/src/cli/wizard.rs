@@ -7,7 +7,7 @@
 
 use super::parse::{self, CliError};
 use super::prompt::{self, Choice, Confirm, Number, Quit, Select, Terminal, Text, TextKind, Theme, Toggle, ansi, js_len};
-use super::spec::{ArgDef, ArgMode, Arity, Cmd, FlagDef, Param, Prim};
+use super::spec::{ArgDef, ArgMode, Arity, Cmd, DISPLAY_NAME, FlagDef, Param, Prim};
 
 /// How the wizard ended.
 #[derive(Debug, PartialEq)]
@@ -54,7 +54,8 @@ struct Wizard<'t> {
 /// line and the run confirmation. `argv` is the original command line; without its `--wizard` words it
 /// starts the built line.
 pub fn run(root: &Cmd, argv: &[String], path: &[String], version: &str, colors: bool, term: &mut dyn Terminal) -> End {
-    term.log(&render_introduction(root.name, version, Some(root.description), colors));
+    // The introduction titles the product; the built command line keeps the command token (`root.name`).
+    term.log(&render_introduction(DISPLAY_NAME, version, Some(root.description), colors));
     let mut line = vec![word(root.name)];
     line.extend(argv.iter().filter(|a| *a != "--wizard" && !a.starts_with("--wizard=")).map(|a| word(a)));
     let mut w = Wizard { term, theme: Theme::new(colors), line };
@@ -421,10 +422,10 @@ mod tests {
         assert_eq!(format_shell_arg("a/b:c@d%e+f=g,h-i_j.k"), "a/b:c@d%e+f=g,h-i_j.k");
         assert_eq!(format_shell_arg(""), "''");
         assert_eq!(format_shell_arg("it's here"), "'it'\"'\"'s here'");
-        let line: Vec<String> = std::iter::once("ocd".to_string()).chain((0..12).map(|i| format!("word{i:02}-xxxxxx"))).collect();
+        let line: Vec<String> = std::iter::once("OpenCode-Rodin".to_string()).chain((0..12).map(|i| format!("word{i:02}-xxxxxx"))).collect();
         let wrapped = wrap_command(&line);
         assert_eq!(wrapped.len(), 3);
-        assert!(wrapped[0].starts_with("  $ ocd word00-xxxxxx") && wrapped[0].ends_with(" \\"));
+        assert!(wrapped[0].starts_with("  $ OpenCode-Rodin word00-xxxxxx") && wrapped[0].ends_with(" \\"));
         assert!(js_len(&wrapped[0]) <= 90);
         assert!(wrapped[1].starts_with("    word"));
     }
@@ -432,10 +433,10 @@ mod tests {
     #[test]
     fn introduction_completion_quit_without_colors() {
         assert_eq!(
-            render_introduction("ocd", "2.2.2", Some("ocd command line interface"), false),
-            "ocd v2.2.2 · Command wizard\nocd command line interface\nBuild a command interactively. Press Ctrl+C to cancel.\n"
+            render_introduction("OpenCode Rodin Rs", "2.2.2", Some("OpenCode Rodin Rs command line interface"), false),
+            "OpenCode Rodin Rs v2.2.2 · Command wizard\nOpenCode Rodin Rs command line interface\nBuild a command interactively. Press Ctrl+C to cancel.\n"
         );
-        assert_eq!(render_completion(&s(&["ocd", "models"]), false), "Command ready\n  $ ocd models\n");
+        assert_eq!(render_completion(&s(&["OpenCode-Rodin", "models"]), false), "Command ready\n  $ OpenCode-Rodin models\n");
         assert_eq!(render_quit(false), "\nWizard cancelled.");
         assert_eq!(render_quit(true), "\n\x1b[31mWizard cancelled.\x1b[0m");
     }
@@ -444,7 +445,7 @@ mod tests {
     fn values_failing_the_parameter_parse_end_the_wizard() {
         let root = spec::root();
         let mut term = ScriptTerminal::new(&["y", "-", "1", "\r"], 100);
-        let end = run(&root, &s(&["stats", "--wizard"]), &s(&["ocd", "stats"]), "2.2.2", false, &mut term);
+        let end = run(&root, &s(&["stats", "--wizard"]), &s(&["OpenCode-Rodin", "stats"]), "2.2.2", false, &mut term);
         match end {
             End::Failed(e) => assert_eq!(
                 e.message(),
@@ -505,11 +506,11 @@ mod tests {
         let d = "\x1b[B";
         let keys = [d, d, d, d, "\r", d, d, d, "\r", "y", d, "\r", "\r"];
         let mut term = ScriptTerminal::new(&keys, 100);
-        assert_eq!(run(&root, &s(&["--wizard"]), &s(&["ocd"]), "2.2.2", false, &mut term), End::Run(s(&["debug", "paths", "home"])));
+        assert_eq!(run(&root, &s(&["--wizard"]), &s(&["OpenCode-Rodin"]), "2.2.2", false, &mut term), End::Run(s(&["debug", "paths", "home"])));
         let keys = ["y", "-x", "\r", "\r", "\r"];
         let mut term = ScriptTerminal::new(&keys, 100);
         let args = s(&["session", "import", "--wizard=true"]);
-        let end = run(&root, &args, &s(&["ocd", "session", "import"]), "2.2.2", false, &mut term);
+        let end = run(&root, &args, &s(&["OpenCode-Rodin", "session", "import"]), "2.2.2", false, &mut term);
         assert_eq!(end, End::Run(s(&["session", "import", "--directory=-x", ""])), "{}", term.out);
     }
 }
