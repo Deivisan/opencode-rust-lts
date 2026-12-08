@@ -2,7 +2,7 @@
 //! `imageModel(modelID, settings)`, `providers/<P>/decisions.ts` → `decisionModel(modelID, settings)`,
 //! `providers/<P>/videos.ts` → `videoModel(modelID, settings)`).
 
-use super::{Settings, PREFIX};
+use super::{Settings, GOOGLE_KEY_ENV, PREFIX};
 use crate::decision::{google as google_decisions, openai as openai_decisions, system_one, DecisionModel};
 use crate::error::ProviderConfigurationError;
 use crate::image::{self, ImageModel, ImageRequest};
@@ -262,7 +262,7 @@ fn google(model_id: &str, s: &mut Settings) -> Result<ImageModel> {
     let base = s.string("baseURL");
     let headers = s.headers();
     let body = s.body();
-    let credential = Credential::optional(api_key, "apiKey").or_else(Credential::env("GOOGLE_GENERATIVE_AI_API_KEY"));
+    let credential = auth::key_credential(api_key, GOOGLE_KEY_ENV);
     let deployment = Deployment::new(auth::header("x-goog-api-key", credential), base, headers, body);
     Ok(image::google::model(model_id, &deployment, Some(take_rest(s))))
 }
@@ -400,7 +400,7 @@ pub fn video_model(package: &str, model_id: &str, settings: &Object) -> Option<R
         }
         "google/videos" => {
             let deployment = video_deployment(&mut s, |key| {
-                auth::header("x-goog-api-key", Credential::optional(key, "apiKey").or_else(Credential::env("GOOGLE_GENERATIVE_AI_API_KEY")))
+                auth::header("x-goog-api-key", auth::key_credential(key, GOOGLE_KEY_ENV))
             });
             video::google::model(model_id, &deployment, Some(take_rest(&mut s)))
         }
@@ -481,7 +481,7 @@ fn google_decision(model_id: &str, s: &mut Settings) -> Result<DecisionModel> {
     let base = s.string("baseURL");
     let headers = s.headers();
     let body = s.body();
-    let credential = Credential::optional(api_key, "apiKey").or_else(Credential::env("GOOGLE_GENERATIVE_AI_API_KEY"));
+    let credential = auth::key_credential(api_key, GOOGLE_KEY_ENV);
     let route = google_decisions::route()
         .with_base_url(base)
         .with_auth(auth::header("x-goog-api-key", credential))

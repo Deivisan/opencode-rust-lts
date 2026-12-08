@@ -417,7 +417,17 @@ fn comparable(value: &Value) -> Value {
 
 /// `invariant`: everything except the type tag, the input and the continuation pointer.
 fn invariant(request: &Object) -> Value {
-    Value::Object(request.iter().filter(|(k, _)| !matches!(k.as_str(), "type" | "input" | "previous_response_id")).map(|(k, v)| (k.clone(), v.clone())).collect())
+    let mut out: Object = request
+        .iter()
+        .filter(|(k, _)| !matches!(k.as_str(), "type" | "input" | "previous_response_id" | "max_output_tokens"))
+        .map(|(k, v)| (k.clone(), v.clone()))
+        .collect();
+    // The budget bounds this response, not the chain, so its value may change. Its presence is chain state:
+    // a delta that omits it inherits the checkpoint value, so removing it needs a full request.
+    if request.contains_key("max_output_tokens") {
+        out.insert("max_output_tokens".into(), Value::Bool(true));
+    }
+    Value::Object(out)
 }
 
 /// `incremental`: the input items after the checkpoint's request and output, when those are a prefix.

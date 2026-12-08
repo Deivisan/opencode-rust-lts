@@ -26,6 +26,9 @@ use wrappers::{Gateway, GatewayApi};
 
 pub const PREFIX: &str = "@opencode/ai/providers/";
 
+/// Google's API-key env chain (`Google` provider, #68544): the first set variable wins.
+pub(crate) const GOOGLE_KEY_ENV: &[&str] = &["GOOGLE_GENERATIVE_AI_API_KEY", "GEMINI_API_KEY", "GOOGLE_API_KEY"];
+
 type Result<T> = std::result::Result<T, ProviderConfigurationError>;
 
 /// Flat settings with connection keys taken out; the remainder are provider options.
@@ -545,7 +548,7 @@ fn google(model_id: &str, s: &mut Settings, interactions: bool) -> Result<Langua
     let base = s.string("baseURL");
     let mut d = Defaults::from(s);
     d.provider_options = std::mem::take(&mut s.rest);
-    let credential = Credential::optional(api_key, "apiKey").or_else(Credential::env("GOOGLE_GENERATIVE_AI_API_KEY"));
+    let credential = auth::key_credential(api_key, GOOGLE_KEY_ENV);
     let base_route = if interactions { gi::route() } else { gemini::route() };
     let route = d.apply(base_route).base_url(base).auth(auth::header("x-goog-api-key", credential));
     model(route, model_id)

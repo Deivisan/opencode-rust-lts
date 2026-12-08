@@ -75,7 +75,13 @@ pub(crate) fn encode_questions(questions: &[Object]) -> Result<Object, AIError> 
                 }
                 let mut criteria = Object::new();
                 for (choice, key) in choices.iter().zip(keys) {
-                    criteria.insert(key, choice.get("description").cloned().unwrap_or(Value::Null));
+                    criteria.insert(
+                        key,
+                        match choice.get("description") {
+                            Some(v) if !v.is_null() => v.clone(),
+                            _ => json!(""),
+                        },
+                    );
                 }
                 json!({ "type": "choice", "instructions": instructions, "criteria": criteria })
             }

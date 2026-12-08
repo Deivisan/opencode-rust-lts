@@ -100,6 +100,20 @@ impl DecisionProtocol for OpenAIDecisions {
         out.insert("model".into(), json!(request.model.id));
         out.insert("input".into(), json!([{ "role": "user", "content": content }]));
         let questions = request.questions.iter().map(|question| {
+            // Some hosts (Parallel) reject a choice option without a description; an empty one answers the same.
+            if question.get("type").and_then(Value::as_str) == Some("choice") {
+                let mut out = question.clone();
+                if let Some(choices) = out.get_mut("choices").and_then(Value::as_array_mut) {
+                    for choice in choices.iter_mut() {
+                        if let Some(choice) = choice.as_object_mut()
+                            && matches!(choice.get("description"), None | Some(Value::Null))
+                        {
+                            choice.insert("description".into(), json!(""));
+                        }
+                    }
+                }
+                return Value::Object(out);
+            }
             if question.get("type").and_then(Value::as_str) != Some("predicate") {
                 return Value::Object(question.clone());
             }
