@@ -121,17 +121,19 @@ jobs:
       - name: Package
         shell: bash
         run: |
-          name="ocd-${{ needs.meta.outputs.tag }}-linux-arm64"
+          name="opencode-rodin-${{ needs.meta.outputs.tag }}-linux-arm64"
           bin="target/aarch64-unknown-linux-gnu/release/ocd"
           "$bin" --version
           mkdir -p "dist/$name"
-          cp "$bin" LICENSE LICENSE-opencode README.md "dist/$name/"
+          # Binary shipped as OpenCode-Rodin (device edition).
+          cp "$bin" "dist/$name/OpenCode-Rodin"
+          cp LICENSE LICENSE-opencode README.md "dist/$name/"
           cd dist
           tar -czf "$name.tar.gz" "$name"
           rm -rf "$name"
       - uses: actions/upload-artifact@v7
         with:
-          name: ocd-linux-arm64
+          name: opencode-rodin-linux-arm64
           path: dist/*
           retention-days: 1
 
@@ -144,7 +146,7 @@ jobs:
     steps:
       - uses: actions/download-artifact@v8
         with:
-          pattern: ocd-*
+          pattern: opencode-rodin-*
           path: dist
           merge-multiple: true
       - name: Publish (rodin asset only; refresh its SHA256SUMS line)
@@ -155,17 +157,18 @@ jobs:
           TAG: ${{ needs.meta.outputs.tag }}
         run: |
           cd dist
-          sha256sum ocd-*-linux-arm64.tar.gz > rodin.sha256
+          sha256sum opencode-rodin-*-linux-arm64.tar.gz > rodin.sha256
           cat rodin.sha256
           if gh release view "$TAG" > /dev/null 2>&1; then
             if gh release download "$TAG" --pattern SHA256SUMS --dir existing --clobber; then
               grep -v 'linux-arm64.tar.gz' existing/SHA256SUMS > SHA256SUMS || true
               cat rodin.sha256 >> SHA256SUMS
             else
-              sha256sum ocd-* > SHA256SUMS
+              sha256sum opencode-rodin-* > SHA256SUMS
             fi
-            gh release upload "$TAG" ocd-*-linux-arm64.tar.gz SHA256SUMS --clobber
+            gh release delete-asset "$TAG" "ocd-${TAG}-linux-arm64.tar.gz" --yes 2>/dev/null || true
+            gh release upload "$TAG" opencode-rodin-*-linux-arm64.tar.gz SHA256SUMS --clobber
           else
-            sha256sum ocd-* > SHA256SUMS
+            sha256sum opencode-rodin-* > SHA256SUMS
             gh release create "$TAG" ocd-* SHA256SUMS --title "$TAG" --generate-notes --verify-tag
           fi
