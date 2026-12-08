@@ -199,8 +199,9 @@ async fn mock_provider() -> u16 {
 }
 
 /// The daily maintenance: the first tick marks where to start, a tick within the day does nothing, and a tick a day
-/// on prompts an archived "Memory maintenance" session in the home directory with the conversations since, which
-/// runs against the mock provider; later days reuse it, and a day with nothing new only moves the mark.
+/// on prompts an archived, tagged "Memory maintenance" session in the home directory with the conversations since,
+/// which runs against the mock provider; later days prompt a fresh tagged session (the completed one is left
+/// behind), and a day with nothing new only moves the mark.
 #[tokio::test]
 async fn home_memory_runs_a_daily_maintenance_session_archived_in_home() {
     let tmp = tempfile::tempdir().unwrap();
@@ -260,6 +261,7 @@ async fn home_memory_runs_a_daily_maintenance_session_archived_in_home() {
     let info = app.sessions.get(&maintenance).unwrap();
     assert_eq!(info.title.as_deref(), Some("Memory maintenance"));
     assert!(info.time.archived.is_some());
+    assert_eq!(info.metadata.as_ref().and_then(|m| m.get(oc_core::home_memory::MAINTENANCE_METADATA_KEY)), Some(&json!(true)));
     assert_eq!(Path::new(&info.location.directory), app.global.home.as_path());
     let texts = |id: &str| -> Vec<String> {
         app.db
@@ -279,16 +281,136 @@ async fn home_memory_runs_a_daily_maintenance_session_archived_in_home() {
     assert!(prompts[0].contains(&format!("Your personal workspace is {}, with memory/", oc_core::home_memory::directory(&app.global).display())));
     assert!(prompts[0].contains(&oc_core::home_memory::skills(&app.global).display().to_string()));
 
-    // A day on, the same session takes the next run; it never reads itself.
+    // A day on, a fresh session takes the next run; the completed one is left behind and never read back.
     oc_core::home_memory::tick(&app, start + 2 * DAY + 1).await.unwrap();
-    idle(maintenance.clone()).await;
     let state = app.db.kv_get(&state_key).unwrap().unwrap();
-    assert_eq!(state["session"], json!(maintenance));
-    let prompts = texts(&maintenance);
-    assert_eq!(prompts.len(), 2);
-    assert!(!prompts[1].contains("Memory maintenance\""));
+    let next_maintenance = state["session"].as_str().expect("a maintenance session").to_string();
+    assert_ne!(next_maintenance, maintenance);
+    assert_eq!(state, json!({"session": next_maintenance, "last": start + 2 * DAY + 1}));
+    idle(next_maintenance.clone()).await;
+    let prompts = texts(&next_maintenance);
+    assert_eq!(prompts.len(), 1, "{prompts:?}");
+    assert!(prompts[0].contains("The login button is misaligned on mobile"), "{}", prompts[0]);
+    assert!(!prompts[0].contains("<conversation title=\"Memory maintenance\""), "{}", prompts[0]);
+    assert_eq!(texts(&maintenance).len(), 1);
     // With nothing new since, a day on only moves the mark.
     oc_core::home_memory::tick(&app, now + 3 * DAY).await.unwrap();
-    assert_eq!(app.db.kv_get(&state_key).unwrap(), Some(json!({"session": maintenance, "last": now + 3 * DAY})));
-    assert_eq!(texts(&maintenance).len(), 2);
+    assert_eq!(app.db.kv_get(&state_key).unwrap(), Some(json!({"session": next_maintenance, "last": now + 3 * DAY})));
+    assert_eq!(texts(&next_maintenance).len(), 1);
+}
+
+/// A prompt the maintenance session refuses (here: a closed Code Mode worker, so `prompt` errors) must not advance
+/// the watermark or orphan the prepared session: `pending` is recorded before prompting and reused on retry, and
+/// only an accepted prompt commits `{session, last}` and clears `pending`. The next cycle then prompts a fresh
+/// session and excludes the completed one by its metadata tag alone (the stored session id is unrelated).
+#[tokio::test]
+async fn home_memory_retries_a_failed_prompt_without_advancing_or_orphaning() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = oc_util::fs::canonicalize(tmp.path()).unwrap();
+    let port = mock_provider().await;
+    let (app, engine) = boot(&root, json!({
+        "experimental": {"home_memory": true},
+        "model": "mock/m1",
+        "providers": {"mock": {
+            "name": "Mock",
+            "package": "@opencode/ai/providers/openai-compatible",
+            "settings": {"baseURL": format!("http://127.0.0.1:{port}/v1"), "apiKey": "test"},
+            "models": {"m1": {"name": "Mock One", "limit": {"context": 100000, "output": 4096}}}
+        }}
+    }))
+    .await;
+    engine.install();
+    let idle = |id: String| {
+        let app = app.clone();
+        async move {
+            tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+            tokio::time::timeout(std::time::Duration::from_secs(60), app.coordinator().await_idle(&id)).await.unwrap();
+        }
+    };
+    let state_key = format!("{}state/global", oc_plugin::storage::namespace(oc_core::home_memory::PLUGIN_ID));
+    let texts = |id: &str| -> Vec<String> {
+        app.db
+            .session_messages(id)
+            .unwrap()
+            .into_iter()
+            .filter_map(|(_, m)| match m {
+                oc_schema::Message::User { text, .. } => Some(text),
+                _ => None,
+            })
+            .collect()
+    };
+    let maintenance_count = || -> i64 {
+        app.db.with(|c| c.query_row("SELECT count(*) FROM session_v2 WHERE title = 'Memory maintenance'", [], |r| r.get(0))).unwrap()
+    };
+
+    let project = root.join("work");
+    std::fs::create_dir_all(&project).unwrap();
+    let at = oc_schema::types::LocationRef { directory: project.display().to_string(), workspace_id: None };
+    let session = app
+        .sessions
+        .create(oc_core::session::CreateInput { location: Some(at), title: Some("Fix the login page".into()), ..Default::default() })
+        .await
+        .unwrap();
+    app.sessions
+        .prompt(&session.id, oc_core::session::PromptInput { text: "The login button is misaligned on mobile".into(), ..Default::default() })
+        .await
+        .unwrap();
+    app.coordinator().wake(&session.id, oc_core::inbox::Scope::Input);
+    idle(session.id.clone()).await;
+
+    const DAY: i64 = 24 * 60 * 60 * 1000;
+    let start = oc_storage::db::now_ms() - 2 * DAY;
+    // A prepared maintenance session, tagged as `prepare` creates it; the closed-worker marker makes `prompt`
+    // refuse it. Seeding `pending` is the state a failed first attempt leaves behind.
+    let home = oc_schema::types::LocationRef { directory: app.global.home.display().to_string(), workspace_id: None };
+    let mut tag = serde_json::Map::new();
+    tag.insert(oc_core::home_memory::MAINTENANCE_METADATA_KEY.into(), json!(true));
+    let pending = app
+        .sessions
+        .create(oc_core::session::CreateInput {
+            location: Some(home),
+            title: Some("Memory maintenance".into()),
+            metadata: Some(tag),
+            ..Default::default()
+        })
+        .await
+        .unwrap();
+    let mut closed = serde_json::Map::new();
+    closed.insert("codemodeAgent".into(), json!({"childID": pending.id, "structured": false, "closed": true}));
+    app.sessions.set_metadata(&pending.id, closed).unwrap();
+    app.db.kv_set(&state_key, &json!({"last": start, "pending": pending.id})).unwrap();
+
+    // Two failures: `last` stays put, `pending` is reused, and no further session is created.
+    for _ in 0..2 {
+        oc_core::home_memory::tick(&app, start + DAY).await.unwrap_err();
+        assert_eq!(app.db.kv_get(&state_key).unwrap(), Some(json!({"last": start, "pending": pending.id})));
+        assert_eq!(maintenance_count(), 1);
+        assert!(texts(&pending.id).is_empty());
+    }
+
+    // Unclose the session (restoring its maintenance tag): the retry prompts it, commits, and clears `pending`.
+    let mut tag = serde_json::Map::new();
+    tag.insert(oc_core::home_memory::MAINTENANCE_METADATA_KEY.into(), json!(true));
+    app.sessions.set_metadata(&pending.id, tag).unwrap();
+    oc_core::home_memory::tick(&app, start + DAY).await.unwrap();
+    idle(pending.id.clone()).await;
+    assert_eq!(app.db.kv_get(&state_key).unwrap(), Some(json!({"session": pending.id, "last": start + DAY})));
+    assert_eq!(maintenance_count(), 1);
+    let prompts = texts(&pending.id);
+    assert_eq!(prompts.len(), 1, "{prompts:?}");
+    assert!(prompts[0].contains("The login button is misaligned on mobile"), "{}", prompts[0]);
+
+    // The next cycle creates a fresh session and excludes the completed one by metadata alone: the stored
+    // session id is unrelated, so only the tag keeps its transcript out.
+    app.db.kv_set(&state_key, &json!({"session": "ses_unrelated_old", "last": start})).unwrap();
+    oc_core::home_memory::tick(&app, start + DAY).await.unwrap();
+    let state = app.db.kv_get(&state_key).unwrap().unwrap();
+    let fresh = state["session"].as_str().expect("a maintenance session").to_string();
+    assert_ne!(fresh, pending.id);
+    assert_eq!(maintenance_count(), 2);
+    idle(fresh.clone()).await;
+    let prompts = texts(&fresh);
+    assert_eq!(prompts.len(), 1, "{prompts:?}");
+    assert!(prompts[0].contains("The login button is misaligned on mobile"), "{}", prompts[0]);
+    assert!(!prompts[0].contains("<conversation title=\"Memory maintenance\""), "{}", prompts[0]);
 }
