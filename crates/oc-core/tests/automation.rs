@@ -645,15 +645,19 @@ async fn stores_a_subagent_targets_model_and_rejects_malformed_ones() {
 
 /// The `enabled` directory's config with a `test` provider (`subagent` with a `low` variant, an image model and
 /// a decision model) and, when asked, a model on the `helper` agent (2.4.6, #68503/#68644).
+///
+/// The canonical `providers` key: a legacy `provider` document is migrated through `ConfigMigrateV1`, whose model
+/// type has no `type` field (`core/src/v1/config/provider.ts`), so an image or decision model written there loses
+/// its type and reaches the catalog as chat — the migration is upstream-faithful and the test must not depend on it.
 fn models_config(agent_model: bool, subagent_model: bool) -> Value {
     let mut extra = json!({
         "agent": {"helper": {"mode": "subagent", "model": "test/agent-default"}, "internal": {"mode": "subagent", "hidden": true}},
-        "provider": {"test": {
+        "providers": {"test": {
             "name": "Test",
             "package": "@opencode/ai/providers/openai-compatible",
             "settings": {"baseURL": "http://127.0.0.1:9/v1", "apiKey": "test"},
             "models": {
-                "subagent": {"name": "Subagent", "variants": {"low": {}}},
+                "subagent": {"name": "Subagent", "variants": [{"id": "low"}]},
                 "agent-default": {"name": "Agent Default"},
                 "parent": {"name": "Parent"},
                 "other": {"name": "Other"},
@@ -666,7 +670,7 @@ fn models_config(agent_model: bool, subagent_model: bool) -> Value {
         extra["agent"]["helper"] = json!({"mode": "subagent"});
     }
     if !subagent_model {
-        extra["provider"]["test"]["models"].as_object_mut().unwrap().remove("subagent");
+        extra["providers"]["test"]["models"].as_object_mut().unwrap().remove("subagent");
     }
     config(true, extra)
 }

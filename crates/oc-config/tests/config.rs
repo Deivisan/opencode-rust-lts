@@ -1189,3 +1189,37 @@ fn project_overlay_is_watched_before_it_exists_and_skips_the_global_project() {
         assert!(!entries.iter().map(schema_or_path).any(|s| s == "later"), "{project}");
     }
 }
+
+/// The catalog builds its provider sections from each document's `providers` (`models.rs`
+/// `build_catalog_at`), so a configured model's `type` must survive the loader, `Info` decoding and encoding.
+/// The legacy `provider` document is a different path: `ConfigMigrateV1`'s model has no `type` (2.4.6
+/// `core/src/v1/config/provider.ts`), so it drops it and such a model reaches the catalog as chat.
+#[test]
+fn keeps_configured_model_types_through_the_loader_and_document_encoding() {
+    let tmp = Tmp::new();
+    let global = tmp.path().join("global");
+    tmp.write(
+        "opencode.json",
+        &json!({"providers": {"test": {"models": {
+            "painter": {"name": "Painter", "type": "image"},
+            "judge": {"name": "Judge", "type": "decision"},
+        }}}})
+        .to_string(),
+    );
+    let l = loader(&tmp, tmp.path(), &global, Options::default());
+    let (_, entries) = block_on(l.entries()).unwrap();
+    let info = entries.iter().filter(|e| in_fixture(&tmp, e)).find_map(Entry::info).expect("config document");
+    let section = serde_json::to_value(info.providers.as_ref().unwrap()).unwrap();
+    assert_eq!(section["test"]["models"]["painter"]["type"], "image");
+    assert_eq!(section["test"]["models"]["judge"]["type"], "decision");
+
+    // The legacy key is upstream's v1 migration, whose model type has no `type`: it does not survive.
+    let legacy = Tmp::new();
+    let legacy_global = legacy.path().join("global");
+    legacy.write("opencode.json", &json!({"provider": {"test": {"models": {"painter": {"name": "Painter", "type": "image"}}}}}).to_string());
+    let l = loader(&legacy, legacy.path(), &legacy_global, Options::default());
+    let (_, entries) = block_on(l.entries()).unwrap();
+    let info = entries.iter().filter(|e| in_fixture(&legacy, e)).find_map(Entry::info).expect("config document");
+    let section = serde_json::to_value(info.providers.as_ref().expect("migrated providers")).unwrap();
+    assert!(section["test"]["models"]["painter"].get("type").is_none(), "{section}");
+}

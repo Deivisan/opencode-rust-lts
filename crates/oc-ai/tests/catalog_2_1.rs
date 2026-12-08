@@ -600,3 +600,26 @@ fn databricks_claude_models_default_to_the_anthropic_cache_format() {
     assert_eq!(catalog.model("databricks", "databricks-gpt").unwrap().compatibility, None);
     assert_eq!(v(&catalog.model("databricks", "pinned-claude").unwrap().compatibility), json!({"cacheFormat": "alibaba"}));
 }
+
+/// `Config.Model.Type` on a configured provider: image and decision models reach the catalog under their
+/// own type, so only chat models are offered for sessions (2.4.6 `Model.resolveRef` needs this split).
+#[test]
+fn lists_configured_models_by_their_type() {
+    let catalog = build(vec![Box::new(ConfigProviders::from_value(&json!({
+        "test": {
+            "name": "Test",
+            "package": "@opencode/ai/providers/openai-compatible",
+            "settings": {"baseURL": "http://127.0.0.1:9/v1", "apiKey": "test"},
+            "models": {
+                "chat": {"name": "Chat"},
+                "painter": {"name": "Painter", "type": "image"},
+                "judge": {"name": "Judge", "type": "decision"},
+            }
+        }
+    })))]);
+    let ids = |models: Vec<&ModelInfo>| models.iter().map(|m| m.id.clone()).collect::<Vec<_>>();
+    assert_eq!(ids(catalog.available_models()), ["chat"]);
+    assert_eq!(ids(catalog.available_models_of(&["image".to_string()])), ["painter"]);
+    assert_eq!(ids(catalog.available_models_of(&["decision".to_string()])), ["judge"]);
+    assert!(catalog.model("test", "painter").is_none());
+}
