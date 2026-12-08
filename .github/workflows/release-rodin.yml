@@ -1,11 +1,11 @@
 # Release rodin-only: builds ONLY the linux-arm64 (POCO X7 Pro / Cortex-A725) asset for an
 # existing vMAJOR.MINOR.PATCH tag. Dispatch-only (Actions tab -> "Release rodin").
 #
-# Why: the full pipeline (release.yml + release-glibc2.17.yml) took ~42 min wall for v0.5.6,
-# with darwin on the critical path and a whole second glibc-2.17 run afterwards. The rodin
-# device runs glibc 2.43 (Arch proot), so it needs neither the other platforms nor the
-# glibc-2.17 variant. Rodin-only measured estimate: ~17 min wall, ~76% fewer runner-minutes.
-# The full release.yml stays the way to publish every platform.
+# The build runs inside the daily-built menci/archlinuxarm container (Arch Linux ARM,
+# rolling glibc = the device's own 2.43), so the binary is linked against the same libc
+# as the device chroot instead of the Ubuntu runner's older glibc. The full pipeline
+# (release.yml + release-glibc2.17.yml) took ~42 min wall for v0.5.6; rodin-only is ~17 min
+# and skips the other platforms and the glibc-2.17 variant the device does not need.
 name: Release rodin
 run-name: Release rodin ${{ inputs.tag }}
 
@@ -104,12 +104,6 @@ jobs:
       - uses: actions/checkout@v7
         with:
           ref: ${{ inputs.tag }}
-      - name: Download the web UI
-        uses: actions/download-artifact@v8
-        continue-on-error: true
-        with:
-          name: web-ui
-          path: ${{ runner.temp }}/web-ui
       - name: Cache cargo registry
         uses: actions/cache@v4
         with:
@@ -120,52 +114,31 @@ jobs:
           key: cargo-registry-${{ hashFiles('Cargo.lock') }}
           restore-keys: |
             cargo-registry-
-      - name: Fetch Arch Linux ARM rootfs (glibc from the device distro)
+      - name: Download the web UI
+        uses: actions/download-artifact@v8
+        continue-on-error: true
+        with:
+          name: web-ui
+          path: ${{ runner.temp }}/web-ui
+      - name: Build in Arch Linux ARM container (device glibc)
         shell: bash
         run: |
-          curl -fsSL -o "$RUNNER_TEMP/ArchLinuxARM-aarch64-latest.tar.gz" "https://archlinuxarm.org/os/ArchLinuxARM-aarch64-latest.tar.gz"
-          if curl -fsSL -o "$RUNNER_TEMP/archroot.md5" "https://archlinuxarm.org/os/ArchLinuxARM-aarch64-latest.tar.gz.md5"; then
-            (cd "$RUNNER_TEMP" && md5sum -c archroot.md5)
-          else
-            echo "::warning::rootfs checksum file unavailable, skipping verification"
-          fi
-          sudo mkdir -p /opt/archroot/workspace /opt/archroot/webui /opt/archroot/root/.cargo/registry
-          sudo tar -xzf "$RUNNER_TEMP/ArchLinuxARM-aarch64-latest.tar.gz" -C /opt/archroot
-          printf 'nameserver 168.63.129.16\nnameserver 1.1.1.1\n' | sudo tee /opt/archroot/etc/resolv.conf > /dev/null
-          sudo mount --bind "$GITHUB_WORKSPACE" /opt/archroot/workspace
-          sudo mount --bind "$RUNNER_TEMP/web-ui" /opt/archroot/webui
-          sudo mount --bind "$HOME/.cargo/registry" /opt/archroot/root/.cargo/registry
-          sudo mount -t proc proc /opt/archroot/proc
-          sudo mount --rbind /dev /opt/archroot/dev
-      - name: Build in Arch chroot (device glibc)
-        shell: bash
-        run: |
-          sudo chroot /opt/archroot /usr/bin/env -i \
-            HOME=/root \
-            PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin \
-            CARGO_TERM_COLOR=always \
-            RUSTFLAGS="${{ env.RODIN_RUSTFLAGS }}" \
-            OCD_BUILD_VERSION="${{ needs.meta.outputs.version }}" \
-            OCD_WEB_UI_ARCHIVE=/webui/app-archive.bin \
-            /bin/bash -euo pipefail -c '
+          docker run --rm --entrypoint /bin/bash \
+            --dns 168.63.129.16 --dns 1.1.1.1 \
+            -v "$GITHUB_WORKSPACE:/workspace" \
+            -v "$RUNNER_TEMP/web-ui:/webui" \
+            -v "$HOME/.cargo/registry:/root/.cargo/registry" \
+            -w /workspace \
+            -e RUSTFLAGS="${{ env.RODIN_RUSTFLAGS }}" \
+            -e OCD_BUILD_VERSION="${{ needs.meta.outputs.version }}" \
+            -e OCD_WEB_UI_ARCHIVE=/webui/app-archive.bin \
+            menci/archlinuxarm:latest -euo pipefail -c '
+              pacman -Syu --noconfirm --needed base-devel curl git || { pacman-key --init; pacman-key --populate archlinuxarm; pacman -Syu --noconfirm --needed base-devel curl git; }
               ldd --version | head -1
-              pacman-key --init || true
-              pacman-key --populate archlinuxarm || true
-              pacman -Syu --noconfirm --needed base-devel curl git
               curl --proto "=https" --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --target aarch64-unknown-linux-gnu --default-toolchain 1.99.0
               export PATH="$HOME/.cargo/bin:$PATH"
-              cd /workspace
               cargo build --release --locked -p ocd --target aarch64-unknown-linux-gnu
             '
-      - name: Unmount Arch chroot binds
-        if: always()
-        shell: bash
-        run: |
-          sudo umount /opt/archroot/dev || true
-          sudo umount /opt/archroot/proc || true
-          sudo umount /opt/archroot/root/.cargo/registry || true
-          sudo umount /opt/archroot/webui || true
-          sudo umount /opt/archroot/workspace || true
       - name: Assert binary fits device glibc (2.43)
         shell: bash
         run: |
