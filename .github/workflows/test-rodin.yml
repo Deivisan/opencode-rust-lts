@@ -1,0 +1,52 @@
+# Rodin-only test run: workspace tests on ubuntu-22.04-arm (the POCO X7 Pro class runner).
+# Dispatch-only; the full 3-platform matrix stays in test.yml for upstream parity checks.
+name: Test rodin
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# A newer dispatch on the same ref supersedes a running one.
+concurrency:
+  group: test-rodin-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  RUST_VERSION: "1.99.0"
+  CARGO_TERM_COLOR: never
+  NO_COLOR: "1"
+  OPENCODE_DISABLE_MODELS_FETCH: "1"
+
+jobs:
+  test-arm:
+    name: test (ubuntu-22.04-arm)
+    runs-on: ubuntu-22.04-arm
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install Rust
+        shell: bash
+        run: |
+          rustup toolchain install "$RUST_VERSION" --profile minimal
+          rustup default "$RUST_VERSION"
+      - name: Configure git for tests
+        shell: bash
+        run: |
+          git config --global user.name "ocd tests"
+          git config --global user.email "tests@localhost"
+          git config --global init.defaultBranch main
+      - name: Build tests
+        shell: bash
+        run: cargo test --workspace --no-run --locked
+      - name: Test
+        shell: bash
+        run: |
+          set +e
+          cargo test --workspace --no-fail-fast --locked 2>&1 | tee test.log
+          exit "${PIPESTATUS[0]}"
+      - name: Report failures
+        if: failure()
+        shell: bash
+        run: bash .github/ci-annotate.sh test.log
