@@ -1,0 +1,231 @@
+# Catching up with opencode 2.4.6 (rodin port)
+
+Status: **in progress (2026-12-08)**. The ocd upstream (`sphinxid/ocd@main` = `dbe2549`,
+2026-12-07) has **not** ported 2.4.6 — this fork ports it itself, on the canonical branch
+`lts/2.4.5` (which becomes the 2.4.6 LTS; the branch name stays, the pin moves). Rodin design
+constraints throughout: single binary, `mimalloc`, Arch-glibc/Cortex-A725 build via Actions,
+upstream-look thinking rows / OpenCode Rodin banner / tab `×` glyph kept, `opencode`-named
+compat surfaces untouched. Baseline before the port: CI `test-rodin` run `48104272464` on
+`37b132a`; local smoke 2026-12-08 (OpenAPI 205 ops on the 2.4.5 pin, session CRUD in sandbox).
+
+How it was planned: four read-only area reviews of the tree diff `v2.4.5..v2.4.6`
+(upstream `891bb1b` → `9f37636`, 186 commits, 1520 files, +64084/−18020 including site/docs/tests):
+foundation/API+storage+config, core/jobs/Code Mode, providers+MCP, TUI/CLI/ACP/web.
+`packages/cli-rs` (upstream's experimental Rust client, unshipped) stays out of scope except
+where a TS twin exists — same rule as the 2.4.5 catch-up. All four area reviews are in
+(2026-12-08); batches F/T/P/C below are the implementation plan.
+
+## What changes upstream
+
+### TUI / CLI / ACP / web (triagem concluída)
+
+14 commits touch `packages/tui/src` + `packages/cli/src`; the rest is web app (`packages/app`,
+rebuild-only) or `cli-rs` (ignore, classified per-commit in the review).
+
+- **Prompt shortcut hints setting** (`bd37a06`): config `prompt.hints` (default true) gates the
+  `shift+tab agents` / `ctrl+p commands` footer hints; settings dialog gains Input → "Shortcut hints".
+  Mirror (S).
+- **Slash commands listed once** (`4c358e7`): aliases collapse into one autocomplete row; searching
+  an alias shows that alias (`/quit` not `/exit`) with the ×2 prefix bonus. Ours emits one item per
+  name+alias today — mirror (S).
+- **Go usage rows** (`9b7204c`): `/usage` dialog lists OpenCode Go windows (5-hour/weekly/monthly)
+  before Console rows, from the pre-existing `info.go` field. Mirror TUI half (S).
+- **`provider.go-access` error** (`ba6f638`): Go refusals classify separately from `provider.auth`
+  (403 + Console metadata). TUI: joins prompt-recall/free-limit handling, upsell stays free-limit-only,
+  notifications suppressed. Foundation half: `oc-core` errors must emit the new type (then ACP mapping
+  is automatic). Mirror (S, blocked on foundation).
+- **Rich media** (`68e00d8` + `c72e7b1`): flag `rich_media` (off in release builds), unified media
+  gallery, fullscreen viewer with `<video>` playback/PiP, pasted-video `[Video N]` attachments,
+  `session.media.view` moves `<leader>v` → `<leader>i`. **Rodin verdict: subset only** — flag +
+  Experiments entry + settings defaults, images viewer on `<leader>i`, `[Video N]` attach semantics,
+  video as file tiles; no playback/PiP in ratatui (defer indefinitely, behavior-preserving since the
+  flag is off in release). Optional batch (M–L).
+- **`model_speeds` removed** (`95389f6`): upstream deletes the experimental flag, `Model.experimental.speed`,
+  the speed selector/dialog/keybinds/commands and the `· <speed>` prompt segment. Reverse of our S12:
+  delete across oc-tui/oc-ai/oc-config + foundation flag/OpenAPI; old `model.json` `speed` keys are
+  simply ignored. Mirror as removal (M).
+- **ACP goal reporting** (`8ef5538`): `rpc.opencode.goal.changed` subscribed on the ACP event stream;
+  attached sessions get `session_info_update` with `_meta.opencode/goal`, per-send failures ignored,
+  malformed events dropped (one update lost, stream survives). Mirror in `crates/ocd/src/acp.rs` (S).
+- **CLI `--server` scheme inference** (`283d590`): bare host → `http://` loopback / `https://` otherwise;
+  explicit scheme validated to http/https only; error text `Expected an http(s) server URL or a host such
+  as example.com`. Global flag only — strict parsing stays for `--url` flags. Help goldens unchanged (S).
+- **Managed policy for remote access** (`2345def`): new policy action `experimental.server.pair`;
+  CLI pre-checks in `pair --remote` / `service set remote true` fail closed with
+  `Blocked by configuration policy: remote access is turned off`; server half (403s, middleware,
+  tunnel refusal) is foundation. Mirror CLI half (S).
+- **`OSC7577_TOKEN` scrub** (`bb0f639`): TS startup deletes the env var so children never inherit it.
+  One line in `ocd` main (S).
+- **Web app**: rebuild-only against `9f37636` (pin bump in the three release workflows +
+  `scripts/build-web-ui.sh`), **after** foundation lands `model_speeds` removal + automation
+  `running` field (`0cf4bec`) + `provider.go-access`; otherwise the rebuilt app degrades silently.
+
+### Foundation / API / storage / config (triagem concluída)
+
+- **API 205 → 207 ops** (+2 paths, 579 → 598 schemas; verified by parsing both `packages/protocol/openapi.json`
+  documents): `GET /api/experimental/session/{id}/context/usage` and `.../context/raw` (`e1ab2c8`, not
+  flag-gated, session-scoped with live-location fallback to plain read). Changed: artifact get/delete/update
+  gain 404 `ProviderNotFoundError` (`7556739`); `server.pair`/`server.connect` declare 403 `ForbiddenError`
+  under the remote-access policy (`2345def`). `Model.Speed` + `Model.Info.experimental.speed` removed
+  (`95389f6`). Artifact schemas gain `Visibility`, required `audiences`/`defaultAudience`,
+  `Content.{omitted,source}` with 64 KiB-file/256 KiB-total caps; `Automation.Info` gains computed
+  `running`; automation subagent target gains optional `model` (session variant rejects it).
+- **DB 70 → 74 migrations, 26 → 30 tables**: `20261125001949_artifact` (new `artifact` table, KV
+  `artifact:item:` rows migrated in-range and deleted), `20261125002931_artifact-provider`
+  (`visibility`/`destination`/`manifest`/`receipt` + backfill), `20261206024613_codemode_repl`
+  (3 REPL blob/session tables, FK cascade) + `..._metadata` (drop `mode_key`/`binding_names`, add
+  `metadata`). Our `oc-storage` consumes `assets/sql/*` generically — recopy + ids + `schema.sql`
+  regen, no `migrate.rs` change. Port upstream's artifact-KV migration test.
+- **Flags/config**: registry 16 → 17 — `model_speeds` removed; `codemode_repl` added *opt-in-only*
+  (effective only with `full_codemode`); `rich_media` added (standard channel rule). New config key
+  `experimental.machine_relays` (`string[] | false`, `RelayUrl` validator; iroh transport stays
+  excluded but the shape must parse). New policy action `experimental.server.pair` (server half:
+  403 `"<policy>: remote access is turned off"` for non-loopback or pairing-credential requests;
+  password wins over pairing).
+- **Events: none.** All event-manifest files byte-unchanged; no SSE/schema event work. Session fork
+  also copies the REPL snapshot (with the REPL batch).
+- **Verbatim assets**: `assets/openapi.json` wholesale (then regen `generated.rs` + `QUERY_NUMERIC`
+  for `topItems`, bool-from-string for `includeText`/`includePrompt`), 4 new `assets/sql/migration/*.sql`
+  (statements from upstream `.ts`, joined by `-->` breakpoint), `migration_ids.txt` 70 → 74 (artifact
+  pair inserted after `..._space`, REPL pair appended), `schema.sql` regenerated. Plugin helper
+  `host.js` rebuilt against 2.4.6 in the release batch.
+
+### Core / jobs / Code Mode (triagem concluída)
+
+Headline: 2.4.6 wires the planned-handoff **producer** (suspend running Code Mode scripts before the
+persistent-PTY handoff ticket, #68168 + fixes #68387/#68400/#68401/#68402/#68959) but **does not close
+our gap**: our interpreter has no serializable continuation, so actual suspend/resume remains the
+already-recorded 30–45-day item. Consumer-side fixes are portable now and keep user-visible outcomes
+(interrupted, correctly woken/reported) unchanged when snapshots can't be taken. Deferral is safe for
+the release build: suspend only applies to `full_codemode` runs (off by default), and `codemode_repl`
+is opt-in-only *and* requires `full_codemode` — see the C7 decision below. Psychoscript 0.11 → 0.15
+changes language semantics/corpora (re-record in the Code Mode batch; snapshot bytes are
+fingerprint-gated per build anyway).
+
+- **Settlement fixes (port now, S)**: coordinator refuses to join a settled-but-not-stopping execution
+  (`0d0dd19`); restart wake predicate for unresumable codemode jobs — wake idle owner iff session exists,
+  not a worker, `full_codemode` on at its location (`b6dd1d3`; our restart path admits-only today, the
+  exact bug); caller-cancelled codemode jobs now deliver a cancelled notice, teardown cancels stay
+  silent (`bd362df`); parked-job settlement on failed handoff = `"Interrupted by server restart."`;
+  new full-codemode executes refused during handoff with the exact restart text (two sites);
+  `opencode.session.interrupt` ungated from `full_codemode` (`71ef74d`).
+- **Instruction texts (verbatim, cheap)**: catalog lists newly-shown tools as superseding (`cb94979`);
+  llm-only agents-guide prepend (`ea886377`); execute description dependent-steps sentence (`e3d94d7`);
+  system-prompt parallel-calls line (`95234dc`); oversized automation return text (`d101442`).
+- **Compaction**: hook-supplied native window stamped with trigger/session model (`aaef390`, 1 line,
+  ours stamps the compaction agent's); A/V token estimates by base64 size (`38432af`, was 0).
+- **Media-limit recovery** (`a099236`): internal `TrimMedia` step outcome, learned per-route caps
+  (explicit shared / halved per-session, target 75% of trigger), per-(session,route) byte budgets,
+  cleared on compaction; `payload-too-large` routes to overflow recovery instead of retry. (With P4.)
+- **home_memory fixes** (`21afa58`): pending watermark (commit `last` only after prompt accepted),
+  maintenance sessions tagged+excluded by metadata, head+tail message cut (`1600…4000` → `1500+\n[cut]\n+2500`),
+  no shared lock during plugin setup (deadlock), interrupt-aware logging.
+- **classify tool** (`f1e5f7b`): new `opencode.tool.classify` registered only while a decision model is
+  available (re-evaluated on `model.updated`); exact error/output texts; `"decision"` joins the models
+  tool `type` enum. Backend `generate_decisions` already exists in ours.
+- **Automations pick subagent model** (`f79e084`): optional `model` on subagent targets and
+  `CodeResult.send.to`, shared `Model.resolveRef` precedence target > agent > owner, adoption mismatch
+  rejected, summary line gains `on <model>`. Schema-additive only.
+- **Machines (single-machine path) hardening** (`70791b6`): `disconnect` ≠ `close`; proven-key carriage
+  + `UnknownKey` refusal; per-call reply-shape validation + contract-gated refusals
+  (`Worker answered ${call} with an unexpected result`); staged-write `chmod & 0o777`, temp cleanup,
+  `spawnToFile` hardening (noclobber, `command -p`, umask 077, dash-command refusal). Peer-link/iroh
+  revocation design excluded with peer links, as in S15.
+- **Code Mode REPL** (`8688d2f` et al.): whole feature (flag opt-in-only + `full_codemode`, SQLite blob
+  store, warm eviction 64 sessions/256 MiB upstream, projector fork/delete/revert hooks, reset notice).
+  Deferred with C7 (below); if ever built, Rodin warm caps must start far below upstream's.
+
+**Scope decisions (2026-12-08):** C7 (suspend/resume codec + REPL) is **deferred as a documented
+PARITY gap**, same stance as 2.4.5's "no snapshot codec needed" but now explicit: the producer only
+fires for `full_codemode` runs, off in release builds, and C1 ports every consumer-side fix so our
+observable behavior under the flag is interrupted-but-correctly-reported instead of resumed.
+C6 (artifact *provider* plugins — Cloudflare/Vercel/S3) is **deferred as a feature**; F4 ports the
+table store + wire shape for local/Console artifacts. T7 rich-media playback likewise deferred
+(flag off in release). Everything else in F/T/P/C batches ships in the 2.4.6 LTS.
+
+### Providers / MCP (triagem concluída)
+
+Headline: **no chat-protocol reshaping** — headers, thinking signatures, reasoning replay and error
+texts are unchanged across the big `packages/ai` refactor (19 commits touch the package; recordings
+prove it: the only request bytes that change are Responses tool-call replays). Real deltas:
+
+- **Wire micro-fixes**: replayed Responses tool calls gain `status: "completed"` (`7d1900c`, 15 recordings
+  re-recorded — 10 we carry); continuation invariant treats `max_output_tokens` *presence* as chain
+  state, value may change (`9b77387`); decision choice options without description send `""` (`3d34003`);
+  Google key env chain gains `GEMINI_API_KEY`/`GOOGLE_API_KEY` fallbacks (`b1134be`).
+- **Media-limit classification + recovery** (`a099236`): new `media-limit` error kind (codes + 9 text
+  patterns, gated by status), payload patterns reordered before context-overflow, and a learned-bounds
+  service in core (`boundMedia`/`measureMedia`, runner `TrimMedia` retries ≤4 before durable output,
+  compaction text fallback). New service + runner outcome — the biggest providers-area batch (L).
+- **MIME essence everywhere** (`fdd6da7`, `2014096`, `bf67184`): MCP file parts, stored-media
+  classification and webfetch now use the bare type (`image/png; charset=binary` → `image/png`);
+  our code has the raw-mime bug verbatim at four sites. Plus Dropbox exact-host in MCP query rejection.
+- **Audio/video**: new sniffer (AVI/AIFF/EBML-matroska/ID3v2–4/ADTS/Theora, Layer-I false positive
+  killed) in both of our duplicated sniffers; read tool + AISDK extract A/V gated to
+  `generate-content`/`interactions` APIs even when the model lists the modality; 60 MiB/4-item trigger
+  budgets with `read … again` notes; compaction token estimates for A/V (was 0).
+- **Image sniffing + PDF passwords** (`bf67184`, `57f28ac`): inline images magic-checked at lowering
+  and tool normalization with exact error texts (`Cannot read … Inform the user.`); sniffed type
+  replaces declared mime; `Pdf.needsPassword` port (R2–R6 incl. AES-256) with its replacement text —
+  new module + fixture PDFs upstream.
+- **Catalog**: snapshot refresh only (`cde2c61`): +5/−4 providers, 10,662 → 10,554 models, **no new key
+  paths** — recopy `snapshot.txt` and regenerate `compiled.json` (ours is still the 2.4.3 snapshot +
+  2.4.5-extracted compiled). Speeds removal reshapes compiled/KV formats (`95389f6`): `{base, dateCosts[]}`,
+  no `speeds`; KV cache v4 → **v5** (gzipped-normalized + app version, evict v1–v4 on boot).
+  Bundled per-provider catalogs + `Usage.cost` object shape (`4ce9196`) are library-only — **no core
+  parity impact** (core pricing still via `Model.Info.cost`).
+- **Go refusal decode** (`ba6f638`, foundation cross-ref): lenient envelope decode → `provider.go-access`
+  (see T2). One-liner: compaction window stamp uses trigger/session model for hook-supplied windows (`aaef390`).
+
+## Batches
+
+| # | Batch | Area | Effort |
+|---|---|---|---|
+| T1 | Prompt hints setting + slash dedup + Go usage rows (oc-tui) | TUI | S |
+| T2 | `provider.go-access` (oc-tui half; needs foundation classify) | TUI/core | S |
+| T3 | `model_speeds` removal (oc-tui + oc-ai + oc-config + foundation flag/OpenAPI) | cross | M |
+| T4 | ACP goal-change push (`crates/ocd/src/acp.rs`) | ACP | S |
+| T5 | CLI: `--server` inference, remote-policy pre-checks, OSC7577 scrub (`crates/ocd`) | CLI | S |
+| T6 | Web UI archive rebuild at `9f37636` + pin bumps (needs T3 + foundation) | web | S |
+| T7 | Rich media subset (optional; full playback deferred as PARITY gap) | TUI | M–L |
+| F1 | Assets + codegen: openapi 207, regen `generated.rs`, query validators; new ops 500 until F6 | oc-server/assets | S |
+| F2 | Flags/config: −`model_speeds`, +`codemode_repl` (opt-in) +`rich_media`, `machine_relays` + `RelayUrl`, policy action schema | oc-config | S |
+| F3 | DB assets: 4 migrations + schema.sql + ids; fresh/upgrade storage tests + artifact-KV migration test | oc-storage | S |
+| F4 | Artifact store: KV → `artifact` table, Visibility/audiences/Content caps, provider 404s | oc-core/oc-backend | M |
+| F5 | Remote-access policy: middleware/`pairedRequest`, pair/connect 403, tunnel skip (CLI half = T5) | oc-server/oc-backend/ocd | M |
+| F6 | Session context usage/raw endpoints (core port ~1150 lines + tests) | oc-core/oc-backend | L |
+| F7 | Automation schema plumbing: `Target.model`, `Info.running` (types/validation) | oc-schema/oc-core | S |
+| F8 | `model_speeds` removal (foundation slice; catalog/TUI deletion in T3) | oc-config/oc-ai | S |
+| C1 | Settlement fixes: coordinator fresh-run, restart wake predicate, cancel delivery, handoff refusal text, ungate `session.interrupt`, instruction texts | oc-core | S |
+| C2 | Compaction/media recovery core side: hook-window stamp, A/V estimates, `TrimMedia` service+runner (with P4) | oc-core | M |
+| C3 | `home_memory` fixes: pending watermark, maintenance tag/exclusion, head+tail cut | oc-core | S |
+| C4 | Machines single-path hardening: disconnect/close, proven key, reply validation, staged-write/spawn hardening | oc-machine | M |
+| C5 | `classify` tool + automation subagent `model` (shared `resolveRef`) + oversized-return text | oc-core | M |
+| C6 | Artifact provider plugins (Cloudflare/Vercel/S3) — **deferred feature** | oc-core/plugins | L |
+| C7 | Code Mode suspend/resume codec + REPL — **deferred PARITY gap** (30–45 d item; C1 ports consumers) | oc-codemode/oc-core | XL |
+| P1 | Wire micro-fixes: Responses `status`, continuation invariant, decision `""`, Google env fallbacks, Dropbox MCP host | oc-ai/oc-mcp | S |
+| P2 | Media essence at all sites + new A/V sniffer (both copies) + A/V read/budgets/AISDK + compaction estimates | oc-tools/oc-util/oc-core/oc-ai | M |
+| P3 | Image sniff/base64 validation + `Pdf.needsPassword` port (+ upstream PDF fixtures) | oc-core/oc-tools | M |
+| P4 | Media-limit recovery: classification, learned-bounds service, runner TrimMedia, compaction fallback | oc-ai/oc-core | L |
+| P5 | Catalog: snapshot recopy + compiled regen + speeds removal (catalog slice of T3) + KV cache v5 | oc-ai | M |
+| P6 | Go-refusal decode (`provider.go-access`, foundation for T2) + compaction window stamp + optional `"<redacted>"` key guard | oc-core/oc-ai | S |
+
+Suggested order: F1+F2+F3+F8 (foundation wave, unblocks compile) → T5/T4/P1/C1/C3/P6 (small
+independents) → F4/F5/F7/P2/P3/C5 → P4/C2, F6, C4 → P5/T3 (speeds+snapshot) → T6 last.
+
+## Rodin design decisions (kept vs taken)
+
+| Upstream change | Decision |
+|---|---|
+| Home/logo/epilogue, thinking rows, tabs | **Keep ours** (banner, live Thinking row, tab `×`) — no upstream diff in range |
+| Prompt hints (`bd37a06`) | Take theirs (default on; Rodin footer unchanged by default) |
+| `model_speeds` removal | Take theirs (delete segment + tests) |
+| Rich media viewer/PiP | Keep ours by deferring (no PiP; viewer on existing dialog surface if subset lands) |
+| cli-rs quiet-chrome/pixel ring | Ignore (not TS behavior; conflicts with Rodin footer) |
+| Web app New navigation | Take theirs (ships in rebuilt archive; Rodin design is TUI-only) |
+
+## Safely ignored (TUI/CLI area)
+
+Test/CI-only commits, docs-only commits, version bumps, perf-only unmount-on-resize (`39f59e0`),
+all `packages/cli-rs` except where a TS twin exists (each classified in the triage), Windows-only
+packaging, Storybook/dev fixes.
