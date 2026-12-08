@@ -278,7 +278,7 @@ impl App {
             }
             let ind = format!("{label:>num_w$} ");
             put(buf, x, area.y, &ind, fg(num_c), *wdt);
-            let tw = wdt.saturating_sub(1 + num_w);
+            let tw = wdt.saturating_sub(1 + num_w + if id.is_some() { 2 } else { 0 });
             let mut st = fg(fgc);
             if selected {
                 st = st.add_modifier(Modifier::BOLD);
@@ -304,6 +304,9 @@ impl App {
             }
             if let Some(id) = id.as_deref() {
                 self.tab_title_shimmer(buf, false, id, x + (num_w + 1) as u16, area.y, tw, bgc, delta);
+            }
+            if id.is_some() {
+                put(buf, x + (*wdt as u16).saturating_sub(2), area.y, "×", fg(fgc), 2);
             }
             self.tab_hits.push((rect, id.clone()));
             x += *wdt as u16;
@@ -406,7 +409,7 @@ impl App {
                 let ind = format!("{label:>num_w$} ");
                 put(buf, area.x, ty, &ind, fg(num_c), ind.chars().count());
                 let tx = area.x + (num_w + 1) as u16;
-                let tw = (w as usize).saturating_sub(num_w + 1 + 1);
+                let tw = (w as usize).saturating_sub(num_w + 1 + 1 + 2);
                 // `foreground()`: the selected tab's title in `text.base`, the others muted.
                 let title_fg = if selected { t.text.base } else { t.text.muted };
                 let mut st = fg(title_fg);
@@ -429,6 +432,7 @@ impl App {
                 }
                 let backdrop = tint(t.background.raised.base, rowbg, rowbg.a as f64 / 255.0);
                 self.tab_title_shimmer(buf, true, id, tx, ty, tw, backdrop, delta);
+                put(buf, area.x + w.saturating_sub(2), ty, "×", fg(title_fg), 2);
                 let detail = self.tab_detail(id);
                 let dw = (w as usize).saturating_sub(num_w + 1 + 2);
                 put(buf, tx, ty + 1, &locale::take_width(&detail, dw), fg(tint(t.text.muted, effective_bg, 0.35)), dw);
@@ -671,7 +675,12 @@ impl App {
                 }
                 Some(id) => {
                     let id = id.to_string();
-                    self.navigate(Route::Session(id));
+                    let compact_rail = self.vertical_tabs() && self.rail_width() < SESSION_TABS_COMPACT_BREAKPOINT;
+                    if !compact_rail && y == rect.y && x >= rect.x + rect.width.saturating_sub(2) {
+                        self.close_tab(&id);
+                    } else {
+                        self.navigate(Route::Session(id));
+                    }
                 }
                 None => {
                     self.run_command("session.new", None);

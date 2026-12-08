@@ -479,19 +479,10 @@ impl App {
     }
 
     /// The rendered status rows for the current session (empty when idle).
-    pub(super) fn busy_lines(&self, t: &Theme, width: usize, color: Rgba) -> Vec<SLine> {
-        let Some(st) = self.busy_status() else { return vec![] };
-        let Some(sid) = self.session_id() else { return vec![] };
-        let animations = self.config.animations();
-        let spinner = if animations { self.spinner_frame() } else { "⋯" };
-        // The hint only applies where the interrupt key works: prompt focused, not in shell mode.
-        let key = if self.active_permission().is_none() && self.active_form().is_none() && !self.editor.shell && self.store.is_running(sid) {
-            // Shown like upstream's footer hint ("esc", not the keymap's "escape").
-            self.keybinds.shortcut("session.interrupt").replace("escape", "esc")
-        } else {
-            String::new()
-        };
-        lines(&st, &LineOpts { theme: t, spinner, spinner_color: color, interrupt_key: &key, armed: self.interrupt > 0, now: self.now(), width })
+    pub(super) fn busy_lines(&self, _t: &Theme, _width: usize, _color: Rgba) -> Vec<SLine> {
+        // rodin fork: upstream-look TUI - no busy status line; the transcript's live
+        // "Thinking" row is the busy indicator (see transcript.rs thought groups).
+        vec![]
     }
 
     /// Start (or keep) the busy turn of a session when a prompt or shell command is submitted.
