@@ -10,8 +10,12 @@ adapt these; the rest is the straight 2.4.6 port.
   builds (device glibc), `tournament-rodin.yml`, `test-rodin.yml`,
   `release-rodin.yml` workflows; Cortex-A725 `-C target-cpu` flags;
   binary shipped as `OpenCode-Rodin` inside `opencode-rodin-*` tarballs.
-- UI identity: "OpenCode Rodin" banner, upstream-look thinking rows,
-  tab `×` glyph (commits `2a87707`/`df00e70` and the uifix merge).
+- UI identity (**fork-only by design — do not cherry-pick**): "OpenCode Rodin"
+  banner, upstream-look thinking rows, tab `×` glyph (commits
+  `2a87707`/`df00e70`, the uifix merge `71eb21d`, and its test follow-up
+  `e542b90`). These are the fork owner's visual modifications for his own
+  device; upstream's look and feel are the maintainer's own taste and stay
+  untouched by this offer.
 - `docs/LTS-RODIN.md`, fork README identity, `AGENTS.md` owner/operator
   rules, `docs/MODUS-OPERANDI.md`, `docs/prompts/*` handoff prompts.
 

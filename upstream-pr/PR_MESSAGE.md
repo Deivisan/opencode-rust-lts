@@ -58,8 +58,10 @@ Commits are atomic per batch and ordered for cherry-pick (full inventory
 with short SHAs is in `COMMITS.md` on our branch, under `upstream-pr/`).
 Some commits are Rodin-specific and **not** meant for upstream — proofs:
 mimalloc/Arch/cortex-a725 release workflows, banner/thinking-row/tab-glyph
-UI identity, and our product renaming. Those are itemized in
-`RODIN_ONLY.md` (same folder) so you can drop them cleanly; everything
+UI identity, and our product renaming. The visual customization is ours
+alone, for this device; your UI identity and taste stay exactly as they
+are — nothing visual is being proposed here. Those items are spelled out
+in `RODIN_ONLY.md` (same folder) so you can drop them cleanly; everything
 else is the straight 2.4.6 port on top of your `dbe2549`.
 
 If a whole-branch merge is too much, happy to split this into per-batch
