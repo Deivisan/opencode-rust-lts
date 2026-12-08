@@ -117,8 +117,9 @@ async fn well_known_file_and_cloudsdk_config() {
 
 #[tokio::test]
 async fn service_account_assertion() {
+    use rsa::Generate;
     use rsa::pkcs8::EncodePrivateKey;
-    let key = rsa::RsaPrivateKey::new(&mut rsa::rand_core::OsRng, 1024).unwrap();
+    let key = rsa::PrivateKey::generate();
     let pem = key.to_pkcs8_pem(rsa::pkcs8::LineEnding::LF).unwrap().to_string();
     let public = key.to_public_key();
     let server = mock(|_, _| Resp::json(200, json!({"access_token": "sa-token", "expires_in": 3600, "token_type": "Bearer"}))).await;
@@ -136,7 +137,7 @@ async fn service_account_assertion() {
     assert_eq!(claims["aud"], "https://oauth2.googleapis.com/token");
     assert_eq!(claims["scope"], SCOPE);
     use rsa::signature::Verifier;
-    let verifier = rsa::pkcs1v15::VerifyingKey::<sha2::Sha256>::new(public);
+    let verifier = rsa::pkcs1v15::VerifyingKey::<rsa::sha2::Sha256>::new(public);
     let signature = rsa::pkcs1v15::Signature::try_from(b64.decode(parts[2]).unwrap().as_slice()).unwrap();
     verifier.verify(format!("{}.{}", parts[0], parts[1]).as_bytes(), &signature).unwrap();
 }

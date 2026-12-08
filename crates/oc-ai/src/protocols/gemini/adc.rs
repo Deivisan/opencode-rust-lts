@@ -442,8 +442,8 @@ pub fn service_account_assertion(client_email: &str, private_key_pem: &str, audi
     let payload = b64url(claims.to_string().as_bytes());
     let input = format!("{header}.{payload}");
     let key =
-        rsa::RsaPrivateKey::from_pkcs8_pem(private_key_pem).or_else(|_| rsa::RsaPrivateKey::from_pkcs1_pem(private_key_pem)).map_err(|e| e.to_string())?;
-    let signer = SigningKey::<sha2::Sha256>::new(key);
+        rsa::PrivateKey::from_pkcs8_pem(private_key_pem).or_else(|_| rsa::PrivateKey::from_pkcs1_pem(private_key_pem)).map_err(|e| e.to_string())?;
+    let signer = SigningKey::<rsa::sha2::Sha256>::new(key);
     let signature = signer.sign(input.as_bytes()).to_bytes();
     Ok(format!("{input}.{}", b64url(&signature)))
 }
