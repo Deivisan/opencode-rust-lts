@@ -72,6 +72,11 @@ pub const TRANSCRIPT_LEVELS: [usize; 5] = [0, OUTPUTS_CLIPPED, OUTPUTS_REMOVED, 
 pub const TRANSCRIPT_CLIP: usize = 2_000;
 pub const IMAGE_TOKEN_ESTIMATE: u64 = 1_500;
 pub const PDF_TOKEN_ESTIMATE: u64 = 2_000;
+/// Gemini spends about 300 tokens a second on video and 32 on audio. A 1 Mbit/s video is about 167 KB of base64 a
+/// second, and 128 kbit/s audio about 21 KB, so each token is about 500 or 650 base64 characters. Uncompressed
+/// audio estimates high, which only compacts early; a request past the window fails. (2.4.6, #68645.)
+pub const VIDEO_BASE64_PER_TOKEN: u64 = 500;
+pub const AUDIO_BASE64_PER_TOKEN: u64 = 650;
 /// Default `keep` (tokens of recent conversation kept verbatim beside the summary).
 pub const DEFAULT_KEEP: u64 = 15_000;
 /// Tokens before the ceiling at which a background summary starts. Writing one takes 30–60 s, and in that time the
@@ -269,12 +274,18 @@ fn json_encode(v: &Value) -> String {
     oc_ai::json::encode(v)
 }
 
-fn estimate_media(mime: &str) -> u64 {
+/// `estimateMedia`: audio and video are counted by their size (`base64Length` characters of base64, see
+/// `VIDEO_BASE64_PER_TOKEN`); a video costs at least what one frame, an image, does.
+fn estimate_media(mime: &str, base64_length: u64) -> u64 {
     let t = mime.to_lowercase();
     if t.starts_with("image/") {
         IMAGE_TOKEN_ESTIMATE
     } else if t == "application/pdf" {
         PDF_TOKEN_ESTIMATE
+    } else if t.starts_with("video/") {
+        IMAGE_TOKEN_ESTIMATE.max(base64_length.div_ceil(VIDEO_BASE64_PER_TOKEN))
+    } else if t.starts_with("audio/") {
+        base64_length.div_ceil(AUDIO_BASE64_PER_TOKEN)
     } else {
         0
     }
@@ -287,14 +298,14 @@ pub fn estimate_part(part: &ContentPart) -> u64 {
         ContentPart::Effort(_) => 0,
         ContentPart::Text(t) => token_estimate(&t.text),
         ContentPart::Reasoning(r) => token_estimate(&r.text),
-        ContentPart::Media(m) => estimate_media(&m.media.media_type()),
+        ContentPart::Media(m) => estimate_media(&m.media.media_type(), crate::prompt::encoded_len(&m.media) as u64),
         ContentPart::ToolCall(c) => token_estimate(&format!("{}{}", c.name, json_encode(&c.input))),
         ContentPart::ToolResult(r) => match &r.result {
             ToolResultValue::Content(items) => items
                 .iter()
                 .map(|c| match c {
                     LlmToolContent::Text { text } => token_estimate(text),
-                    LlmToolContent::File { mime, .. } => estimate_media(mime),
+                    LlmToolContent::File { uri, mime, .. } => estimate_media(mime, uri.len() as u64),
                 })
                 .sum(),
             ToolResultValue::Json(v) | ToolResultValue::Text(v) | ToolResultValue::Error(v) => match v {
@@ -407,6 +418,8 @@ pub struct PromptView<'a> {
     pub model: ModelRef,
     pub provider_metadata_key: String,
     pub input_modalities: &'a [String],
+    /// The model's API name (`model.api.name`), for the audio/video hard gate; `None` when unknown.
+    pub api: Option<&'a str>,
     pub system: Vec<String>,
     pub tools: &'a [ToolEntry],
 }
@@ -417,8 +430,8 @@ pub fn estimate_prompt_view(view: &PromptView) -> (u64, u64) {
     let anchor = anchor_index.map(|i| &view.messages[i]);
     let slice = &view.messages[anchor_index.unwrap_or(0)..];
     let mut sent = crate::lower::to_llm_messages(slice, &view.model, Some(&view.provider_metadata_key));
-    crate::prompt::unsupported_parts(&mut sent, view.input_modalities, "");
-    crate::prompt::bound_images(&mut sent);
+    crate::prompt::unsupported_parts(&mut sent, view.input_modalities, &view.model.provider_id, view.api);
+    crate::prompt::bound_media(&mut sent);
     // The anchor's usage covers its own output, but not its local tool results, which the provider never saw.
     let anchor_id = anchor.map(|a| a.id().to_string());
     let unmeasured: Vec<LlmMessage> = sent
@@ -769,6 +782,7 @@ pub fn estimate_prompt(loaded: &Loaded, tools: &[ToolEntry]) -> (u64, u64) {
         model: model.model_ref(),
         provider_metadata_key: metadata_key(model),
         input_modalities: &model.capabilities().input,
+        api: Some(model.language_model.route.api_name()),
         system: base_system(loaded, &names),
         tools,
     })
@@ -964,8 +978,8 @@ impl Run<'_> {
         );
         let key = metadata_key(model);
         let mut lowered = crate::lower::to_request_messages(messages, &model.model_ref(), Some(&key));
-        crate::prompt::unsupported_parts(&mut lowered, &model.capabilities().input, &model.model.provider_id);
-        crate::prompt::bound_images(&mut lowered);
+        crate::prompt::unsupported_parts(&mut lowered, &model.capabilities().input, &model.model.provider_id, Some(model.language_model.route.api_name()));
+        crate::prompt::bound_media(&mut lowered);
         req.messages = lowered;
         req.tool_choice = None;
         let max = crate::prompt::output_limit(
@@ -1009,6 +1023,7 @@ impl Run<'_> {
             model,
             provider_metadata_key: metadata_key(self.model),
             input_modalities: &self.model.capabilities().input,
+            api: Some(self.model.language_model.route.api_name()),
             // Unused: there is a measured response.
             system: vec![],
             tools: &[],
@@ -1621,8 +1636,10 @@ pub fn recent_user_messages(messages: &[Message], model: &ModelRef, input_modali
         })
         .collect();
     let mut sendable = crate::lower::to_llm_messages(&users, model, None);
-    crate::prompt::unsupported_parts(&mut sendable, input_modalities, "");
-    crate::prompt::bound_images(&mut sendable);
+    // No resolved model at this boundary, so the audio/video API hard gate does not apply (upstream threads
+    // `model.api.name` here; our `ModelRef` carries no route).
+    crate::prompt::unsupported_parts(&mut sendable, input_modalities, &model.provider_id, None);
+    crate::prompt::bound_media(&mut sendable);
     let start = oldest_to_drop(&sendable, estimate_message, keep as i64);
     sendable.split_off(start)
 }

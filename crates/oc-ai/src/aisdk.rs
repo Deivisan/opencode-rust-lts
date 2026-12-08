@@ -326,6 +326,15 @@ fn message(input: &Message) -> Result<Vec<Value>, AIError> {
     })
 }
 
+/// `/^(image|audio|video)\//i` plus PDF (`aisdk.ts`, 2.4.6 #68388): tool-result files of these types are
+/// lifted beside the tool result. The emitted media type keeps the item's own spelling.
+fn is_media_mime(mime: &str) -> bool {
+    ["image/", "audio/", "video/"]
+        .iter()
+        .any(|prefix| mime.get(..prefix.len()).is_some_and(|head| head.eq_ignore_ascii_case(prefix)))
+        || mime == "application/pdf"
+}
+
 fn tool_message(input: &Message) -> Result<(Vec<Value>, Vec<Value>), AIError> {
     let mut media = vec![];
     let mut content = vec![];
@@ -338,7 +347,7 @@ fn tool_message(input: &Message) -> Result<(Vec<Value>, Vec<Value>), AIError> {
         let mut kept = vec![];
         for item in items {
             match item {
-                ToolContent::File { uri, mime, name } if mime.starts_with("image/") || mime == "application/pdf" => {
+                ToolContent::File { uri, mime, name } if is_media_mime(mime) => {
                     let lifted = tool_file_media(uri, mime, name.as_deref());
                     let mut file = Object::new();
                     file.insert("type".into(), json!("file"));
@@ -1020,6 +1029,40 @@ mod tests {
         );
         assert_eq!(body["tools"], json!([]));
         assert_eq!(body["providerOptions"], json!({ "fixture": { "custom": 1 } }));
+    }
+
+    /// Audio and video tool-result files are lifted beside the tool result like images (2.4.6, #68388).
+    #[test]
+    fn tool_result_media_extraction() {
+        let input = Message::tool(ToolResultPart {
+            id: "c1".into(),
+            name: "read".into(),
+            namespace: None,
+            result: ToolResultValue::Content(vec![
+                ToolContent::Text { text: "Audio read successfully".into() },
+                ToolContent::File { uri: "data:audio/mp4;base64,AAA".into(), mime: "audio/mp4".into(), name: Some("clip.m4a".into()) },
+                ToolContent::File { uri: "data:video/mp4;base64,AAB".into(), mime: "video/mp4".into(), name: Some("clip.mp4".into()) },
+                // The media prefix match is case-insensitive (`/^(image|audio|video)\//i`).
+                ToolContent::File { uri: "data:VIDEO/MP4;base64,AAD".into(), mime: "VIDEO/MP4".into(), name: Some("upper.mp4".into()) },
+                ToolContent::File { uri: "data:text/plain;base64,AAC".into(), mime: "text/plain".into(), name: Some("notes.txt".into()) },
+            ]),
+            provider_executed: None,
+            cache: None,
+            metadata: None,
+            provider_metadata: None,
+        });
+        let (messages, media) = tool_message(&input).unwrap();
+        assert_eq!(media.len(), 3);
+        assert_eq!(media[0]["mediaType"], json!("audio/mp4"));
+        assert_eq!(media[0]["filename"], json!("clip.m4a"));
+        assert_eq!(media[1]["mediaType"], json!("video/mp4"));
+        assert_eq!(media[2]["mediaType"], json!("VIDEO/MP4"));
+        // The text file stays in the tool result; the text announcing the media stays too.
+        let lowered = serde_json::to_string(&messages).unwrap();
+        assert!(lowered.contains("Audio read successfully"), "{lowered}");
+        assert!(lowered.contains("notes.txt"), "{lowered}");
+        assert!(!lowered.contains("clip.m4a"), "{lowered}");
+        assert!(!lowered.contains("upper.mp4"), "{lowered}");
     }
 
     #[test]

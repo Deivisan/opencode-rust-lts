@@ -26,8 +26,9 @@ pub fn accept_header(format: &str) -> &'static str {
     }
 }
 
+/// The bare content type (`Mime.essence`, 2.4.6 #68390): parameters and case dropped.
 pub fn mime_from(content_type: &str) -> String {
-    content_type.split(';').next().unwrap_or("").trim().to_lowercase()
+    crate::mime::essence(content_type)
 }
 
 pub fn is_image_attachment(mime: &str) -> bool {
@@ -271,6 +272,7 @@ mod tests {
     #[test]
     fn mime_rules() {
         assert_eq!(mime_from("Text/HTML; charset=utf-8"), "text/html");
+        assert_eq!(mime_from("Application/PDF; name=a.pdf"), "application/pdf");
         assert!(is_image_attachment("image/png"));
         assert!(!is_image_attachment("image/svg+xml"));
         assert!(is_textual_mime(""));

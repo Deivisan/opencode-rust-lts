@@ -168,6 +168,64 @@ fn estimates() {
         provider_metadata: None,
     });
     assert_eq!(estimate_part(&pdf), 2_000);
+    // session-compaction.test.ts (2.4.6, #68645): audio and video count by their base64 size, a video at
+    // least as much as an image (was 0).
+    let media = |data: String, mime: &str| {
+        ContentPart::Media(oc_ai::types::MediaPart {
+            media: oc_ai::MediaAsset::base64(data, mime.to_string()),
+            filename: None,
+            cache: None,
+            metadata: None,
+            provider_metadata: None,
+        })
+    };
+    assert_eq!(estimate_part(&media("a".repeat(100_000), "video/mp4")), 1_500);
+    assert_eq!(estimate_part(&media("a".repeat(3_000_000), "video/mp4")), 6_000);
+    assert_eq!(estimate_part(&media("a".repeat(750_001), "VIDEO/MP4")), 1_501); // ceil(750001 / 500), over the floor
+    assert_eq!(estimate_part(&media("a".repeat(650_000), "audio/mpeg")), 1_000);
+    assert_eq!(estimate_part(&media("a".repeat(651), "audio/mpeg")), 2); // ceil(651 / 650)
+    assert_eq!(estimate_part(&media(String::new(), "audio/mpeg")), 0);
+    // Byte sources count as ceil(raw / 3) * 4 base64 characters (`mediaBytes`).
+    let bytes = ContentPart::Media(oc_ai::types::MediaPart {
+        media: oc_ai::MediaAsset::bytes(vec![0u8; 487_500], Some("audio/mpeg")),
+        filename: None,
+        cache: None,
+        metadata: None,
+        provider_metadata: None,
+    });
+    assert_eq!(estimate_part(&bytes), 1_000);
+    // Remote media carries no local payload: audio is free, video keeps the one-frame floor.
+    let remote = |mime: &str| {
+        ContentPart::Media(oc_ai::types::MediaPart {
+            media: oc_ai::MediaAsset::url("https://example.test/clip", Some(mime.to_string())),
+            filename: None,
+            cache: None,
+            metadata: None,
+            provider_metadata: None,
+        })
+    };
+    assert_eq!(estimate_part(&remote("audio/mpeg")), 0);
+    assert_eq!(estimate_part(&remote("video/mp4")), 1_500);
+    // Tool-result files count by their whole URI length (`content.uri.length`).
+    let tool_file = |uri: String, mime: &str| {
+        ContentPart::ToolResult(oc_ai::types::ToolResultPart {
+            id: "c".into(),
+            name: "read".into(),
+            namespace: None,
+            result: oc_ai::types::ToolResultValue::Content(vec![oc_ai::types::ToolContent::File {
+                uri,
+                mime: mime.to_string(),
+                name: None,
+            }]),
+            provider_executed: None,
+            cache: None,
+            metadata: None,
+            provider_metadata: None,
+        })
+    };
+    // "data:audio/mpeg;base64," is 23 chars: ceil((650_000 + 23) / 650) = 1001.
+    assert_eq!(estimate_part(&tool_file(format!("data:audio/mpeg;base64,{}", "a".repeat(650_000)), "audio/mpeg")), 1_001);
+    assert_eq!(estimate_part(&tool_file("data:video/mp4;base64,AAAA".into(), "video/mp4")), 1_500);
     assert_eq!(estimate_part(&ContentPart::text("12345678")), 2);
     let call = ContentPart::ToolCall(oc_ai::types::ToolCallPart {
         id: "c".into(),
@@ -210,6 +268,7 @@ fn estimate_prompt_anchors_on_measured_response() {
         model: model_ref(),
         provider_metadata_key: "mock".into(),
         input_modalities: &[],
+        api: None,
         system: vec!["system prompt".into()],
         tools: &[],
     };

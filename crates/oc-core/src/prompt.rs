@@ -168,13 +168,22 @@ fn modality(mime: &str) -> Option<&'static str> {
 /// xAI rejects any other image type (e.g. GIF) with invalid_image, and the stored image would fail every later turn.
 const XAI_IMAGE_MIMES: [&str; 3] = ["image/png", "image/jpeg", "image/webp"];
 
+/// Only Gemini's protocols carry audio and video; other protocols reject them, even for a model that lists the
+/// modality (e.g. a Gemini model behind an OpenAI Chat-compatible route) (2.4.6, #68388).
+const AUDIO_VIDEO_APIS: [&str; 2] = ["generate-content", "interactions"];
+
 /// `unsupportedMedia`
-fn unsupported_media(mime: &str, name: Option<&str>, capabilities_input: &[String], provider: &str) -> Option<String> {
-    let md = modality(mime)?;
-    let input = if !capabilities_input.iter().any(|c| c.starts_with(md)) {
+fn unsupported_media(input_mime: &str, name: Option<&str>, capabilities_input: &[String], provider: &str, api: Option<&str>) -> Option<String> {
+    // Stored media can carry any case or parameters (MCP servers report them as-is), so classify the bare type
+    // (2.4.6, #68390).
+    let mime = oc_tools::mime::essence(input_mime);
+    let md = modality(&mime)?;
+    let unsupported = !capabilities_input.iter().any(|c| c.starts_with(md))
+        || ((md == "audio" || md == "video") && api.is_some_and(|api| !AUDIO_VIDEO_APIS.contains(&api)));
+    let input = if unsupported {
         md.to_string()
-    } else if provider == "xai" && md == "image" && !XAI_IMAGE_MIMES.contains(&mime.to_lowercase().as_str()) {
-        mime.to_string()
+    } else if provider == "xai" && md == "image" && !XAI_IMAGE_MIMES.contains(&mime.as_str()) {
+        mime
     } else {
         return None;
     };
@@ -215,13 +224,16 @@ fn replace_media(messages: &mut [Message], mut replace: impl FnMut(&MediaItem) -
     }
 }
 
-/// `unsupportedParts`: replace media the model cannot read.
-pub fn unsupported_parts(messages: &mut [Message], capabilities_input: &[String], provider: &str) {
-    replace_media(messages, |m| unsupported_media(&m.mime, m.name, capabilities_input, provider));
+/// `unsupportedParts`: replace media the model cannot read. `api` is the model's API name (`model.api.name`);
+/// audio/video are refused on any API but `generate-content`/`interactions` even when the model lists the
+/// modality. `None` (a caller with no resolved model) skips that hard gate, as upstream's `api === undefined`.
+pub fn unsupported_parts(messages: &mut [Message], capabilities_input: &[String], provider: &str, api: Option<&str>) {
+    replace_media(messages, |m| unsupported_media(&m.mime, m.name, capabilities_input, provider, api));
 }
 
 /// Remote and provider-referenced media carry no local payload and never count toward the inline budget.
-fn encoded_len(m: &oc_ai::media::MediaAsset) -> usize {
+/// (`SessionModelRequest.mediaBytes`, exported for compaction's token estimates in 2.4.6 #68645.)
+pub(crate) fn encoded_len(m: &oc_ai::media::MediaAsset) -> usize {
     match &m.source {
         oc_ai::media::MediaSource::Base64 { data, .. } => data.len(),
         oc_ai::media::MediaSource::Bytes { data, .. } => data.len().div_ceil(3) * 4,
@@ -232,25 +244,57 @@ fn encoded_len(m: &oc_ai::media::MediaAsset) -> usize {
 pub const REMOVED_IMAGE: &str = "[This image was removed to reduce the request size and is no longer visible. Do not make claims about its contents from memory. If needed, retrieve it again with an available tool or ask the user to attach it again.]";
 const IMAGE_BYTES_TRIGGER: usize = 25 * 1024 * 1024;
 const IMAGE_BYTES_TARGET: usize = 15 * 1024 * 1024;
+// Audio and video are larger and fewer, so they keep a few of the newest within a budget of their own. Together
+// with the image budget a request stays under Gemini's 100 MB inline limit (2.4.6, #68388).
+const AUDIO_VIDEO_TRIGGER_BYTES: usize = 60 * 1024 * 1024;
+const AUDIO_VIDEO_TRIGGER_COUNT: usize = 4;
+const AUDIO_VIDEO_TARGET_BYTES: usize = 30 * 1024 * 1024;
+const AUDIO_VIDEO_TARGET_COUNT: usize = 2;
 
 fn is_image(mime: &str) -> bool {
     mime.to_lowercase().starts_with("image/")
 }
 
-/// `boundImages`: images are replayed in order, and whenever the kept payload passes 25 MiB the oldest are
-/// dropped down to 15 MiB. A new image then moves the cut only every 10 MiB instead of on every request, so the
-/// replaced prefix, and with it the provider's prompt cache, stays the same between cuts. Image files in tool
-/// results count and are dropped like attached images.
-pub fn bound_images(messages: &mut [Message]) {
+fn is_audio_video(mime: &str) -> bool {
+    let mime = mime.to_lowercase();
+    mime.starts_with("audio/") || mime.starts_with("video/")
+}
+
+/// Keeps the newest images, audio and video within their budgets and replaces older ones with a note to read
+/// them again (`boundMedia`, 2.4.6 #68388; was `boundImages`).
+pub fn bound_media(messages: &mut [Message]) {
+    bound(messages, is_image, IMAGE_BYTES_TRIGGER, usize::MAX, IMAGE_BYTES_TARGET, usize::MAX, |_| REMOVED_IMAGE.to_string());
+    bound(messages, is_audio_video, AUDIO_VIDEO_TRIGGER_BYTES, AUDIO_VIDEO_TRIGGER_COUNT, AUDIO_VIDEO_TARGET_BYTES, AUDIO_VIDEO_TARGET_COUNT, |media| {
+        let kind = if media.mime.to_lowercase().starts_with("audio/") { "audio" } else { "video" };
+        format!(
+            "[This {kind} was removed to reduce the request size and is no longer available. Do not make claims about its contents from memory. If needed, read {} again or ask the user to attach it again.]",
+            media.name.unwrap_or("the file")
+        )
+    });
+}
+
+/// One budget pass: media matching `matches` is replayed in order, dropping the oldest down to the target
+/// whenever the kept payload passes the trigger. A new item then moves the cut only every (trigger − target)
+/// instead of on every request, so the replaced prefix, and with it the provider's prompt cache, stays the
+/// same between cuts. Media files in tool results count and are dropped like attached media.
+fn bound(
+    messages: &mut [Message],
+    matches: fn(&str) -> bool,
+    trigger_bytes: usize,
+    trigger_count: usize,
+    target_bytes: usize,
+    target_count: usize,
+    removed: impl Fn(&MediaItem) -> String,
+) {
     let mut sizes: Vec<usize> = Vec::new();
     for part in messages.iter().flat_map(|m| m.content.iter()) {
         match part {
-            ContentPart::Media(m) if is_image(&m.media.media_type()) => sizes.push(encoded_len(&m.media)),
+            ContentPart::Media(m) if matches(&m.media.media_type()) => sizes.push(encoded_len(&m.media)),
             ContentPart::ToolResult(r) => {
                 if let ToolResultValue::Content(items) = &r.result {
                     for item in items {
                         if let ToolContent::File { uri, mime, .. } = item
-                            && is_image(mime)
+                            && matches(mime)
                         {
                             sizes.push(uri.len());
                         }
@@ -262,12 +306,12 @@ pub fn bound_images(messages: &mut [Message]) {
     }
     let mut cut = 0usize;
     let mut kept = 0usize;
-    for size in &sizes {
+    for (index, size) in sizes.iter().enumerate() {
         kept += size;
-        if kept <= IMAGE_BYTES_TRIGGER {
+        if kept <= trigger_bytes && index + 1 - cut <= trigger_count {
             continue;
         }
-        while kept > IMAGE_BYTES_TARGET {
+        while kept > target_bytes || index + 1 - cut > target_count {
             kept -= sizes[cut];
             cut += 1;
         }
@@ -277,12 +321,12 @@ pub fn bound_images(messages: &mut [Message]) {
     }
     let mut index = 0usize;
     replace_media(messages, |m| {
-        if !is_image(&m.mime) {
+        if !matches(&m.mime) {
             return None;
         }
-        let removed = index < cut;
+        let gone = index < cut;
         index += 1;
-        removed.then(|| REMOVED_IMAGE.to_string())
+        gone.then(|| removed(m))
     });
 }
 
@@ -343,37 +387,37 @@ mod tests {
     // session-model-request.test.ts "image budget": the cut is stable as images are added, and tool-result
     // images count and are removed too.
     #[test]
-    fn bound_images_cut_is_stable() {
+    fn bound_media_cut_is_stable() {
         const MIB: usize = 1024 * 1024;
         let build = |n: usize| -> Vec<Message> { (0..n).map(|i| Message::user(vec![if i % 2 == 0 { image(4 * MIB) } else { tool_image(4 * MIB) }])).collect() };
         // 6 × 4 MiB = 24 MiB: under the trigger, nothing removed.
         let mut six = build(6);
-        bound_images(&mut six);
+        bound_media(&mut six);
         assert_eq!(removed(&six), vec![false; 6]);
         // The 7th passes 25 MiB: the oldest go until at most 15 MiB is kept (28 → 12 MiB: 4 dropped).
         let mut seven = build(7);
-        bound_images(&mut seven);
+        bound_media(&mut seven);
         assert_eq!(removed(&seven), vec![true, true, true, true, false, false, false]);
         // Adding more keeps the same cut until the kept payload passes the trigger again.
         for n in 8..=9 {
             let mut more = build(n);
-            bound_images(&mut more);
+            bound_media(&mut more);
             let mut expected = vec![true; 4];
             expected.extend(vec![false; n - 4]);
             assert_eq!(removed(&more), expected, "{n} images");
         }
         // 10 images: kept 12 + 3 × 4 = 24, still ≤ 25; 11: 28 → cut moves.
         let mut eleven = build(11);
-        bound_images(&mut eleven);
+        bound_media(&mut eleven);
         assert_eq!(removed(&eleven).iter().filter(|r| **r).count(), 8);
     }
 
     // Upstream: "keeps the replaced prefix stable as new images arrive, so the prompt cache survives".
     #[test]
-    fn bound_images_keeps_replaced_prefix_stable() {
+    fn bound_media_keeps_replaced_prefix_stable() {
         let count = |n: usize| {
             let mut history: Vec<Message> = (0..n).map(|_| Message::user(vec![image(3 * 1024 * 1024)])).collect();
-            bound_images(&mut history);
+            bound_media(&mut history);
             history.iter().filter(|m| matches!(m.content[0], ContentPart::Text(_))).count()
         };
         assert_eq!(count(9), 4);
@@ -385,7 +429,7 @@ mod tests {
     #[test]
     fn unsupported_tool_result_media() {
         let mut messages = vec![Message::user(vec![tool_image(10)])];
-        unsupported_parts(&mut messages, &["text".to_string()], "");
+        unsupported_parts(&mut messages, &["text".to_string()], "", None);
         let ContentPart::ToolResult(r) = &messages[0].content[0] else { panic!() };
         assert_eq!(
             r.result,
@@ -402,12 +446,136 @@ mod tests {
             metadata: None,
             provider_metadata: None,
         })])];
-        unsupported_parts(&mut gif, &["image".to_string()], "xai");
+        unsupported_parts(&mut gif, &["image".to_string()], "xai", None);
         assert_eq!(
             gif[0].content[0],
             ContentPart::text("ERROR: Cannot read \"a.gif\" (this model does not support image/gif input). Inform the user.")
         );
     }
+    fn tool_result(files: Vec<ToolContent>) -> ContentPart {
+        ContentPart::ToolResult(oc_ai::types::ToolResultPart {
+            id: "call".into(),
+            name: "read".into(),
+            namespace: None,
+            result: ToolResultValue::Content(files),
+            provider_executed: None,
+            cache: None,
+            metadata: None,
+            provider_metadata: None,
+        })
+    }
+
+    fn media_part(mime: &str, name: &str) -> ContentPart {
+        ContentPart::Media(oc_ai::types::MediaPart {
+            media: oc_ai::MediaAsset::base64("AAAA".to_string(), mime.to_string()),
+            filename: Some(name.to_string()),
+            cache: None,
+            metadata: None,
+            provider_metadata: None,
+        })
+    }
+
+    fn tool_file(mime: &str, name: &str) -> ContentPart {
+        tool_result(vec![ToolContent::File { uri: format!("data:{mime};base64,AAAA"), mime: mime.into(), name: Some(name.into()) }])
+    }
+
+    fn tool_texts(part: &ContentPart) -> Vec<String> {
+        match part {
+            ContentPart::ToolResult(r) => match &r.result {
+                ToolResultValue::Content(items) => items
+                    .iter()
+                    .filter_map(|i| match i {
+                        ToolContent::Text { text } => Some(text.clone()),
+                        ToolContent::File { .. } => None,
+                    })
+                    .collect(),
+                _ => vec![],
+            },
+            ContentPart::Text(t) => vec![t.text.clone()],
+            _ => vec![],
+        }
+    }
+
+    // session-model-request.test.ts (2.4.6, #68390): stored media is classified by its bare type.
+    #[test]
+    fn unsupported_classifies_by_essence() {
+        let mut messages = vec![Message::user(vec![tool_result(vec![
+            ToolContent::File { uri: "data:IMAGE/PNG;base64,aGVsbG8=".into(), mime: "IMAGE/PNG".into(), name: Some("chart.png".into()) },
+            ToolContent::File {
+                uri: "data:application/pdf;name=Report.PDF;base64,JVBERg==".into(),
+                mime: "application/pdf;name=Report.PDF".into(),
+                name: Some("Report.PDF".into()),
+            },
+        ])])];
+        unsupported_parts(&mut messages, &["text".to_string()], "", None);
+        assert_eq!(
+            tool_texts(&messages[0].content[0]),
+            vec![
+                "ERROR: Cannot read \"chart.png\" (this model does not support image input). Inform the user.".to_string(),
+                "ERROR: Cannot read \"Report.PDF\" (this model does not support pdf input). Inform the user.".to_string(),
+            ]
+        );
+        // xAI's allow-list compares the bare type too.
+        let mut gif = vec![Message::user(vec![media_part("IMAGE/GIF; x=1", "a.gif")])];
+        unsupported_parts(&mut gif, &["image".to_string()], "xai", None);
+        assert_eq!(
+            gif[0].content[0],
+            ContentPart::text("ERROR: Cannot read \"a.gif\" (this model does not support image/gif input). Inform the user.")
+        );
+        let mut png = vec![Message::user(vec![media_part("IMAGE/PNG; x=1", "a.png")])];
+        unsupported_parts(&mut png, &["image".to_string()], "xai", None);
+        assert!(matches!(png[0].content[0], ContentPart::Media(_)));
+    }
+
+    // session-model-request.test.ts (2.4.6, #68388): audio and video are refused on protocols that cannot
+    // carry them, even when the model lists the modality.
+    #[test]
+    fn unsupported_audio_video_api_gate() {
+        let accepts = vec!["text".to_string(), "audio".to_string(), "video".to_string()];
+        let build = || vec![Message::user(vec![media_part("audio/wav", "clip.wav"), media_part("video/mp4", "clip.mp4")])];
+        for api in [Some("generate-content"), Some("interactions"), None] {
+            let mut messages = build();
+            unsupported_parts(&mut messages, &accepts, "google", api);
+            assert!(matches!(messages[0].content[0], ContentPart::Media(_)), "{api:?}");
+        }
+        let mut messages = build();
+        unsupported_parts(&mut messages, &accepts, "openrouter", Some("chat-completions"));
+        assert_eq!(
+            messages[0].content[0],
+            ContentPart::text("ERROR: Cannot read \"clip.wav\" (this model does not support audio input). Inform the user.")
+        );
+        assert_eq!(
+            messages[0].content[1],
+            ContentPart::text("ERROR: Cannot read \"clip.mp4\" (this model does not support video input). Inform the user.")
+        );
+    }
+
+    // session-model-request.test.ts (2.4.6, #68388): the newest audio and video are kept; older ones are
+    // replaced with a note asking the model to read them again.
+    #[test]
+    fn bound_media_audio_video_budget() {
+        let image = Message::user(vec![media_part("image/png", "logo.png")]);
+        let history = vec![
+            Message::user(vec![tool_file("audio/wav", "a.wav")]),
+            image.clone(),
+            Message::user(vec![tool_file("video/mp4", "b.mp4")]),
+            Message::user(vec![tool_file("audio/wav", "c.wav")]),
+        ];
+        let mut four = history.clone();
+        four.push(Message::user(vec![tool_file("video/mp4", "d.mp4")]));
+        let mut kept = four.clone();
+        bound_media(&mut kept);
+        assert_eq!(kept, four);
+        kept.push(Message::user(vec![tool_file("audio/wav", "e.wav")]));
+        bound_media(&mut kept);
+        assert_eq!(kept[1], image);
+        assert!(tool_texts(&kept[0].content[0])[0].contains("This audio was removed"), "{:?}", tool_texts(&kept[0].content[0]));
+        assert!(tool_texts(&kept[2].content[0])[0].contains("read b.mp4 again"), "{:?}", tool_texts(&kept[2].content[0]));
+        assert!(tool_texts(&kept[3].content[0])[0].contains("read c.wav again"), "{:?}", tool_texts(&kept[3].content[0]));
+        assert!(matches!(&kept[4].content[0], ContentPart::ToolResult(_)));
+        assert!(matches!(&kept[5].content[0], ContentPart::ToolResult(_)));
+    }
+
     #[test]
     fn family_prompts() {
         let m = ModelIdentity { id: "claude-sonnet", name: "Claude", provider_id: "anthropic" };

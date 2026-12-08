@@ -68,6 +68,26 @@ impl Tool for ListMcpResources {
     }
 }
 
+/// Blob parts of a media type the read tool accepts, matched and emitted by their bare type (`Mime.essence`,
+/// 2.4.6, #69008 essence part): parameters would fail request lowering on every later turn.
+fn resource_blob_files(contents: &[Value]) -> Vec<ToolContent> {
+    contents
+        .iter()
+        .filter_map(|part| {
+            let mime = part.get("mimeType").and_then(Value::as_str)?;
+            let blob = part.get("blob").and_then(Value::as_str)?;
+            if part.get("type").and_then(Value::as_str) != Some("blob") {
+                return None;
+            }
+            let mime = crate::mime::essence(mime);
+            if !crate::tools::read::MEDIA_MIMES.contains(&mime.as_str()) {
+                return None;
+            }
+            Some(ToolContent::File { uri: format!("data:{mime};base64,{blob}"), mime, name: None })
+        })
+        .collect()
+}
+
 #[async_trait]
 impl Tool for ReadMcpResource {
     fn name(&self) -> &str {
@@ -107,20 +127,35 @@ impl Tool for ReadMcpResource {
         let content: Vec<ToolContent> = output
             .get("contents")
             .and_then(Value::as_array)
-            .map(|parts| {
-                parts
-                    .iter()
-                    .filter_map(|part| {
-                        let mime = part.get("mimeType").and_then(Value::as_str)?;
-                        let blob = part.get("blob").and_then(Value::as_str)?;
-                        if part.get("type").and_then(Value::as_str) != Some("blob") || !crate::tools::read::MEDIA_MIMES.contains(&mime) {
-                            return None;
-                        }
-                        Some(ToolContent::File { uri: format!("data:{mime};base64,{blob}"), mime: mime.to_string(), name: None })
-                    })
-                    .collect()
-            })
+            .map(|parts| resource_blob_files(parts))
             .unwrap_or_default();
         Ok(ToolResult { output: Some(output), content, metadata: None })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::resource_blob_files;
+    use oc_schema::ToolContent;
+
+    // mcp-resource.ts (2.4.6, #69008 essence part): blob parts are matched and emitted by their bare type.
+    #[test]
+    fn blob_files_use_the_bare_type() {
+        let contents = json!([
+            {"type": "blob", "mimeType": "application/pdf;name=Report.PDF", "blob": "JVBERg=="},
+            {"type": "blob", "mimeType": "IMAGE/PNG", "blob": "AA"},
+            {"type": "blob", "mimeType": "text/plain", "blob": "AA"},
+            {"type": "text", "mimeType": "image/png", "text": "hi"},
+            {"type": "blob", "blob": "AA"},
+        ]);
+        assert_eq!(
+            resource_blob_files(contents.as_array().unwrap()),
+            vec![
+                ToolContent::File { uri: "data:application/pdf;base64,JVBERg==".into(), mime: "application/pdf".into(), name: None },
+                ToolContent::File { uri: "data:image/png;base64,AA".into(), mime: "image/png".into(), name: None },
+            ]
+        );
     }
 }

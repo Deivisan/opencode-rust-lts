@@ -171,10 +171,11 @@ pub fn tool_output(result: &ToolResult, output_schema: Option<&Value>) -> Result
         .iter()
         .map(|part| match part {
             CallToolContent::Text { text } => ToolContentPart::Text { text: text.clone() },
-            CallToolContent::Media { data, mime_type, .. } => ToolContentPart::File {
-                uri: format!("data:{mime_type};base64,{data}"),
-                mime: mime_type.clone(),
-            },
+            CallToolContent::Media { data, mime_type, .. } => {
+                // Emit the bare type (`Mime.essence`, 2.4.6 #68361): parameters would fail request lowering.
+                let mime = oc_tools::mime::essence(mime_type);
+                ToolContentPart::File { uri: format!("data:{mime};base64,{data}"), mime }
+            }
         })
         .collect();
     let text = content
@@ -215,15 +216,18 @@ pub fn resource_read_failed(server: &str, uri: &str, message: &str) -> String {
 /// Media types the read tool accepts inline (`ReadToolFileSystem.MEDIA_MIMES`).
 pub const MEDIA_MIMES: [&str; 5] = ["image/png", "image/jpeg", "image/gif", "image/webp", "application/pdf"];
 
-/// File attachments for `read_mcp_resource`: blob parts of a media type the read tool accepts.
+/// File attachments for `read_mcp_resource`: blob parts of a media type the read tool accepts. The bare type
+/// (`Mime.essence`, 2.4.6) is matched and emitted, so parameters or case never reach request lowering.
 pub fn resource_files(resource: &ResourceContent) -> Vec<ToolContentPart> {
     resource
         .contents
         .iter()
         .filter_map(|part| match part {
-            ResourceContentPart::Blob { blob, mime_type: Some(mime), .. } if MEDIA_MIMES.contains(&mime.as_str()) =>
-            {
-                Some(ToolContentPart::File { uri: format!("data:{mime};base64,{blob}"), mime: mime.clone() })
+            ResourceContentPart::Blob { blob, mime_type: Some(mime), .. } => {
+                let mime = oc_tools::mime::essence(mime);
+                MEDIA_MIMES
+                    .contains(&mime.as_str())
+                    .then(|| ToolContentPart::File { uri: format!("data:{mime};base64,{blob}"), mime })
             }
             _ => None,
         })
@@ -402,6 +406,41 @@ mod tests {
         assert_eq!(
             ok.content.unwrap(),
             vec![ToolContentPart::File { uri: "data:image/png;base64,AA".into(), mime: "image/png".into() }]
+        );
+        // Media type parameters are dropped from the emitted file (2.4.6, #68361).
+        let ok = tool_output(
+            &result(
+                vec![CallToolContent::Media { data: "JVBERg==".into(), mime_type: "application/pdf;name=Report.PDF".into(), uri: None }],
+                None,
+                false,
+            ),
+            None,
+        )
+        .unwrap();
+        assert_eq!(
+            ok.content.unwrap(),
+            vec![ToolContentPart::File { uri: "data:application/pdf;base64,JVBERg==".into(), mime: "application/pdf".into() }]
+        );
+    }
+
+    /// `read_mcp_resource` blob parts are matched and emitted by their bare type (2.4.6, #69008 essence part).
+    #[test]
+    fn resource_files_use_the_bare_type() {
+        let resource = ResourceContent {
+            server: "s".into(),
+            uri: "docs://report".into(),
+            contents: vec![
+                ResourceContentPart::Blob { uri: "docs://report".into(), blob: "JVBERg==".into(), mime_type: Some("application/pdf;name=Report.PDF".into()) },
+                ResourceContentPart::Blob { uri: "docs://chart".into(), blob: "AA".into(), mime_type: Some("IMAGE/PNG".into()) },
+                ResourceContentPart::Blob { uri: "docs://notes".into(), blob: "AA".into(), mime_type: Some("text/plain".into()) },
+            ],
+        };
+        assert_eq!(
+            resource_files(&resource),
+            vec![
+                ToolContentPart::File { uri: "data:application/pdf;base64,JVBERg==".into(), mime: "application/pdf".into() },
+                ToolContentPart::File { uri: "data:image/png;base64,AA".into(), mime: "image/png".into() },
+            ]
         );
     }
 

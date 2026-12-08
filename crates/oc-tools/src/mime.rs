@@ -62,6 +62,13 @@ pub fn detect_media(bytes: &[u8]) -> Option<&'static str> {
     if let Some(media) = iso_bmff(bytes) {
         return Some(media);
     }
+    // Audio, video and ISO-BMFF images share the model layer's sniffer so attachments, reads and stored blobs agree
+    // (2.4.6, #68384).
+    if let Some(container) = detect_media_type(bytes)
+        && (container.starts_with("audio/") || container.starts_with("video/") || container == "image/avif" || container == "image/heic")
+    {
+        return Some(container);
+    }
     // 2.4.3 (#65967): a PDF header within the first kilobyte after text, in a file that isn't text.
     match pdf_header(&bytes[..bytes.len().min(1024)]) {
         Some(at) if at > 0 && is_text(&bytes[..at]) && !is_text(bytes) => Some("application/pdf"),
@@ -110,6 +117,33 @@ fn iso_bmff(bytes: &[u8]) -> Option<&'static str> {
         _ => "video/mp4",
     })
 }
+
+/// The bare type, lowercased and without parameters: `Application/PDF; name=a.pdf` is `application/pdf`
+/// (`Mime.essence`, 2.4.6 #68361/#68390).
+pub fn essence(mime: &str) -> String {
+    mime.split(';').next().unwrap_or("").trim().to_lowercase()
+}
+
+/// Audio and video formats Gemini, the main model family that accepts them, documents (`Mime.audioVideo`,
+/// 2.4.6 #68388). Other containers stay binary files, since a stored attachment the provider rejects would
+/// fail every later request.
+pub const AUDIO_VIDEO: [&str; 15] = [
+    "audio/wav",
+    "audio/mpeg",
+    "audio/aiff",
+    "audio/aac",
+    "audio/ogg",
+    "audio/flac",
+    "audio/mp4",
+    "video/mp4",
+    "video/mpeg",
+    "video/quicktime",
+    "video/x-msvideo",
+    "video/x-flv",
+    "video/webm",
+    "video/x-ms-wmv",
+    "video/3gpp",
+];
 
 /// `Mime.isTextual`: text the model can read as-is (shared by webfetch and MCP results).
 pub fn is_textual(mime: &str) -> bool {
@@ -258,6 +292,40 @@ mod tests {
         assert_eq!(extension("Application/Octet-Stream; x=1"), Some("bin"));
         assert_eq!(extension("application/vnd.apache.parquet"), None);
         assert_eq!(extension("x/unknown"), None);
+        // `Mime.essence` (2.4.6, #68390): the bare type, lowercased, without parameters.
+        assert_eq!(essence("Application/PDF; name=a.pdf"), "application/pdf");
+        assert_eq!(essence("IMAGE/PNG"), "image/png");
+        assert_eq!(essence(" text/html ; charset=utf-8"), "text/html");
+        assert_eq!(essence(""), "");
+        assert_eq!(AUDIO_VIDEO.len(), 15);
+    }
+
+    // mime.test.ts / media.test.ts (2.4.6, #68384): audio and video containers, Matroska vs WebM by DocType,
+    // and the UTF-16LE byte order mark that is not MPEG audio.
+    #[test]
+    fn audio_video_containers() {
+        for (bytes, mime) in [
+            (b"ID3\x04\0\0\0\0\0\0".as_slice(), "audio/mpeg"),
+            (b"\xff\xfb\x90\x64".as_slice(), "audio/mpeg"),
+            (b"RIFF\0\0\0\0WAVEfmt ".as_slice(), "audio/wav"),
+            (b"RIFF\0\0\0\0AVI LIST".as_slice(), "video/x-msvideo"),
+            (b"FORM\0\0\0\0AIFFCOMM".as_slice(), "audio/aiff"),
+            (b"OggS\0\x02".as_slice(), "audio/ogg"),
+            (b"fLaC\0\0\0\x22".as_slice(), "audio/flac"),
+            (b"\xff\xf1\x50\x80".as_slice(), "audio/aac"),
+            (b"\x1a\x45\xdf\xa3\x9f\x42\x86\x81\x01\x42\x82\x84webm".as_slice(), "video/webm"),
+            (b"\x1a\x45\xdf\xa3\xa3\x42\x86\x81\x01\x42\x82\x88matroska".as_slice(), "video/x-matroska"),
+        ] {
+            assert_eq!(detect(bytes), mime, "{bytes:?}");
+        }
+        let mut theora = b"OggS\0\x02".to_vec();
+        theora.extend([0u8; 20]);
+        theora.extend([0x01, 0x2a, 0x80]);
+        theora.extend(b"theora");
+        assert_eq!(detect(&theora), "video/ogg");
+        assert_eq!(detect_media_type(&theora), Some("video/ogg"));
+        assert_eq!(detect(&[0xff, 0xfe, 0x61, 0x00]), "application/octet-stream");
+        assert_eq!(detect_media_type(&[0xff, 0xfe, 0x61, 0x00]), None);
     }
 
     #[test]
@@ -270,6 +338,11 @@ mod tests {
         assert_eq!(lookup_str("json"), Some("application/json"));
         assert_eq!(lookup_str("/p/.env"), None);
         assert_eq!(lookup(Path::new("a/b.unknownext")), "application/octet-stream");
+        // The 2.4.6 formats are in the mime-types table too (2.4.6, #68384).
+        assert_eq!(lookup_str("clip.mkv"), Some("video/x-matroska"));
+        assert_eq!(lookup_str("clip.avi"), Some("video/x-msvideo"));
+        assert_eq!(extension("video/x-matroska"), Some("mkv"));
+        assert_eq!(extension("video/x-msvideo"), Some("avi"));
     }
 }
 
@@ -293,6 +366,12 @@ pub fn detect_media_type(bytes: &[u8]) -> Option<&'static str> {
         if &bytes[8..12] == b"WAVE" {
             return Some("audio/wav");
         }
+        if &bytes[8..12] == b"AVI " {
+            return Some("video/x-msvideo");
+        }
+    }
+    if bytes.len() >= 12 && &bytes[0..4] == b"FORM" && (&bytes[8..12] == b"AIFF" || &bytes[8..12] == b"AIFC") {
+        return Some("audio/aiff");
     }
     if starts(&[0x25, 0x50, 0x44, 0x46]) {
         return Some("application/pdf");
@@ -300,17 +379,30 @@ pub fn detect_media_type(bytes: &[u8]) -> Option<&'static str> {
     if let Some(mime) = iso_bmff(bytes) {
         return Some(mime);
     }
+    // EBML header; its DocType element (ID 0x4282) names WebM or Matroska within the first few dozen bytes.
     if starts(&[0x1a, 0x45, 0xdf, 0xa3]) {
-        return Some("video/webm");
+        let head = &bytes[4..bytes.len().min(64)];
+        return Some(if head.windows(11).any(|w| w == b"\x42\x82\x88matroska") { "video/x-matroska" } else { "video/webm" });
     }
-    if starts(&[0x49, 0x44, 0x33]) {
+    // ID3v2 tag: "ID3" and a major version of 2 to 4.
+    if starts(&[0x49, 0x44, 0x33]) && bytes.len() >= 4 && (2..=4).contains(&bytes[3]) {
         return Some("audio/mpeg");
     }
-    if bytes.len() >= 2 && bytes[0] == 0xff && (bytes[1] & 0xe0) == 0xe0 {
-        return Some(if (bytes[1] & 0x06) == 0 { "audio/aac" } else { "audio/mpeg" });
+    if bytes.len() >= 3 && bytes[0] == 0xff {
+        // AAC ADTS: a 12-bit sync and layer bits `00`.
+        if bytes[1] & 0xf6 == 0xf0 {
+            return Some("audio/aac");
+        }
+        // MPEG audio Layer II or III frame: an 11-bit sync, a defined version and a valid bitrate and sample rate.
+        // Layer I is left out because its header matches a UTF-16LE byte order mark.
+        let layer = (bytes[1] >> 1) & 0x03;
+        if bytes[1] & 0xe0 == 0xe0 && (bytes[1] >> 3) & 0x03 != 1 && (layer == 1 || layer == 2) && bytes[2] >> 4 != 0x0f && (bytes[2] >> 2) & 0x03 != 3 {
+            return Some("audio/mpeg");
+        }
     }
-    if starts(&[0x4f, 0x67, 0x67, 0x53]) {
-        return Some("audio/ogg");
+    // An Ogg page; a Theora identification header in the first packet marks video.
+    if starts(&[0x4f, 0x67, 0x67, 0x53, 0x00]) {
+        return Some(if bytes.len() >= 35 && &bytes[28..35] == b"\x80theora" { "video/ogg" } else { "audio/ogg" });
     }
     if starts(&[0x66, 0x4c, 0x61, 0x43]) {
         return Some("audio/flac");

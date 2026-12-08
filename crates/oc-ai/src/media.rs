@@ -185,7 +185,7 @@ pub fn parse_data_url(value: &str) -> Option<MediaAsset> {
 }
 
 // `detectMediaType` lives in oc-util so storage can sniff blob files without depending on this crate.
-pub use oc_util::media_type::{detect_media_type, iso_bmff_media_type};
+pub use oc_util::media_type::{detect_media_type, file_media_type, iso_bmff_media_type, media_type_extension};
 
 #[cfg(test)]
 mod tests {

@@ -38,6 +38,12 @@ pub fn detect(bytes: &[u8]) -> &'static str {
     if let Some(mime) = oc_ai::media::iso_bmff_media_type(bytes) {
         return mime;
     }
+    // Audio and video share the model layer's sniffer (2.4.6, #68384), so attachments agree with reads and blobs.
+    if let Some(mime) = oc_ai::media::detect_media_type(bytes)
+        && (mime.starts_with("audio/") || mime.starts_with("video/"))
+    {
+        return mime;
+    }
     if is_text(bytes) { "text/plain" } else { "application/octet-stream" }
 }
 
@@ -117,6 +123,8 @@ struct Resolved {
     end: Option<usize>,
     name: Option<String>,
     mime: Option<String>,
+    /// The client's declared type for an inline data URL (`data:<declared>;base64,...`), for `fallbackMime`.
+    declared: Option<String>,
 }
 
 fn read_file(uri: &str) -> Result<Resolved, AttachmentError> {
@@ -152,6 +160,7 @@ fn read_file(uri: &str) -> Result<Resolved, AttachmentError> {
             end: None,
             name,
             mime: Some("application/x-directory".into()),
+            declared: None,
         });
     }
     if !meta.is_file() {
@@ -161,7 +170,7 @@ fn read_file(uri: &str) -> Result<Resolved, AttachmentError> {
         return Err(e(format!("Attachment exceeds the {MAX_ATTACHMENT_BYTES} byte limit: {uri}")));
     }
     let bytes = std::fs::read(&target).map_err(|_| unable())?;
-    Ok(Resolved { bytes, source: AttachmentSource::Uri { uri: uri.into() }, start, end, name, mime: None })
+    Ok(Resolved { bytes, source: AttachmentSource::Uri { uri: uri.into() }, start, end, name, mime: None, declared: None })
 }
 
 /// Optional image normalizer (resize/re-encode); returns (base64, mime).
@@ -172,6 +181,17 @@ pub type BlobReader<'a> = &'a (dyn Fn(&str) -> Option<(String, Vec<u8>)> + Sync)
 
 /// Image types the resizer can decode; others such as HEIC and AVIF go to the provider unchanged.
 pub const RESIZABLE_IMAGE_MIMES: &[&str] = &["image/png", "image/jpeg", "image/gif", "image/webp", "image/bmp"];
+
+/// `fallbackMime` (2.4.6, #68384): unrecognized bytes take the client's declared type, then the file
+/// extension's. Sniffing already recognizes every image, PDF and UTF-8 text the session can use, so those
+/// labels are not trusted on bytes it rejected.
+fn fallback_mime(candidates: [Option<String>; 2]) -> String {
+    candidates
+        .into_iter()
+        .flatten()
+        .find(|mime| mime != "application/octet-stream" && !mime.starts_with("image/") && mime != "application/pdf" && !oc_tools::mime::is_textual(mime))
+        .unwrap_or_else(|| "application/octet-stream".to_string())
+}
 
 pub fn materialize(input: &Input, normalize: Option<ImageNormalizer>) -> Result<FileAttachment, AttachmentError> {
     materialize_with(input, normalize, None)
@@ -196,6 +216,9 @@ pub fn materialize_with(input: &Input, normalize: Option<ImageNormalizer>, blobs
     }
     let label = label(input);
     let resolved = if input.uri.starts_with("data:") {
+        // The type the data URL declares (`uri.slice(5, indexOf(",")).split(";")[0]`, lowercased): the first
+        // candidate when the bytes sniff as nothing recognizable (2.4.6, #68384).
+        let declared = input.uri.find(',').and_then(|comma| input.uri.get(5..comma)).map(oc_tools::mime::essence);
         Resolved {
             bytes: decode_data_url(&input.uri, &label)?,
             source: input.source.clone().unwrap_or(AttachmentSource::Inline),
@@ -203,6 +226,7 @@ pub fn materialize_with(input: &Input, normalize: Option<ImageNormalizer>, blobs
             end: None,
             name: None,
             mime: None,
+            declared,
         }
     } else {
         read_file(&input.uri)?
@@ -210,7 +234,14 @@ pub fn materialize_with(input: &Input, normalize: Option<ImageNormalizer>, blobs
     if resolved.bytes.len() > MAX_ATTACHMENT_BYTES {
         return Err(AttachmentError { uri: label.clone(), message: format!("Attachment exceeds the {MAX_ATTACHMENT_BYTES} byte limit: {label}") });
     }
-    let mime = resolved.mime.clone().unwrap_or_else(|| detect(&resolved.bytes).to_string());
+    let detected = resolved.mime.clone().unwrap_or_else(|| detect(&resolved.bytes).to_string());
+    let file_name = resolved.name.clone().or_else(|| input.name.clone());
+    let mime = if detected == "application/octet-stream" {
+        let by_name = file_name.as_deref().and_then(oc_tools::mime::lookup_str).map(str::to_string);
+        fallback_mime([resolved.declared.clone(), by_name])
+    } else {
+        detected
+    };
     let content = match (mime.as_str(), resolved.start) {
         ("text/plain", Some(start)) => {
             let text = String::from_utf8_lossy(&resolved.bytes);
@@ -256,6 +287,28 @@ mod tests {
         assert_eq!(materialize(&bad, None).unwrap_err().message, "Invalid attachment data URL: inline attachment");
         assert_eq!(detect(b"\x89PNG\r\n\x1a\n...."), "image/png");
         assert_eq!(detect(&[0xff, 0xfe, 0x00]), "application/octet-stream");
+    }
+
+    // session-prompt.test.ts (2.4.6, #68384): unrecognized binary data falls back to the declared MIME,
+    // then the extension; textual labels are rejected either way.
+    #[test]
+    fn fallback_mime_for_unrecognized_bytes() {
+        let data = "AAABAg=="; // [0, 0, 1, 2]: no signature, not text
+        let materialize_named = |uri: String, name: &str| {
+            materialize(&Input { uri, source: None, name: Some(name.into()), description: None, mention: None }, None).unwrap()
+        };
+        let declared = materialize_named(format!("data:audio/mpeg;base64,{data}"), "padded");
+        assert_eq!((declared.mime.as_str(), declared.name.as_deref()), ("audio/mpeg", Some("padded")));
+        let by_extension = materialize_named(format!("data:;base64,{data}"), "clip.wav");
+        assert_eq!(by_extension.mime, "audio/wav");
+        let textual = materialize_named(format!("data:text/plain;base64,{data}"), "notes.txt");
+        assert_eq!(textual.mime, "application/octet-stream");
+        // Recognized bytes keep the sniffed type over a conflicting declaration.
+        let png = materialize_named("data:audio/mpeg;base64,iVBORw0KGgo=".into(), "fake.mp3");
+        assert_eq!(png.mime, "image/png");
+        // Audio signatures sniff directly (2.4.6 sniffer via the model layer).
+        assert_eq!(detect(b"ID3\x04\0\0\0\0\0\0"), "audio/mpeg");
+        assert_eq!(detect(b"RIFF\0\0\0\0AVI LIST"), "video/x-msvideo");
     }
 
     // test/mime.test.ts: HEIC and QuickTime are told apart from MP4 by brand.

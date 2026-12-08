@@ -453,7 +453,7 @@ where
     W: std::future::Future<Output = Result<Vec<u8>, ReadError>>,
 {
     let first = range(FIRST_CHUNK).await.map_err(io_error)?;
-    if let Some(media) = crate::mime::detect_media(&first).filter(|media| MEDIA_MIMES.contains(media)) {
+    if let Some(media) = crate::mime::detect_media(&first).filter(|media| MEDIA_MIMES.contains(media) || crate::mime::AUDIO_VIDEO.contains(media)) {
         if size > MAX_MEDIA_INGEST_BYTES {
             return Err(ReadError::MediaLimit { resource: resource.to_string() });
         }
@@ -630,14 +630,25 @@ fn too_large(line: &Oversized, next: Option<usize>) -> String {
     message
 }
 
+/// `mediaKind(mime)`: the success text's kind for a media read (2.4.6, #68388).
+fn media_kind(mime: &str) -> &'static str {
+    if mime == "application/pdf" {
+        "PDF"
+    } else if mime.starts_with("audio/") {
+        "Audio"
+    } else if mime.starts_with("video/") {
+        "Video"
+    } else {
+        "Image"
+    }
+}
+
 /// `toModelContent(path, offset, output)`.
 pub fn to_model_content(path: &str, offset: Option<i64>, output: &ReadOutput) -> Vec<ToolContent> {
     let continuation = |next: &Option<usize>| next.map(|next| format!("[Output truncated. Continue reading with offset: {next}]"));
     match output {
         ReadOutput::Media { mime, bytes, .. } => vec![
-            ToolContent::Text {
-                text: if mime == "application/pdf" { "PDF read successfully".into() } else { "Image read successfully".into() },
-            },
+            ToolContent::Text { text: format!("{} read successfully", media_kind(mime)) },
             ToolContent::File {
                 uri: format!("data:{mime};base64,{}", base64::engine::general_purpose::STANDARD.encode(bytes)),
                 mime: mime.clone(),
@@ -1712,6 +1723,26 @@ mod tests {
         let content = to_model_content("i.png", None, &out);
         assert_eq!(content[0], ToolContent::Text { text: "Image read successfully".into() });
         assert!(matches!(&content[1], ToolContent::File { mime, name: Some(n), .. } if mime == "image/png" && n == "i.png"));
+    }
+
+    /// tool-read.test.ts (2.4.6, #68388): audio is native media, announced as audio; request shaping refuses
+    /// it on models (and protocols) that cannot take it.
+    #[test]
+    fn audio_is_media() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("clip.m4a");
+        let bytes: &[u8] = b"\0\0\0\x18ftypM4A \0\0\0\0M4A isom";
+        std::fs::write(&file, bytes).unwrap();
+        let out = read(&file, "clip.m4a", Page::default()).unwrap();
+        assert_eq!(out, ReadOutput::Media { uri: file_uri(&file), mime: "audio/mp4".into(), name: "clip.m4a".into(), bytes: bytes.to_vec() });
+        let content = to_model_content("clip.m4a", None, &out);
+        assert_eq!(content[0], ToolContent::Text { text: "Audio read successfully".into() });
+        assert!(matches!(&content[1], ToolContent::File { uri, mime, name: Some(n) } if mime == "audio/mp4" && n == "clip.m4a" && uri.starts_with("data:audio/mp4;base64,")));
+        // Video in the documented set reads as video media too.
+        let avi = dir.path().join("clip.avi");
+        std::fs::write(&avi, b"RIFF\0\0\0\0AVI LIST").unwrap();
+        let out = read(&avi, "clip.avi", Page::default()).unwrap();
+        assert_eq!(to_model_content("clip.avi", None, &out)[0], ToolContent::Text { text: "Video read successfully".into() });
     }
 
     #[test]

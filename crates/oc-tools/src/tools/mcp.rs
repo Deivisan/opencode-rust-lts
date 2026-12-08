@@ -144,9 +144,11 @@ pub fn to_content(part: &McpContent, data_dir: &Path) -> std::io::Result<ToolCon
         McpContent::Text(text) => return Ok(ToolContent::Text { text: text.clone() }),
         McpContent::Data { data, mime, uri } => (data, mime, uri),
     };
-    let mime = mime_type.split(';').next().unwrap_or("").trim().to_lowercase();
+    let mime = crate::mime::essence(mime_type);
     if MEDIA_MIMES.contains(&mime.as_str()) {
-        return Ok(ToolContent::File { uri: format!("data:{mime_type};base64,{data}"), mime: mime_type.clone(), name: None });
+        // Send the bare type: request lowering and capability checks match it exactly, so parameters would fail
+        // every turn (2.4.6, #68361/#68390). The textual/binary notes below keep the raw type.
+        return Ok(ToolContent::File { uri: format!("data:{mime};base64,{data}"), mime, name: None });
     }
     let bytes = node_base64_decode(data);
     let label = uri.as_deref().unwrap_or("content");
@@ -316,10 +318,15 @@ mod tests {
         let ToolContent::Text { text } = to_content(&part("audio/wav", "UklGRg"), dir.path()).unwrap() else { panic!() };
         assert!(text.starts_with("[Binary resource content (audio/wav, 4 bytes) saved to "), "{text}");
         assert!(text.ends_with(".wav]"), "{text}");
-        // Parameters are ignored when matching the inline media set, but kept in the data URL.
+        // Parameters and case are dropped from the emitted file: request lowering only recognizes the bare type
+        // (2.4.6, #68361). The textual/binary branches below keep the raw type in their notes.
         assert_eq!(
             to_content(&part("IMAGE/PNG; q=1", "AA"), dir.path()).unwrap(),
-            ToolContent::File { uri: "data:IMAGE/PNG; q=1;base64,AA".into(), mime: "IMAGE/PNG; q=1".into(), name: None }
+            ToolContent::File { uri: "data:image/png;base64,AA".into(), mime: "image/png".into(), name: None }
+        );
+        assert_eq!(
+            to_content(&part("application/pdf;name=Report.PDF", "JVBERg=="), dir.path()).unwrap(),
+            ToolContent::File { uri: "data:application/pdf;base64,JVBERg==".into(), mime: "application/pdf".into(), name: None }
         );
         // SVG is textual, not inline media.
         assert_eq!(

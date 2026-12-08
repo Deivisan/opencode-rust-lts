@@ -76,7 +76,7 @@ fn attachment_content(f: &FileAttachment) -> Vec<ContentPart> {
         }
         return vec![text_part(format!("\n\n{}", lines.join("\n")), Some(attachment_meta(f)))];
     }
-    if IMAGE_MIMES.contains(&f.mime.as_str()) || f.mime == "application/pdf" {
+    if IMAGE_MIMES.contains(&f.mime.as_str()) || f.mime == "application/pdf" || oc_tools::mime::AUDIO_VIDEO.contains(&f.mime.as_str()) {
         let mut out = Vec::new();
         if let Some(loc) = location(f) {
             out.push(ContentPart::text(format!("Attached file: {loc}")));

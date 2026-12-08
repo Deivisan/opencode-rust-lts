@@ -1182,8 +1182,8 @@ impl Engine {
         if step_limit {
             messages.push(LlmMessage::assistant(vec![ContentPart::text(MAX_STEPS_PROMPT)]));
         }
-        crate::prompt::unsupported_parts(&mut messages, &model.capabilities().input, &model.model.provider_id);
-        crate::prompt::bound_images(&mut messages);
+        crate::prompt::unsupported_parts(&mut messages, &model.capabilities().input, &model.model.provider_id, Some(model.language_model.route.api_name()));
+        crate::prompt::bound_media(&mut messages);
         let mut req = LLMRequest::new(model.language_model.clone());
         req.system = crate::prompt::system_request(system, &loaded.initial, &loaded.rendered);
         req.messages = messages;
