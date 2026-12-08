@@ -1202,7 +1202,7 @@ impl Engine {
             agent_id: sel.agent.id.clone(),
             agent_system: sel.agent.system.clone(),
             rendered_initial,
-            tool_defs: defs.into_iter().map(|d| (d.name, d.description, serde_json::Value::Object(d.input_schema))).collect(),
+            tool_defs: defs.into_iter().map(|d| (d.name, d.description, d.input_schema)).collect(),
         })
     }
 

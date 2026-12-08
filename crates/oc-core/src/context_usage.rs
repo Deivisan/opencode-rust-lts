@@ -905,7 +905,7 @@ fn project_messages(
                 }));
             }
         }
-        let wired = to_llm_message(m, target_model, Some(&target_model.provider_id));
+        let wired = to_llm_message(m, target_model, &target_model.provider_id);
         if wired.is_empty() {
             continue;
         }

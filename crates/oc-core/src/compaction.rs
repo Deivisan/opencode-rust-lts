@@ -364,11 +364,6 @@ pub fn input_window(context: i64, input: Option<i64>) -> i64 {
     window(context, input)
 }
 
-/// `promptTokens` (exported for context usage, 2.4.6): the prompt tokens a step was measured with.
-pub fn prompt_tokens(tokens: &TokenUsage) -> u64 {
-    tokens.input + tokens.cache.read + tokens.cache.write
-}
-
 /// `calculateCeiling(limit, buffer)`: the largest request the model takes while leaving room for its reply:
 /// `RESERVE_SHARE` of the window, or `RESERVE_MIN` when that is more. A window too small to give up
 /// `RESERVE_MIN` keeps `RESERVE_SHARE`. `None` is +∞ (unknown window: auto compaction never triggers).
@@ -892,7 +887,7 @@ fn tail_limit(budget: i64) -> i64 {
 }
 
 /// `promptTokens(tokens)`: everything the provider read for a prompt.
-fn prompt_tokens(tokens: &oc_schema::TokenUsage) -> u64 {
+pub fn prompt_tokens(tokens: &oc_schema::TokenUsage) -> u64 {
     tokens.input + tokens.cache.read + tokens.cache.write
 }
 
