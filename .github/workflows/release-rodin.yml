@@ -89,35 +89,63 @@ jobs:
   build:
     needs: [meta, web-ui]
     if: ${{ !cancelled() && needs.meta.result == 'success' }}
-    runs-on: ubuntu-22.04-arm
+    runs-on: ubuntu-24.04-arm
     steps:
       - uses: actions/checkout@v7
         with:
           ref: ${{ inputs.tag }}
-      - name: Install Rust
-        shell: bash
-        run: |
-          rustup toolchain install "$RUST_VERSION" --profile minimal --target aarch64-unknown-linux-gnu
-          rustup default "$RUST_VERSION"
       - name: Download the web UI
         uses: actions/download-artifact@v8
         continue-on-error: true
         with:
           name: web-ui
           path: ${{ runner.temp }}/web-ui
-      - name: Build (rodin Cortex-A725)
+      - name: Fetch Arch Linux ARM rootfs (glibc from the device distro)
         shell: bash
-        env:
-          OCD_BUILD_VERSION: ${{ needs.meta.outputs.version }}
-          RUSTFLAGS: ${{ env.RODIN_RUSTFLAGS }}
         run: |
-          archive="$RUNNER_TEMP/web-ui/app-archive.bin"
-          if [ -f "$archive" ]; then
-            export OCD_WEB_UI_ARCHIVE="$archive"
+          curl -fsSL -o "$RUNNER_TEMP/archroot.tar.gz" "https://archlinuxarm.org/os/ArchLinuxARM-aarch64-latest.tar.gz"
+          if curl -fsSL -o "$RUNNER_TEMP/archroot.md5" "https://archlinuxarm.org/os/ArchLinuxARM-aarch64-latest.tar.gz.md5"; then
+            (cd "$RUNNER_TEMP" && md5sum -c archroot.md5)
           else
-            echo "::warning::building without the web UI"
+            echo "::warning::rootfs checksum file unavailable, skipping verification"
           fi
-          cargo build --release --locked -p ocd --target aarch64-unknown-linux-gnu
+          sudo mkdir -p /opt/archroot/workspace /opt/archroot/webui
+          sudo tar -xzf "$RUNNER_TEMP/archroot.tar.gz" -C /opt/archroot
+          sudo cp -L /etc/resolv.conf /opt/archroot/etc/resolv.conf
+          sudo mount --bind "$GITHUB_WORKSPACE" /opt/archroot/workspace
+          sudo mount --bind "$RUNNER_TEMP/web-ui" /opt/archroot/webui
+      - name: Build in Arch chroot (device glibc)
+        shell: bash
+        run: |
+          sudo chroot /opt/archroot /usr/bin/env -i \
+            HOME=/root \
+            PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin \
+            CARGO_TERM_COLOR=always \
+            RUSTFLAGS="${{ env.RODIN_RUSTFLAGS }}" \
+            OCD_BUILD_VERSION="${{ needs.meta.outputs.version }}" \
+            OCD_WEB_UI_ARCHIVE=/webui/app-archive.bin \
+            /bin/bash -euo pipefail -c '
+              ldd --version | head -1
+              pacman-key --init || true
+              pacman -Syu --noconfirm --needed base-devel curl git
+              curl --proto "=https" --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --target aarch64-unknown-linux-gnu --default-toolchain 1.99.0
+              export PATH="$HOME/.cargo/bin:$PATH"
+              cd /workspace
+              cargo build --release --locked -p ocd --target aarch64-unknown-linux-gnu
+            '
+      - name: Unmount Arch chroot binds
+        if: always()
+        shell: bash
+        run: |
+          sudo umount /opt/archroot/webui || true
+          sudo umount /opt/archroot/workspace || true
+      - name: Assert binary fits device glibc (2.43)
+        shell: bash
+        run: |
+          bin="target/aarch64-unknown-linux-gnu/release/ocd"
+          maxver="$(readelf -V "$bin" | grep -o 'GLIBC_[0-9.]*' | sort -uV | tail -1)"
+          echo "max GLIBC symbol: $maxver (device: GLIBC_2.43)"
+          [ "$(printf 'GLIBC_2.43\n%s\n' "$maxver" | sort -V | tail -1)" = "GLIBC_2.43" ]
       - name: Package
         shell: bash
         run: |
