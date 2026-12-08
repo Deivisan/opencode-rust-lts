@@ -15,7 +15,7 @@ buildado pelo GitHub Actions como `OpenCode-Rodin` e usado no device como o `ope
 
 - **Uma branch só: `lts/2.4.5`** — a “2.4.5 rodin”. Todo trabalho entra como commits atômicos nela;
   branch temporária de experimento, se um dia existir, é mergeada e apagada no mesmo ciclo.
-- Pins atuais (2026-12-08): opencode **2.4.6** (`v2.4.6`, `9f37636`), rodin **v0.5.9**;
+- Pins atuais (2026-12-08): opencode **2.4.6** (`v2.4.6`, `9f37636`), rodin **v2.4.6** (releases rodin nomeadas pela versão do opencode, não 0.5.x);
   `main` do ocd upstream segue em 2.4.5 (`dbe2549`). Notas do device: [LTS-RODIN.md](LTS-RODIN.md).
 
 ## Via rápida (ocd upstream → esta branch)

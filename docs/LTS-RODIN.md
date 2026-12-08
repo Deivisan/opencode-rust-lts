@@ -2,7 +2,8 @@
 
 Registro do fork `Deivisan/opencode-rust-lts` (fork de `sphinxid/ocd`), pinado no
 opencode **2.4.6** (upstream `9f37636`, tag `v2.4.6`). Branch `lts/2.4.5` (nome histórico da
-LTS) = tag ocd `v0.5.5` (`6271af7`) + commits LTS deste fork; release atual: `v0.5.9`. Objetivo: binário linux-arm64 otimizado para
+LTS) = tag ocd `v0.5.5` (`6271af7`) + commits LTS deste fork; releases rodin são
+nomeadas pela versão do opencode (atual: `v2.4.6`), não pelo esquema 0.5.x do ocd. Objetivo: binário linux-arm64 otimizado para
 este aparelho, com server HTTP completo (app Android oficial) e ACP (editor).
 
 ## Hardware/kernel verificados no aparelho (2026-12-07)
