@@ -95,9 +95,10 @@ literal_enum!(
 );
 literal_enum!(
     /// `ConfigPolicy.Action`: `provider.use` (a provider ID), `tool.use` (`<tool>:<input>`), `experimental.tool.auto`
-    /// (as `tool.use`; `deny` asks every time: no Allow always, never approved unattended) and
+    /// (as `tool.use`; `deny` asks every time: no Allow always, never approved unattended),
     /// `experimental.permission.save` (as `tool.use`; `deny` turns off Allow always and ignores saved approvals, 2.4.5
-    /// #67687), `integration.connect`
+    /// #67687), `experimental.server.pair` (resource `*`; `deny` turns remote access off, 2.4.6 #68919),
+    /// `integration.connect`
     /// (an integration ID: which integrations are listed and connectable), `integration.use`
     /// (`<integration>#<account>`, or the bare integration ID for connectionless use), and `mcp.use`, `skill.use`,
     /// `plugin.use` (an MCP server name, skill ID or plugin target), and `websearch.use` (a web search provider ID,
@@ -107,6 +108,7 @@ literal_enum!(
         ToolUse = "tool.use",
         ExperimentalToolAuto = "experimental.tool.auto",
         ExperimentalPermissionSave = "experimental.permission.save",
+        ExperimentalServerPair = "experimental.server.pair",
         IntegrationConnect = "integration.connect",
         IntegrationUse = "integration.use",
         McpUse = "mcp.use",
@@ -1781,12 +1783,13 @@ pub struct Experimental {
     /// Flag: OpenCode Console watches (`oc_core::console_watches`).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub console_watches: Option<bool>,
-    /// Flag: service tiers as model speeds (2.4.1; accepted, not ported yet).
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub model_speeds: Option<bool>,
     /// Flag: the full Code Mode work in progress.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub full_codemode: Option<bool>,
+    /// Opt-in-only flag: persisted REPL bindings across execute calls (2.4.6; requires
+    /// `full_codemode`; accepted, not ported yet).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub codemode_repl: Option<bool>,
     /// Flag: `agent()` and `llm()` in Code Mode scripts (2.4.3; accepted, not ported yet).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub codemode_agents: Option<bool>,
@@ -1817,6 +1820,13 @@ pub struct Experimental {
     /// Flag: the browser stream tunnel (2.4.3; accepted, not ported yet).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub browser_stream_tunnel: Option<bool>,
+    /// Flag: rich media in the TUI (2.4.6; accepted, subset not ported yet).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub rich_media: Option<bool>,
+    /// iroh relay URLs for machine links (2.4.6): absent = upstream defaults, `false` or `[]` =
+    /// direct UDP only. Restart-effective; the transport itself stays excluded.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub machine_relays: Option<MachineRelays>,
     /// Settings for the generate_video tool: `false` turns the tool off, `{model}` sets its preferred model
     /// (accepted; video generation is not ported yet).
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -1849,8 +1859,8 @@ impl Experimental {
             "media_blob" => self.media_blob,
             "artifacts" => self.artifacts,
             "console_watches" => self.console_watches,
-            "model_speeds" => self.model_speeds,
             "full_codemode" => self.full_codemode,
+            "codemode_repl" => self.codemode_repl,
             "codemode_agents" => self.codemode_agents,
             "machines" => self.machines,
             "home_memory" => self.home_memory,
@@ -1861,6 +1871,7 @@ impl Experimental {
             "sqlite_fts" => self.sqlite_fts,
             "google_ai_plan" => self.google_ai_plan,
             "browser_stream_tunnel" => self.browser_stream_tunnel,
+            "rich_media" => self.rich_media,
             _ => None,
         }
     }
@@ -1877,8 +1888,8 @@ impl Decode for Experimental {
             media_blob: opt(o, "media_blob")?,
             artifacts: opt(o, "artifacts")?,
             console_watches: opt(o, "console_watches")?,
-            model_speeds: opt(o, "model_speeds")?,
             full_codemode: opt(o, "full_codemode")?,
+            codemode_repl: opt(o, "codemode_repl")?,
             codemode_agents: opt(o, "codemode_agents")?,
             machines: opt(o, "machines")?,
             home_memory: opt(o, "home_memory")?,
@@ -1889,6 +1900,8 @@ impl Decode for Experimental {
             sqlite_fts: opt(o, "sqlite_fts")?,
             google_ai_plan: opt(o, "google_ai_plan")?,
             browser_stream_tunnel: opt(o, "browser_stream_tunnel")?,
+            rich_media: opt(o, "rich_media")?,
+            machine_relays: opt(o, "machine_relays")?,
             video_generate: opt(o, "video_generate")?,
             part_rows: opt(o, "part_rows")?,
             image_generate: opt(o, "image_generate")?,
@@ -1918,6 +1931,71 @@ impl Decode for ImageGenerate {
         }
         let o = record(value)?;
         Some(ImageGenerate::Settings { model: opt(o, "model")? })
+    }
+}
+
+/// `Machine.RelayUrl` (2.4.6): an http(s) URL with no userinfo, backslash or control characters, a
+/// valid host (DNS labels, IPv4 or bracketed IPv6) and a port in 1..=65535 when present.
+pub fn relay_url(value: &str) -> bool {
+    if value.bytes().any(|b| b <= 0x20 || b == 0x7f) || value.contains('\\') {
+        return false;
+    }
+    let Ok(u) = url::Url::parse(value) else { return false };
+    if !matches!(u.scheme(), "http" | "https") || !u.username().is_empty() || u.password().is_some() {
+        return false;
+    }
+    if u.port() == Some(0) {
+        return false;
+    }
+    u.host_str().is_some_and(valid_relay_host)
+}
+
+fn valid_relay_host(host: &str) -> bool {
+    if host.parse::<std::net::IpAddr>().is_ok() {
+        return true;
+    }
+    !host.is_empty()
+        && host.len() <= 253
+        && host.split('.').all(|label| {
+            !label.is_empty()
+                && label.len() <= 63
+                && !label.starts_with('-')
+                && !label.ends_with('-')
+                && label.chars().all(|c| c.is_ascii_alphanumeric() || c == '-')
+        })
+}
+
+/// `experimental.machine_relays` (2.4.6): `false | RelayUrl[]` — direct-only when `false` or empty.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum MachineRelays {
+    Off,
+    Urls(Vec<String>),
+}
+
+impl serde::Serialize for MachineRelays {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        match self {
+            MachineRelays::Off => serializer.serialize_bool(false),
+            MachineRelays::Urls(urls) => urls.serialize(serializer),
+        }
+    }
+}
+
+impl Decode for MachineRelays {
+    fn decode(value: &Value) -> Option<Self> {
+        if let Value::Bool(false) = value {
+            return Some(MachineRelays::Off);
+        }
+        let arr = value.as_array()?;
+        let mut urls = Vec::with_capacity(arr.len());
+        for item in arr {
+            let s = item.as_str()?;
+            if !relay_url(s) {
+                return None;
+            }
+            urls.push(s.to_string());
+        }
+        Some(MachineRelays::Urls(urls))
     }
 }
 

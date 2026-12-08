@@ -30,11 +30,11 @@ pub const REGISTRY: &[(&str, &str)] = &[
         "console_watches",
         "Watch Slack threads, GitHub pull requests, issues, commits and Actions runs, and the workspace's MCP servers' events through OpenCode Console, and wake sessions when they change.",
     ),
-    (
-        "model_speeds",
-        "Offer a model's faster and slower service tiers (fast, flex…) as speeds of that model: one entry in the model picker with a speed selector, instead of a separate entry per tier such as gpt-5.5-fast.",
-    ),
     ("full_codemode", "Enable the full Code Mode work in progress."),
+    (
+        "codemode_repl",
+        "Keep Code Mode top-level declarations alive across execute calls within a session, persisted to SQLite with lazy unloading of cold bindings. Requires full_codemode; opt in explicitly.",
+    ),
     (
         "codemode_agents",
         "Let Code Mode scripts start subagents with agent() and make single model calls with llm(), each optionally returning a value checked against a schema, so one script can fan work out, verify it and combine the results.",
@@ -75,13 +75,17 @@ pub const REGISTRY: &[(&str, &str)] = &[
         "browser_stream_tunnel",
         "Stream remote desktop browser TCP traffic over one prewarmed, ticket-authenticated binary WebSocket per live browser attachment instead of per-chunk RPC.",
     ),
+    (
+        "rich_media",
+        "In the TUI, show videos inline, in a fullscreen viewer and in picture-in-picture, and attach videos to prompts.",
+    ),
 ];
 
 /// `ConfigFlag.ui`: flags the server reports to clients at `GET /api/experimental/flag`, so they can adapt their UI.
 pub const UI: &[&str] = &["full_codemode"];
 
 /// `ConfigFlag.optInOnly`: flags that `all` and `all_flags` skip, off by default on every channel.
-pub const OPT_IN_ONLY: &[&str] = &["todo"];
+pub const OPT_IN_ONLY: &[&str] = &["todo", "codemode_repl"];
 
 /// `ConfigFlag.localOnly`: flags that stay off outside local and dev builds, whatever `OPENCODE_FLAGS` or config say.
 pub const LOCAL_ONLY: &[&str] = &["opencode_api", "google_ai_plan"];
@@ -235,8 +239,8 @@ mod tests {
                 "media_blob",
                 "artifacts",
                 "console_watches",
-                "model_speeds",
                 "full_codemode",
+                "codemode_repl",
                 "codemode_agents",
                 "machines",
                 "home_memory",
@@ -246,16 +250,17 @@ mod tests {
                 "compaction_jobs",
                 "sqlite_fts",
                 "google_ai_plan",
-                "browser_stream_tunnel"
+                "browser_stream_tunnel",
+                "rich_media"
             ]
         );
         assert_eq!(resolve(&[], "latest", None).keys().copied().collect::<Vec<_>>(), REGISTRY.iter().map(|(k, _)| *k).collect::<Vec<_>>());
-        // 2.4.5 retires `recommended_api` (its behaviour is the default); 2.4.1 retires `automations`, `video_generate`, `mcp_events` and the `schedules` alias; 2.3.1 retired
+        // 2.4.6 retires `model_speeds`; 2.4.5 retires `recommended_api` (its behaviour is the default); 2.4.1 retires `automations`, `video_generate`, `mcp_events` and the `schedules` alias; 2.3.1 retired
         // `background_compaction` and `shell_timeout_background`, 2.3.0 `codemode_vm`.
-        for gone in ["recommended_api", "automations", "video_generate", "mcp_events", "schedules", "background_compaction", "shell_timeout_background", "codemode_vm"] {
+        for gone in ["model_speeds", "recommended_api", "automations", "video_generate", "mcp_events", "schedules", "background_compaction", "shell_timeout_background", "codemode_vm"] {
             assert!(!resolve(&[], "dev", Some(gone)).contains_key(gone), "{gone}");
         }
-        for gone in ["recommended_api", "automations", "video_generate", "mcp_events", "schedules", "nope"] {
+        for gone in ["model_speeds", "recommended_api", "automations", "video_generate", "mcp_events", "schedules", "nope"] {
             assert_eq!(resolve_key(&[], "dev", Some(gone), gone), None, "{gone}");
         }
     }
