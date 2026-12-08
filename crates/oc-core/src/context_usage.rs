@@ -19,8 +19,9 @@ use serde_json::{Map, Value};
 use crate::compaction;
 use crate::context_usage_classify::{
     bucket_for_source, classify_synthetic, classify_tool_call, estimate_tokens, estimate_tokens_default, is_global_agents_path,
-    prompt_chars_per_token, route_system_update, snip, split_instruction_blocks, GlobalPaths,
+    prompt_chars_per_token, route_system_update, snip, split_instruction_blocks,
 };
+pub use crate::context_usage_classify::GlobalPaths;
 use crate::history::is_native_compaction;
 use crate::lower::to_llm_message;
 
