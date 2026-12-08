@@ -95,3 +95,8 @@ O workflow release-rodin.yml builda dentro do container menci/archlinuxarm (Arch
 rolling, glibc 2.43, a mesma do chroot do device), publica o binario como OpenCode-Rodin e
 asserta teto de simbolos GLIBC_2.43 no binario (medido no v0.5.6: 2.39). Parede medida do
 run Arch v0.5.6: 16,3 min. Caches CI ativos: web-ui por commit upstream e registry do cargo.
+
+## Promocao v0.5.8 (2026-12-08)
+
+- Binario vencedor: mimalloc (torneio) + Arch glibc (container) + target-cpu cortex-a725 + fixes de UI (thinking upstream-look, banner OpenCode Rodin, x nas abas).
+- Builds Arch e testes arm-only verdes; asset staged em ~/.local/bin/OpenCode-Rodin. Rollback: OpenCode-Rodin.v0.5.7.bak / .tourney.bak.
