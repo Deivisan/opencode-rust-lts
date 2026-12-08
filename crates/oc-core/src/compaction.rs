@@ -1280,11 +1280,14 @@ impl Run<'_> {
                     metadata.extend(res.metadata.take().unwrap_or_default());
                     res.metadata = Some(metadata);
                 }
+                // A window replays only on the model it is stamped with. One a hook supplied for a summary was not
+                // written by the compaction agent's model, so it belongs to the session's model (2.4.6, #68836).
+                let model = if res.native.is_some() { self.loaded.resolved.model_ref() } else { self.model.model_ref() };
                 self.engine.app.bus.commit(vec![Durable1 {
                     event: SessionEvent::CompactionEnded {
                         session_id: self.session_id.clone(),
                         reason: self.trigger.reason(),
-                        model: Some(self.model.model_ref()),
+                        model: Some(model),
                         native: res.native,
                         text: res.text,
                         cost,

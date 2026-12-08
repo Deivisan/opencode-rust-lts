@@ -68,14 +68,15 @@ fn prompt_shape(p: &crate::state::PromptInfo) -> Value {
 }
 
 impl App {
-    /// `session.step.failed` with the free-limit or Go-limit error on the routed session: restore the
+    /// `session.step.failed` with the free-limit, Go-limit or Go-access error on the routed session: restore the
     /// prompt, and offer OpenCode Go on the first free allowance hit in a day.
     pub fn free_limit_hit(&mut self, ev: &Event) {
         let kind = ev.data.pointer("/error/type").and_then(|t| t.as_str());
-        if !matches!(kind, Some("provider.free-limit" | "provider.go-limit")) {
+        if !matches!(kind, Some("provider.free-limit" | "provider.go-limit" | "provider.go-access")) {
             return;
         }
-        let go_limit = kind == Some("provider.go-limit");
+        // Only a free-limit hit offers OpenCode Go; a Go limit or Go's standing already presumes it.
+        let no_offer = kind != Some("provider.free-limit");
         let Some(sid) = ev.session_id().map(|s| s.to_string()) else { return };
         if self.session_id() != Some(sid.as_str()) {
             return;
@@ -108,7 +109,7 @@ impl App {
         let retry = ev.data.pointer("/error/retryAfterMs").and_then(|v| v.as_f64());
         let created = ev.created;
         let Some(recalled) = recalled else {
-            self.free_limit_offer(&sid, go_limit, retry, created);
+            self.free_limit_offer(&sid, no_offer, retry, created);
             return;
         };
         self.restore_prompt(&recalled, true, move |app, r| {
@@ -122,13 +123,13 @@ impl App {
             app.history.reset();
             app.editor.set(&restored);
             app.editor.buffer_end();
-            app.free_limit_offer(&sid, go_limit, retry, created);
+            app.free_limit_offer(&sid, no_offer, retry, created);
         });
     }
 
     /// The rest of [`App::free_limit_hit`] once the prompt is back: the OpenCode Go offer, at most once a day.
-    fn free_limit_offer(&mut self, sid: &str, go_limit: bool, retry: Option<f64>, created: i64) {
-        if go_limit || !self.dialogs.is_empty() {
+    fn free_limit_offer(&mut self, sid: &str, no_offer: bool, retry: Option<f64>, created: i64) {
+        if no_offer || !self.dialogs.is_empty() {
             return;
         }
         let stored = self.keyed.get(STORAGE).unwrap_or(Value::Null);

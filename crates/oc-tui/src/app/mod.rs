@@ -1600,9 +1600,10 @@ impl App {
             }
             "session.execution.failed" => {
                 let msg = ev.data.pointer("/error/message").and_then(|m| m.as_str()).unwrap_or("Session failed").to_string();
-                // The free-limit and Go-limit notices in the transcript replace the toast and the notification.
-                let free_limit = matches!(ev.data.pointer("/error/type").and_then(|t| t.as_str()), Some("provider.free-limit" | "provider.go-limit"));
-                if !free_limit {
+                // The free-limit and Go-limit notices in the transcript replace the toast and the notification; a
+                // Go-access refusal (Go's standing, 2.4.6) stays quiet too, with no transcript notice of its own.
+                let quiet = matches!(ev.data.pointer("/error/type").and_then(|t| t.as_str()), Some("provider.free-limit" | "provider.go-limit" | "provider.go-access"));
+                if !quiet {
                     crate::attention::notify(self, "error", &msg, None);
                     if ev.session_id().and_then(|s| self.store.session(s)).is_none_or(|s| s.parent_id.is_none()) {
                         self.toast(Toast::new("error", msg).title("Session failed"));

@@ -125,8 +125,30 @@ fn free_limit_failures_skip_the_failed_toast() {
     let ev = |t: &str| Event { kind: "session.execution.failed".into(), created: NOW, data: json!({ "sessionID": sid, "error": { "type": t, "message": "boom" } }), ..Default::default() };
     a.on_event(ev("provider.free-limit"));
     assert!(a.toast.is_none());
+    // 2.4.6 (#68522): a Go-access refusal is likewise kept quiet — neither toast nor notification.
+    a.on_event(ev("provider.go-limit"));
+    assert!(a.toast.is_none());
+    a.on_event(ev("provider.go-access"));
+    assert!(a.toast.is_none());
     a.on_event(ev("unknown"));
     assert_eq!(a.toast.as_ref().and_then(|t| t.title.as_deref()), Some("Session failed"));
+}
+
+/// 2.4.6 (#68522): a Go-access refusal recalls the prompt like the limit failures, but never offers Go.
+#[test]
+fn go_access_recalls_the_prompt_without_offering_go() {
+    let mut a = app();
+    let sid = free_limit_session(&mut a);
+    let ev = Event {
+        id: format!("evt_{}", crate::util::id_body(false)),
+        created: NOW,
+        kind: "session.step.failed".into(),
+        data: json!({ "sessionID": sid, "assistantMessageID": "msg_2", "error": { "type": "provider.go-access", "message": "OpenCode Go has ended." } }),
+        ..Default::default()
+    };
+    a.on_event(ev);
+    assert_eq!(a.editor.text, "hello there");
+    assert!(a.dialogs.is_empty());
 }
 
 #[test]
