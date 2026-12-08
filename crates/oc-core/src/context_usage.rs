@@ -2181,7 +2181,10 @@ mod tests {
         assert_eq!(usage.window.measured, 0);
         assert!(bucket(&usage, BucketId::Baseline).is_some_and(|b| b.tokens > 0));
         assert_eq!(usage.estimated_total, usage.buckets.iter().map(|b| b.tokens).sum::<i64>());
-        let raw = raw(&prepared, true);
+        // `raw(includePrompt)` prepares with keep_text (per-call, as upstream's loadAndPrepare and
+        // the backend's context_usage_prepare do), so the text-carrying read needs its own prepare.
+        let raw_prepared = input(Vec::new(), cold(Map::new(), true));
+        let raw = raw(&raw_prepared, true);
         assert_eq!(raw.measured_prompt, 0);
         assert!(raw.parts.iter().all(|p| p.slot == RawSlot::System));
         assert!(raw.parts.iter().all(|p| p.text.is_some()));
