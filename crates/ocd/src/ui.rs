@@ -152,7 +152,7 @@ pub struct Cancelled;
 
 impl std::fmt::Display for Cancelled {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str("Cancelled")
+        f.write_str("Cancelado")
     }
 }
 
@@ -433,7 +433,7 @@ pub fn select_integration(choices: Vec<IntegrationChoice>, kind: &str) -> Result
 
 /// The validator upstream passes to `text`/`password`: `!value ? "Required" : undefined`.
 pub fn required(value: Option<&str>) -> Option<String> {
-    value.filter(|v| !v.is_empty()).is_none().then(|| "Required".to_string())
+    value.filter(|v| !v.is_empty()).is_none().then(|| "Obrigatório".to_string())
 }
 
 pub fn interactive() -> bool {

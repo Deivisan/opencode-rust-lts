@@ -85,9 +85,9 @@ fn matches(address: &str, hostname: Option<&str>) -> bool {
 
 /// The message for a managed-service port held by someone else.
 pub fn in_use_message(port: u16, hostname: &str) -> String {
-    let owner = describe(port, Some(hostname)).unwrap_or_else(|| "another process".into());
+    let owner = describe(port, Some(hostname)).unwrap_or_else(|| "outro processo".into());
     format!(
-        "Managed service port {port} on {hostname} is already in use by {owner}. Configure another port with `OpenCode-Rodin service set port <port>` and start the service again."
+        "A porta {port} do serviço gerenciado em {hostname} já está em uso por {owner}. Configure outra porta com `OpenCode-Rodin service set port <port>` e inicie o serviço de novo."
     )
 }
 

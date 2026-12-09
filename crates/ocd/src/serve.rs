@@ -81,7 +81,7 @@ pub async fn run(global: &Global, opts: Options) -> anyhow::Result<i32> {
         }
     }
     let port = match opts.port {
-        Some(p) if !(0..=65_535).contains(&p) => anyhow::bail!("Invalid port: {p}"),
+        Some(p) if !(0..=65_535).contains(&p) => anyhow::bail!("Porta inválida: {p}"),
         Some(p) => Some(p as u16),
         None => None,
     };
@@ -110,7 +110,7 @@ async fn run_plain(
     }
     let password = match &environment {
         Some(p) if !p.is_empty() => p.clone(),
-        Some(_) => anyhow::bail!("Missing server password"),
+        Some(_) => anyhow::bail!("Senha do servidor ausente"),
         None => oc_server::service::generate_password(),
     };
     let hostname = hostname.unwrap_or_else(|| "127.0.0.1".into());
@@ -141,9 +141,9 @@ async fn run_plain(
         rt.app.model_transport.shutdown().await;
         return Ok(0);
     }
-    crate::term::write_stdout(&format!("server listening on {url}\n"));
+    crate::term::write_stdout(&format!("servidor escutando em {url}\n"));
     if environment.is_none() {
-        crate::term::write_stdout(&format!("server password {password}\n"));
+        crate::term::write_stdout(&format!("senha do servidor {password}\n"));
     }
     wait_for_signal().await;
     server.shutdown().await;
@@ -259,7 +259,7 @@ async fn run_service(
         ));
         (stop, task)
     });
-    crate::term::write_stdout(&format!("server listening on {bound}\n"));
+    crate::term::write_stdout(&format!("servidor escutando em {bound}\n"));
     let file = registration_file.clone();
     tokio::select! {
         _ = oc_server::service::watch_registration(file.clone(), registration.clone()) => {}

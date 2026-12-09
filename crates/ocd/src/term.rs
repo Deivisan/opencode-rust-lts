@@ -112,7 +112,7 @@ fn collation_weight(c: char) -> u32 {
 /// `new Date(ms).toLocaleString()` in the en-US default locale: `10/12/2026, 3:04:05 PM`.
 pub fn locale_string(ms: i64) -> String {
     use chrono::{Local, TimeZone, Timelike};
-    let Some(t) = Local.timestamp_millis_opt(ms).single() else { return "Invalid Date".into() };
+    let Some(t) = Local.timestamp_millis_opt(ms).single() else { return "Data inválida".into() };
     let (pm, h12) = t.hour12();
     format!(
         "{}, {}:{:02}:{:02} {}",

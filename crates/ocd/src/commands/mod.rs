@@ -88,7 +88,7 @@ pub async fn dispatch(global: &Global, inv: &Invocation) -> anyhow::Result<i32> 
         "plugin check" => plugin::check(global, input).await,
         "plugin update" => plugin::update(global, input).await,
         "plugin remove" => plugin::remove(global, input).await,
-        other => anyhow::bail!("Unknown command: {other}"),
+        other => anyhow::bail!("Comando desconhecido: {other}"),
     }
 }
 
@@ -98,7 +98,7 @@ pub async fn dispatch(global: &Global, inv: &Invocation) -> anyhow::Result<i32> 
 async fn serve(global: &Global, input: &Input) -> anyhow::Result<i32> {
     let (svc, stdio) = (input.flag("service"), input.flag("stdio"));
     if svc && stdio {
-        anyhow::bail!("--service and --stdio cannot be combined");
+        anyhow::bail!("--service e --stdio não podem ser combinados");
     }
     let cors = input.list("cors");
     crate::serve::run(
@@ -122,8 +122,8 @@ async fn serve(global: &Global, input: &Input) -> anyhow::Result<i32> {
 fn on_start(reason: service::StartReason, previous: Option<&str>) {
     tracing::info!(reason = reason.as_str(), previousVersion = previous.unwrap_or(""), "background service starting");
     write_stderr(match reason {
-        service::StartReason::VersionMismatch => "Restarting background server (version mismatch)...\n",
-        service::StartReason::Missing => "Starting background server...\n",
+        service::StartReason::VersionMismatch => "Reiniciando o servidor em segundo plano (versão incompatível)...\n",
+        service::StartReason::Missing => "Iniciando o servidor em segundo plano...\n",
     });
 }
 
@@ -174,7 +174,7 @@ async fn default_command(global: &Global, input: &Input) -> anyhow::Result<i32> 
     if let Some(dir) = input.str("directory") {
         // `ocd login` reads as a mistyped command more often than a directory, so answer with help, not ENOENT.
         if !std::fs::metadata(&dir).is_ok_and(|m| m.is_dir()) {
-            let message = format!("No directory or command named \"{dir}\"");
+            let message = format!("Nenhum diretório ou comando chamado \"{dir}\"");
             return Err(crate::cli::show_help(&[crate::cli::spec::CLI_NAME], vec![crate::cli::parse::CliError::Validation { message }]));
         }
         std::env::set_current_dir(&dir).map_err(|e| anyhow::anyhow!("{e}: chdir '{dir}'"))?;
@@ -250,7 +250,7 @@ fn updater_hooks(global: &Global) -> oc_tui::UpdaterHooks {
 
 async fn mini(global: &Global, input: &Input) -> anyhow::Result<i32> {
     if !crate::term::stdout_is_tty() {
-        write_stderr("\x1b[91m\x1b[1mError: \x1b[0mOpenCode-Rodin mini requires a TTY stdout\n");
+        write_stderr("\x1b[91m\x1b[1mErro: \x1b[0mO OpenCode-Rodin mini requer um stdout TTY\n");
         return Ok(1);
     }
     let requested = input.str("server");
@@ -262,7 +262,7 @@ async fn mini(global: &Global, input: &Input) -> anyhow::Result<i32> {
     if let Some(m) = input.str("model")
         && crate::run::parse_model(&m).is_err()
     {
-        write_stderr("\x1b[91m\x1b[1mError: \x1b[0m--model must use the format provider/model[#variant]\n");
+        write_stderr("\x1b[91m\x1b[1mErro: \x1b[0m--model deve usar o formato provedor/modelo[#variante]\n");
         return Ok(1);
     }
     let opts = tui_options(input, &server, server.service.is_none());
@@ -312,7 +312,7 @@ async fn debug_heap_dump(global: &Global, input: &Input) -> anyhow::Result<i32> 
         None => {
             let file = ServiceConfig::new(global).registration_file_migrated();
             service::discover(&file, None).await.ok_or_else(|| {
-                anyhow::anyhow!("No background server is running. Pass --server <url> to capture a server started another way.")
+                anyhow::anyhow!("Nenhum servidor em segundo plano está rodando. Passe --server <url> para capturar um servidor iniciado de outro jeito.")
             })?
         }
     };
@@ -326,7 +326,7 @@ async fn debug_heap_dump(global: &Global, input: &Input) -> anyhow::Result<i32> 
     }
     let snapshot = client.call("debug.heapDump", req).await.map_err(|e| match e {
         crate::client::ClientError::Client { reason: "UnexpectedStatus", status: Some(404), .. } => {
-            anyhow::anyhow!("The server at {} does not support heap dumps. Update and restart it first.", endpoint.url)
+            anyhow::anyhow!("O servidor em {} não suporta heap dumps. Atualize-o e reinicie primeiro.", endpoint.url)
         }
         other => anyhow::Error::new(other),
     })?;
@@ -336,7 +336,7 @@ async fn debug_heap_dump(global: &Global, input: &Input) -> anyhow::Result<i32> 
     if let Some(d) = &directory
         && heap_join(&path, d) != path
     {
-        write_stderr(&format!("The server ignored --directory. Update and restart it to choose where snapshots go.{EOL}"));
+        write_stderr(&format!("O servidor ignorou --directory. Atualize-o e reinicie para escolher onde os snapshots vão.{EOL}"));
     }
     write_stdout(&format!("{path}{EOL}"));
     Ok(0)
@@ -514,7 +514,7 @@ async fn models(global: &Global, input: &Input) -> anyhow::Result<i32> {
 async fn reload(global: &Global, input: &Input) -> anyhow::Result<i32> {
     let server = connection::resolve(global, server_args(input)).await?;
     server.client().call("location.reload", Req::new()).await?;
-    write_stdout(&format!("Configuration reloaded{EOL}"));
+    write_stdout(&format!("Configuração recarregada{EOL}"));
     Ok(0)
 }
 
@@ -529,7 +529,7 @@ pub fn interpolate(path: &str, params: &indexmap::IndexMap<String, String>) -> a
         let Some(end) = rest[start..].find('}') else { break };
         let name = &rest[start + 1..start + end];
         out.push_str(&rest[..start]);
-        let value = params.get(name).ok_or_else(|| anyhow::anyhow!("Missing path parameter: {name}"))?;
+        let value = params.get(name).ok_or_else(|| anyhow::anyhow!("Parâmetro de caminho ausente: {name}"))?;
         used.insert(name.to_string());
         out.push_str(&crate::client::encode_component(value));
         rest = &rest[start + end + 1..];
@@ -558,7 +558,7 @@ pub fn resolve_operation(spec: &Value, operation: &str, params: &indexmap::Index
             }
         }
     }
-    anyhow::bail!("Operation not found: {operation}")
+    anyhow::bail!("Operação não encontrada: {operation}")
 }
 
 async fn api(global: &Global, input: &Input) -> anyhow::Result<i32> {
@@ -572,12 +572,12 @@ async fn api(global: &Global, input: &Input) -> anyhow::Result<i32> {
         (request[0].to_uppercase(), request[1].clone())
     } else {
         if request.len() != 1 {
-            anyhow::bail!("Expected an operation name or an HTTP method and path");
+            anyhow::bail!("Esperado um nome de operação ou um método HTTP e um caminho");
         }
         let auth: Vec<(String, String)> = server.endpoint.authorization().map(|a| vec![("authorization".to_string(), a)]).unwrap_or_default();
         let response = client.raw("GET", "/openapi.json", &auth, None).await?;
         if !response.status().is_success() {
-            anyhow::bail!("Failed to load OpenAPI document: HTTP {}", response.status().as_u16());
+            anyhow::bail!("Falha ao carregar o documento OpenAPI: HTTP {}", response.status().as_u16());
         }
         let spec: Value = response.json().await?;
         resolve_operation(&spec, &request[0], &params)?
@@ -587,7 +587,7 @@ async fn api(global: &Global, input: &Input) -> anyhow::Result<i32> {
         headers.insert("authorization".into(), ("authorization".into(), a));
     }
     for h in input.list("header") {
-        let index = h.find(':').filter(|i| *i >= 1).ok_or_else(|| anyhow::anyhow!("Invalid header, expected name:value: {h}"))?;
+        let index = h.find(':').filter(|i| *i >= 1).ok_or_else(|| anyhow::anyhow!("Header inválido, esperado nome:valor: {h}"))?;
         let name = h[..index].trim().to_string();
         headers.insert(name.to_lowercase(), (name, h[index + 1..].trim().to_string()));
     }
@@ -657,7 +657,7 @@ async fn assert_remote_allowed(config: &ServiceConfig, client: Option<&Client>) 
     let directory = config.global.config.display().to_string();
     let entries = client.call("config.get", Req::new().location(&directory)).await?;
     if remote_access_denied(&entries) {
-        anyhow::bail!("Blocked by configuration policy: remote access is turned off");
+        anyhow::bail!("Bloqueado pela política de configuração: o acesso remoto está desligado");
     }
     Ok(())
 }
@@ -687,12 +687,12 @@ async fn pair(global: &Global, input: &Input) -> anyhow::Result<i32> {
     let config = ServiceConfig::new(global);
     let info = config.read()?;
     if info.disabled == Some(true) {
-        anyhow::bail!("Pairing requires the background service; run `OpenCode-Rodin service unset disabled` first");
+        anyhow::bail!("O pareamento exige o serviço em segundo plano; rode `OpenCode-Rodin service unset disabled` primeiro");
     }
     let remote = input.flag("remote");
     let url = input.str("url");
     if remote && url.is_some() {
-        anyhow::bail!("--remote cannot be combined with --url");
+        anyhow::bail!("--remote e --url não podem ser combinados");
     }
     if remote && info.remote.is_none() {
         // `assertRemoteAllowed()` before consent (2.4.6): a deny policy refuses before anything is asked or saved.
@@ -736,9 +736,9 @@ async fn pair(global: &Global, input: &Input) -> anyhow::Result<i32> {
         .iter()
         .filter(|u| url::Url::parse(u).ok().and_then(|p| p.host_str().map(|h| !is_loopback(&host_display(&p, h)))).unwrap_or(false))
         .collect();
-    let mut lines = vec![String::new(), format!("  Open a link to connect. Links work once and expire in {} minutes.", (expires / 60.0).round()), String::new()];
+    let mut lines = vec![String::new(), format!("  Abra um link para conectar. Os links funcionam uma vez e expiram em {} minutos.", (expires / 60.0).round()), String::new()];
     if links.is_empty() {
-        lines.push("  (no server URLs)".into());
+        lines.push("  (nenhuma URL de servidor)".into());
     } else {
         lines.extend(links.iter().map(|l| format!("  {l}")));
     }
@@ -760,11 +760,11 @@ async fn pair(global: &Global, input: &Input) -> anyhow::Result<i32> {
     let port = parsed.port().map(|p| p.to_string()).unwrap_or_default();
     write_stderr(
         &([
-            "  Over SSH? Forward the port, then open the link on your machine:".to_string(),
+            "  Via SSH? Encaminhe a porta e abra o link na sua máquina:".to_string(),
             format!("  ssh -L {port}:{host}:{port} <host>"),
-            format!("  If port {port} is busy locally, forward another port and use it in the link."),
+            format!("  Se a porta {port} estiver ocupada localmente, encaminhe outra porta e use-a no link."),
             String::new(),
-            "  To connect from other devices, run `OpenCode-Rodin service set hostname 0.0.0.0`.".to_string(),
+            "  Para conectar de outros dispositivos, rode `OpenCode-Rodin service set hostname 0.0.0.0`.".to_string(),
             String::new(),
         ]
         .join(EOL)
@@ -776,14 +776,14 @@ async fn pair(global: &Global, input: &Input) -> anyhow::Result<i32> {
 /// `remoteWarning`
 pub fn remote_warning() -> String {
     [
-        "This will expose your OpenCode server to the internet.",
-        "Traffic is end-to-end encrypted, and access requires your server password.",
-        "To pair locally instead, run `OpenCode-Rodin pair` without the --remote flag.",
+        "Isso vai expor seu servidor OpenCode à internet.",
+        "O tráfego é criptografado de ponta a ponta e o acesso exige a senha do seu servidor.",
+        "Para parear localmente, rode `OpenCode-Rodin pair` sem a flag --remote.",
     ]
     .join(EOL)
 }
 
-const REMOTE_NOT_ENABLED: &str = "Remote access was not enabled. To pair locally, run `OpenCode-Rodin pair`.";
+const REMOTE_NOT_ENABLED: &str = "O acesso remoto não foi ativado. Para parear localmente, rode `OpenCode-Rodin pair`.";
 
 /// The consent prompt's terminal (`RemoteConsentPrompt`).
 pub trait ConsentPrompt {
@@ -798,7 +798,7 @@ impl ConsentPrompt for TerminalPrompt {
         crate::ui::interactive()
     }
     fn confirm(&self) -> Result<bool, crate::ui::Cancelled> {
-        crate::ui::confirm("Expose your server to the internet?", true)
+        crate::ui::confirm("Expor seu servidor à internet?", true)
     }
 }
 
@@ -821,7 +821,7 @@ pub fn remote_consent(
         return Ok(Consent::Accepted);
     }
     if !yes && !terminal.interactive() {
-        write_stderr(&format!("{}{EOL}Run interactively or pass --yes to continue.{EOL}", remote_warning()));
+        write_stderr(&format!("{}{EOL}Rode interativamente ou passe --yes para continuar.{EOL}", remote_warning()));
         return Ok(Consent::Refused(1));
     }
     crate::ui::log::warn(&remote_warning());
@@ -871,7 +871,7 @@ async fn remote_url(client: &Client, config: &ServiceConfig) -> anyhow::Result<S
         Ok(url) => Ok(url),
         // The service may not inherit the shell's environment.
         Err(_) => anyhow::bail!(
-            "Timed out waiting for the remote tunnel; run `OpenCode-Rodin pair --remote` again to retry.{EOL}Behind an HTTP proxy, give the background service its address with `OpenCode-Rodin service set env HTTPS_PROXY <url>` (and `NO_PROXY` for hosts to reach directly)."
+            "Tempo esgotado aguardando o túnel remoto; rode `OpenCode-Rodin pair --remote` de novo para tentar outra vez.{EOL}Atrás de um proxy HTTP, informe o endereço dele ao serviço em segundo plano com `OpenCode-Rodin service set env HTTPS_PROXY <url>` (e `NO_PROXY` para os hosts acessados diretamente)."
         ),
     }
 }
@@ -917,7 +917,7 @@ async fn service_status(global: &Global) -> anyhow::Result<i32> {
     // Only the registration file: status works whatever the service config holds.
     let file = ServiceConfig::new(global).registration_file_migrated();
     let found = service::discover(&file, None).await;
-    write_stdout(&format!("{}{EOL}", found.map(|e| e.url).unwrap_or_else(|| "stopped".into())));
+    write_stdout(&format!("{}{EOL}", found.map(|e| e.url).unwrap_or_else(|| "parado".into())));
     Ok(0)
 }
 
@@ -952,7 +952,7 @@ fn disable_remote(info: &mut crate::service::ServiceInfo) {
 const KEYS: &[&str] = &["disabled", "remote", "hostname", "port", "password", "cors", "env"];
 
 fn config_key(key: &str) -> anyhow::Result<&'static str> {
-    KEYS.iter().copied().find(|k| *k == key).ok_or_else(|| anyhow::anyhow!("Unknown service config key: {key}"))
+    KEYS.iter().copied().find(|k| *k == key).ok_or_else(|| anyhow::anyhow!("Chave de configuração de serviço desconhecida: {key}"))
 }
 
 async fn service_get(global: &Global, input: &Input) -> anyhow::Result<i32> {
@@ -972,7 +972,7 @@ async fn service_get(global: &Global, input: &Input) -> anyhow::Result<i32> {
         Some(key) => {
             let selected = config_key(&key)?;
             if selected != "env" && name.is_some() {
-                anyhow::bail!("Usage: OpenCode-Rodin service get {selected}");
+                anyhow::bail!("Uso: OpenCode-Rodin service get {selected}");
             }
             let info = config.read()?;
             match selected {
@@ -1007,12 +1007,12 @@ async fn service_set(global: &Global, input: &Input) -> anyhow::Result<i32> {
     let nested = input.str("nestedValue");
     let selected = config_key(&key)?;
     if selected != "env" && nested.is_some() {
-        anyhow::bail!("Usage: OpenCode-Rodin service set {selected} <value>");
+        anyhow::bail!("Uso: OpenCode-Rodin service set {selected} <valor>");
     }
     match selected {
         "disabled" => {
             if value != "true" && value != "false" {
-                anyhow::bail!("Disabled must be true or false");
+                anyhow::bail!("Disabled deve ser true ou false");
             }
             if value == "true" {
                 stop_service(&config).await?;
@@ -1023,7 +1023,7 @@ async fn service_set(global: &Global, input: &Input) -> anyhow::Result<i32> {
         }
         "remote" => {
             if value != "true" && value != "false" {
-                anyhow::bail!("Remote must be true or false");
+                anyhow::bail!("Remote deve ser true ou false");
             }
             // `ServiceConfig.assertRemoteAllowed()` (2.4.6): ask the running service first, so a deny policy
             // refuses before the tunnel is provisioned, the service restarted, or the setting saved.
@@ -1041,7 +1041,7 @@ async fn service_set(global: &Global, input: &Input) -> anyhow::Result<i32> {
         "port" => {
             let port = js_number(&value);
             if !port.is_some_and(|p| p.fract() == 0.0 && (1.0..=65_535.0).contains(&p)) {
-                anyhow::bail!("Port must be between 1 and 65535");
+                anyhow::bail!("A porta deve estar entre 1 e 65535");
             }
             stop_service(&config).await?;
             let mut info = config.read()?;
@@ -1053,7 +1053,7 @@ async fn service_set(global: &Global, input: &Input) -> anyhow::Result<i32> {
             config.password(Some(&value))?;
         }
         "env" => {
-            let Some(nested) = nested else { anyhow::bail!("Usage: OpenCode-Rodin service set env <key> <value>") };
+            let Some(nested) = nested else { anyhow::bail!("Uso: OpenCode-Rodin service set env <chave> <valor>") };
             stop_service(&config).await?;
             let mut info = config.read()?;
             info.env.get_or_insert_with(Default::default).insert(value, nested);
@@ -1066,7 +1066,7 @@ async fn service_set(global: &Global, input: &Input) -> anyhow::Result<i32> {
                 Ok(u) => !matches!(u.scheme(), "http" | "https") || u.origin().ascii_serialization() != *origin,
             });
             if bad {
-                anyhow::bail!("CORS must be a comma-separated list of HTTP(S) origins without paths or trailing slashes");
+                anyhow::bail!("O CORS deve ser uma lista separada por vírgulas de origens HTTP(S) sem caminhos ou barras finais");
             }
             stop_service(&config).await?;
             let mut info = config.read()?;
@@ -1098,10 +1098,10 @@ async fn service_unset(global: &Global, input: &Input) -> anyhow::Result<i32> {
     let name = input.str("name");
     let selected = config_key(&key)?;
     if selected != "env" && name.is_some() {
-        anyhow::bail!("Usage: OpenCode-Rodin service unset {selected}");
+        anyhow::bail!("Uso: OpenCode-Rodin service unset {selected}");
     }
     if selected == "env" && name.is_none() {
-        anyhow::bail!("Usage: OpenCode-Rodin service unset env <key>");
+        anyhow::bail!("Uso: OpenCode-Rodin service unset env <chave>");
     }
     if selected != "disabled" {
         stop_service(&config).await?;

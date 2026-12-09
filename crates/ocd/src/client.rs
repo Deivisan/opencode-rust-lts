@@ -260,7 +260,7 @@ impl Client {
 
     /// Call `operation` and decode the JSON body (`Value::Null` for 204 operations).
     pub async fn call(&self, operation: &str, req: Req<'_>) -> Result<Value, ClientError> {
-        let op = OPS.get(operation).cloned().ok_or_else(|| ClientError::transport(format!("unknown operation {operation}")))?;
+        let op = OPS.get(operation).cloned().ok_or_else(|| ClientError::transport(format!("operação desconhecida {operation}")))?;
         let response = self.prepare(&op, &req)?.send().await.map_err(|e| ClientError::transport(error_text(&e)))?;
         if response.status().as_u16() != op.success {
             return Err(Self::error(&op, response).await);
@@ -314,7 +314,7 @@ impl Client {
 /// request timeout (`AbortSignal.timeout`); anything else keeps reqwest's description.
 pub fn error_text(e: &reqwest::Error) -> String {
     if e.is_timeout() {
-        return "The operation timed out.".into();
+        return "A operação expirou.".into();
     }
     let chain = {
         let mut parts = vec![];
@@ -342,7 +342,7 @@ pub fn error_text(e: &reqwest::Error) -> String {
             found || chain.contains("Connection refused")
         };
         if refused {
-            return "ECONNREFUSED: Unable to connect. Is the computer able to access the url?".into();
+            return "ECONNREFUSED: Não foi possível conectar. Este computador consegue acessar a URL?".into();
         }
     }
     let mut s = e.to_string();

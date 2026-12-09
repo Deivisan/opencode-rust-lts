@@ -52,7 +52,7 @@ impl Standalone {
         let label: Vec<u16> = format!("child {} running: {exe} serve --stdio --port 0", child.id()).encode_utf16().take(200).collect();
         let label = String::from_utf16_lossy(&label);
         let tracked = crate::shutdown::track(label);
-        let stdout = child.stdout.take().ok_or_else(|| anyhow::anyhow!("Standalone server exited before reporting readiness"))?;
+        let stdout = child.stdout.take().ok_or_else(|| anyhow::anyhow!("O servidor standalone saiu antes de sinalizar prontidão"))?;
         let (tx, rx) = std::sync::mpsc::channel::<Option<String>>();
         std::thread::spawn(move || {
             let mut reader = BufReader::new(stdout);
@@ -77,10 +77,10 @@ impl Standalone {
         let line = rx.recv().ok().flatten();
         let Some(line) = line else {
             let _ = child.kill();
-            anyhow::bail!("Standalone server exited before reporting readiness");
+            anyhow::bail!("O servidor standalone saiu antes de sinalizar prontidão");
         };
         let ready: serde_json::Value = serde_json::from_str(&line)?;
-        let url = ready.get("url").and_then(|u| u.as_str()).ok_or_else(|| anyhow::anyhow!("Invalid standalone readiness line"))?;
+        let url = ready.get("url").and_then(|u| u.as_str()).ok_or_else(|| anyhow::anyhow!("Linha de prontidão standalone inválida"))?;
         Ok((Standalone { child, _tracked: tracked }, Endpoint { url: url.to_string(), password: Some(password) }))
     }
 
@@ -161,7 +161,7 @@ pub async fn resolve(global: &Global, args: Args<'_>) -> anyhow::Result<Resolved
     let requested = args.server.clone().or(settings.server);
     let standalone = args.standalone || settings.standalone.unwrap_or(false);
     if requested.is_some() && standalone {
-        anyhow::bail!("--server and --standalone cannot be combined");
+        anyhow::bail!("--server e --standalone não podem ser combinados");
     }
     if let Some(server) = requested {
         let endpoint = Endpoint { url: server.clone(), password: env_password() };
@@ -169,9 +169,9 @@ pub async fn resolve(global: &Global, args: Args<'_>) -> anyhow::Result<Resolved
         let info = client.call("server.info", Req::new().timeout(Duration::from_secs(5))).await.map_err(|e| {
             if e.tag() == Some("UnauthorizedError") {
                 if endpoint.password.is_none() {
-                    anyhow::anyhow!("Server at {} requires a password; set OPENCODE_PASSWORD", endpoint.url)
+                    anyhow::anyhow!("O servidor em {} exige uma senha; defina OPENCODE_PASSWORD", endpoint.url)
                 } else {
-                    anyhow::anyhow!("Server at {} rejected the password", endpoint.url)
+                    anyhow::anyhow!("O servidor em {} rejeitou a senha", endpoint.url)
                 }
             } else if e.is_transport() {
                 // `errorMessage(cause.cause)`: the fetch error's own message.
@@ -179,16 +179,16 @@ pub async fn resolve(global: &Global, args: Args<'_>) -> anyhow::Result<Resolved
                     crate::client::ClientError::Client { detail: Some(d), .. } => d.clone(),
                     other => other.to_string(),
                 };
-                anyhow::anyhow!("Could not reach server at {}: {detail}", endpoint.url)
+                anyhow::anyhow!("Não foi possível alcançar o servidor em {}: {detail}", endpoint.url)
             } else {
-                anyhow::anyhow!("Server at {} did not provide a compatible V2 health response: {e}", endpoint.url)
+                anyhow::anyhow!("O servidor em {} não forneceu uma resposta de saúde V2 compatível: {e}", endpoint.url)
             }
         })?;
         // `health.version` reads `undefined` in the warning when the server sends none.
         let version = info.get("version").and_then(|v| v.as_str()).unwrap_or("undefined");
         if version != VERSION {
             crate::term::write_stderr(&format!(
-                "Warning: Server at {} has version {version}; this client is {VERSION}. Continuing anyway.\n",
+                "Aviso: O servidor em {} está na versão {version}; este cliente está na {VERSION}. Continuando mesmo assim.\n",
                 endpoint.url
             ));
         }
@@ -223,7 +223,7 @@ pub async fn resolve(global: &Global, args: Args<'_>) -> anyhow::Result<Resolved
             Some(e) => e,
             None => {
                 if service::discover(&options.file, None).await.is_some() {
-                    anyhow::bail!("Background server version does not match this client");
+                    anyhow::bail!("A versão do servidor em segundo plano não corresponde a este cliente");
                 }
                 service::ensure(&options, args.on_start).await?
             }

@@ -44,9 +44,9 @@ pub fn report(reason: &str) -> String {
 }
 
 fn report_with(reason: &str, pending: &[(String, Duration)]) -> String {
-    let mut lines = vec![format!("{reason}; exiting. Still pending:")];
+    let mut lines = vec![format!("{reason}; encerrando. Ainda pendentes:")];
     if pending.is_empty() {
-        lines.push("  nothing tracked; the stuck finalizer is outside any LayerNode layer".into());
+        lines.push("  nada rastreado; o finalizador travado está fora de qualquer camada LayerNode".into());
     }
     for (label, since) in pending {
         lines.push(format!("  {:.1}s  {label}", since.as_millis() as f64 / 1000.0));
@@ -73,7 +73,7 @@ pub fn begin_with(signal: &str, deadline: Duration) {
     std::thread::spawn(move || {
         std::thread::sleep(deadline);
         let pending = pending();
-        crate::term::write_stderr(&report_with(&format!("shutdown did not finish within {}", format(deadline)), &pending));
+        crate::term::write_stderr(&report_with(&format!("o encerramento não terminou em {}", format(deadline)), &pending));
         let listed: Vec<String> = pending.iter().map(|(label, since)| format!("{label} for {}ms", since.as_millis())).collect();
         tracing::error!(deadline = %format(deadline), pending = %listed.join(","), "shutdown deadline exceeded");
         std::thread::sleep(LOG_FLUSH);
@@ -91,7 +91,7 @@ pub fn begin_with(signal: &str, deadline: Duration) {
                 _ = term.recv() => "SIGTERM",
                 _ = async { match hup.as_mut() { Some(s) => { s.recv().await; } None => std::future::pending().await } } => "SIGTERM",
             };
-            crate::term::write_stderr(&report(&format!("received {name} again during shutdown")));
+            crate::term::write_stderr(&report(&format!("{name} recebido de novo durante o encerramento")));
             std::process::exit(1);
         });
     }
@@ -104,8 +104,8 @@ mod tests {
     #[test]
     fn reports_the_nothing_tracked_form() {
         assert_eq!(
-            report_with("shutdown did not finish within 10s", &[]),
-            "shutdown did not finish within 10s; exiting. Still pending:\n  nothing tracked; the stuck finalizer is outside any LayerNode layer\n"
+            report_with("o encerramento não terminou em 10s", &[]),
+            "o encerramento não terminou em 10s; encerrando. Ainda pendentes:\n  nada rastreado; o finalizador travado está fora de qualquer camada LayerNode\n"
         );
         assert_eq!(format(DEADLINE), "10s");
     }
@@ -113,8 +113,8 @@ mod tests {
     #[test]
     fn reports_tracked_work() {
         assert_eq!(
-            report_with("received SIGINT again during shutdown", &[("child 7 running: /bin/OpenCode-Rodin serve --stdio --port 0".into(), Duration::from_millis(3849))]),
-            "received SIGINT again during shutdown; exiting. Still pending:\n  3.8s  child 7 running: /bin/OpenCode-Rodin serve --stdio --port 0\n"
+            report_with("SIGINT recebido de novo durante o encerramento", &[("child 7 running: /bin/OpenCode-Rodin serve --stdio --port 0".into(), Duration::from_millis(3849))]),
+            "SIGINT recebido de novo durante o encerramento; encerrando. Ainda pendentes:\n  3.8s  child 7 running: /bin/OpenCode-Rodin serve --stdio --port 0\n"
         );
         let a = track("a");
         let b = track("b");

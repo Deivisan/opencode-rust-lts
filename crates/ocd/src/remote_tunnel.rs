@@ -32,11 +32,11 @@ fn cause_text(error: &oc_tunnel::Error) -> Option<String> {
         oc_tunnel::Error::Client { cause: Some(cause), .. } => Some(match cause {
             oc_tunnel::Cause::Api(api) => match &api.tag {
                 Some(tag) => format!("{tag}: {}", api.message),
-                None => format!("Error: {}", api.message),
+                None => format!("Erro: {}", api.message),
             },
-            other => format!("Error: {other}"),
+            other => format!("Erro: {other}"),
         }),
-        oc_tunnel::Error::Storage { cause: Some(cause), .. } => Some(format!("Error: {cause}")),
+        oc_tunnel::Error::Storage { cause: Some(cause), .. } => Some(format!("Erro: {cause}")),
         _ => None,
     }
 }
@@ -45,7 +45,7 @@ fn cause_text(error: &oc_tunnel::Error) -> Option<String> {
 pub fn describe(error: &oc_tunnel::Error) -> String {
     let head = format!("{}: {}", error.tag(), error.message());
     match cause_text(error) {
-        Some(cause) => format!("{head} (cause: {cause})"),
+        Some(cause) => format!("{head} (causa: {cause})"),
         None => head,
     }
 }
@@ -152,13 +152,13 @@ pub async fn ensure() -> anyhow::Result<String> {
     let client = client();
     let work = async {
         if client.get(PROFILE)?.is_none() {
-            write_stderr(&format!("Setting up remote access; this can take a minute...{EOL}"));
+            write_stderr(&format!("Configurando o acesso remoto; isso pode levar um minuto...{EOL}"));
         }
         Ok::<_, oc_tunnel::Error>(client.ensure(PROFILE).await?.hostname)
     };
     match tokio::time::timeout(Duration::from_secs(5 * 60), work).await {
         Ok(result) => result.map_err(inspected),
-        Err(_) => anyhow::bail!("Timed out creating the remote access tunnel; run the command again to resume"),
+        Err(_) => anyhow::bail!("Tempo esgotado ao criar o túnel de acesso remoto; rode o comando de novo para continuar"),
     }
 }
 
@@ -189,7 +189,7 @@ mod tests {
         };
         assert_eq!(
             describe(&error),
-            "OpenTunnelClientError: Failed to connect tunnel: Bridge attach failed: bad_token (cause: Error: Bridge attach failed: bad_token)"
+            "OpenTunnelClientError: Failed to connect tunnel: Bridge attach failed: bad_token (causa: Erro: Bridge attach failed: bad_token)"
         );
         assert!(error.is_fatal());
         let error = oc_tunnel::Error::Client {

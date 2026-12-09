@@ -48,8 +48,8 @@ pub mod ui {
     }
 
     pub fn error(message: &str) {
-        let message = message.strip_prefix("Error: ").unwrap_or(message);
-        println(&[&format!("{TEXT_DANGER_BOLD}Error: {TEXT_NORMAL}{message}")]);
+        let message = message.strip_prefix("Erro: ").unwrap_or(message);
+        println(&[&format!("{TEXT_DANGER_BOLD}Erro: {TEXT_NORMAL}{message}")]);
     }
 }
 

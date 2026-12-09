@@ -83,7 +83,7 @@ fn pair_remote_without_a_terminal_fails_before_enabling_anything() {
 
     let both = env.run(&["pair", "--remote", "--url", "http://example.test:1"]);
     assert_eq!(both.status.code(), Some(1));
-    assert_eq!(common::text(&both.stderr), "Error: --remote cannot be combined with --url\n");
+    assert_eq!(common::text(&both.stderr), "Erro: --remote e --url não podem ser combinados\n");
 }
 
 #[test]
@@ -93,7 +93,7 @@ fn service_remote_accepts_only_booleans_and_persists_across_set_and_unset() {
     assert_eq!(common::text(&env.run(&["service", "get", "remote"]).stdout), "false\n");
     let on = env.run(&["service", "set", "remote", "on"]);
     assert_eq!(on.status.code(), Some(1));
-    assert_eq!(common::text(&on.stderr), "Error: Remote must be true or false\n");
+    assert_eq!(common::text(&on.stderr), "Erro: Remote deve ser true ou false\n");
     assert!(!file.exists());
     assert_eq!(env.run(&["service", "set", "remote", "false"]).status.code(), Some(0));
     assert_eq!(read_json(&file), json!({}));

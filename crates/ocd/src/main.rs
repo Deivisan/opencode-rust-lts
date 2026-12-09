@@ -68,7 +68,7 @@ fn main() {
     let global = match oc_util::Global::acquire() {
         Ok(g) => g,
         Err(e) => {
-            eprintln!("Error: {e}");
+            eprintln!("Erro: {e}");
             std::process::exit(1);
         }
     };
@@ -164,7 +164,7 @@ fn main() {
                 if e.downcast_ref::<remote_tunnel::Inspected>().is_some() {
                     term::write_stderr(&format!("{e}\n"));
                 } else {
-                    term::write_stderr(&format!("Error: {e}\n"));
+                    term::write_stderr(&format!("Erro: {e}\n"));
                 }
                 1
             }

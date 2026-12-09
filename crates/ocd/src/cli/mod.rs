@@ -87,7 +87,7 @@ pub struct ShowHelp;
 
 impl std::fmt::Display for ShowHelp {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str("Help requested")
+        f.write_str("Ajuda solicitada")
     }
 }
 
@@ -215,9 +215,9 @@ pub fn resolve(root: &Cmd, args: &[String]) -> Outcome {
                         "powershell" | "pwsh" => COMPLETIONS_POWERSHELL,
                         _ => COMPLETIONS_BASH,
                     }),
-                    _ => Outcome::Fatal("Error: invalid completions value".into()),
+                    _ => Outcome::Fatal("Erro: valor de completions inválido".into()),
                 },
-                _ => Outcome::Fatal("Error: invalid completions value".into()),
+                _ => Outcome::Fatal("Erro: valor de completions inválido".into()),
             },
         };
     }
