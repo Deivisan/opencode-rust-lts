@@ -127,7 +127,7 @@ fn concise(text: &str) -> String {
     if detail.is_empty() || (lines.len() <= 12 && !clipped) {
         return detail;
     }
-    format!("{detail}\n\nOutput shortened to the last 12 lines.")
+    format!("{detail}\n\nSaída encurtada para as últimas 12 linhas.")
 }
 
 /// `resultDetail`
@@ -140,7 +140,7 @@ fn detail_of(o: &std::process::Output) -> String {
     if !stdout.is_empty() {
         return stdout;
     }
-    format!("The command exited with code {} without any error output.", o.status.code().unwrap_or(1))
+    format!("O comando saiu com código {} sem nenhuma saída de erro.", o.status.code().unwrap_or(1))
 }
 
 /// `handlers/upgrade.ts`, for ocd's GitHub releases (`crate::release`): the latest release or `target`,
@@ -150,9 +150,9 @@ fn detail_of(o: &std::process::Output) -> String {
 pub async fn upgrade(global: &Global, input: &Input) -> anyhow::Result<i32> {
     Ok(handle_prompt_errors(
         async {
-            ui::intro("Upgrade");
+            ui::intro("Atualização");
             if let Some(method) = input.str("method") {
-                ui::log::warn(&format!("OpenCode Rodin Rs installs only from its GitHub releases; ignoring --method {method}"));
+                ui::log::warn(&format!("O OpenCode Rodin Rs instala apenas das suas releases do GitHub; ignorando --method {method}"));
             }
             release::cleanup_old();
             let platform = release::PLATFORM.ok_or_else(release::unsupported_platform)?;
@@ -162,7 +162,7 @@ pub async fn upgrade(global: &Global, input: &Input) -> anyhow::Result<i32> {
             if let Some(t) = &target
                 && release::Version::parse(t).is_none()
             {
-                return Err(Flow::Error(anyhow::anyhow!("Invalid version: {t}")));
+                return Err(Flow::Error(anyhow::anyhow!("Versão inválida: {t}")));
             }
             let installed = source.installed.clone();
             let found = release::fetch(&source, target.as_deref(), std::time::Duration::from_secs(10)).await?;
@@ -170,45 +170,45 @@ pub async fn upgrade(global: &Global, input: &Input) -> anyhow::Result<i32> {
             match &installed {
                 release::Installed::Release { version: current, .. } => {
                     if current == version {
-                        ui::log::warn(&format!("OpenCode-Rodin upgrade skipped: {version} is already installed"));
-                        ui::outro("Done");
+                        ui::log::warn(&format!("Atualização do OpenCode-Rodin pulada: {version} já está instalada"));
+                        ui::outro("Concluído");
                         return Ok(());
                     }
                     if current > version && target.is_none() {
                         ui::log::warn(&format!(
-                            "OpenCode-Rodin upgrade skipped: {current} is already installed, newer than the latest release ({version})"
+                            "Atualização do OpenCode-Rodin pulada: {current} já está instalada, mais nova que a última release ({version})"
                         ));
-                        ui::outro("Done");
+                        ui::outro("Concluído");
                         return Ok(());
                     }
                 }
                 release::Installed::Local { build } => {
                     let build = build.as_deref().map(|b| format!(" ({b})")).unwrap_or_default();
-                    ui::log::warn(&format!("This OpenCode Rodin Rs is a local build{build}, not a release."));
+                    ui::log::warn(&format!("Este OpenCode Rodin Rs é um build local{build}, não uma release."));
                     if !input.flag("yes") {
                         if !ui::interactive() {
                             return Err(Flow::Error(anyhow::anyhow!(
-                                "Pass --yes to replace a local build without an interactive terminal."
+                                "Passe --yes para substituir um build local sem terminal interativo."
                             )));
                         }
-                        if !ui::confirm(&format!("Replace it with OpenCode Rodin Rs {version}?"), false)? {
-                            ui::outro("Cancelled");
+                        if !ui::confirm(&format!("Substituir pelo OpenCode Rodin Rs {version}?"), false)? {
+                            ui::outro("Cancelado");
                             return Ok(());
                         }
                     }
                 }
             }
-            ui::log::info(&format!("From {} → {version}", installed.build().unwrap_or("a local build")));
+            ui::log::info(&format!("De {} → {version}", installed.build().unwrap_or("um build local")));
             // Before downloading anything.
             release::check_writable(&exe, &found.page)?;
-            let progress = ui::Spinner::start("Upgrading...");
+            let progress = ui::Spinner::start("Atualizando...");
             if let Err(e) = release::install(global, &found, platform, &exe).await {
-                progress.stop("Upgrade failed", 1);
+                progress.stop("Falha na atualização", 1);
                 return Err(Flow::Error(e.into()));
             }
-            progress.stop("Upgrade complete", 0);
+            progress.stop("Atualização concluída", 0);
             restart_running_service(global, &exe).await;
-            ui::outro("Done");
+            ui::outro("Concluído");
             Ok::<(), Flow>(())
         }
         
@@ -228,12 +228,12 @@ async fn restart_running_service(global: &Global, exe: &Path) {
     if let Some(first) = options.command.first_mut() {
         *first = exe.display().to_string();
     }
-    let progress = ui::Spinner::start("Restarting the background service...");
+    let progress = ui::Spinner::start("Reiniciando o serviço em segundo plano...");
     match super::restart_service(&options).await {
-        Ok(_) => progress.stop("Background service restarted", 0),
+        Ok(_) => progress.stop("Serviço em segundo plano reiniciado", 0),
         Err(e) => {
-            progress.stop("Could not restart the background service", 1);
-            ui::log::warn(&format!("{e}\nRun OpenCode-Rodin service restart to use the new version."));
+            progress.stop("Não foi possível reiniciar o serviço em segundo plano", 1);
+            ui::log::warn(&format!("{e}\nRode OpenCode-Rodin service restart para usar a nova versão."));
         }
     }
 }
@@ -296,7 +296,7 @@ pub fn clean_shell_config(text: &str) -> String {
 pub async fn uninstall(global: &Global, input: &Input) -> anyhow::Result<i32> {
     Ok(handle_prompt_errors(
         async {
-            ui::intro("Uninstall OpenCode");
+            ui::intro("Desinstalar o OpenCode");
             let method = detect_method();
             let remove_cmd = removal(method.as_deref());
             let services: Vec<PathBuf> = std::fs::read_dir(&global.state)
@@ -314,30 +314,30 @@ pub async fn uninstall(global: &Global, input: &Input) -> anyhow::Result<i32> {
             let exe = exe();
             let shared_bin = exe.parent().and_then(|d| std::fs::read_dir(d).ok()).is_some_and(|rd| rd.count() > 1);
             let shells = if method.as_deref() == Some("curl") && !shared_bin { shell_configs() } else { vec![] };
-            ui::log::info(&format!("Installation method: {}", method.as_deref().unwrap_or("unknown")));
-            let mut lines = vec!["The following global files will be removed (shared by OpenCode versions and channels):".to_string()];
+            ui::log::info(&format!("Método de instalação: {}", method.as_deref().unwrap_or("desconhecido")));
+            let mut lines = vec!["Os seguintes arquivos globais serão removidos (compartilhados por versões e canais do OpenCode):".to_string()];
             if global.cache.exists() {
                 lines.push(format!("  Cache: {}", global.cache.display()));
             }
             for s in &services {
-                lines.push(format!("  Stop background service and persistent terminals: {}", s.display()));
+                lines.push(format!("  Parar o serviço em segundo plano e terminais persistentes: {}", s.display()));
             }
             for s in &shells {
                 lines.push(format!("  Shell PATH: {}", s.display()));
             }
             if let Some(c) = &remove_cmd {
-                lines.push(format!("  Package: {}", c.join(" ")));
+                lines.push(format!("  Pacote: {}", c.join(" ")));
             }
             if method.as_deref() == Some("curl") {
-                lines.push(format!("  Binary (manual removal): {}", exe.display()));
+                lines.push(format!("  Binário (remoção manual): {}", exe.display()));
             }
             ui::log::message(&lines.join("\n"));
             if method.is_none() {
-                ui::log::warn("Could not detect the installation method. Remove the installation manually after cleanup.");
+                ui::log::warn("Não foi possível detectar o método de instalação. Remova a instalação manualmente após a limpeza.");
             }
             if input.flag("dryRun") {
-                ui::log::warn("Dry run - no changes made");
-                ui::outro("Done");
+                ui::log::warn("Simulação - nenhuma alteração feita");
+                ui::outro("Concluído");
                 return Ok::<(), Flow>(());
             }
             if !input.flag("force") {
@@ -346,27 +346,27 @@ pub async fn uninstall(global: &Global, input: &Input) -> anyhow::Result<i32> {
                         "Use --force to uninstall without an interactive terminal, or --dry-run to preview."
                     )));
                 }
-                if !ui::confirm("Are you sure you want to uninstall?", false)? {
-                    ui::outro("Cancelled");
+                if !ui::confirm("Tem certeza de que quer desinstalar?", false)? {
+                    ui::outro("Cancelado");
                     return Ok(());
                 }
             }
-            let sp = ui::Spinner::start("Stopping background services...");
+            let sp = ui::Spinner::start("Parando os serviços em segundo plano...");
             for s in &services {
                 service::shutdown_persistent_pty(s).await;
                 if let Err(e) = service::stop(s, service::Pty::Clear).await {
-                    sp.stop("Failed to stop background services", 1);
+                    sp.stop("Falha ao parar os serviços em segundo plano", 1);
                     return Err(e.into());
                 }
             }
-            sp.stop("Background services stopped", 0);
+            sp.stop("Serviços em segundo plano parados", 0);
             let mut errors = vec![];
-            let sp = ui::Spinner::start("Removing Cache...");
+            let sp = ui::Spinner::start("Removendo o cache...");
             match std::fs::remove_dir_all(&global.cache) {
-                Ok(()) => sp.stop("Removed Cache", 0),
-                Err(e) if e.kind() == std::io::ErrorKind::NotFound => sp.stop("Removed Cache", 0),
+                Ok(()) => sp.stop("Cache removido", 0),
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => sp.stop("Cache removido", 0),
                 Err(e) => {
-                    sp.stop("Failed to remove Cache", 1);
+                    sp.stop("Falha ao remover o cache", 1);
                     errors.push(format!("Cache: {e}"));
                 }
             }
@@ -377,27 +377,27 @@ pub async fn uninstall(global: &Global, input: &Input) -> anyhow::Result<i32> {
             }
             if let Some(c) = &remove_cmd {
                 let display = c.join(" ");
-                let sp = ui::Spinner::start(&format!("Running {display}..."));
+                let sp = ui::Spinner::start(&format!("Executando {display}..."));
                 match tokio::process::Command::new(&c[0]).args(&c[1..]).output().await {
-                    Ok(o) if o.status.success() => sp.stop("Package removed", 0),
+                    Ok(o) if o.status.success() => sp.stop("Pacote removido", 0),
                     other => {
-                        sp.stop("Package manager uninstall failed", 1);
+                        sp.stop("Falha na desinstalação pelo gerenciador de pacotes", 1);
                         errors.push(match other {
                             Ok(o) => detail_of(&o),
                             Err(e) => e.to_string(),
                         });
-                        ui::log::warn(&format!("Run manually: {display}"));
+                        ui::log::warn(&format!("Rode manualmente: {display}"));
                     }
                 }
             }
             if method.as_deref() == Some("curl") {
-                ui::log::message("To finish removing the binary, run:");
+                ui::log::message("Para terminar de remover o binário, rode:");
                 ui::log::info(&format!("  rm '{}'", exe.display().to_string().replace('\'', "'\\''")));
             }
             if !errors.is_empty() {
                 return Err(Flow::Error(anyhow::anyhow!(errors.join("\n"))));
             }
-            ui::outro("Done");
+            ui::outro("Concluído");
             Ok(())
         }
         

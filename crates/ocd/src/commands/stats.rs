@@ -25,13 +25,13 @@ fn local_midnight(y: i32, m: u32, d: u32) -> i64 {
 pub fn stats_range(days: Option<i64>, year: Option<i64>, all: bool, now: chrono::DateTime<Local>) -> Range {
     let to = now.timestamp_millis() + 1;
     if all {
-        return Range { from: None, to, label: "all time".into() };
+        return Range { from: None, to, label: "todo o período".into() };
     }
     if let Some(days) = days {
         let today = now.date_naive();
         let from_date = today - chrono::Days::new((days - 1).max(0) as u64);
         let from = local_midnight(from_date.year(), from_date.month(), from_date.day());
-        let label = if days == 0 || days == 1 { "today".to_string() } else { format!("last {days} days") };
+        let label = if days == 0 || days == 1 { "hoje".to_string() } else { format!("últimos {days} dias") };
         return Range { from: Some(from), to, label };
     }
     let current = now.year() as i64;
@@ -39,7 +39,7 @@ pub fn stats_range(days: Option<i64>, year: Option<i64>, all: bool, now: chrono:
     Range {
         from: Some(local_midnight(year as i32, 1, 1)),
         to: if year == current { to } else { local_midnight(year as i32 + 1, 1, 1) },
-        label: if year == current { format!("{year} so far") } else { year.to_string() },
+        label: if year == current { format!("{year} até agora") } else { year.to_string() },
     }
 }
 
@@ -72,13 +72,13 @@ pub async fn run(global: &Global, input: &Input) -> anyhow::Result<i32> {
         let year = input.int("year");
         let all = input.flag("all");
         if [days.is_some(), year.is_some(), all].iter().filter(|b| **b).count() > 1 {
-            anyhow::bail!("--days, --year, and --all cannot be combined");
+            anyhow::bail!("--days, --year e --all não podem ser combinados");
         }
         let server = connection::resolve(global, server_args(input)).await?;
         let client = server.client();
         let url = server.endpoint.url.clone();
         let reach = |e: crate::client::ClientError| -> anyhow::Error {
-            if e.is_transport() { anyhow::anyhow!("Could not reach server at {url}") } else { e.into() }
+            if e.is_transport() { anyhow::anyhow!("Não foi possível alcançar o servidor em {url}") } else { e.into() }
         };
         let range = stats_range(days, year, all, Local::now());
         let project = input.str("project");
@@ -120,9 +120,9 @@ pub async fn run(global: &Global, input: &Input) -> anyhow::Result<i32> {
                 &Options {
                     label: range.label,
                     scope: match project.as_deref() {
-                        None => "all projects",
-                        Some(".") => "current project",
-                        Some(_) => "selected project",
+                        None => "todos os projetos",
+                        Some(".") => "projeto atual",
+                        Some(_) => "projeto selecionado",
                     }
                     .into(),
                     models: models || full,
@@ -253,14 +253,14 @@ pub fn render(stats: &Value, o: &Options) -> String {
     };
     let sessions = n(stats, "/sessions");
     let subagents = n(stats, "/subagents");
-    let mut session_line = metric(sessions, "session", &p, o.color);
+    let mut session_line = metric(sessions, "sessão", &p, o.color);
     if subagents > 0.0 {
-        session_line.push_str(&format!(" · {}", metric(subagents, "subagent", &p, o.color)));
+        session_line.push_str(&format!(" · {}", metric(subagents, "subagente", &p, o.color)));
     }
     let tool_summary = match (&tool_totals, rate) {
-        (None, _) => "tool stats unavailable".to_string(),
-        (_, None) => "no tool calls".to_string(),
-        (_, Some(r)) => format!("{} tool success", style(&format_percent(r), &primary, o.color)),
+        (None, _) => "estatísticas de ferramentas indisponíveis".to_string(),
+        (_, None) => "nenhuma chamada de ferramenta".to_string(),
+        (_, Some(r)) => format!("{} de sucesso em ferramentas", style(&format_percent(r), &primary, o.color)),
     };
     let details = o.models || o.tools || o.cost;
     let empty = sessions == 0.0 && n(stats, "/prompts") == 0.0 && n(stats, "/steps") == 0.0;
@@ -272,7 +272,7 @@ pub fn render(stats: &Value, o: &Options) -> String {
     let mut lines: Vec<String> = if details {
         vec![style(&format!("{} · {}", o.label, o.scope), "2", o.color)]
     } else if empty {
-        vec![heading, String::new(), style("no activity in this range", "2", o.color), String::new(), style("opencode.ai", "2", o.color)]
+        vec![heading, String::new(), style("nenhuma atividade neste período", "2", o.color), String::new(), style("opencode.ai", "2", o.color)]
     } else {
         let streak = n(stats, "/streak");
         let mut l = vec![heading, String::new()];
@@ -282,12 +282,12 @@ pub fn render(stats: &Value, o: &Options) -> String {
         l.push(format!(
             "{} · {} · {}",
             metric(n(stats, "/prompts"), "prompt", &p, o.color),
-            metric(n(stats, "/steps"), "step", &p, o.color),
+            metric(n(stats, "/steps"), "etapa", &p, o.color),
             metric(total_tokens(stats.get("tokens").unwrap_or(&Value::Null)), "token", &p, o.color)
         ));
         l.push(format!(
-            "{tool_summary} · {} · best streak {} day{}",
-            metric(n(stats, "/activeDays"), "active day", &p, o.color),
+            "{tool_summary} · {} · melhor sequência de {} dia{}",
+            metric(n(stats, "/activeDays"), "dia ativo", &p, o.color),
             style(&(streak as i64).to_string(), &primary, o.color),
             if streak == 1.0 { "" } else { "s" }
         ));
@@ -300,24 +300,24 @@ pub fn render(stats: &Value, o: &Options) -> String {
         let input = n(stats, "/tokens/input") + n(stats, "/tokens/cache/read") + n(stats, "/tokens/cache/write");
         let cached = if input == 0.0 { 0.0 } else { n(stats, "/tokens/cache/read") / input * 100.0 };
         let row = |l: &str, v: String| format!("  {l:<20}{v}");
-        lines.push("COST & TOKENS".into());
-        lines.push(row("cost", format!("${:.2}", n(stats, "/cost"))));
-        lines.push(row("input", format_number(n(stats, "/tokens/input"))));
-        lines.push(row("output", format_number(n(stats, "/tokens/output"))));
-        lines.push(row("reasoning", format_number(n(stats, "/tokens/reasoning"))));
-        lines.push(row("cache read", format_number(n(stats, "/tokens/cache/read"))));
-        lines.push(row("cache write", format_number(n(stats, "/tokens/cache/write"))));
-        lines.push(row("cached input", format_percent(cached)));
+        lines.push("CUSTO E TOKENS".into());
+        lines.push(row("custo", format!("${:.2}", n(stats, "/cost"))));
+        lines.push(row("entrada", format_number(n(stats, "/tokens/input"))));
+        lines.push(row("saída", format_number(n(stats, "/tokens/output"))));
+        lines.push(row("raciocínio", format_number(n(stats, "/tokens/reasoning"))));
+        lines.push(row("leitura de cache", format_number(n(stats, "/tokens/cache/read"))));
+        lines.push(row("escrita de cache", format_number(n(stats, "/tokens/cache/write"))));
+        lines.push(row("entrada em cache", format_percent(cached)));
     }
     if o.models {
         lines.push(String::new());
         let models = stats.get("models").and_then(Value::as_array).cloned().unwrap_or_default();
         if models.is_empty() {
-            lines.extend(["MODELS".to_string(), "  no model usage".to_string()]);
+            lines.extend(["MODELOS".to_string(), "  nenhum uso de modelos".to_string()]);
         } else {
             let shown = &models[..models.len().min(o.limit)];
             let more = models.len() - shown.len();
-            lines.push("MODELS".into());
+            lines.push("MODELOS".into());
             let label = |m: &Value| {
                 let variant = m.pointer("/model/variant").and_then(Value::as_str).filter(|v| !v.is_empty());
                 format!(
@@ -331,14 +331,14 @@ pub fn render(stats: &Value, o: &Options) -> String {
                 for m in shown {
                     lines.push(truncate(&label(m), o.width));
                     lines.push(format!(
-                        "  {} tokens · {} steps · ${:.2}",
+                        "  {} tokens · {} etapas · ${:.2}",
                         format_number(total_tokens(m.get("tokens").unwrap_or(&Value::Null))),
                         format_number(n(m, "/steps")),
                         n(m, "/cost")
                     ));
                 }
             } else {
-                lines.push(table_row("model", "tokens", "steps", "cost"));
+                lines.push(table_row("modelo", "tokens", "etapas", "custo"));
                 for m in shown {
                     lines.push(table_row(
                         &label(m),
@@ -350,22 +350,22 @@ pub fn render(stats: &Value, o: &Options) -> String {
             }
             if more > 0 {
                 lines.push(String::new());
-                lines.push(format!("+{} more model{}", grouped(more as i64), if more == 1 { "" } else { "s" }));
+                lines.push(format!("+{} modelo{} a mais", grouped(more as i64), if more == 1 { "" } else { "s" }));
             }
         }
     }
     if o.tools {
         lines.push(String::new());
         if tools.get("mode").and_then(Value::as_str) != Some("detail") {
-            lines.extend(["TOOL RELIABILITY".to_string(), "  tool details unavailable".to_string()]);
+            lines.extend(["CONFIABILIDADE DAS FERRAMENTAS".to_string(), "  detalhes das ferramentas indisponíveis".to_string()]);
         } else {
             let usage = tools.get("usage").and_then(Value::as_array).cloned().unwrap_or_default();
             if usage.is_empty() {
-                lines.extend(["TOOL RELIABILITY".to_string(), "  no tool calls".to_string()]);
+                lines.extend(["CONFIABILIDADE DAS FERRAMENTAS".to_string(), "  nenhuma chamada de ferramenta".to_string()]);
             } else {
                 let shown = &usage[..usage.len().min(o.limit)];
                 let more = usage.len() - shown.len();
-                lines.push("TOOL RELIABILITY".into());
+                lines.push("CONFIABILIDADE DAS FERRAMENTAS".into());
                 let err = |t: &Value| {
                     let terminal = n(t, "/succeeded") + n(t, "/failed");
                     if terminal == 0.0 { "-".to_string() } else { format_percent(n(t, "/failed") / terminal * 100.0) }
@@ -375,22 +375,22 @@ pub fn render(stats: &Value, o: &Options) -> String {
                 if o.width < 68 {
                     for t in shown {
                         lines.push(truncate(&name(t), o.width));
-                        lines.push(format!("  {} calls · {} error · {} p50", format_number(n(t, "/calls")), err(t), p50(t)));
+                        lines.push(format!("  {} chamadas · {} erro · {} p50", format_number(n(t, "/calls")), err(t), p50(t)));
                     }
                 } else {
-                    lines.push(table_row("tool", "calls", "error", "p50"));
+                    lines.push(table_row("ferramenta", "chamadas", "erro", "p50"));
                     for t in shown {
                         lines.push(table_row(&name(t), &format_number(n(t, "/calls")), &err(t), &p50(t)));
                     }
                 }
                 lines.push(String::new());
                 lines.push(format!(
-                    "{} finished calls · {} unfinished",
+                    "{} chamadas concluídas · {} não concluídas",
                     format_number(n(&tools, "/totals/succeeded") + n(&tools, "/totals/failed")),
                     format_number(n(&tools, "/totals/unfinished"))
                 ));
                 if more > 0 {
-                    lines.push(format!("+{} more tool{}", grouped(more as i64), if more == 1 { "" } else { "s" }));
+                    lines.push(format!("+{} ferramenta{} a mais", grouped(more as i64), if more == 1 { "" } else { "s" }));
                 }
             }
         }
@@ -459,7 +459,7 @@ pub fn activity_calendar(activity: &[(String, i64)], from_ms: i64, to_ms: i64, m
         .collect();
     let mut months: Vec<(usize, String)> = vec![];
     for w in 0..count {
-        let label = date_of((start + w * 7 + 3).max(from).min(to)).format("%b").to_string();
+        let label = ["Jan", "Fev", "Mar", "Abr", "Mai", "Jun", "Jul", "Ago", "Set", "Out", "Nov", "Dez"][(date_of((start + w * 7 + 3).max(from).min(to)).month() - 1) as usize].to_string();
         if months.last().is_none_or(|(_, l)| *l != label) {
             months.push((w as usize, label));
         }
@@ -493,10 +493,10 @@ fn render_activity(stats: &Value, color: bool, width: usize, p: &Palette) -> Vec
         .to_string();
     let primary = format!("1;{}", p.primary);
     let mut out = vec![
-        style(&if cal.clipped { format!("activity · last {} weeks", cal.weeks.len()) } else { "activity".into() }, &primary, color),
+        style(&if cal.clipped { format!("atividade · últimas {} semanas", cal.weeks.len()) } else { "atividade".into() }, &primary, color),
         format!("   {}", style(&months, "2", color)),
     ];
-    for (day, label) in ["Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"].iter().enumerate() {
+    for (day, label) in ["Seg", "Ter", "Qua", "Qui", "Sex", "Sáb", "Dom"].iter().enumerate() {
         let cells: String = cal.weeks.iter().map(|w| if w[day] < 0 { " ".to_string() } else { paint_activity(w[day], color, p) }).collect();
         out.push(format!("{} {cells}", style(label, "2", color)));
         if day < 6 {
@@ -506,9 +506,9 @@ fn render_activity(stats: &Value, color: bool, width: usize, p: &Palette) -> Vec
     out.push(String::new());
     out.push(format!(
         "   {} {} {}",
-        style("less", "2", color),
+        style("menos", "2", color),
         (0..5).map(|l| paint_activity(l, color, p)).collect::<String>(),
-        style("more", "2", color)
+        style("mais", "2", color)
     ));
     out
 }
@@ -531,7 +531,7 @@ mod tests {
     #[test]
     fn empty_card() {
         let stats = json!({"sessions": 0, "prompts": 0, "steps": 0, "subagents": 0, "tokens": {}, "tools": {"mode": "summary", "totals": {}}});
-        let o = Options { label: "2026 so far".into(), scope: "all projects".into(), models: false, tools: false, cost: false, limit: 5, color: false, width: 80 };
-        assert_eq!(render(&stats, &o), ["OpenCode-Rodin stats · 2026 so far · all projects", "", "no activity in this range", "", "opencode.ai"].join(EOL));
+        let o = Options { label: "2026 até agora".into(), scope: "todos os projetos".into(), models: false, tools: false, cost: false, limit: 5, color: false, width: 80 };
+        assert_eq!(render(&stats, &o), ["OpenCode-Rodin stats · 2026 até agora · todos os projetos", "", "nenhuma atividade neste período", "", "opencode.ai"].join(EOL));
     }
 }

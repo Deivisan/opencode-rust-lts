@@ -45,12 +45,12 @@ async fn ensure_client(global: &Global) -> Result<(connection::Resolved, Client)
     let settings = crate::cli::settings();
     if settings.standalone.unwrap_or(false) {
         return Err(Failure::Other(
-            "--standalone starts a server for this command only; a machine needs one that keeps running.".into(),
+            "--standalone inicia um servidor só para este comando; uma máquina precisa de um que continue rodando.".into(),
         ));
     }
     if settings.server.is_none() && ServiceConfig::new(global).read()?.disabled == Some(true) {
         return Err(Failure::Other(
-            "Managing machines requires the background service; run `OpenCode-Rodin service unset disabled` first.".into(),
+            "Gerenciar máquinas exige o serviço em segundo plano; rode `OpenCode-Rodin service unset disabled` primeiro.".into(),
         ));
     }
     let server = connection::resolve(global, Args::default()).await?;
@@ -67,7 +67,7 @@ async fn server_urls(client: &Client, url: Option<String>) -> Result<Vec<String>
     let info = client
         .call("server.info", Req::new())
         .await
-        .map_err(|_| Failure::Other("An error occurred in Effect.tryPromise".into()))?;
+        .map_err(|_| Failure::Other("Ocorreu um erro em Effect.tryPromise".into()))?;
     Ok(info
         .get("urls")
         .and_then(Value::as_array)
@@ -118,7 +118,7 @@ pub async fn remove(global: &Global, input: &Input) -> anyhow::Result<i32> {
     let run = async {
         let (_server, client) = ensure_client(global).await?;
         client.call("experimental.machine.remove", Req::new().path("name", name.clone())).await?;
-        write_stdout(&format!("Removed machine {name}.{EOL}"));
+        write_stdout(&format!("Máquina {name} removida.{EOL}"));
         Ok::<(), Failure>(())
     };
     Ok(run.await.map_or_else(|e| report_machine_error(&e, Some(&name)), |()| 0))
@@ -217,23 +217,23 @@ pub async fn run_machine_update(
 /// `select`: the one machine named, or with `--all` every online one, noting each one left out and why.
 async fn select_machines(client: &Client, input: &UpdateOptions, stdout: &mut dyn FnMut(String)) -> Result<Vec<String>, Failure> {
     if input.name.is_some() && input.all {
-        return Err(Failure::Other("Pass a machine name or --all, not both.".into()));
+        return Err(Failure::Other("Informe um nome de máquina ou --all, não ambos.".into()));
     }
     if let Some(name) = &input.name {
         return Ok(vec![name.clone()]);
     }
     if !input.all {
-        return Err(Failure::Other("Pass a machine name, or --all to update every online machine.".into()));
+        return Err(Failure::Other("Informe um nome de máquina, ou --all para atualizar todas as máquinas online.".into()));
     }
     let machines = machine_list(client).await?;
     let online = |m: &Value| m.get("status").and_then(|s| str_field(s, "type")) == Some("online");
     for machine in machines.iter().filter(|m| !online(m)) {
         let status = machine.get("status").cloned().unwrap_or(Value::Null);
-        stdout(format!("Skipping {}: {}.", js_template(machine.get("id")), skip_reason(&status)));
+        stdout(format!("Pulando {}: {}.", js_template(machine.get("id")), skip_reason(&status)));
     }
     let names: Vec<String> = machines.iter().filter(|m| online(m)).map(|m| js_template(m.get("id"))).collect();
     if names.is_empty() {
-        stdout("No online machines to update.".into());
+        stdout("Nenhuma máquina online para atualizar.".into());
     }
     Ok(names)
 }
@@ -245,7 +245,7 @@ async fn machine_list(client: &Client) -> Result<Vec<Value>, Failure> {
 
 fn skip_reason(status: &Value) -> String {
     if str_field(status, "type") == Some("incompatible") {
-        return format!("incompatible, {}", format_machine_details(status).unwrap_or_else(|| "undefined".into()));
+        return format!("incompatível, {}", format_machine_details(status).unwrap_or_else(|| "undefined".into()));
     }
     js_template(status.get("type"))
 }
@@ -275,14 +275,14 @@ async fn reconnect(
             let status = machine.get("status").cloned().unwrap_or(Value::Null);
             last.insert(id.clone(), status.clone());
             if str_field(&status, "type") == Some("online") && str_field(&status, "version") == Some(version.as_str()) {
-                stdout(format!("{id} is online on worker {version}."));
+                stdout(format!("{id} está online no worker {version}."));
                 pending.remove(index);
                 continue;
             }
             if str_field(&status, "type") != Some("incompatible") {
                 continue;
             }
-            stderr(format!("{id} came back incompatible: {}.", format_machine_details(&status).unwrap_or_else(|| "undefined".into())));
+            stderr(format!("{id} voltou incompatível: {}.", format_machine_details(&status).unwrap_or_else(|| "undefined".into())));
             refused = true;
             pending.remove(index);
         }
@@ -290,7 +290,7 @@ async fn reconnect(
     let seconds = js_round(interval.as_secs_f64() * attempts as f64);
     for (name, version) in &pending {
         stderr(format!(
-            "Timed out after {}s waiting for {name} to come back on worker {version}{}.",
+            "Tempo esgotado após {}s aguardando {name} voltar no worker {version}{}.",
             js_number(seconds),
             describe_now(last.get(name))
         ));
@@ -303,11 +303,11 @@ fn describe_now(status: Option<&Value>) -> String {
     let Some(status) = status else { return String::new() };
     if str_field(status, "type") == Some("online") {
         return match str_field(status, "version").filter(|v| !v.is_empty()) {
-            Some(version) => format!("; it runs {version}"),
-            None => "; it is online".into(),
+            Some(version) => format!("; está rodando {version}"),
+            None => "; está online".into(),
         };
     }
-    format!("; it is {}", js_template(status.get("type")))
+    format!("; está {}", js_template(status.get("type")))
 }
 
 /// `plural(count, noun)`
@@ -323,14 +323,14 @@ pub fn format_machine_update(result: &Value) -> String {
     let zero = json!(0);
     let count = |key: &str| result.get(key).filter(|v| !v.is_null()).unwrap_or(&zero).clone();
     match str_field(result, "state") {
-        Some("up-to-date") => format!("{machine} already runs worker {version}."),
-        Some("downloading") => format!("{machine} is downloading worker {version}."),
+        Some("up-to-date") => format!("{machine} já roda o worker {version}."),
+        Some("downloading") => format!("{machine} está baixando o worker {version}."),
         Some("draining") => format!(
-            "{machine} has worker {version} ready and restarts once {} and {} finish.",
-            plural(&count("runningProcesses"), "running command"),
-            plural(&count("activeForwards"), "port forward")
+            "{machine} tem o worker {version} pronto e reinicia quando {} e {} terminarem.",
+            format!("{} em execução", plural(&count("runningProcesses"), "comando")),
+            format!("{} de porta", plural(&count("activeForwards"), "encaminhamento"))
         ),
-        Some("restarting") => format!("{machine} is restarting on worker {version}."),
+        Some("restarting") => format!("{machine} está reiniciando no worker {version}."),
         _ => "undefined".into(),
     }
 }
@@ -415,7 +415,7 @@ pub fn format_machine_add(input: &AddOutput) -> String {
     }
     let url_of = |entry: &Value| entry.get("url").and_then(Value::as_str).unwrap_or_default().to_string();
     let addresses: Vec<String> = if input.reach.is_empty() {
-        vec!["  (none)".into()]
+        vec!["  (nenhum)".into()]
     } else {
         input.reach.iter().map(|entry| format!("  {}", if is_iroh(entry) { "iroh".into() } else { url_of(entry) })).collect()
     };
@@ -424,20 +424,20 @@ pub fn format_machine_add(input: &AddOutput) -> String {
             && url::Url::parse(&url_of(entry)).ok().and_then(|u| hostname(&u)).is_some_and(|h| !is_loopback(&h))
     };
     let access = if input.reach.iter().any(is_iroh) {
-        "Works from any network."
+        "Funciona de qualquer rede."
     } else if input.reach.iter().any(reachable) {
-        "Works from computers that can reach one of these addresses."
+        "Funciona de computadores que conseguem alcançar um destes endereços."
     } else {
-        "Only works on this computer. Pass --url with an address other computers can reach."
+        "Só funciona neste computador. Passe --url com um endereço que outros computadores conseguem alcançar."
     };
     let mut lines = vec![
-        format!("Machine: {}", input.name),
+        format!("Máquina: {}", input.name),
         format_expiry(input.expires, input.now.unwrap_or_else(|| chrono::Utc::now().timestamp_millis())),
         String::new(),
         input.join.to_string(),
         String::new(),
         access.to_string(),
-        "Addresses:".to_string(),
+        "Endereços:".to_string(),
     ];
     lines.extend(addresses);
     format!("{}{EOL}", lines.join(EOL))
@@ -454,12 +454,12 @@ fn format_expiry(expires: i64, now: i64) -> String {
             let (pm, h12) = t.hour12();
             format!("{h12:02}:{:02} {}", t.minute(), if pm { "PM" } else { "AM" })
         }
-        None => "Invalid Date".into(),
+        None => "Data inválida".into(),
     };
     if minutes == 0 {
-        return format!("Expires in less than a minute (at {at}).");
+        return format!("Expira em menos de um minuto (às {at}).");
     }
-    format!("Expires in {minutes} {} (at {at}).", if minutes == 1 { "minute" } else { "minutes" })
+    format!("Expira em {minutes} {} (às {at}).", if minutes == 1 { "minuto" } else { "minutos" })
 }
 
 /// `Math.round`
@@ -543,16 +543,16 @@ fn format_machine_details(status: &Value) -> Option<String> {
         Some("incompatible") => {
             let reason = status.get("reason").cloned().unwrap_or(Value::Null);
             if str_field(&reason, "type") == Some("protocol-error") {
-                return Some("worker sent a first message this server can't read; update opencode-worker on that machine".into());
+                return Some("o worker enviou uma primeira mensagem que este servidor não consegue ler; atualize o opencode-worker naquela máquina".into());
             }
             let number = |key: &str| reason.get(key).and_then(Value::as_f64).unwrap_or(f64::NAN);
             let update = if number("worker") < number("server") {
-                "update opencode-worker on that machine"
+                "atualize o opencode-worker naquela máquina"
             } else {
-                "update OpenCode on this server"
+                "atualize o OpenCode neste servidor"
             };
             Some(format!(
-                "worker speaks protocol {}, this server needs {}; {update}",
+                "o worker fala o protocolo {}, este servidor precisa de {}; {update}",
                 js_template(reason.get("worker")),
                 js_template(reason.get("server"))
             ))
@@ -565,7 +565,7 @@ fn format_machine_details(status: &Value) -> Option<String> {
 /// `incompatible`), then the details of an online or incompatible machine.
 pub fn format_machine_list(machines: &[Value]) -> String {
     if machines.is_empty() {
-        return "No machines added.".into();
+        return "Nenhuma máquina adicionada.".into();
     }
     let id = |m: &Value| str_field(m, "id").unwrap_or_default().to_string();
     let status = |m: &Value| m.get("status").cloned().unwrap_or(Value::Null);
@@ -592,25 +592,25 @@ pub fn format_error_body(body: Option<&Value>, message: &str, name: Option<&str>
     let quoted = |s: &str| serde_json::to_string(s).unwrap_or_default();
     match tag {
         Some("ForbiddenError") => {
-            "Machines are experimental and disabled on this server. Turn them on with OPENCODE_FLAGS=machines or experimental.machines: true in your config.".into()
+            "Máquinas são experimentais e estão desativadas neste servidor. Ative com OPENCODE_FLAGS=machines ou experimental.machines: true na sua configuração.".into()
         }
         Some("InvalidRequestError") if body.and_then(|b| str_field(b, "kind")) == Some("invalid_name") => {
-            let label = name.map(quoted).unwrap_or_else(|| "That name".into());
+            let label = name.map(quoted).unwrap_or_else(|| "Esse nome".into());
             format!(
-                "{label} is not a valid machine name. Use lowercase letters, digits, and hyphens, starting with a letter, 2 to 63 characters, and not \"local\"."
+                "{label} não é um nome de máquina válido. Use letras minúsculas, dígitos e hífens, começando com uma letra, de 2 a 63 caracteres, e não \"local\"."
             )
         }
         Some("MachineNotFoundError") => {
             let machine = name.or_else(|| body.and_then(|b| str_field(b, "machine"))).unwrap_or_default();
-            format!("No machine named {}.", quoted(machine))
+            format!("Nenhuma máquina chamada {}.", quoted(machine))
         }
         Some("ConflictError") => {
             let label = match name.or_else(|| body.and_then(|b| str_field(b, "resource"))) {
-                Some(target) => format!("Machine {}", quoted(target)),
-                None => "This machine".into(),
+                Some(target) => format!("Máquina {}", quoted(target)),
+                None => "Esta máquina".into(),
             };
             format!(
-                "{label} is already paired. Pass --replace to issue a new join string; once the new computer joins, the computer currently paired stops being able to connect."
+                "{label} já está pareada. Passe --replace para emitir uma nova string de entrada; quando o novo computador entrar, o que está pareado agora não conseguirá mais conectar."
             )
         }
         _ => message.to_string(),
@@ -712,46 +712,46 @@ mod tests {
         assert_eq!(add(&reach, false, expires, now), format!("ocjoin_example{EOL}"));
         let tty = add(&reach, true, expires, now);
         let lines: Vec<&str> = tty.trim_end().split(EOL).collect();
-        assert_eq!(lines[0], "Machine: gpu");
-        assert!(lines[1].contains("Expires in 5 minutes"), "{}", lines[1]);
+        assert_eq!(lines[0], "Máquina: gpu");
+        assert!(lines[1].contains("Expira em 5 minutos"), "{}", lines[1]);
         assert!(lines.contains(&"ocjoin_example"));
         assert!(lines.contains(&"  wss://example.com/api/experimental/machine/link"));
-        assert!(lines.contains(&"Works from computers that can reach one of these addresses."));
+        assert!(lines.contains(&"Funciona de computadores que conseguem alcançar um destes endereços."));
     }
 
     #[test]
     fn add_explains_the_invite_reach() {
         let cases = [
-            (vec![json!({ "type": "url", "url": "ws://localhost:4096" }), json!({ "type": "iroh" })], "Works from any network."),
-            (vec![json!({ "type": "url", "url": "wss://example.com" })], "Works from computers that can reach one of these addresses."),
+            (vec![json!({ "type": "url", "url": "ws://localhost:4096" }), json!({ "type": "iroh" })], "Funciona de qualquer rede."),
+            (vec![json!({ "type": "url", "url": "wss://example.com" })], "Funciona de computadores que conseguem alcançar um destes endereços."),
             (
                 ["localhost", "127.0.0.1", "[::1]"].iter().map(|h| json!({ "type": "url", "url": format!("ws://{h}:4096") })).collect(),
-                "Only works on this computer. Pass --url with an address other computers can reach.",
+                "Só funciona neste computador. Passe --url com um endereço que outros computadores conseguem alcançar.",
             ),
         ];
         for (reach, sentence) in cases {
             let output = add(&reach, true, 300_000, 0);
-            assert!(output.contains(&format!("{sentence}{EOL}Addresses:{EOL}")), "{output}");
+            assert!(output.contains(&format!("{sentence}{EOL}Endereços:{EOL}")), "{output}");
             for entry in &reach {
                 let shown = if is_iroh(entry) { "iroh".to_string() } else { entry["url"].as_str().unwrap().to_string() };
                 assert!(output.contains(&format!("  {shown}{EOL}")), "{output}");
             }
             assert_eq!(add(&reach, false, 300_000, 0), format!("ocjoin_example{EOL}"));
         }
-        assert!(add(&[], true, 300_000, 0).ends_with(&format!("Addresses:{EOL}  (none){EOL}")));
+        assert!(add(&[], true, 300_000, 0).ends_with(&format!("Endereços:{EOL}  (nenhum){EOL}")));
     }
 
     #[test]
     fn expiry_rounds_minutes_and_shows_the_local_time() {
         use chrono::TimeZone;
         let expires = chrono::Local.with_ymd_and_hms(2026, 1, 1, 13, 5, 0).unwrap().timestamp_millis();
-        assert_eq!(format_expiry(expires, expires - 5 * 60_000), "Expires in 5 minutes (at 01:05 PM).");
-        assert_eq!(format_expiry(expires, expires - 90_000), "Expires in 2 minutes (at 01:05 PM).");
-        assert_eq!(format_expiry(expires, expires - 60_000), "Expires in 1 minute (at 01:05 PM).");
-        assert_eq!(format_expiry(expires, expires - 29_000), "Expires in less than a minute (at 01:05 PM).");
-        assert_eq!(format_expiry(expires, expires + 1), "Expires in less than a minute (at 01:05 PM).");
+        assert_eq!(format_expiry(expires, expires - 5 * 60_000), "Expira em 5 minutos (às 01:05 PM).");
+        assert_eq!(format_expiry(expires, expires - 90_000), "Expira em 2 minutos (às 01:05 PM).");
+        assert_eq!(format_expiry(expires, expires - 60_000), "Expira em 1 minuto (às 01:05 PM).");
+        assert_eq!(format_expiry(expires, expires - 29_000), "Expira em menos de um minuto (às 01:05 PM).");
+        assert_eq!(format_expiry(expires, expires + 1), "Expira em menos de um minuto (às 01:05 PM).");
         let midnight = chrono::Local.with_ymd_and_hms(2026, 1, 1, 0, 7, 0).unwrap().timestamp_millis();
-        assert_eq!(format_expiry(midnight, midnight), "Expires in less than a minute (at 12:07 AM).");
+        assert_eq!(format_expiry(midnight, midnight), "Expira em menos de um minuto (às 12:07 AM).");
     }
 
     /// `machine.test.ts` (2.4.3) "prints connection".
@@ -773,7 +773,7 @@ mod tests {
     /// `machine.test.ts` (2.4.3) "formats empty and populated machine lists".
     #[test]
     fn list_formats_empty_and_populated_lists() {
-        assert_eq!(format_machine_list(&[]), "No machines added.");
+        assert_eq!(format_machine_list(&[]), "Nenhuma máquina adicionada.");
         assert_eq!(
             format_machine_list(&[
                 json!({ "id": "gpu", "status": { "type": "online", "os": "linux", "arch": "x64" } }),
@@ -785,18 +785,18 @@ mod tests {
                 "gpu     online        linux/x64",
                 "laptop  offline",
                 "worker  unpaired",
-                "pro     incompatible  worker speaks protocol 2, this server needs 3; update opencode-worker on that machine",
+                "pro     incompatible  o worker fala o protocolo 2, este servidor precisa de 3; atualize o opencode-worker naquela máquina",
             ]
             .join(EOL)
         );
         // A worker newer than the server, and one whose first message the server could not read.
         assert_eq!(
             format_machine_list(&[json!({ "id": "a", "status": { "type": "incompatible", "reason": { "type": "protocol-mismatch", "worker": 4, "server": 3 } } })]),
-            "a  incompatible  worker speaks protocol 4, this server needs 3; update OpenCode on this server"
+            "a  incompatible  o worker fala o protocolo 4, este servidor precisa de 3; atualize o OpenCode neste servidor"
         );
         assert_eq!(
             format_machine_list(&[json!({ "id": "a", "status": { "type": "incompatible", "reason": { "type": "protocol-error" } } })]),
-            "a  incompatible  worker sent a first message this server can't read; update opencode-worker on that machine"
+            "a  incompatible  o worker enviou uma primeira mensagem que este servidor não consegue ler; atualize o opencode-worker naquela máquina"
         );
     }
 
@@ -812,23 +812,23 @@ mod tests {
         assert!(forbidden.contains("experimental.machines: true"));
         assert_eq!(
             forbidden,
-            "Machines are experimental and disabled on this server. Turn them on with OPENCODE_FLAGS=machines or experimental.machines: true in your config."
+            "Máquinas são experimentais e estão desativadas neste servidor. Ative com OPENCODE_FLAGS=machines ou experimental.machines: true na sua configuração."
         );
         let invalid = body_error(json!({ "_tag": "InvalidRequestError", "kind": "invalid_name", "message": "bad" }), Some("Bad"));
         assert_eq!(
             invalid,
-            "\"Bad\" is not a valid machine name. Use lowercase letters, digits, and hyphens, starting with a letter, 2 to 63 characters, and not \"local\"."
+            "\"Bad\" não é um nome de máquina válido. Use letras minúsculas, dígitos e hífens, começando com uma letra, de 2 a 63 caracteres, e não \"local\"."
         );
-        assert!(body_error(json!({ "_tag": "InvalidRequestError", "kind": "invalid_name", "message": "bad" }), None).starts_with("That name is not"));
+        assert!(body_error(json!({ "_tag": "InvalidRequestError", "kind": "invalid_name", "message": "bad" }), None).starts_with("Esse nome não é"));
         // Any other invalid request is the server's message.
         assert_eq!(body_error(json!({ "_tag": "InvalidRequestError", "kind": "Payload", "message": "Missing key" }), Some("x")), "Missing key");
         let conflict = body_error(json!({ "_tag": "ConflictError", "resource": "gpu", "message": "paired" }), Some("gpu"));
         assert!(conflict.contains("--replace"));
-        assert!(conflict.contains("stops being able to connect"));
-        assert!(conflict.starts_with("Machine \"gpu\" is already paired."));
-        assert!(body_error(json!({ "_tag": "ConflictError", "message": "paired" }), None).starts_with("This machine is already paired."));
-        assert_eq!(body_error(json!({ "_tag": "MachineNotFoundError", "machine": "x", "message": "missing" }), Some("x")), "No machine named \"x\".");
-        assert_eq!(body_error(json!({ "_tag": "MachineNotFoundError", "machine": "y", "message": "missing" }), None), "No machine named \"y\".");
+        assert!(conflict.contains("não conseguirá mais conectar"));
+        assert!(conflict.starts_with("Máquina \"gpu\" já está pareada."));
+        assert!(body_error(json!({ "_tag": "ConflictError", "message": "paired" }), None).starts_with("Esta máquina já está pareada."));
+        assert_eq!(body_error(json!({ "_tag": "MachineNotFoundError", "machine": "x", "message": "missing" }), Some("x")), "Nenhuma máquina chamada \"x\".");
+        assert_eq!(body_error(json!({ "_tag": "MachineNotFoundError", "machine": "y", "message": "missing" }), None), "Nenhuma máquina chamada \"y\".");
         assert_eq!(format_machine_error(&Failure::Other("Could not reach server".into()), Some("x")), "Could not reach server");
     }
 
@@ -849,14 +849,14 @@ mod tests {
     #[test]
     fn describes_updates() {
         let cases = [
-            (json!({ "state": "up-to-date" }), "gpu already runs worker 0.3.0."),
-            (json!({ "state": "downloading" }), "gpu is downloading worker 0.3.0."),
-            (json!({ "state": "restarting" }), "gpu is restarting on worker 0.3.0."),
+            (json!({ "state": "up-to-date" }), "gpu já roda o worker 0.3.0."),
+            (json!({ "state": "downloading" }), "gpu está baixando o worker 0.3.0."),
+            (json!({ "state": "restarting" }), "gpu está reiniciando no worker 0.3.0."),
             (
                 json!({ "state": "draining", "runningProcesses": 1, "activeForwards": 2 }),
-                "gpu has worker 0.3.0 ready and restarts once 1 running command and 2 port forwards finish.",
+                "gpu tem o worker 0.3.0 pronto e reinicia quando 1 comando em execução e 2 encaminhamentos de porta terminarem.",
             ),
-            (json!({ "state": "draining" }), "gpu has worker 0.3.0 ready and restarts once 0 running commands and 0 port forwards finish."),
+            (json!({ "state": "draining" }), "gpu tem o worker 0.3.0 pronto e reinicia quando 0 comandos em execução e 0 encaminhamentos de porta terminarem."),
         ];
         for (mut result, line) in cases {
             result["machine"] = json!("gpu");
@@ -879,7 +879,7 @@ mod tests {
         );
         assert_eq!(words(json!({ "_tag": "ServiceUnavailableError", "service": "gpu", "message": "gpu is offline" }), None), "gpu is offline");
         assert_eq!(words(json!({ "_tag": "InvalidRequestError", "kind": "invalid_version", "message": "not a version" }), None), "not a version");
-        assert_eq!(words(json!({ "_tag": "MachineNotFoundError", "machine": "x", "message": "missing" }), Some("x")), "No machine named \"x\".");
+        assert_eq!(words(json!({ "_tag": "MachineNotFoundError", "machine": "x", "message": "missing" }), Some("x")), "Nenhuma máquina chamada \"x\".");
         assert!(words(json!({ "_tag": "ForbiddenError", "message": "disabled" }), None).contains("OPENCODE_FLAGS=machines"));
     }
 
@@ -976,7 +976,7 @@ mod tests {
     async fn updates_one_machine_draining_by_default() {
         let r = update(named("gpu"), Fake { lists: vec![], update: answer(json!({ "version": "0.2.0", "state": "downloading" })) }).await;
         assert_eq!(r.updates, [json!({ "name": "gpu", "mode": "drain" })]);
-        assert_eq!(r.stdout, ["gpu is downloading worker 0.2.0."]);
+        assert_eq!(r.stdout, ["gpu está baixando o worker 0.2.0."]);
         assert!(r.stderr.is_empty());
         assert_eq!(r.failed, Ok(false));
     }
@@ -986,7 +986,7 @@ mod tests {
         let options = UpdateOptions { to: Some("0.3.0".into()), force: true, ..named("gpu") };
         let r = update(options, Fake { lists: vec![], update: answer(json!({ "version": "0.3.0", "state": "restarting" })) }).await;
         assert_eq!(r.updates, [json!({ "name": "gpu", "version": "0.3.0", "mode": "force" })]);
-        assert_eq!(r.stdout, ["gpu is restarting on worker 0.3.0."]);
+        assert_eq!(r.stdout, ["gpu está reiniciando no worker 0.3.0."]);
     }
 
     #[tokio::test]
@@ -1003,9 +1003,9 @@ mod tests {
     #[tokio::test]
     async fn needs_exactly_one_of_a_name_and_all() {
         let none = update(UpdateOptions::default(), Fake { lists: vec![], update: None }).await;
-        assert_eq!(none.failed, Err("Pass a machine name, or --all to update every online machine.".into()));
+        assert_eq!(none.failed, Err("Informe um nome de máquina, ou --all para atualizar todas as máquinas online.".into()));
         let both = update(UpdateOptions { all: true, ..named("gpu") }, Fake { lists: vec![], update: None }).await;
-        assert_eq!(both.failed, Err("Pass a machine name or --all, not both.".into()));
+        assert_eq!(both.failed, Err("Informe um nome de máquina ou --all, não ambos.".into()));
     }
 
     #[tokio::test]
@@ -1030,10 +1030,10 @@ mod tests {
         assert_eq!(
             r.stdout,
             [
-                "Skipping laptop: offline.",
-                "Skipping fresh: unpaired.",
-                "Skipping pro: incompatible, worker speaks protocol 2, this server needs 3; update opencode-worker on that machine.",
-                "gpu has worker 0.2.0 ready and restarts once 2 running commands and 0 port forwards finish.",
+                "Pulando laptop: offline.",
+                "Pulando fresh: unpaired.",
+                "Pulando pro: incompatível, o worker fala o protocolo 2, este servidor precisa de 3; atualize o opencode-worker naquela máquina.",
+                "gpu tem o worker 0.2.0 pronto e reinicia quando 2 comandos em execução e 0 encaminhamentos de porta terminarem.",
             ]
         );
         assert_eq!(r.stderr, ["cpu did not answer"]);
@@ -1045,7 +1045,7 @@ mod tests {
         let lists = vec![json!([{ "id": "laptop", "status": { "type": "offline" } }])];
         let r = update(UpdateOptions { all: true, ..Default::default() }, Fake { lists, update: None }).await;
         assert!(r.updates.is_empty());
-        assert_eq!(r.stdout, ["Skipping laptop: offline.", "No online machines to update."]);
+        assert_eq!(r.stdout, ["Pulando laptop: offline.", "Nenhuma máquina online para atualizar."]);
         assert_eq!(r.failed, Ok(false));
     }
 
@@ -1055,7 +1055,7 @@ mod tests {
         let options = UpdateOptions { to: Some("0.3.0".into()), wait: true, ..named("gpu") };
         let r = update(options, Fake { lists, update: answer(json!({ "version": "0.3.0", "state": "downloading" })) }).await;
         assert_eq!(r.lists, 3);
-        assert_eq!(r.stdout, ["gpu is downloading worker 0.3.0.", "gpu is online on worker 0.3.0."]);
+        assert_eq!(r.stdout, ["gpu está baixando o worker 0.3.0.", "gpu está online no worker 0.3.0."]);
         assert_eq!(r.failed, Ok(false));
     }
 
@@ -1064,7 +1064,7 @@ mod tests {
         let options = UpdateOptions { wait: true, ..named("gpu") };
         let r = update(options, Fake { lists: vec![], update: answer(json!({ "version": "0.2.0", "state": "up-to-date" })) }).await;
         assert_eq!(r.lists, 0);
-        assert_eq!(r.stdout, ["gpu already runs worker 0.2.0."]);
+        assert_eq!(r.stdout, ["gpu já roda o worker 0.2.0."]);
         assert_eq!(r.failed, Ok(false));
     }
 
@@ -1074,7 +1074,7 @@ mod tests {
         let lists = vec![json!([online("gpu", "0.2.0")])];
         let r = update(options, Fake { lists, update: answer(json!({ "version": "0.3.0", "state": "downloading" })) }).await;
         assert_eq!(r.lists, 3);
-        assert_eq!(r.stderr, ["Timed out after 0s waiting for gpu to come back on worker 0.3.0; it runs 0.2.0."]);
+        assert_eq!(r.stderr, ["Tempo esgotado após 0s aguardando gpu voltar no worker 0.3.0; está rodando 0.2.0."]);
         assert_eq!(r.failed, Ok(true));
     }
 
@@ -1086,7 +1086,7 @@ mod tests {
         assert_eq!(r.lists, 1);
         assert_eq!(
             r.stderr,
-            ["gpu came back incompatible: worker sent a first message this server can't read; update opencode-worker on that machine."]
+            ["gpu voltou incompatível: o worker enviou uma primeira mensagem que este servidor não consegue ler; atualize o opencode-worker naquela máquina."]
         );
         assert_eq!(r.failed, Ok(true));
     }

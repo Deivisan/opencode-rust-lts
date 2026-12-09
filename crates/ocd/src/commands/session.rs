@@ -14,7 +14,7 @@ fn format_list(sessions: &[Value]) -> String {
     sessions
         .iter()
         .map(|s| {
-            let title = s.get("title").and_then(Value::as_str).unwrap_or("Untitled session").replace(['\r', '\n', '\t'], " ");
+            let title = s.get("title").and_then(Value::as_str).unwrap_or("Sessão sem título").replace(['\r', '\n', '\t'], " ");
             let updated = s.pointer("/time/updated").and_then(Value::as_i64).unwrap_or(0);
             format!("{}\t{}\t{}", s.get("id").and_then(Value::as_str).unwrap_or(""), title, crate::term::locale_string(updated))
         })
@@ -99,7 +99,7 @@ pub async fn delete(global: &Global, input: &Input) -> anyhow::Result<i32> {
     };
     Ok(match inner.await {
         Ok(()) => {
-            write_stdout(&format!("Session {id} deleted{EOL}"));
+            write_stdout(&format!("Sessão {id} apagada{EOL}"));
             0
         }
         Err(e) => report(e),
@@ -110,14 +110,14 @@ pub async fn export(global: &Global, input: &Input) -> anyhow::Result<i32> {
     let requested = input.str("session");
     let inner = async {
         if requested.is_none() && !crate::term::stdin_is_tty() {
-            anyhow::bail!("Pass a session ID when running without an interactive terminal");
+            anyhow::bail!("Informe um ID de sessão ao rodar sem terminal interativo");
         }
         let server = connection::resolve(global, server_args(input)).await?;
         let client = server.client();
         let id = match requested {
             Some(id) => id,
             None => {
-                ui::intro_to(ui::Out::Stderr, "Export session");
+                ui::intro_to(ui::Out::Stderr, "Exportar sessão");
                 let location = client.call("location.get", Req::new().location(&cwd())).await?;
                 let page = client
                     .call(
@@ -131,8 +131,8 @@ pub async fn export(global: &Global, input: &Input) -> anyhow::Result<i32> {
                     .await?;
                 let data = page.get("data").and_then(Value::as_array).cloned().unwrap_or_default();
                 if data.is_empty() {
-                    ui::log::error_to(ui::Out::Stderr, "No sessions found");
-                    ui::outro_to(ui::Out::Stderr, "Done");
+                    ui::log::error_to(ui::Out::Stderr, "Nenhuma sessão encontrada");
+                    ui::outro_to(ui::Out::Stderr, "Concluído");
                     return Ok(0);
                 }
                 let choices: Vec<ui::Choice> = data
@@ -147,15 +147,15 @@ pub async fn export(global: &Global, input: &Input) -> anyhow::Result<i32> {
                         }
                     })
                     .collect();
-                match ui::autocomplete(ui::Out::Stderr, "Select session to export", &choices, Some(10)) {
+                match ui::autocomplete(ui::Out::Stderr, "Selecionar sessão para exportar", &choices, Some(10)) {
                     Ok(id) => {
-                        ui::outro_to(ui::Out::Stderr, "Exporting session...");
+                        ui::outro_to(ui::Out::Stderr, "Exportando sessão...");
                         // Enter with nothing matching resolves `undefined`: nothing to export.
                         let Some(id) = id else { return Ok(0) };
                         id
                     }
                     Err(_) => {
-                        ui::cancel_to(ui::Out::Stderr, "Cancelled");
+                        ui::cancel_to(ui::Out::Stderr, "Cancelado");
                         return Ok(130);
                     }
                 }
@@ -179,21 +179,21 @@ pub async fn export(global: &Global, input: &Input) -> anyhow::Result<i32> {
 pub async fn import(global: &Global, input: &Input) -> anyhow::Result<i32> {
     let file = input.str("file").unwrap_or_default();
     let text = if file.starts_with("http://") || file.starts_with("https://") {
-        let response = reqwest::get(&file).await.map_err(|e| anyhow::anyhow!("Failed to read session data: {e}"))?;
+        let response = reqwest::get(&file).await.map_err(|e| anyhow::anyhow!("Falha ao ler os dados da sessão: {e}"))?;
         if !response.status().is_success() {
             anyhow::bail!(
-                "Failed to read session data: Failed to fetch session data: {}",
+                "Falha ao ler os dados da sessão: Falha ao buscar os dados da sessão: {}",
                 response.status().canonical_reason().unwrap_or("")
             );
         }
-        response.text().await.map_err(|e| anyhow::anyhow!("Failed to read session data: {e}"))?
+        response.text().await.map_err(|e| anyhow::anyhow!("Falha ao ler os dados da sessão: {e}"))?
     } else {
-        std::fs::read_to_string(&file).map_err(|e| anyhow::anyhow!("Failed to read session data: {e}"))?
+        std::fs::read_to_string(&file).map_err(|e| anyhow::anyhow!("Falha ao ler os dados da sessão: {e}"))?
     };
     // The server validates the transcript, including exports written by earlier releases.
     let data: Value = serde_json::from_str(&text)?;
     let Some(obj) = data.as_object() else {
-        anyhow::bail!("Expected session transfer data with an info object");
+        anyhow::bail!("Esperados dados de transferência de sessão com um objeto info");
     };
     let server = connection::resolve(global, server_args(input)).await?;
     let client = server.client();
@@ -212,14 +212,14 @@ pub async fn import(global: &Global, input: &Input) -> anyhow::Result<i32> {
         .collect();
     let response = client.raw("POST", "/api/experimental/session/import", &auth, Some(Value::Object(body).to_string())).await?;
     if response.status().as_u16() == 409 {
-        write_stderr(&format!("Session already exists{EOL}"));
+        write_stderr(&format!("A sessão já existe{EOL}"));
         return Ok(0);
     }
     if !response.status().is_success() {
-        anyhow::bail!("Failed to import session: {}", response.status().canonical_reason().unwrap_or(""));
+        anyhow::bail!("Falha ao importar a sessão: {}", response.status().canonical_reason().unwrap_or(""));
     }
     let imported: Value = response.json().await?;
-    let id = imported.pointer("/data/id").and_then(Value::as_str).ok_or_else(|| anyhow::anyhow!("Invalid import response"))?;
-    write_stdout(&format!("Imported session: {id}{EOL}"));
+    let id = imported.pointer("/data/id").and_then(Value::as_str).ok_or_else(|| anyhow::anyhow!("Resposta de importação inválida"))?;
+    write_stdout(&format!("Sessão importada: {id}{EOL}"));
     Ok(0)
 }

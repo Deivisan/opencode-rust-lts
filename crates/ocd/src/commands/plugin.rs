@@ -52,7 +52,7 @@ pub fn format_list(plugins: &[Value], builtin: bool) -> String {
     if rows.is_empty() {
         return String::new();
     }
-    let mut table = vec![["ID".to_string(), "VERSION".to_string(), "SOURCE".to_string()]];
+    let mut table = vec![["ID".to_string(), "VERSÃO".to_string(), "ORIGEM".to_string()]];
     table.extend(rows);
     let w0 = table.iter().map(|r| r[0].encode_utf16().count()).max().unwrap_or(0);
     let w1 = table.iter().map(|r| r[1].encode_utf16().count()).max().unwrap_or(0);
@@ -69,7 +69,7 @@ pub async fn list(global: &Global, input: &Input) -> anyhow::Result<i32> {
     let plugins = response.get("data").and_then(Value::as_array).cloned().unwrap_or_default();
     let output = format_list(&plugins, input.flag("builtin"));
     if output.is_empty() {
-        write_stdout(&format!("No plugins found{EOL}"));
+        write_stdout(&format!("Nenhum plugin encontrado{EOL}"));
     } else {
         write_stdout(&format!("{output}{EOL}"));
     }
@@ -112,7 +112,7 @@ async fn inspect(global: &Global, selected: Option<&str>) -> anyhow::Result<(cra
         .map(|p| {
             let target = p.pointer("/source/target").and_then(Value::as_str).unwrap_or("").to_string();
             Item {
-                runtime: "Server",
+                runtime: "Servidor",
                 name: p.get("id").and_then(Value::as_str).map(String::from).unwrap_or_else(|| target.clone()),
                 version: p.pointer("/source/version").and_then(Value::as_str).filter(|v| !v.is_empty()).map(hash_version),
                 outdated: p.pointer("/source/outdated").and_then(Value::as_bool) == Some(true),
@@ -127,7 +127,7 @@ async fn inspect(global: &Global, selected: Option<&str>) -> anyhow::Result<(cra
     if let Some(t) = selected
         && items.is_empty()
     {
-        anyhow::bail!("Plugin is not configured: {t}");
+        anyhow::bail!("Plugin não configurado: {t}");
     }
     Ok((server, items))
 }
@@ -165,7 +165,7 @@ async fn tui_items(global: &Global, selected: Option<&str>) -> Vec<Item> {
             name: target.clone(),
             version: installed.version.as_deref().filter(|v| !v.is_empty()).map(hash_version),
             outdated: checked.as_ref().is_ok_and(|v| *v),
-            error: checked.err().map(|e| format!("Error: {e}")),
+            error: checked.err().map(|e| format!("Erro: {e}")),
             target,
         });
     }
@@ -174,7 +174,7 @@ async fn tui_items(global: &Global, selected: Option<&str>) -> Vec<Item> {
 
 fn format_items(items: &[Item]) -> String {
     let mut lines = vec![];
-    for runtime in ["Server", "TUI"] {
+    for runtime in ["Servidor", "TUI"] {
         let rows: Vec<&Item> = items.iter().filter(|i| i.runtime == runtime).collect();
         if rows.is_empty() {
             continue;
@@ -182,11 +182,11 @@ fn format_items(items: &[Item]) -> String {
         lines.push(runtime.to_string());
         for i in rows {
             let state = if i.error.is_some() {
-                "check failed"
+                "falha na verificação"
             } else if i.outdated {
-                "update available"
+                "atualização disponível"
             } else {
-                "current"
+                "atual"
             };
             lines.push(format!("  {}{} ({state})", i.name, i.version.as_ref().map(|v| format!(" {v}")).unwrap_or_default()));
         }
@@ -197,7 +197,7 @@ fn format_items(items: &[Item]) -> String {
 pub async fn check(global: &Global, input: &Input) -> anyhow::Result<i32> {
     let (_server, items) = inspect(global, input.str("target").as_deref()).await?;
     let out = format_items(&items);
-    write_stdout(&format!("{}{EOL}", if out.is_empty() { "No package plugins found".to_string() } else { out }));
+    write_stdout(&format!("{}{EOL}", if out.is_empty() { "Nenhum plugin de pacote encontrado".to_string() } else { out }));
     Ok(if items.iter().any(|i| i.error.is_some()) { 1 } else { 0 })
 }
 
@@ -205,12 +205,12 @@ pub async fn update(global: &Global, input: &Input) -> anyhow::Result<i32> {
     let (server, items) = inspect(global, input.str("target").as_deref()).await?;
     for i in &items {
         if let Some(e) = &i.error {
-            write_stderr(&format!("Failed to check {} plugin \"{}\": {e}{EOL}", i.runtime, i.name));
+            write_stderr(&format!("Falha ao verificar o plugin {} \"{}\": {e}{EOL}", i.runtime, i.name));
         }
     }
     let selected: Vec<&Item> = items.iter().filter(|i| i.outdated).collect();
     if selected.is_empty() {
-        write_stdout(&format!("No plugin updates available{EOL}"));
+        write_stdout(&format!("Nenhuma atualização de plugin disponível{EOL}"));
         return Ok(if items.iter().any(|i| i.error.is_some()) { 1 } else { 0 });
     }
     let client = server.client();
@@ -218,7 +218,7 @@ pub async fn update(global: &Global, input: &Input) -> anyhow::Result<i32> {
     let results = futures::future::join_all(selected.iter().map(|i| {
         let client = client.clone();
         let body = json!({"location": {"directory": dir}, "targets": [i.target]});
-        let server = i.runtime == "Server";
+        let server = i.runtime == "Servidor";
         async move { if server { client.call("plugin.update", Req::new().body(body)).await } else { Ok(Value::Null) } }
     }))
     .await;
@@ -234,9 +234,9 @@ pub async fn update(global: &Global, input: &Input) -> anyhow::Result<i32> {
             r.map_err(|e| anyhow::anyhow!(e.to_string()))
         };
         match r {
-            Ok(_) => write_stdout(&format!("Updated {} plugin \"{}\"{EOL}", i.runtime, i.name)),
+            Ok(_) => write_stdout(&format!("Plugin {} \"{}\" atualizado{EOL}", i.runtime, i.name)),
             Err(e) => {
-                write_stderr(&format!("Failed to update {} plugin \"{}\": Error: {e}{EOL}", i.runtime, i.name));
+                write_stderr(&format!("Falha ao atualizar o plugin {} \"{}\": Erro: {e}{EOL}", i.runtime, i.name));
                 code = 1;
             }
         }
@@ -319,12 +319,12 @@ fn write_plugin_config(path: &Path, spec: &str) -> anyhow::Result<bool> {
     let (parsed, errors) = jsonc_edit::parse(&text, jsonc_edit::ParseOptions { allow_trailing_comma: true, ..Default::default() });
     let config = match parsed {
         Some(Value::Object(o)) if errors.is_empty() => o,
-        _ => anyhow::bail!("Invalid global configuration: {}", path.display()),
+        _ => anyhow::bail!("Configuração global inválida: {}", path.display()),
     };
     let plugins = match config.get("plugins") {
         None => vec![],
         Some(Value::Array(a)) => a.clone(),
-        Some(_) => anyhow::bail!("Invalid plugins configuration: {}", path.display()),
+        Some(_) => anyhow::bail!("Configuração de plugins inválida: {}", path.display()),
     };
     if plugins.iter().any(|p| matches(p, spec)) {
         return Ok(false);
@@ -351,7 +351,7 @@ fn write_plugin_config(path: &Path, spec: &str) -> anyhow::Result<bool> {
 pub async fn add(global: &Global, input: &Input) -> anyhow::Result<i32> {
     let package = input.str("package").unwrap_or_default();
     if !is_installable(&package) {
-        anyhow::bail!("Plugin target must be an npm registry package or Git package specifier");
+        anyhow::bail!("O alvo do plugin deve ser um pacote npm ou um especificador Git");
     }
     let bun = oc_plugin::bun::BunResolver::new(global.bin.clone()).resolve().await.map_err(|e| anyhow::anyhow!(e))?;
     let npm = oc_plugin::npm::Npm::new(&global.cache, global.locks());
@@ -362,14 +362,14 @@ pub async fn add(global: &Global, input: &Input) -> anyhow::Result<i32> {
         let config_path = resolve_config_path(&global.config);
         let changed = write_plugin_config(&config_path, &package)?;
         if changed {
-            write_stdout(&format!("Plugin \"{package}\" installed and added to {}{EOL}", config_path.display()));
+            write_stdout(&format!("Plugin \"{package}\" instalado e adicionado a {}{EOL}", config_path.display()));
         } else {
-            write_stdout(&format!("Plugin \"{package}\" is already configured in {}{EOL}", config_path.display()));
+            write_stdout(&format!("Plugin \"{package}\" já está configurado em {}{EOL}", config_path.display()));
         }
         return Ok(0);
     }
     if target.is_none() {
-        anyhow::bail!("Plugin package has no server, GUI, or TUI entrypoint: {package}");
+        anyhow::bail!("O pacote do plugin não tem entrypoint de servidor, GUI ou TUI: {package}");
     }
     let cli = oc_config::cli::CliConfig::new(&global.config, &global.state);
     cli.update(|draft| {
@@ -385,7 +385,7 @@ pub async fn add(global: &Global, input: &Input) -> anyhow::Result<i32> {
     })
     .await
     .map_err(|e| anyhow::anyhow!("{}", e.cause))?;
-    write_stdout(&format!("TUI plugin \"{package}\" installed and added to {}{EOL}", oc_config::cli::config::path(&global.config).display()));
+    write_stdout(&format!("Plugin TUI \"{package}\" instalado e adicionado a {}{EOL}", oc_config::cli::config::path(&global.config).display()));
     Ok(0)
 }
 
@@ -404,12 +404,12 @@ fn remove_plugin_config(path: &Path, spec: &str) -> anyhow::Result<bool> {
         jsonc_edit::parse(&text, jsonc_edit::ParseOptions { allow_trailing_comma: true, ..Default::default() });
     let config = match parsed {
         Some(Value::Object(o)) if errors.is_empty() => o,
-        _ => anyhow::bail!("Invalid global configuration: {}", path.display()),
+        _ => anyhow::bail!("Configuração global inválida: {}", path.display()),
     };
     let plugins = match config.get("plugins") {
         None => return Ok(false),
         Some(Value::Array(a)) => a.clone(),
-        Some(_) => anyhow::bail!("Invalid plugins configuration: {}", path.display()),
+        Some(_) => anyhow::bail!("Configuração de plugins inválida: {}", path.display()),
     };
     if !plugins.iter().any(|p| matches(p, spec)) {
         return Ok(false);
@@ -453,9 +453,9 @@ pub async fn remove(global: &Global, input: &Input) -> anyhow::Result<i32> {
         removed.push(oc_config::cli::config::path(&global.config).display().to_string());
     }
     if removed.is_empty() {
-        write_stdout(&format!("Plugin \"{package}\" is not configured{EOL}"));
+        write_stdout(&format!("Plugin \"{package}\" não está configurado{EOL}"));
     } else {
-        write_stdout(&format!("Plugin \"{package}\" removed from {}{EOL}", removed.join(", ")));
+        write_stdout(&format!("Plugin \"{package}\" removido de {}{EOL}", removed.join(", ")));
     }
     Ok(0)
 }
@@ -472,7 +472,7 @@ mod tests {
             json!({"source": {"type": "builtin"}}),
         ];
         // Rows end with `os.EOL`.
-        assert_eq!(format_list(&plugins, false), ["ID  VERSION  SOURCE", "a   local    /x/a.ts", "b   0123456  pkg-b"].join(crate::term::EOL));
+        assert_eq!(format_list(&plugins, false), ["ID  VERSÃO   ORIGEM", "a   local    /x/a.ts", "b   0123456  pkg-b"].join(crate::term::EOL));
         assert!(format_list(&plugins, true).contains("-   -        builtin"));
     }
 
