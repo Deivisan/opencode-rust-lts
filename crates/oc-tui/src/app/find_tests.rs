@@ -124,33 +124,33 @@ fn highlights_prompts_and_markdown_moves_between_matches_and_clears_on_close() {
     // The first match is the oldest, so the transcript scrolls up to it.
     let buf = frame(&mut a);
     let screen = text(&buf);
-    assert!(screen.contains("Find · 1 of 5") && screen.contains("Where is the needle?"), "{screen}");
+    assert!(screen.contains("Buscar · 1 de 5") && screen.contains("Where is the needle?"), "{screen}");
     let words: Vec<String> = painted(&a, &buf).into_iter().map(|(s, _, _)| s).filter(|s| s.to_lowercase() == "needle").collect();
     assert_eq!(words, ["needle", "Needle", "needle", "needle"]);
     assert_eq!(current_line(&a, &buf), ["Where is the needle?"]);
 
     a.on_key(Stroke::key("return"));
     let buf = frame(&mut a);
-    assert!(text(&buf).contains("Find · 2 of 5"));
+    assert!(text(&buf).contains("Buscar · 2 de 5"));
     assert_eq!(current_line(&a, &buf), ["The Needle is in the code:"]);
     a.on_key(Stroke::key("return"));
     let buf = frame(&mut a);
-    assert!(text(&buf).contains("Find · 3 of 5"));
+    assert!(text(&buf).contains("Buscar · 3 de 5"));
     assert_eq!(current_line(&a, &buf), ["const needle = 1"]);
     // The cell's text also appears in the code block above it.
     a.on_key(Stroke::key("down"));
     let buf = frame(&mut a);
-    assert!(text(&buf).contains("Find · 4 of 5"));
+    assert!(text(&buf).contains("Buscar · 4 de 5"));
     let current = current_line(&a, &buf);
     assert!(current.len() == 1 && current[0].contains("hay"), "{current:?}");
     for _ in 0..4 {
         a.on_key(Stroke::key("up"));
     }
     let buf = frame(&mut a);
-    assert!(text(&buf).contains("Find · 5 of 5") && text(&buf).contains("Last needle here"));
+    assert!(text(&buf).contains("Buscar · 5 de 5") && text(&buf).contains("Last needle here"));
     // shift+enter goes back too.
     a.on_key(Stroke { name: "return".into(), shift: true, ..Default::default() });
-    assert!(text(&frame(&mut a)).contains("Find · 4 of 5"));
+    assert!(text(&frame(&mut a)).contains("Buscar · 4 de 5"));
 
     a.on_key(Stroke::key("escape"));
     let buf = frame(&mut a);
@@ -168,7 +168,7 @@ fn highlights_prompts_and_markdown_moves_between_matches_and_clears_on_close() {
     };
     search(&mut a, "typescript");
     let buf = frame(&mut a);
-    assert!(text(&buf).contains("Find · 1 of 1"), "{}", text(&buf));
+    assert!(text(&buf).contains("Buscar · 1 de 1"), "{}", text(&buf));
     assert_eq!(current_line(&a, &buf), ["We use typescript, foobar."]);
     // A code block streamed in after the current match while Find is open is counted and painted.
     a.on_event(Event {
@@ -179,17 +179,17 @@ fn highlights_prompts_and_markdown_moves_between_matches_and_clears_on_close() {
         ..Default::default()
     });
     let buf = frame(&mut a);
-    assert!(text(&buf).contains("Find · 1 of 2"), "{}", text(&buf));
+    assert!(text(&buf).contains("Buscar · 1 de 2"), "{}", text(&buf));
     assert_eq!(painted(&a, &buf).iter().filter(|(s, _, _)| s == "typescript").count(), 2);
     a.on_key(Stroke::key("escape"));
     search(&mut a, "foobar");
     let buf = frame(&mut a);
-    assert!(text(&buf).contains("Find · 1 of 1"));
+    assert!(text(&buf).contains("Buscar · 1 de 1"));
     assert_eq!(current_line(&a, &buf), ["We use typescript, foobar."]);
     a.on_key(Stroke::key("escape"));
     search(&mut a, "haystack");
     let buf = frame(&mut a);
-    assert!(text(&buf).contains("Find · 1 of 1"));
+    assert!(text(&buf).contains("Buscar · 1 de 1"));
     assert_eq!(current_line(&a, &buf), ["The haystack was summarized."]);
     // A query with no match says so; an empty one shows only the label.
     a.on_key(Stroke::key("escape"));
@@ -266,10 +266,10 @@ fn draws_the_bar_in_the_prompts_shape() {
     assert_eq!(rows[n - 6].trim_end(), "  ┃");
     assert_eq!(rows[n - 5].trim_end(), "  ┃  needle");
     assert_eq!(rows[n - 4].trim_end(), "  ┃");
-    assert_eq!(rows[n - 3].trim_end(), "  ┃  Find · 1 of 5");
+    assert_eq!(rows[n - 3].trim_end(), "  ┃  Buscar · 1 de 5");
     assert!(rows[n - 2].starts_with("  ╹▀▀▀"));
     assert!(rows[n - 1].ends_with("enter próximo  shift+enter anterior  esc fechar"));
-    assert_eq!(rows[n - 1].len(), 98);
+    assert_eq!(rows[n - 1].len(), 99);
     // Narrow, the footer row keeps its place above the bottom margin the prompt has there too.
     render(&mut a, 48, 20);
     let narrow = render(&mut a, 48, 20);

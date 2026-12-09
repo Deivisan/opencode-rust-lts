@@ -28,10 +28,10 @@ pub fn apply_preset(settings: &MiniSettings, level: Verbosity) -> MiniSettings {
 /// `verbosityLabel(level)`; `None` is "Custom".
 pub fn verbosity_label(level: Option<Verbosity>) -> &'static str {
     match level {
-        Some(Verbosity::Quiet) => "Quiet",
-        Some(Verbosity::Default) => "Default",
-        Some(Verbosity::Everything) => "Everything",
-        None => "Custom",
+        Some(Verbosity::Quiet) => "Silencioso",
+        Some(Verbosity::Default) => "Padrão",
+        Some(Verbosity::Everything) => "Tudo",
+        None => "Personalizado",
     }
 }
 
@@ -181,7 +181,7 @@ mod tests {
     fn knobs_mark_custom() {
         let louder = apply_mini_setting_change(&resolve_mini_settings(None), &MiniSettingChange::Tools(true));
         assert_eq!(match_mini_verbosity(&louder), None);
-        assert_eq!(verbosity_label(None), "Custom");
+        assert_eq!(verbosity_label(None), "Personalizado");
         assert_eq!(match_mini_verbosity(&apply_mini_setting_change(&louder, &MiniSettingChange::Verbosity(Verbosity::Quiet))), Some(Verbosity::Quiet));
     }
 
@@ -194,8 +194,8 @@ mod tests {
         assert_eq!(cycle_mini_verbosity(&apply_preset(&s, Verbosity::Everything), 1), Verbosity::Everything);
         assert_eq!(verbosity_change(&apply_preset(&s, Verbosity::Quiet), -1), None);
         assert_eq!(verbosity_change(&s, 1), Some(MiniSettingChange::Verbosity(Verbosity::Everything)));
-        assert_eq!(verbosity_label(Some(Verbosity::Quiet)), "Quiet");
-        assert_eq!(verbosity_label(Some(Verbosity::Everything)), "Everything");
+        assert_eq!(verbosity_label(Some(Verbosity::Quiet)), "Silencioso");
+        assert_eq!(verbosity_label(Some(Verbosity::Everything)), "Tudo");
     }
 
     #[test]

@@ -92,7 +92,7 @@ impl App {
         let danger = matches!(ul::usage_level(&usage, &model), Level::Out | Level::Reached);
         vec![
             SLine::new(vec![Seg::new("Limit", bold(fg(t.text.base)))]),
-            SLine::new(vec![seg(format!("{} remaining", ul::format_dollars(usage.left)), fg(if danger { t.text.feedback.error.base } else { t.text.muted }))]),
+            SLine::new(vec![seg(format!("{} restantes", ul::format_dollars(usage.left)), fg(if danger { t.text.feedback.error.base } else { t.text.muted }))]),
             SLine::blank(),
         ]
     }
@@ -210,7 +210,7 @@ impl App {
                 let resets = rows.iter().map(|(_, u, _)| u.resets_at).fold(f64::INFINITY, f64::min);
                 let description = [
                     workspace.map(|n| format!("Workspace: {n}")),
-                    (!rows.is_empty()).then(|| format!("{} {}", if has_go { "Console limits reset" } else { "Resets" }, ul::format_reset(resets))),
+                    (!rows.is_empty()).then(|| format!("{} {}", if has_go { "Limites do console redefinem em" } else { "Redefine em" }, ul::format_reset(resets))),
                 ]
                 .into_iter()
                 .flatten()
@@ -221,8 +221,8 @@ impl App {
                     .map(|(window, title, meter)| {
                         let mut o = Opt::new(*title, format!("go:{window}"));
                         o.category = Some("OpenCode Go".into());
-                        o.description = Some(format!("resets {}", ul::format_reset(meter.resets_at)));
-                        o.footer = Some(format!("{}% used", meter.percent.round() as i64));
+                        o.description = Some(format!("redefine {}", ul::format_reset(meter.resets_at)));
+                        o.footer = Some(format!("{}% usado", meter.percent.round() as i64));
                         o.footer_always = true;
                         o.footer_fixed = true;
                         if meter.limited {
@@ -234,9 +234,9 @@ impl App {
                 opts.extend(rows.iter().map(|(m, u, level)| {
                     let mut o = Opt::new(m.name.clone(), format!("{}/{}", m.provider_id, m.id));
                     if has_go {
-                        o.category = Some("Console limits".into());
+                        o.category = Some("Limites do console".into());
                     }
-                    o.footer = Some(format!("{} left", ul::format_dollars(u.left)));
+                    o.footer = Some(format!("{} restantes", ul::format_dollars(u.left)));
                     if matches!(level, Level::Out | Level::Reached) {
                         o.footer_color = Some(t.text.feedback.error.base);
                     }
@@ -304,10 +304,10 @@ impl App {
             (Some(model), Some(u)) => {
                 let short = matches!(ul::usage_level(u, model), Level::Out | Level::Reached);
                 let workspace = self.usage_info().and_then(|i| i.workspace.name.clone());
-                for l in wrap(&[Seg::new(format!("{} remaining", ul::format_dollars(u.left)), bold(fg(if short { t.text.feedback.error.base } else { t.text.base })))], w, Wrap::Word) {
+                for l in wrap(&[Seg::new(format!("{} restantes", ul::format_dollars(u.left)), bold(fg(if short { t.text.feedback.error.base } else { t.text.base })))], w, Wrap::Word) {
                     lines.push(SLine::new(l));
                 }
-                for l in wrap(&[seg(format!("Resets {}", ul::format_reset(u.resets_at)), fg(t.text.muted))], w, Wrap::Word) {
+                for l in wrap(&[seg(format!("Redefine {}", ul::format_reset(u.resets_at)), fg(t.text.muted))], w, Wrap::Word) {
                     lines.push(SLine::new(l));
                 }
                 lines.push(SLine::blank());

@@ -1934,7 +1934,7 @@ pub fn btw_answer(app: &App, question: &str, answer: &str, copied: bool) -> Dial
         Footer { primary: vec![copy], ..Default::default() }
     } else {
         let copy = if copied { FooterItem::new("✓ copiado", "").color(t.text.feedback.success.base) } else { FooterItem::new("copiar", "c") };
-        Footer { secondary: vec![copy, FooterItem::new("scroll", "j/k ↑/↓")], ..Default::default() }
+        Footer { secondary: vec![copy, FooterItem::new("rolar", "j/k ↑/↓")], ..Default::default() }
     });
     let mut d = Dialog::text("btw-answer", td);
     d.size = Size::Large;

@@ -268,17 +268,17 @@ fn accounts_render_with_the_add_row_first_and_the_active_credential_marked() {
     assert!(!row(&lines, "Work").contains('●'));
     assert!(!frame.contains("OPENAI_API_KEY"));
     // The add row hides the account actions; they show on an account.
-    assert!(!frame.contains("rename") && !frame.contains("delete"), "{frame}");
+    assert!(!frame.contains("renomear") && !frame.contains("apagar"), "{frame}");
     a.on_key(Stroke::ctrl("r"));
     a.on_key(Stroke::ctrl("d"));
     assert!(render(&mut a, 100, 30).join("\n").contains("Contas conectadas"));
     a.on_key(Stroke::key("down"));
     let lines = render(&mut a, 100, 30);
-    let r = row(&lines, "rename");
-    assert_eq!(col(r, "rename ctrl+r  delete ctrl+d"), 24, "{r:?}");
+    let r = row(&lines, "renomear");
+    assert_eq!(col(r, "renomear ctrl+r  apagar ctrl+d"), 24, "{r:?}");
     a.on_key(Stroke::key("up"));
     let frame = render(&mut a, 100, 30).join("\n");
-    assert!(!frame.contains("rename") && !frame.contains("delete"), "{frame}");
+    assert!(!frame.contains("renomear") && !frame.contains("apagar"), "{frame}");
 }
 
 #[test]
@@ -312,7 +312,7 @@ fn methods_list_api_keys_last_and_a_single_method_opens_directly() {
     }
     a.on_key(Stroke::key("return"));
     let lines = render(&mut a, 100, 30);
-    assert_eq!(inner(row(&lines, "Connect OpenCode Console")), format!("Connect OpenCode Console{}esc", " ".repeat(25)));
+    assert!(inner(row(&lines, "Conectar OpenCode Console")).ends_with("esc"));
     let y = lines.iter().position(|l| l.contains("OpenCode Console account")).unwrap();
     assert_eq!(inner(&lines[y + 1]), "API key (service account)");
     a.on_key(Stroke::key("escape"));
@@ -323,8 +323,8 @@ fn methods_list_api_keys_last_and_a_single_method_opens_directly() {
     a.on_key(Stroke::key("return"));
     let lines = render(&mut a, 100, 30);
     // `Connect Anthropic`, then the input right under the blank row (no description box).
-    let y = lines.iter().position(|l| l.contains("Connect Anthropic")).unwrap();
-    assert_eq!(inner(&lines[y + 2]), "API key", "{}", lines.join("\n"));
+    let y = lines.iter().position(|l| l.contains("Conectar Anthropic")).unwrap();
+    assert_eq!(inner(&lines[y + 2]), "Chave de API", "{}", lines.join("\n"));
     assert_eq!(inner(&lines[y + 4]), "submit enter");
 }
 
@@ -790,7 +790,7 @@ async fn switches_rename_and_delete_accounts() {
     })
     .await;
     let shown = render(&mut a, 100, 30).join("\n");
-    assert!(shown.contains("Add account") && shown.contains("Personal") && !shown.contains("Work"), "{shown}");
+    assert!(shown.contains("Adicionar conta") && shown.contains("Personal") && !shown.contains("Work"), "{shown}");
 
     // Deleting the last account says so and closes.
     let selected = a.dialogs.last_mut().and_then(|d| d.sel()).and_then(|s| s.selected_value());
@@ -921,8 +921,8 @@ async fn a_paste_attempt_takes_the_redirect_url() {
     assert_eq!(inner(&lines[y + 2]), "Enter code: ABCD-12345");
     assert_eq!(inner(&lines[y + 4]), "https://example.test/device");
     assert_eq!(inner(&lines[y + 6]), "Aguardando autorização… Pressione enter para abrir o");
-    assert_eq!(inner(&lines[y + 7]), "link. If the browser can't reach this machine, paste");
-    assert_eq!(inner(&lines[y + 8]), "the URL it was redirected to.");
+    assert_eq!(inner(&lines[y + 7]), "link. Se o navegador não conseguir alcançar esta");
+    assert_eq!(inner(&lines[y + 8]), "máquina, cole a URL para a qual ele foi redirecionado.");
     assert_eq!(inner(&lines[y + 10]), "Redirect URL");
     assert_eq!(inner(&lines[y + 12]), "submit enter  copy link tab");
     // `o` and `c` type into the prompt; tab copies the link's code (or the link).

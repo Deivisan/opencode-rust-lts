@@ -161,9 +161,9 @@ fn compact_offer_on_short_terminals() {
     let joined = lines.join("\n");
     let y = lines.iter().position(|l| l.contains("Limite gratuito atingido")).unwrap();
     assert!(lines[y + 1].contains("Você usou as mensagens gratuitas de hoje."), "{joined}");
-    assert!(lines[y + 3].contains("modelos open-source por US$ 10/mês."), "{joined}");
-    assert!(lines[y + 4].contains("https://opencode.ai/go"), "{joined}");
-    assert!(lines[y + 5].contains("don't show again"), "{joined}");
+    assert!(lines[y + 4].contains("open-source por US$ 10/mês."), "{joined}");
+    assert!(lines[y + 5].contains("https://opencode.ai/go"), "{joined}");
+    assert!(lines[y + 6].contains("não mostrar de novo"), "{joined}");
     // Narrow: the buttons stack.
     let lines = render(&mut a, 50, 30);
     let joined = lines.join("\n");

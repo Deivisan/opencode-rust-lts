@@ -1371,7 +1371,7 @@ impl App {
                     }
                     if F::custom(f) {
                         let i = rows.len();
-                        let text = if ui.editing || !ui.text.is_empty() { ui.text.clone() } else { "Type your own answer".into() };
+                        let text = if ui.editing || !ui.text.is_empty() { ui.text.clone() } else { "Digite sua própria resposta".into() };
                         let active = i == ui.row;
                         body.push(SLine::new(vec![s(format!("{}. ", i + 1), if active { t.text.formfield.focused } else { t.text.muted }), s(text, if ui.editing { t.text.formfield.focused } else { t.text.muted })]));
                     }

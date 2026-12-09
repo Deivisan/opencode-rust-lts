@@ -214,7 +214,7 @@ pub fn lines(c: &mut ChoiceField, w: usize, term_h: usize, narrow: bool, t: &The
     let custom_click = Some(Click::Custom(format!("opt:{n}")));
     if c.editing {
         let (segs, col) = if c.text.is_empty() {
-            let ph = c.field.get("placeholder").and_then(|p| p.as_str()).unwrap_or("Type your own answer");
+            let ph = c.field.get("placeholder").and_then(|p| p.as_str()).unwrap_or("Digite sua própria resposta");
             (vec![seg(locale::take_width(ph, room), fg(t.text.muted))], 0)
         } else {
             let start = sw(&c.text[..c.cursor]).saturating_sub(room.saturating_sub(1));
@@ -225,12 +225,12 @@ pub fn lines(c: &mut ChoiceField, w: usize, term_h: usize, narrow: bool, t: &The
         line.extend(segs);
         entries.push((vec![SLine::new(line).on_click(custom_click)], Some(sw(&number) + 1 + col)));
     } else {
-        let text = if c.text.is_empty() { "Type your own answer".to_string() } else { c.text.clone() };
+        let text = if c.text.is_empty() { "Digite sua própria resposta".to_string() } else { c.text.clone() };
         let line = vec![seg(number.clone(), fg(color(n))), seg(" ", Default::default()), seg(locale::take_width(&text, room), fg(color(n)))];
         entries.push((vec![SLine::new(line).on_click(custom_click)], None));
     }
     if !c.required() {
-        entries.push((vec![SLine::new(vec![seg(format!("{}. Skip", n + 2), fg(color(n + 1)))]).on_click(Some(Click::Custom(format!("opt:{}", n + 1))))], None));
+        entries.push((vec![SLine::new(vec![seg(format!("{}. Pular", n + 2), fg(color(n + 1)))]).on_click(Some(Click::Custom(format!("opt:{}", n + 1))))], None));
     }
     // The scrollbox: `min(count + rows with a description, max(3, floor(height / 2) - 6))` rows tall.
     let described = rows.iter().filter(|(_, _, d)| d.is_some()).count();
@@ -327,7 +327,7 @@ mod tests {
         let mut c = ChoiceField::new(location());
         let (out, _) = lines(&mut c, 60, 30, false, &t);
         let text: Vec<String> = out.iter().map(|l| l.text().trim_end().to_string()).collect();
-        assert_eq!(&text[4..9], &["   1. global", "   2. us", "   3. eu", "   4. Type your own answer", ""], "{text:#?}");
+        assert_eq!(&text[4..9], &["   1. global", "   2. us", "   3. eu", "   4. Digite sua própria resposta", ""], "{text:#?}");
         assert!(text.iter().any(|l| l == "   select ↑/↓  confirm enter  cancel esc"), "{text:#?}");
         // Five rows with Skip, on a short terminal the list keeps 3 and follows the selection.
         let mut field = location();
@@ -336,6 +336,6 @@ mod tests {
         c.selected = 4;
         let (out, _) = lines(&mut c, 60, 12, false, &t);
         let text: Vec<String> = out.iter().map(|l| l.text().trim_end().to_string()).collect();
-        assert_eq!(&text[4..8], &["   3. eu", "   4. Type your own answer", "   5. Skip", ""], "{text:#?}");
+        assert_eq!(&text[4..8], &["   3. eu", "   4. Digite sua própria resposta", "   5. Pular", ""], "{text:#?}");
     }
 }

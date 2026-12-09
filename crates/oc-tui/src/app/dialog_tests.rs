@@ -54,18 +54,18 @@ fn debug_dialog_footer_and_copy() {
     let joined = lines.join("\n");
     // Large dialog at x=6: rows at the inset of 3, labels padded to 10 plus a gap.
     assert_eq!(col(row(&lines, "Debug"), "Debug"), 9);
-    assert!(contains(&lines, "Version    2.0.26 (test)"), "{joined}");
-    assert!(contains(&lines, "Session ID n/a"), "{joined}");
-    assert!(contains(&lines, "Model      anthropic/claude-sonnet"), "{joined}");
+    assert!(contains(&lines, "Versão     2.0.26 (test)"), "{joined}");
+    assert!(contains(&lines, "ID da sessão n/a"), "{joined}");
+    assert!(contains(&lines, "Modelo     anthropic/claude-sonnet"), "{joined}");
     let footer = row(&lines, "Compartilhe isto ao reportar um problema.");
-    assert_eq!(col(footer, "Share"), 9);
-    assert_eq!(col(footer, "copy enter") + "copy enter".len(), 94 - 3, "{footer:?}");
+    assert_eq!(col(footer, "Compartilhe"), 9);
+    assert_eq!(col(footer, "copiar enter") + "copiar enter".len(), 94 - 3, "{footer:?}");
     crate::clipboard::TEST_CLIPBOARD.with(|c| *c.borrow_mut() = None);
     a.on_key(Stroke::key("return"));
-    assert!(clipboard().is_some_and(|t| t.starts_with("Version: 2.0.26 (test)\nDate: ")), "{:?}", clipboard());
+    assert!(clipboard().is_some_and(|t| t.starts_with("Versão: 2.0.26 (test)\nData: ")), "{:?}", clipboard());
     assert_eq!(a.toast.as_ref().map(|t| t.message.as_str()), Some("Informações de debug copiadas para a área de transferência"));
     let lines = render(&mut a, 100, 30);
-    assert!(contains(&lines, "✓ copied enter"), "{}", lines.join("\n"));
+    assert!(contains(&lines, "✓ copiado enter"), "{}", lines.join("\n"));
     assert_eq!(a.dialogs.len(), 1);
 }
 
@@ -235,7 +235,7 @@ fn export_options_legacy_layout() {
     assert!(inside(&lines[y + 5]).trim().is_empty(), "{joined}");
     assert!(lines[y + 6].contains("[x] Incluir ferramentas"), "{joined}");
     let buttons = &lines[y + 8];
-    assert_eq!(col(buttons, "Copy") - 4, 77 - 12 - 1 - 14, "{buttons:?}");
+    assert_eq!(col(buttons, "Copiar") - 4, 77 - 12 - 1 - 18, "{buttons:?}");
     assert!(buttons.ends_with("Exportar"), "{buttons:?}");
 }
 
@@ -251,12 +251,12 @@ fn btw_answer_header_and_footer() {
     assert_eq!(col(head, "/btw"), 9);
     assert_eq!(col(head, "what is this?"), 15, "{joined}");
     assert_eq!(col(head, "esc") + 3, 91);
-    assert!(contains(&lines, "copy c  scroll j/k ↑/↓"), "{joined}");
+    assert!(contains(&lines, "copiar c  rolar j/k ↑/↓"), "{joined}");
     crate::clipboard::TEST_CLIPBOARD.with(|c| *c.borrow_mut() = None);
     a.on_key(Stroke::key("c"));
     assert_eq!(clipboard().as_deref(), Some("It is **fine**."));
     let lines = render(&mut a, 100, 30);
-    assert!(contains(&lines, "✓ copied  scroll j/k ↑/↓"), "{}", lines.join("\n"));
+    assert!(contains(&lines, "✓ copiado  rolar j/k ↑/↓"), "{}", lines.join("\n"));
 }
 
 #[test]

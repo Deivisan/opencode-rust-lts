@@ -472,9 +472,9 @@ impl App {
         sel.current = active;
         sel.focus_current = false;
         let account = selected.is_some_and(|v| v != "add");
-        let mut rename = Action::new("dialog.integration.rename", "rename").hidden(!account);
+        let mut rename = Action::new("dialog.integration.rename", "renomear").hidden(!account);
         rename.disabled = !account;
-        let mut delete = Action::new("dialog.integration.delete", if self.new_designs() { "remove account" } else { "delete" }).hidden(!account);
+        let mut delete = Action::new("dialog.integration.delete", if self.new_designs() { "remover conta" } else { "apagar" }).hidden(!account);
         delete.disabled = !account;
         sel.actions = vec![rename, delete];
         sel
@@ -927,7 +927,7 @@ impl App {
 
     fn oauth_start(&mut self, ctx: Ctx, integration: Value, method: Value, answer: Option<Value>) {
         let title = s(&method, "label").to_string();
-        let d = Dialog::text(PURPOSE, self.oauth_view(&title, None, "Starting authorization…"));
+        let d = Dialog::text(PURPOSE, self.oauth_view(&title, None, "Iniciando autorização…"));
         self.integration_show(ctx.clone(), Step::Waiting, d);
         let c = self.client.clone();
         let (id, mid, dir) = (s(&integration, "id").to_string(), s(&method, "id").to_string(), ctx.dir.clone());
@@ -954,7 +954,7 @@ impl App {
             p.actions = vec![("copy link".into(), "dialog.integration.copy".into())];
             Dialog::new(PURPOSE, Body::Prompt(p))
         } else {
-            Dialog::text(PURPOSE, self.oauth_view(&title, Some(&attempt), "Waiting for authorization…"))
+            Dialog::text(PURPOSE, self.oauth_view(&title, Some(&attempt), "Aguardando autorização…"))
         };
         let token = self.integration_show(ctx, Step::OAuthAuto { integration, attempt, settled: false }, d);
         self.oauth_poll(token, false);
@@ -1030,7 +1030,7 @@ impl App {
                     }
                     other => {
                         app.settle(token);
-                        let message = if other == "failed" { s(&status, "message").to_string() } else { "Authorization expired".to_string() };
+                        let message = if other == "failed" { s(&status, "message").to_string() } else { "Autorização expirada".to_string() };
                         app.toast(Toast::new("error", message));
                         app.dialogs.clear();
                     }
@@ -1231,7 +1231,7 @@ impl App {
                 loc.integrations = Some(i);
                 loc.models = Some(m);
                 loc.providers = Some(p);
-                app.toast(Toast::new("success", format!("Connected {}", s(&integration, "name"))));
+                app.toast(Toast::new("success", format!("{} conectado", s(&integration, "name"))));
                 if ctx.then_models {
                     // One integration can serve several providers, so the picker lists all of them (2.4.3).
                     let id = s(&integration, "id");

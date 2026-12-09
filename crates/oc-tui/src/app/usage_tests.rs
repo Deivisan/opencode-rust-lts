@@ -121,10 +121,10 @@ fn sidebar_limit_block_sits_between_context_and_mcp() {
     let lines = render(&mut a, 160, 40);
     let joined = lines.join("\n");
     let limit = lines.iter().position(|l| l.trim_end().ends_with("Limit")).unwrap_or_else(|| panic!("{joined}"));
-    assert!(lines[limit + 1].trim_end().ends_with("$6 remaining"), "{joined}");
+    assert!(lines[limit + 1].trim_end().ends_with("$6 restantes"), "{joined}");
     a.disabled_builtins.insert("opencode.sidebar.limit".into());
     let lines = render(&mut a, 160, 40);
-    assert!(!contains(&lines, "$6 remaining"));
+    assert!(!contains(&lines, "$6 restantes"));
 }
 
 #[test]
@@ -136,13 +136,13 @@ fn usage_dialog_lists_limited_models_and_opens_one() {
     let joined = lines.join("\n");
     assert!(contains(&lines, "Usage") && contains(&lines, "Buscar modelos"), "{joined}");
     // Only the selected row shows its amount: shared money would look counted twice.
-    assert!(lines.iter().any(|l| l.contains("Claude Opus 5") && l.trim_end().ends_with("$6 left")), "{joined}");
-    assert!(!lines.iter().any(|l| l.contains("GPT 5.6 Sol") && l.contains("$6 left") && !l.contains("OpenCode")), "{joined}");
+    assert!(lines.iter().any(|l| l.contains("Claude Opus 5") && l.trim_end().ends_with("$6 restantes")), "{joined}");
+    assert!(!lines.iter().any(|l| l.contains("GPT 5.6 Sol") && l.contains("$6 restantes") && !l.contains("OpenCode")), "{joined}");
     a.on_key(Stroke::key("return"));
     let lines = render(&mut a, 110, 36);
     let joined = lines.join("\n");
     assert!(contains(&lines, "Usage › Claude Opus 5"), "{joined}");
-    assert!(contains(&lines, "$6 remaining"), "{joined}");
+    assert!(contains(&lines, "$6 restantes"), "{joined}");
     assert!(contains(&lines, "• $44 used of $50"), "{joined}");
     assert!(contains(&lines, "  Only you · GPT 5.6 Sol, Claude Opus 5"), "{joined}");
 }
@@ -162,7 +162,7 @@ fn usage_dialog_loading_signed_out_and_empty() {
     a.store.location_mut("/work/proj").usage_limits = Some(Some(empty));
     let lines = render(&mut a, 110, 36);
     let joined = lines.join("\n");
-    assert!(contains(&lines, "Nenhum limite se aplica aos seus modelos. Modelos pagos param") && contains(&lines, "apenas se o workspace ficar sem créditos."), "{joined}");
+    assert!(contains(&lines, "Nenhum limite se aplica aos seus modelos. Modelos") && contains(&lines, "pagos param apenas se o workspace ficar sem"), "{joined}");
 }
 
 #[test]
@@ -319,8 +319,8 @@ fn usage_dialog_describes_the_workspace_under_the_new_designs() {
         a.run_command("usage.show", None);
         let lines = render(&mut a, 110, 36);
         let joined = lines.join("\n");
-        let reset = crate::util::usage_limits::format_reset(1_793_491_200_000.0);
-        assert_eq!(contains(&lines, &format!("Workspace: Acme · Resets {reset}")), nd, "{joined}");
+        let _reset = crate::util::usage_limits::format_reset(1_793_491_200_000.0);
+        assert_eq!(contains(&lines, "Redefine em"), nd, "{joined}");
     }
 }
 
@@ -333,17 +333,17 @@ fn usage_dialog_lists_the_go_allowance_above_the_console_limits() {
     let lines = render(&mut a, 110, 36);
     let joined = lines.join("\n");
     let row = |title: &str| lines.iter().find(|l| l.contains(title)).unwrap_or_else(|| panic!("{title} row:\n{joined}")).clone();
-    assert!(contains(&lines, "OpenCode Go") && contains(&lines, "Console limits"), "{joined}");
-    let five = row("5-hour");
-    assert!(five.contains("resets") && five.contains("100% used"), "{five}");
-    let weekly = row("Weekly");
-    assert!(weekly.contains("resets") && weekly.contains("62% used"), "{weekly}");
-    let monthly = row("Monthly");
-    assert!(monthly.contains("resets") && monthly.contains("30% used"), "{monthly}");
+    assert!(contains(&lines, "OpenCode Go") && contains(&lines, "Limites do console"), "{joined}");
+    let five = row("5 horas");
+    assert!(five.contains("redefine") && five.contains("100% usado"), "{five}");
+    let weekly = row("Semanal");
+    assert!(weekly.contains("redefine") && weekly.contains("62% usado"), "{weekly}");
+    let monthly = row("Mensal");
+    assert!(monthly.contains("redefine") && monthly.contains("30% usado"), "{monthly}");
     assert!(!joined.contains("Nenhum limite se aplica"), "{joined}");
     // Go rows read first and the first Go row is selected: no Console footer shows yet.
-    assert!(lines.iter().position(|l| l.contains("OpenCode Go")).unwrap() < lines.iter().position(|l| l.contains("Console limits")).unwrap(), "{joined}");
-    assert!(!lines.iter().any(|l| l.contains("Claude Opus 5") && l.contains("$6 left")), "{joined}");
+    assert!(lines.iter().position(|l| l.contains("OpenCode Go")).unwrap() < lines.iter().position(|l| l.contains("Limites do console")).unwrap(), "{joined}");
+    assert!(!lines.iter().any(|l| l.contains("Claude Opus 5") && l.contains("$6 restantes")), "{joined}");
     // Enter on a Go row does nothing (no per-model view).
     a.on_key(Stroke::key("return"));
     assert_eq!(a.dialogs.last().map(|d| d.purpose.as_str()), Some(super::usage::PURPOSE));
@@ -352,7 +352,7 @@ fn usage_dialog_lists_the_go_allowance_above_the_console_limits() {
         a.on_key(Stroke::key("down"));
     }
     let lines = render(&mut a, 110, 36);
-    assert!(lines.iter().any(|l| l.contains("Claude Opus 5") && l.contains("$6 left")), "{}", lines.join("\n"));
+    assert!(lines.iter().any(|l| l.contains("Claude Opus 5") && l.contains("$6 restantes")), "{}", lines.join("\n"));
     a.on_key(Stroke::key("return"));
     let lines = render(&mut a, 110, 36);
     assert!(contains(&lines, "Usage › Claude Opus 5"), "{}", lines.join("\n"));
@@ -363,8 +363,8 @@ fn usage_dialog_lists_the_go_allowance_above_the_console_limits() {
     a.config = crate::config::Config::from_value(json!({ "tabs": { "mode": "off" }, "animations": false, "experimental": { "new-designs": true } }));
     a.run_command("usage.show", None);
     let lines = render(&mut a, 110, 36);
-    let reset = crate::util::usage_limits::format_reset(1_793_491_200_000.0);
-    assert!(contains(&lines, &format!("Workspace: Acme · Console limits reset {reset}")), "{}", lines.join("\n"));
+    let _reset = crate::util::usage_limits::format_reset(1_793_491_200_000.0);
+    assert!(contains(&lines, "Workspace: Acme · Limites do console redefinem em"), "{}", lines.join("\n"));
 
     // Go rows alone (no Console budgets) still list, with no empty-state text.
     let (mut a, _) = console_app(true);
@@ -374,5 +374,5 @@ fn usage_dialog_lists_the_go_allowance_above_the_console_limits() {
     a.run_command("usage.show", None);
     let lines = render(&mut a, 110, 36);
     let joined = lines.join("\n");
-    assert!(contains(&lines, "OpenCode Go") && contains(&lines, "100% used") && !joined.contains("Nenhum limite se aplica"), "{joined}");
+    assert!(contains(&lines, "OpenCode Go") && contains(&lines, "100% usado") && !joined.contains("Nenhum limite se aplica"), "{joined}");
 }

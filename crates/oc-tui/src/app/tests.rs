@@ -190,9 +190,9 @@ fn prompt_footer_hints_can_be_hidden() {
     assert!(!joined.contains("shift+tab agentes") && !joined.contains("ctrl+p comandos"), "{joined}");
 
     let entry = super::commands::settings().into_iter().find(|s| s.2 == "prompt.hints").expect("prompt.hints setting");
-    assert_eq!((entry.0, entry.1), ("Input", "Shortcut hints"));
-    assert_eq!((entry.3, entry.4, entry.5), (vec![json!(false), json!(true)], vec!["off", "on"], json!(true)));
-    assert_eq!(super::commands::setting_description("prompt.hints"), "Whether agent and command shortcuts are shown under the prompt");
+    assert_eq!((entry.0, entry.1), ("Entrada", "Dicas de atalho"));
+    assert_eq!((entry.3, entry.4, entry.5), (vec![json!(false), json!(true)], vec!["não", "sim"], json!(true)));
+    assert_eq!(super::commands::setting_description("prompt.hints"), "Se atalhos de agentes e comandos aparecem sob o prompt");
     let keywords = super::commands::setting_keywords("prompt.hints");
     for k in ["footer hints", "keybind hints", "tab agents", "ctrl+p commands", "prompt"] {
         assert!(keywords.contains(k), "{keywords}");
@@ -585,7 +585,7 @@ fn vertical_rail_and_tab_menu() {
     assert!(a.tab_menu.is_some());
     let lines = render(&mut a, 140, 70);
     assert!(contains(&lines, "Copiar ID da sessão"), "{}", lines.join("\n"));
-    assert!(contains(&lines, "Rename"));
+    assert!(contains(&lines, "Renomear"));
     a.on_key(Stroke::key("escape"));
     assert!(a.tab_menu.is_none());
     // Compact rail.
@@ -1174,7 +1174,7 @@ async fn service_restart_toasts_and_moves_client() {
     assert!(a.run_command("service.restart", None));
     assert!(a.dialogs.is_empty());
     let t = a.toast.clone().unwrap();
-    assert_eq!((t.variant.as_str(), t.message.as_str(), t.duration), ("info", "Restarting service…", 30000));
+    assert_eq!((t.variant.as_str(), t.message.as_str(), t.duration), ("info", "Reiniciando serviço…", 30000));
     let msg = tokio::time::timeout(std::time::Duration::from_secs(3), rx.recv()).await.unwrap().unwrap();
     let AppMsg::Apply(f) = msg else { panic!("expected apply") };
     f(&mut a);

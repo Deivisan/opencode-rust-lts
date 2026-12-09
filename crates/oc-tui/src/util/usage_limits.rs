@@ -41,7 +41,7 @@ pub struct GoInfo {
 /// The Go windows in display order: (`go:<window>` value key, title, meter).
 pub fn go_windows(info: &Info) -> Vec<(&'static str, &'static str, &GoMeter)> {
     match &info.go {
-        Some(go) => vec![("rolling", "5-hour", &go.rolling), ("weekly", "Weekly", &go.weekly), ("monthly", "Monthly", &go.monthly)],
+        Some(go) => vec![("rolling", "5 horas", &go.rolling), ("weekly", "Semanal", &go.weekly), ("monthly", "Mensal", &go.monthly)],
         None => vec![],
     }
 }

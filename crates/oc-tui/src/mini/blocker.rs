@@ -257,9 +257,9 @@ impl PermissionBody {
         let (pl, pr, pt, gap) = if compact { (0, 0, 0, 0) } else { (2, 3, 1, 1) };
         let mut row = y + pt;
         let title = match stage {
-            Stage::Always => "Always allow",
-            Stage::Reject => if width < 24 { "Reject" } else { "Reject permission" },
-            Stage::Permission => if width < 24 { "Permission" } else { "Permission required" },
+            Stage::Always => "Permitir sempre",
+            Stage::Reject => if width < 24 { "Rejeitar" } else { "Rejeitar permissão" },
+            Stage::Permission => if width < 24 { "Permissão" } else { "Permissão necessária" },
         };
         let hw = width.saturating_sub(pl + pr);
         let head = layout(&[StyledChunk::plain(if mono { "! " } else { "△ " }, t.permission), StyledChunk::plain(title, t.text)], hw.max(1), WrapMode::None, true);
@@ -306,7 +306,7 @@ impl PermissionBody {
             let hy = if wide { fy } else { fy + fh + if compact { 0 } else { 1 } };
             let hx = if wide { width.saturating_sub(bpr + hint_w.max(if busy { 1 } else { 0 })) } else { bpl };
             if busy {
-                let msg = if compact { "Waiting…" } else { "Waiting for permission event…" };
+                let msg = if compact { "Waiting…" } else { "Aguardando evento de permissão…" };
                 let x = if wide { width.saturating_sub(bpr + sw(msg)) } else { bpl };
                 buf.draw_chunks(x as i32, hy as i32, &[StyledChunk::plain(msg, t.running)], inner);
             } else {
@@ -353,7 +353,7 @@ impl PermissionBody {
         }
         let hy = if inline { by } else { by + button_rows.len() + if compact { 0 } else { 1 } };
         if busy {
-            let msg = if compact { "Waiting…" } else { "Waiting for permission event…" };
+            let msg = if compact { "Waiting…" } else { "Aguardando evento de permissão…" };
             let hx = if inline { width.saturating_sub(cpr + sw(msg)) } else { cpl };
             buf.draw_chunks(hx as i32, hy as i32, &[StyledChunk::plain(msg, t.running)], inner);
         } else {
@@ -401,7 +401,7 @@ impl PermissionBody {
                 }
             }
             if info.diff.is_none() && info.patch.is_none() && info.lines.is_empty() {
-                blocks.push(Block { x: 0, rows: text_rows("No diff provided", t.muted, content_w, WrapMode::Word), buf: None });
+                blocks.push(Block { x: 0, rows: text_rows("Nenhum diff fornecido", t.muted, content_w, WrapMode::Word), buf: None });
             }
             // The inner box groups the info row and content with `gap`; "No diff" sits after it.
         } else {
@@ -756,7 +756,7 @@ impl FormBody {
         }
         if let Some(u) = &unsupported {
             blocks.push(Block { x: 0, rows: text_rows(u, t.warning, cw, WrapMode::Word), buf: None });
-            blocks.push(Block { x: 0, rows: text_rows("This request remains pending until you dismiss it.", t.muted, cw, WrapMode::Word), buf: None });
+            blocks.push(Block { x: 0, rows: text_rows("Este pedido fica pendente até você dispensá-lo.", t.muted, cw, WrapMode::Word), buf: None });
         }
         if unsupported.is_none() {
             if let Some(field) = current.as_ref().filter(|c| uf::kind(c) == "external") {
@@ -765,7 +765,7 @@ impl FormBody {
                 blocks.push(Block { x: 0, rows: text_rows(&desc, t.text, cw, WrapMode::Word), buf: None });
                 blocks.push(Block { x: 0, rows: text_rows(field.get("url").and_then(|u| u.as_str()).unwrap_or_default(), t.link, cw, WrapMode::Word), buf: None });
                 let ack = self.state.answers.get(&key) == Some(&Value::Bool(true));
-                let msg = if ack { "Acknowledged" } else if self.state.external_ready.contains(&key) { "Press enter to acknowledge completion" } else { "Press enter to open the URL" };
+                let msg = if ack { "Confirmado" } else if self.state.external_ready.contains(&key) { "Pressione enter para confirmar a conclusão" } else { "Pressione enter para abrir a URL" };
                 blocks.push(Block { x: 0, rows: text_rows(msg, if ack { t.selection } else { t.muted }, cw, WrapMode::Word), buf: None });
             } else if let Some(field) = current.as_ref().filter(|_| !confirm) {
                 let multiple = uf::kind(field) == "multiselect";
@@ -810,7 +810,7 @@ impl FormBody {
                         let fg = if active { t.formfield_focused_text } else { t.formfield_text };
                         let ordinal = if mono { format!("{}{}.", if active { ">" } else { " " }, n + 1) } else { format!("{}.", n + 1) };
                         let avail = cw.saturating_sub(sw(&ordinal) + 1);
-                        items.push((ordinal, text_rows("Type your own answer", fg, avail, WrapMode::Word), vec![], None, active));
+                        items.push((ordinal, text_rows("Digite sua própria resposta", fg, avail, WrapMode::Word), vec![], None, active));
                     }
                     let total: usize = items.iter().map(|it| it.1.len() + it.2.len()).sum();
                     let mut opt = Buffer::new(cw.max(1) as u16, total.max(1) as u16);

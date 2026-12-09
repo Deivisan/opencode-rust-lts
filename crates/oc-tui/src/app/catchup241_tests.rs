@@ -117,11 +117,11 @@ fn the_footer_counts_scripts_subagents_with_jobs_and_shells() {
     };
     a.store.location_mut("/work/proj").shells = vec![shell("sh_1"), shell("sh_2")];
     let lines = render(&mut a, 100, 40);
-    assert!(lines.iter().any(|l| l.contains("↓ 1 script · 2 subagents · 2 shells")), "{}", joined(&lines));
+    assert!(lines.iter().any(|l| l.contains("↓ 1 script · 2 subagentes · 2 shells")), "{}", joined(&lines));
     // Without the job, the idle child no longer counts.
     a.store.jobs.retain(|j| j.id != "cm_child");
     let lines = render(&mut a, 100, 40);
-    assert!(lines.iter().any(|l| l.contains("↓ 1 script · 1 subagent · 2 shells")), "{}", joined(&lines));
+    assert!(lines.iter().any(|l| l.contains("↓ 1 script · 1 subagente · 2 shells")), "{}", joined(&lines));
 }
 
 /// A subagent that owns a running job counts as active in the picker, offers `interrupt`, and moves to the inactive
@@ -182,14 +182,14 @@ fn the_worktrees_dialog_fills_its_minimum_height_with_the_footer_at_the_bottom()
     // 2.4.1 build).
     let lines = render(&mut a, 120, 40);
     let title = lines.iter().position(|l| l.contains("Worktrees") && l.ends_with("esc")).unwrap_or_else(|| panic!("{}", joined(&lines)));
-    let footer = lines.iter().position(|l| l.contains("new ctrl+a")).unwrap();
+    let footer = lines.iter().position(|l| l.contains("novo ctrl+a")).unwrap();
     assert_eq!(footer - title, 14, "{}", joined(&lines));
     assert_eq!(lines[title + 4].trim(), "No worktrees available");
     // 14 rows: `14 - 3 - 2` = 9; 12 rows: the minimum 8, which the list's own rows fill.
     for (rows, gap) in [(14, 7), (12, 6)] {
         let lines = render(&mut a, 120, rows);
         let title = lines.iter().position(|l| l.contains("Worktrees") && l.ends_with("esc")).unwrap_or_else(|| panic!("{}", joined(&lines)));
-        let footer = lines.iter().position(|l| l.contains("new ctrl+a")).unwrap();
+        let footer = lines.iter().position(|l| l.contains("novo ctrl+a")).unwrap();
         assert_eq!(footer - title, gap, "{}", joined(&lines));
     }
 }

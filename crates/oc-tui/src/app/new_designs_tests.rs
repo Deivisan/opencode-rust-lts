@@ -133,7 +133,7 @@ fn settings_dialog() {
     check(&mut a, "E.18a-settings-down");
     let mut a = settings_app();
     a.open_settings(None);
-    for c in ["s", "c", "r", "o", "l", "l"] {
+    for c in ["r", "o", "l", "a", "g"] {
         key(&mut a, c);
     }
     check(&mut a, "E.18a-settings-filter");
@@ -147,7 +147,7 @@ fn settings_dialog_values() {
         "animations": true, "session": { "sidebar": "hide" }, "scroll": { "speed": 2.5 }, "leader": { "timeout": 2250 },
     }));
     a.open_settings(None);
-    for c in ["s", "p", "e", "e", "d"] {
+    for c in ["v", "e", "l", "o", "c", "i", "d", "a", "d", "e"] {
         key(&mut a, c);
     }
     check(&mut a, "E.18a-settings-config");
@@ -158,12 +158,12 @@ fn settings_dialog_values() {
 fn settings_change_keeps_the_search_and_selection() {
     let mut a = settings_app();
     a.open_settings(None);
-    for c in ["s", "c", "r", "o", "l", "l"] {
+    for c in ["r", "o", "l", "a", "g"] {
         key(&mut a, c);
     }
     key(&mut a, "right");
     let sel = a.dialogs.last_mut().unwrap().sel().unwrap();
-    assert_eq!(sel.filter, "scroll");
+    assert_eq!(sel.filter, "rolag");
     assert_eq!(sel.selected_value().as_deref(), Some("session.scrollbar"));
     assert_eq!(a.config.bool("session.scrollbar"), Some(true));
 }
@@ -376,11 +376,11 @@ fn debug_dialog() {
     a.open_debug();
     let text = crate::ui::fixture::buffer_text(&dialog_frame(&mut a, 100, 30)).join("\n");
     assert!(text.contains("Compartilhe isto ao reportar um problema\n"), "{text}");
-    assert!(text.contains("copy c"), "{text}");
+    assert!(text.contains("copiar c"), "{text}");
     key(&mut a, "return");
-    assert!(!crate::ui::fixture::buffer_text(&dialog_frame(&mut a, 100, 30)).join("\n").contains("✓ copied"));
+    assert!(!crate::ui::fixture::buffer_text(&dialog_frame(&mut a, 100, 30)).join("\n").contains("✓ copiado"));
     key(&mut a, "c");
-    assert!(crate::ui::fixture::buffer_text(&dialog_frame(&mut a, 100, 30)).join("\n").contains("✓ copied c"));
+    assert!(crate::ui::fixture::buffer_text(&dialog_frame(&mut a, 100, 30)).join("\n").contains("✓ copiado c"));
     let mut a = session_app();
     a.config = crate::config::Config::from_value(json!({ "experimental": { "new-designs": false } }));
     a.open_debug();

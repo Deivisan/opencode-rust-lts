@@ -668,20 +668,20 @@
 "rows": [
 "",
 "",
-"  Commands                                                                 esc",
+"  Comandos                                                                 esc",
 "",
-"  Search",
+"  Buscar",
 "",
-"  Session",
-"  Open editor                                                          /editor",
-"  Show status",
-"  Compact session                                                     /compact",
-"  New session                                                             /new",
+"  Sessão",
+"  Abrir editor                                                         /editor",
+"  Mostrar status",
+"  Compactar sessão                                                    /compact",
+"  Nova sessão                                                             /new",
 "",
-"  Agent",
-"  Switch agent",
-"  Switch model",
-"  Variant cycle                                                         ctrl+t",
+"  Agente",
+"  Trocar agente",
+"  Trocar modelo",
+"  Alternar variante                                                     ctrl+t",
 "▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀"
 ],
 "styles": [
@@ -712,25 +712,25 @@
 ],
 [
 "0-2:#ffffff/#141414/0",
-"2-9:#808080/#141414/1",
-"9-80:#ffffff/#141414/0"
+"2-8:#808080/#141414/1",
+"8-80:#ffffff/#141414/0"
 ],
 [
 "0-2:#ffffff/#fab283/0",
-"2-13:#0a0a0a/#fab283/1",
-"13-71:#ffffff/#fab283/0",
+"2-14:#0a0a0a/#fab283/1",
+"14-71:#ffffff/#fab283/0",
 "71-78:#0a0a0a/#fab283/1",
 "78-80:#ffffff/#fab283/0"
 ],
 [
 "0-2:#ffffff/#141414/0",
-"2-13:#eeeeee/#141414/0",
-"13-80:#ffffff/#141414/0"
+"2-16:#eeeeee/#141414/0",
+"16-80:#ffffff/#141414/0"
 ],
 [
 "0-2:#ffffff/#141414/0",
-"2-17:#eeeeee/#141414/0",
-"17-70:#ffffff/#141414/0",
+"2-18:#eeeeee/#141414/0",
+"18-70:#ffffff/#141414/0",
 "70-78:#808080/#141414/0",
 "78-80:#ffffff/#141414/0"
 ],
@@ -746,23 +746,23 @@
 ],
 [
 "0-2:#ffffff/#141414/0",
-"2-7:#808080/#141414/1",
-"7-80:#ffffff/#141414/0"
-],
-[
-"0-2:#ffffff/#141414/0",
-"2-14:#eeeeee/#141414/0",
-"14-80:#ffffff/#141414/0"
-],
-[
-"0-2:#ffffff/#141414/0",
-"2-14:#eeeeee/#141414/0",
-"14-80:#ffffff/#141414/0"
+"2-8:#808080/#141414/1",
+"8-80:#ffffff/#141414/0"
 ],
 [
 "0-2:#ffffff/#141414/0",
 "2-15:#eeeeee/#141414/0",
-"15-72:#ffffff/#141414/0",
+"15-80:#ffffff/#141414/0"
+],
+[
+"0-2:#ffffff/#141414/0",
+"2-15:#eeeeee/#141414/0",
+"15-80:#ffffff/#141414/0"
+],
+[
+"0-2:#ffffff/#141414/0",
+"2-19:#eeeeee/#141414/0",
+"19-72:#ffffff/#141414/0",
 "72-78:#808080/#141414/0",
 "78-80:#ffffff/#141414/0"
 ],
@@ -783,20 +783,20 @@
 "rows": [
 "",
 "",
-"  Commands                                                                 esc",
+"  Comandos                                                                 esc",
 "",
-"  Search",
+"  Buscar",
 "",
-"  Session",
-"  Open editor                                                          /editor",
-"  Show status",
-"  Compact session                                                     /compact",
-"  New session                                                             /new",
+"  Sessão",
+"  Abrir editor                                                         /editor",
+"  Mostrar status",
+"  Compactar sessão                                                    /compact",
+"  Nova sessão                                                             /new",
 "",
-"  Agent",
-"  Switch agent",
-"  Switch model",
-"  Variant cycle                                                         ctrl+t",
+"  Agente",
+"  Trocar agente",
+"  Trocar modelo",
+"  Alternar variante                                                     ctrl+t",
 "▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀"
 ],
 "styles": [
@@ -827,25 +827,25 @@
 ],
 [
 "0-2:#ffffff/#141414/0",
-"2-9:#808080/#141414/1",
-"9-80:#ffffff/#141414/0"
+"2-8:#808080/#141414/1",
+"8-80:#ffffff/#141414/0"
 ],
 [
 "0-2:#ffffff/#141414/0",
-"2-13:#eeeeee/#141414/0",
-"13-71:#ffffff/#141414/0",
+"2-14:#eeeeee/#141414/0",
+"14-71:#ffffff/#141414/0",
 "71-78:#808080/#141414/0",
 "78-80:#ffffff/#141414/0"
 ],
 [
 "0-2:#ffffff/#141414/0",
-"2-13:#eeeeee/#141414/0",
-"13-80:#ffffff/#141414/0"
+"2-16:#eeeeee/#141414/0",
+"16-80:#ffffff/#141414/0"
 ],
 [
 "0-2:#ffffff/#fab283/0",
-"2-17:#0a0a0a/#fab283/1",
-"17-70:#ffffff/#fab283/0",
+"2-18:#0a0a0a/#fab283/1",
+"18-70:#ffffff/#fab283/0",
 "70-78:#0a0a0a/#fab283/1",
 "78-80:#ffffff/#fab283/0"
 ],
@@ -861,23 +861,23 @@
 ],
 [
 "0-2:#ffffff/#141414/0",
-"2-7:#808080/#141414/1",
-"7-80:#ffffff/#141414/0"
-],
-[
-"0-2:#ffffff/#141414/0",
-"2-14:#eeeeee/#141414/0",
-"14-80:#ffffff/#141414/0"
-],
-[
-"0-2:#ffffff/#141414/0",
-"2-14:#eeeeee/#141414/0",
-"14-80:#ffffff/#141414/0"
+"2-8:#808080/#141414/1",
+"8-80:#ffffff/#141414/0"
 ],
 [
 "0-2:#ffffff/#141414/0",
 "2-15:#eeeeee/#141414/0",
-"15-72:#ffffff/#141414/0",
+"15-80:#ffffff/#141414/0"
+],
+[
+"0-2:#ffffff/#141414/0",
+"2-15:#eeeeee/#141414/0",
+"15-80:#ffffff/#141414/0"
+],
+[
+"0-2:#ffffff/#141414/0",
+"2-19:#eeeeee/#141414/0",
+"19-72:#ffffff/#141414/0",
 "72-78:#808080/#141414/0",
 "78-80:#ffffff/#141414/0"
 ],
@@ -898,14 +898,14 @@
 "rows": [
 "",
 "",
-"  Commands                                                                 esc",
+"  Comandos                                                                 esc",
 "",
 "  mod",
 "",
-"  Switch model",
-"  Switch model variant",
-"  Show status",
-"  Open editor                                                          /editor",
+"  Trocar modelo",
+"  Trocar variante do modelo",
+"  Mostrar status",
+"  Abrir editor                                                         /editor",
 "",
 "",
 "",
@@ -942,23 +942,23 @@
 ],
 [
 "0-2:#ffffff/#fab283/0",
-"2-14:#0a0a0a/#fab283/1",
-"14-80:#ffffff/#fab283/0"
+"2-15:#0a0a0a/#fab283/1",
+"15-80:#ffffff/#fab283/0"
 ],
 [
 "0-2:#ffffff/#141414/0",
-"2-22:#eeeeee/#141414/0",
-"22-80:#ffffff/#141414/0"
+"2-27:#eeeeee/#141414/0",
+"27-80:#ffffff/#141414/0"
 ],
 [
 "0-2:#ffffff/#141414/0",
-"2-13:#eeeeee/#141414/0",
-"13-80:#ffffff/#141414/0"
+"2-16:#eeeeee/#141414/0",
+"16-80:#ffffff/#141414/0"
 ],
 [
 "0-2:#ffffff/#141414/0",
-"2-13:#eeeeee/#141414/0",
-"13-71:#ffffff/#141414/0",
+"2-14:#eeeeee/#141414/0",
+"14-71:#ffffff/#141414/0",
 "71-78:#808080/#141414/0",
 "78-80:#ffffff/#141414/0"
 ],
@@ -997,15 +997,15 @@
 "rows": [
 "",
 "",
-"  Select model 3                                                           esc",
+"  Selecionar modelo 3                                                      esc",
 "",
-"  Search",
+"  Buscar",
 "",
 "  OpenCode Zen",
-"  Big Pickle                                                              Free",
+"  Big Pickle                                                            Grátis",
 "",
 "  Mock",
-"  Mock One                                                             current",
+"  Mock One                                                               atual",
 "  Mock Two                                                                  m2",
 "",
 "",
@@ -1022,9 +1022,9 @@
 ],
 [
 "0-2:#ffffff/d#0a0a0a/0",
-"2-14:#eeeeee/d#0a0a0a/1",
-"14-16:#808080/d#0a0a0a/0",
-"16-75:#ffffff/d#0a0a0a/0",
+"2-19:#eeeeee/d#0a0a0a/1",
+"19-21:#808080/d#0a0a0a/0",
+"21-75:#ffffff/d#0a0a0a/0",
 "75-78:#808080/d#0a0a0a/0",
 "78-80:#ffffff/d#0a0a0a/0"
 ],
@@ -1047,8 +1047,8 @@
 [
 "0-2:#ffffff/d#0a0a0a/0",
 "2-12:#eeeeee/d#0a0a0a/0",
-"12-74:#ffffff/d#0a0a0a/0",
-"74-78:#808080/d#0a0a0a/0",
+"12-72:#ffffff/d#0a0a0a/0",
+"72-78:#808080/d#0a0a0a/0",
 "78-80:#ffffff/d#0a0a0a/0"
 ],
 [
@@ -1062,8 +1062,8 @@
 [
 "0-2:#ffffff/#fab283/0",
 "2-10:#0a0a0a/#fab283/1",
-"10-71:#ffffff/#fab283/0",
-"71-78:#0a0a0a/#fab283/1",
+"10-73:#ffffff/#fab283/0",
+"73-78:#0a0a0a/#fab283/1",
 "78-80:#ffffff/#fab283/0"
 ],
 [
@@ -1669,7 +1669,7 @@
 "rows": [
 "",
 "",
-"  △ Permission required",
+"  △ Permissão necessária",
 "",
 "   → Edit src/a.ts                                                          █",
 "                                                                            █",
@@ -1693,8 +1693,8 @@
 [
 "0-2:#ffffff/#141414/0",
 "2-4:#9d7cd8/#141414/0",
-"4-23:#eeeeee/#141414/0",
-"23-80:#ffffff/#141414/0"
+"4-24:#eeeeee/#141414/0",
+"24-80:#ffffff/#141414/0"
 ],
 [
 "0-80:#ffffff/#141414/0"
@@ -1801,7 +1801,7 @@
 "rows": [
 "",
 "",
-"  △ Permission required",
+"  △ Permissão necessária",
 "",
 "   → Edit src/a.ts                                                          █",
 "                                                                            █",
@@ -1825,8 +1825,8 @@
 [
 "0-2:#ffffff/#141414/0",
 "2-4:#9d7cd8/#141414/0",
-"4-23:#eeeeee/#141414/0",
-"23-80:#ffffff/#141414/0"
+"4-24:#eeeeee/#141414/0",
+"24-80:#ffffff/#141414/0"
 ],
 [
 "0-80:#ffffff/#141414/0"
@@ -1933,7 +1933,7 @@
 "rows": [
 "",
 "",
-"  △ Reject permission",
+"  △ Rejeitar permissão",
 "",
 "  Tell OpenCode what to do differently",
 "",
@@ -1957,8 +1957,8 @@
 [
 "0-2:#ffffff/#141414/0",
 "2-4:#9d7cd8/#141414/0",
-"4-21:#eeeeee/#141414/0",
-"21-80:#ffffff/#141414/0"
+"4-22:#eeeeee/#141414/0",
+"22-80:#ffffff/#141414/0"
 ],
 [
 "0-80:#ffffff/#141414/0"
@@ -2021,7 +2021,7 @@
 "rows": [
 "",
 "",
-"  △ Reject permission",
+"  △ Rejeitar permissão",
 "",
 "  Tell OpenCode what to do differently",
 "",
@@ -2045,8 +2045,8 @@
 [
 "0-2:#ffffff/#141414/0",
 "2-4:#9d7cd8/#141414/0",
-"4-21:#eeeeee/#141414/0",
-"21-80:#ffffff/#141414/0"
+"4-22:#eeeeee/#141414/0",
+"22-80:#ffffff/#141414/0"
 ],
 [
 "0-80:#ffffff/#141414/0"
@@ -2109,7 +2109,7 @@
 "rows": [
 "",
 "",
-"  △ Permission required",
+"  △ Permissão necessária",
 "",
 "   → Edit src/a.ts                                                          █",
 "                                                                            █",
@@ -2133,8 +2133,8 @@
 [
 "0-2:#ffffff/#141414/0",
 "2-4:#9d7cd8/#141414/0",
-"4-23:#eeeeee/#141414/0",
-"23-80:#ffffff/#141414/0"
+"4-24:#eeeeee/#141414/0",
+"24-80:#ffffff/#141414/0"
 ],
 [
 "0-80:#ffffff/#141414/0"
@@ -2241,7 +2241,7 @@
 "rows": [
 "",
 "",
-"  △ Permission required",
+"  △ Permissão necessária",
 "",
 "   # Shell command                                                          █",
 "                                                                            █",
@@ -2265,8 +2265,8 @@
 [
 "0-2:#ffffff/#141414/0",
 "2-4:#9d7cd8/#141414/0",
-"4-23:#eeeeee/#141414/0",
-"23-80:#ffffff/#141414/0"
+"4-24:#eeeeee/#141414/0",
+"24-80:#ffffff/#141414/0"
 ],
 [
 "0-80:#ffffff/#141414/0"
@@ -2349,7 +2349,7 @@
 "rows": [
 "",
 "",
-"  △ Permission required",
+"  △ Permissão necessária",
 "",
 "   # Shell command                                                          █",
 "                                                                            █",
@@ -2360,7 +2360,7 @@
 "                                                                            █",
 "",
 "",
-"   Allow once   Always allow   Reject           Waiting for permission event…",
+"   Allow once   Always allow   Reject         Aguardando evento de permissão…",
 ""
 ],
 "styles": [
@@ -2373,8 +2373,8 @@
 [
 "0-2:#ffffff/#141414/0",
 "2-4:#9d7cd8/#141414/0",
-"4-23:#eeeeee/#141414/0",
-"23-80:#ffffff/#141414/0"
+"4-24:#eeeeee/#141414/0",
+"24-80:#ffffff/#141414/0"
 ],
 [
 "0-80:#ffffff/#141414/0"
@@ -2434,8 +2434,8 @@
 "16-28:#808080/#1e1e1e/0",
 "28-31:#ffffff/#1e1e1e/0",
 "31-37:#808080/#1e1e1e/0",
-"37-48:#ffffff/#1e1e1e/0",
-"48-77:#fab283/#1e1e1e/0",
+"37-46:#ffffff/#1e1e1e/0",
+"46-77:#fab283/#1e1e1e/0",
 "77-80:#ffffff/#1e1e1e/0"
 ],
 [
@@ -3251,20 +3251,20 @@
 "rows": [
 "",
 "",
-"  Settings                                             left/right change · esc",
+"  Configurações                                  esquerda/direita altera · esc",
 "",
-"  Search",
+"  Buscar",
 "",
-"  Transcript",
-"  Verbosity                                                            Default",
-"  Thinking                                                                show",
-"  Tools                                                                   hide",
-"  Shell                                                                   hide",
-"  Turn summary                                                            show",
+"  Transcrição",
+"  Detalhamento                                                          Padrão",
+"  Pensamento                                                           mostrar",
+"  Ferramentas                                                          ocultar",
+"  Shell                                                                ocultar",
+"  Resumo do turno                                                      mostrar",
 "",
 "  Terminal",
-"  Footer details                                                          show",
-"  Splash                                                                  show",
+"  Detalhes do rodapé                                                   mostrar",
+"  Splash                                                               mostrar",
 "▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀"
 ],
 "styles": [
@@ -3276,9 +3276,9 @@
 ],
 [
 "0-2:#ffffff/#141414/0",
-"2-10:#eeeeee/#141414/1",
-"10-55:#ffffff/#141414/0",
-"55-78:#808080/#141414/0",
+"2-15:#eeeeee/#141414/1",
+"15-49:#ffffff/#141414/0",
+"49-78:#808080/#141414/0",
 "78-80:#ffffff/#141414/0"
 ],
 [
@@ -3295,42 +3295,42 @@
 ],
 [
 "0-2:#ffffff/#141414/0",
-"2-12:#808080/#141414/1",
-"12-80:#ffffff/#141414/0"
+"2-13:#808080/#141414/1",
+"13-80:#ffffff/#141414/0"
 ],
 [
 "0-2:#ffffff/#fab283/0",
-"2-11:#0a0a0a/#fab283/1",
-"11-71:#ffffff/#fab283/0",
-"71-78:#0a0a0a/#fab283/1",
+"2-14:#0a0a0a/#fab283/1",
+"14-72:#ffffff/#fab283/0",
+"72-78:#0a0a0a/#fab283/1",
 "78-80:#ffffff/#fab283/0"
 ],
 [
 "0-2:#ffffff/#141414/0",
-"2-10:#eeeeee/#141414/0",
-"10-74:#ffffff/#141414/0",
-"74-78:#fab283/#141414/0",
+"2-12:#eeeeee/#141414/0",
+"12-71:#ffffff/#141414/0",
+"71-78:#fab283/#141414/0",
+"78-80:#ffffff/#141414/0"
+],
+[
+"0-2:#ffffff/#141414/0",
+"2-13:#eeeeee/#141414/0",
+"13-71:#ffffff/#141414/0",
+"71-78:#fab283/#141414/0",
 "78-80:#ffffff/#141414/0"
 ],
 [
 "0-2:#ffffff/#141414/0",
 "2-7:#eeeeee/#141414/0",
-"7-74:#ffffff/#141414/0",
-"74-78:#fab283/#141414/0",
+"7-71:#ffffff/#141414/0",
+"71-78:#fab283/#141414/0",
 "78-80:#ffffff/#141414/0"
 ],
 [
 "0-2:#ffffff/#141414/0",
-"2-7:#eeeeee/#141414/0",
-"7-74:#ffffff/#141414/0",
-"74-78:#fab283/#141414/0",
-"78-80:#ffffff/#141414/0"
-],
-[
-"0-2:#ffffff/#141414/0",
-"2-14:#eeeeee/#141414/0",
-"14-74:#ffffff/#141414/0",
-"74-78:#fab283/#141414/0",
+"2-17:#eeeeee/#141414/0",
+"17-71:#ffffff/#141414/0",
+"71-78:#fab283/#141414/0",
 "78-80:#ffffff/#141414/0"
 ],
 [
@@ -3343,16 +3343,16 @@
 ],
 [
 "0-2:#ffffff/#141414/0",
-"2-16:#eeeeee/#141414/0",
-"16-74:#ffffff/#141414/0",
-"74-78:#fab283/#141414/0",
+"2-20:#eeeeee/#141414/0",
+"20-71:#ffffff/#141414/0",
+"71-78:#fab283/#141414/0",
 "78-80:#ffffff/#141414/0"
 ],
 [
 "0-2:#ffffff/#141414/0",
 "2-8:#eeeeee/#141414/0",
-"8-74:#ffffff/#141414/0",
-"74-78:#fab283/#141414/0",
+"8-71:#ffffff/#141414/0",
+"71-78:#fab283/#141414/0",
 "78-80:#ffffff/#141414/0"
 ],
 [
@@ -3372,20 +3372,20 @@
 "rows": [
 "",
 "",
-"  Settings                                             left/right change · esc",
+"  Configurações                                  esquerda/direita altera · esc",
 "",
-"  Search",
+"  Buscar",
 "",
-"  Transcript",
-"  Verbosity                                                            Default",
-"  Thinking                                                                show",
-"  Tools                                                                   hide",
-"  Shell                                                                   hide",
-"  Turn summary                                                            show",
+"  Transcrição",
+"  Detalhamento                                                          Padrão",
+"  Pensamento                                                           mostrar",
+"  Ferramentas                                                          ocultar",
+"  Shell                                                                ocultar",
+"  Resumo do turno                                                      mostrar",
 "",
 "  Terminal",
-"  Footer details                                                          show",
-"  Splash                                                                  show",
+"  Detalhes do rodapé                                                   mostrar",
+"  Splash                                                               mostrar",
 "▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀"
 ],
 "styles": [
@@ -3397,9 +3397,9 @@
 ],
 [
 "0-2:#ffffff/#141414/0",
-"2-10:#eeeeee/#141414/1",
-"10-55:#ffffff/#141414/0",
-"55-78:#808080/#141414/0",
+"2-15:#eeeeee/#141414/1",
+"15-49:#ffffff/#141414/0",
+"49-78:#808080/#141414/0",
 "78-80:#ffffff/#141414/0"
 ],
 [
@@ -3416,42 +3416,42 @@
 ],
 [
 "0-2:#ffffff/#141414/0",
-"2-12:#808080/#141414/1",
-"12-80:#ffffff/#141414/0"
-],
-[
-"0-2:#ffffff/#141414/0",
-"2-11:#eeeeee/#141414/0",
-"11-71:#ffffff/#141414/0",
-"71-78:#fab283/#141414/0",
-"78-80:#ffffff/#141414/0"
-],
-[
-"0-2:#ffffff/#fab283/0",
-"2-10:#0a0a0a/#fab283/1",
-"10-74:#ffffff/#fab283/0",
-"74-78:#0a0a0a/#fab283/1",
-"78-80:#ffffff/#fab283/0"
-],
-[
-"0-2:#ffffff/#141414/0",
-"2-7:#eeeeee/#141414/0",
-"7-74:#ffffff/#141414/0",
-"74-78:#fab283/#141414/0",
-"78-80:#ffffff/#141414/0"
-],
-[
-"0-2:#ffffff/#141414/0",
-"2-7:#eeeeee/#141414/0",
-"7-74:#ffffff/#141414/0",
-"74-78:#fab283/#141414/0",
-"78-80:#ffffff/#141414/0"
+"2-13:#808080/#141414/1",
+"13-80:#ffffff/#141414/0"
 ],
 [
 "0-2:#ffffff/#141414/0",
 "2-14:#eeeeee/#141414/0",
-"14-74:#ffffff/#141414/0",
-"74-78:#fab283/#141414/0",
+"14-72:#ffffff/#141414/0",
+"72-78:#fab283/#141414/0",
+"78-80:#ffffff/#141414/0"
+],
+[
+"0-2:#ffffff/#fab283/0",
+"2-12:#0a0a0a/#fab283/1",
+"12-71:#ffffff/#fab283/0",
+"71-78:#0a0a0a/#fab283/1",
+"78-80:#ffffff/#fab283/0"
+],
+[
+"0-2:#ffffff/#141414/0",
+"2-13:#eeeeee/#141414/0",
+"13-71:#ffffff/#141414/0",
+"71-78:#fab283/#141414/0",
+"78-80:#ffffff/#141414/0"
+],
+[
+"0-2:#ffffff/#141414/0",
+"2-7:#eeeeee/#141414/0",
+"7-71:#ffffff/#141414/0",
+"71-78:#fab283/#141414/0",
+"78-80:#ffffff/#141414/0"
+],
+[
+"0-2:#ffffff/#141414/0",
+"2-17:#eeeeee/#141414/0",
+"17-71:#ffffff/#141414/0",
+"71-78:#fab283/#141414/0",
 "78-80:#ffffff/#141414/0"
 ],
 [
@@ -3464,16 +3464,16 @@
 ],
 [
 "0-2:#ffffff/#141414/0",
-"2-16:#eeeeee/#141414/0",
-"16-74:#ffffff/#141414/0",
-"74-78:#fab283/#141414/0",
+"2-20:#eeeeee/#141414/0",
+"20-71:#ffffff/#141414/0",
+"71-78:#fab283/#141414/0",
 "78-80:#ffffff/#141414/0"
 ],
 [
 "0-2:#ffffff/#141414/0",
 "2-8:#eeeeee/#141414/0",
-"8-74:#ffffff/#141414/0",
-"74-78:#fab283/#141414/0",
+"8-71:#ffffff/#141414/0",
+"71-78:#fab283/#141414/0",
 "78-80:#ffffff/#141414/0"
 ],
 [
@@ -4232,20 +4232,20 @@
 "rows": [
 "",
 "",
-"  Commands                                   esc",
+"  Comandos                                   esc",
 "",
-"  Search",
+"  Buscar",
 "",
-"  Session",
-"  Open editor                            /editor",
-"  Show status",
-"  Compact session                       /compact",
-"  New session                               /new",
+"  Sessão",
+"  Abrir editor                           /editor",
+"  Mostrar status",
+"  Compactar sessão                      /compact",
+"  Nova sessão                               /new",
 "",
-"  Agent",
-"  Switch agent",
-"  Switch model",
-"  Variant cycle                           ctrl+t",
+"  Agente",
+"  Trocar agente",
+"  Trocar modelo",
+"  Alternar variante                       ctrl+t",
 "▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀"
 ],
 "styles": [
@@ -4276,25 +4276,25 @@
 ],
 [
 "0-2:#ffffff/#141414/0",
-"2-9:#808080/#141414/1",
-"9-50:#ffffff/#141414/0"
+"2-8:#808080/#141414/1",
+"8-50:#ffffff/#141414/0"
 ],
 [
 "0-2:#ffffff/#fab283/0",
-"2-13:#0a0a0a/#fab283/1",
-"13-41:#ffffff/#fab283/0",
+"2-14:#0a0a0a/#fab283/1",
+"14-41:#ffffff/#fab283/0",
 "41-48:#0a0a0a/#fab283/1",
 "48-50:#ffffff/#fab283/0"
 ],
 [
 "0-2:#ffffff/#141414/0",
-"2-13:#eeeeee/#141414/0",
-"13-50:#ffffff/#141414/0"
+"2-16:#eeeeee/#141414/0",
+"16-50:#ffffff/#141414/0"
 ],
 [
 "0-2:#ffffff/#141414/0",
-"2-17:#eeeeee/#141414/0",
-"17-40:#ffffff/#141414/0",
+"2-18:#eeeeee/#141414/0",
+"18-40:#ffffff/#141414/0",
 "40-48:#808080/#141414/0",
 "48-50:#ffffff/#141414/0"
 ],
@@ -4310,23 +4310,23 @@
 ],
 [
 "0-2:#ffffff/#141414/0",
-"2-7:#808080/#141414/1",
-"7-50:#ffffff/#141414/0"
-],
-[
-"0-2:#ffffff/#141414/0",
-"2-14:#eeeeee/#141414/0",
-"14-50:#ffffff/#141414/0"
-],
-[
-"0-2:#ffffff/#141414/0",
-"2-14:#eeeeee/#141414/0",
-"14-50:#ffffff/#141414/0"
+"2-8:#808080/#141414/1",
+"8-50:#ffffff/#141414/0"
 ],
 [
 "0-2:#ffffff/#141414/0",
 "2-15:#eeeeee/#141414/0",
-"15-42:#ffffff/#141414/0",
+"15-50:#ffffff/#141414/0"
+],
+[
+"0-2:#ffffff/#141414/0",
+"2-15:#eeeeee/#141414/0",
+"15-50:#ffffff/#141414/0"
+],
+[
+"0-2:#ffffff/#141414/0",
+"2-19:#eeeeee/#141414/0",
+"19-42:#ffffff/#141414/0",
 "42-48:#808080/#141414/0",
 "48-50:#ffffff/#141414/0"
 ],
@@ -4347,20 +4347,20 @@
 "rows": [
 "",
 "",
-"  Commands                                   esc",
+"  Comandos                                   esc",
 "",
-"  Search",
+"  Buscar",
 "",
-"  Session",
-"  Open editor                            /editor",
-"  Show status",
-"  Compact session                       /compact",
-"  New session                               /new",
+"  Sessão",
+"  Abrir editor                           /editor",
+"  Mostrar status",
+"  Compactar sessão                      /compact",
+"  Nova sessão                               /new",
 "",
-"  Agent",
-"  Switch agent",
-"  Switch model",
-"  Variant cycle                           ctrl+t",
+"  Agente",
+"  Trocar agente",
+"  Trocar modelo",
+"  Alternar variante                       ctrl+t",
 "▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀"
 ],
 "styles": [
@@ -4391,25 +4391,25 @@
 ],
 [
 "0-2:#ffffff/#141414/0",
-"2-9:#808080/#141414/1",
-"9-50:#ffffff/#141414/0"
+"2-8:#808080/#141414/1",
+"8-50:#ffffff/#141414/0"
 ],
 [
 "0-2:#ffffff/#141414/0",
-"2-13:#eeeeee/#141414/0",
-"13-41:#ffffff/#141414/0",
+"2-14:#eeeeee/#141414/0",
+"14-41:#ffffff/#141414/0",
 "41-48:#808080/#141414/0",
 "48-50:#ffffff/#141414/0"
 ],
 [
 "0-2:#ffffff/#141414/0",
-"2-13:#eeeeee/#141414/0",
-"13-50:#ffffff/#141414/0"
+"2-16:#eeeeee/#141414/0",
+"16-50:#ffffff/#141414/0"
 ],
 [
 "0-2:#ffffff/#fab283/0",
-"2-17:#0a0a0a/#fab283/1",
-"17-40:#ffffff/#fab283/0",
+"2-18:#0a0a0a/#fab283/1",
+"18-40:#ffffff/#fab283/0",
 "40-48:#0a0a0a/#fab283/1",
 "48-50:#ffffff/#fab283/0"
 ],
@@ -4425,23 +4425,23 @@
 ],
 [
 "0-2:#ffffff/#141414/0",
-"2-7:#808080/#141414/1",
-"7-50:#ffffff/#141414/0"
-],
-[
-"0-2:#ffffff/#141414/0",
-"2-14:#eeeeee/#141414/0",
-"14-50:#ffffff/#141414/0"
-],
-[
-"0-2:#ffffff/#141414/0",
-"2-14:#eeeeee/#141414/0",
-"14-50:#ffffff/#141414/0"
+"2-8:#808080/#141414/1",
+"8-50:#ffffff/#141414/0"
 ],
 [
 "0-2:#ffffff/#141414/0",
 "2-15:#eeeeee/#141414/0",
-"15-42:#ffffff/#141414/0",
+"15-50:#ffffff/#141414/0"
+],
+[
+"0-2:#ffffff/#141414/0",
+"2-15:#eeeeee/#141414/0",
+"15-50:#ffffff/#141414/0"
+],
+[
+"0-2:#ffffff/#141414/0",
+"2-19:#eeeeee/#141414/0",
+"19-42:#ffffff/#141414/0",
 "42-48:#808080/#141414/0",
 "48-50:#ffffff/#141414/0"
 ],
@@ -4462,14 +4462,14 @@
 "rows": [
 "",
 "",
-"  Commands                                   esc",
+"  Comandos                                   esc",
 "",
 "  mod",
 "",
-"  Switch model",
-"  Switch model variant",
-"  Show status",
-"  Open editor                            /editor",
+"  Trocar modelo",
+"  Trocar variante do modelo",
+"  Mostrar status",
+"  Abrir editor                           /editor",
 "",
 "",
 "",
@@ -4506,23 +4506,23 @@
 ],
 [
 "0-2:#ffffff/#fab283/0",
-"2-14:#0a0a0a/#fab283/1",
-"14-50:#ffffff/#fab283/0"
+"2-15:#0a0a0a/#fab283/1",
+"15-50:#ffffff/#fab283/0"
 ],
 [
 "0-2:#ffffff/#141414/0",
-"2-22:#eeeeee/#141414/0",
-"22-50:#ffffff/#141414/0"
+"2-27:#eeeeee/#141414/0",
+"27-50:#ffffff/#141414/0"
 ],
 [
 "0-2:#ffffff/#141414/0",
-"2-13:#eeeeee/#141414/0",
-"13-50:#ffffff/#141414/0"
+"2-16:#eeeeee/#141414/0",
+"16-50:#ffffff/#141414/0"
 ],
 [
 "0-2:#ffffff/#141414/0",
-"2-13:#eeeeee/#141414/0",
-"13-41:#ffffff/#141414/0",
+"2-14:#eeeeee/#141414/0",
+"14-41:#ffffff/#141414/0",
 "41-48:#808080/#141414/0",
 "48-50:#ffffff/#141414/0"
 ],
@@ -4561,15 +4561,15 @@
 "rows": [
 "",
 "",
-"  Select model 3                             esc",
+"  Selecionar modelo 3                        esc",
 "",
-"  Search",
+"  Buscar",
 "",
 "  OpenCode Zen",
-"  Big Pickle                                Free",
+"  Big Pickle                              Grátis",
 "",
 "  Mock",
-"  Mock One                               current",
+"  Mock One                                 atual",
 "  Mock Two                                    m2",
 "",
 "",
@@ -4586,9 +4586,9 @@
 ],
 [
 "0-2:#ffffff/d#0a0a0a/0",
-"2-14:#eeeeee/d#0a0a0a/1",
-"14-16:#808080/d#0a0a0a/0",
-"16-45:#ffffff/d#0a0a0a/0",
+"2-19:#eeeeee/d#0a0a0a/1",
+"19-21:#808080/d#0a0a0a/0",
+"21-45:#ffffff/d#0a0a0a/0",
 "45-48:#808080/d#0a0a0a/0",
 "48-50:#ffffff/d#0a0a0a/0"
 ],
@@ -4611,8 +4611,8 @@
 [
 "0-2:#ffffff/d#0a0a0a/0",
 "2-12:#eeeeee/d#0a0a0a/0",
-"12-44:#ffffff/d#0a0a0a/0",
-"44-48:#808080/d#0a0a0a/0",
+"12-42:#ffffff/d#0a0a0a/0",
+"42-48:#808080/d#0a0a0a/0",
 "48-50:#ffffff/d#0a0a0a/0"
 ],
 [
@@ -4626,8 +4626,8 @@
 [
 "0-2:#ffffff/#fab283/0",
 "2-10:#0a0a0a/#fab283/1",
-"10-41:#ffffff/#fab283/0",
-"41-48:#0a0a0a/#fab283/1",
+"10-43:#ffffff/#fab283/0",
+"43-48:#0a0a0a/#fab283/1",
 "48-50:#ffffff/#fab283/0"
 ],
 [
@@ -5232,7 +5232,7 @@
 "footerHeight": 15,
 "rows": [
 "",
-"△ Permission required",
+"△ Permissão necessária",
 "→ Edit src/a.ts                                  █",
 " 1   const a = 1                                 █",
 " 2 - const b = 2                                 █",
@@ -5253,8 +5253,8 @@
 ],
 [
 "0-2:#9d7cd8/#141414/0",
-"2-21:#eeeeee/#141414/0",
-"21-50:#ffffff/#141414/0"
+"2-22:#eeeeee/#141414/0",
+"22-50:#ffffff/#141414/0"
 ],
 [
 "0-2:#808080/#141414/0",
@@ -5349,7 +5349,7 @@
 "footerHeight": 15,
 "rows": [
 "",
-"△ Permission required",
+"△ Permissão necessária",
 "→ Edit src/a.ts                                  █",
 " 1   const a = 1                                 █",
 " 2 - const b = 2                                 █",
@@ -5370,8 +5370,8 @@
 ],
 [
 "0-2:#9d7cd8/#141414/0",
-"2-21:#eeeeee/#141414/0",
-"21-50:#ffffff/#141414/0"
+"2-22:#eeeeee/#141414/0",
+"22-50:#ffffff/#141414/0"
 ],
 [
 "0-2:#808080/#141414/0",
@@ -5467,7 +5467,7 @@
 "footerHeight": 15,
 "rows": [
 "",
-"△ Reject permission",
+"△ Rejeitar permissão",
 "",
 "",
 "",
@@ -5488,8 +5488,8 @@
 ],
 [
 "0-2:#9d7cd8/#141414/0",
-"2-19:#eeeeee/#141414/0",
-"19-50:#ffffff/#141414/0"
+"2-20:#eeeeee/#141414/0",
+"20-50:#ffffff/#141414/0"
 ],
 [
 "0-50:#ffffff/#141414/0"
@@ -5549,7 +5549,7 @@
 "footerHeight": 15,
 "rows": [
 "",
-"△ Reject permission",
+"△ Rejeitar permissão",
 "",
 "",
 "",
@@ -5570,8 +5570,8 @@
 ],
 [
 "0-2:#9d7cd8/#141414/0",
-"2-19:#eeeeee/#141414/0",
-"19-50:#ffffff/#141414/0"
+"2-20:#eeeeee/#141414/0",
+"20-50:#ffffff/#141414/0"
 ],
 [
 "0-50:#ffffff/#141414/0"
@@ -5631,7 +5631,7 @@
 "footerHeight": 15,
 "rows": [
 "",
-"△ Permission required",
+"△ Permissão necessária",
 "→ Edit src/a.ts                                  █",
 " 1   const a = 1                                 █",
 " 2 - const b = 2                                 █",
@@ -5652,8 +5652,8 @@
 ],
 [
 "0-2:#9d7cd8/#141414/0",
-"2-21:#eeeeee/#141414/0",
-"21-50:#ffffff/#141414/0"
+"2-22:#eeeeee/#141414/0",
+"22-50:#ffffff/#141414/0"
 ],
 [
 "0-2:#808080/#141414/0",
@@ -5749,7 +5749,7 @@
 "footerHeight": 15,
 "rows": [
 "",
-"△ Permission required",
+"△ Permissão necessária",
 "# Shell command                                  █",
 "- ls -la                                         █",
 "                                                 █",
@@ -5770,8 +5770,8 @@
 ],
 [
 "0-2:#9d7cd8/#141414/0",
-"2-21:#eeeeee/#141414/0",
-"21-50:#ffffff/#141414/0"
+"2-22:#eeeeee/#141414/0",
+"22-50:#ffffff/#141414/0"
 ],
 [
 "0-2:#808080/#141414/0",
@@ -5845,7 +5845,7 @@
 "footerHeight": 15,
 "rows": [
 "",
-"△ Permission required",
+"△ Permissão necessária",
 "# Shell command                                  █",
 "- ls -la                                         █",
 "                                                 █",
@@ -5866,8 +5866,8 @@
 ],
 [
 "0-2:#9d7cd8/#141414/0",
-"2-21:#eeeeee/#141414/0",
-"21-50:#ffffff/#141414/0"
+"2-22:#eeeeee/#141414/0",
+"22-50:#ffffff/#141414/0"
 ],
 [
 "0-2:#808080/#141414/0",
@@ -6836,20 +6836,20 @@
 "rows": [
 "",
 "",
-"  Settings               left/right change · esc",
+"  Configurações    esquerda/direita altera · esc",
 "",
-"  Search",
+"  Buscar",
 "",
-"  Transcript",
-"  Verbosity                              Default",
-"  Thinking                                  show",
-"  Tools                                     hide",
-"  Shell                                     hide",
-"  Turn summary                              show",
+"  Transcrição",
+"  Detalhamento                            Padrão",
+"  Pensamento                             mostrar",
+"  Ferramentas                            ocultar",
+"  Shell                                  ocultar",
+"  Resumo do turno                        mostrar",
 "",
 "  Terminal",
-"  Footer details                            show",
-"  Splash                                    show",
+"  Detalhes do rodapé                     mostrar",
+"  Splash                                 mostrar",
 "▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀"
 ],
 "styles": [
@@ -6861,9 +6861,9 @@
 ],
 [
 "0-2:#ffffff/#141414/0",
-"2-10:#eeeeee/#141414/1",
-"10-25:#ffffff/#141414/0",
-"25-48:#808080/#141414/0",
+"2-15:#eeeeee/#141414/1",
+"15-19:#ffffff/#141414/0",
+"19-48:#808080/#141414/0",
 "48-50:#ffffff/#141414/0"
 ],
 [
@@ -6880,42 +6880,42 @@
 ],
 [
 "0-2:#ffffff/#141414/0",
-"2-12:#808080/#141414/1",
-"12-50:#ffffff/#141414/0"
+"2-13:#808080/#141414/1",
+"13-50:#ffffff/#141414/0"
 ],
 [
 "0-2:#ffffff/#fab283/0",
-"2-11:#0a0a0a/#fab283/1",
-"11-41:#ffffff/#fab283/0",
-"41-48:#0a0a0a/#fab283/1",
+"2-14:#0a0a0a/#fab283/1",
+"14-42:#ffffff/#fab283/0",
+"42-48:#0a0a0a/#fab283/1",
 "48-50:#ffffff/#fab283/0"
 ],
 [
 "0-2:#ffffff/#141414/0",
-"2-10:#eeeeee/#141414/0",
-"10-44:#ffffff/#141414/0",
-"44-48:#fab283/#141414/0",
+"2-12:#eeeeee/#141414/0",
+"12-41:#ffffff/#141414/0",
+"41-48:#fab283/#141414/0",
+"48-50:#ffffff/#141414/0"
+],
+[
+"0-2:#ffffff/#141414/0",
+"2-13:#eeeeee/#141414/0",
+"13-41:#ffffff/#141414/0",
+"41-48:#fab283/#141414/0",
 "48-50:#ffffff/#141414/0"
 ],
 [
 "0-2:#ffffff/#141414/0",
 "2-7:#eeeeee/#141414/0",
-"7-44:#ffffff/#141414/0",
-"44-48:#fab283/#141414/0",
+"7-41:#ffffff/#141414/0",
+"41-48:#fab283/#141414/0",
 "48-50:#ffffff/#141414/0"
 ],
 [
 "0-2:#ffffff/#141414/0",
-"2-7:#eeeeee/#141414/0",
-"7-44:#ffffff/#141414/0",
-"44-48:#fab283/#141414/0",
-"48-50:#ffffff/#141414/0"
-],
-[
-"0-2:#ffffff/#141414/0",
-"2-14:#eeeeee/#141414/0",
-"14-44:#ffffff/#141414/0",
-"44-48:#fab283/#141414/0",
+"2-17:#eeeeee/#141414/0",
+"17-41:#ffffff/#141414/0",
+"41-48:#fab283/#141414/0",
 "48-50:#ffffff/#141414/0"
 ],
 [
@@ -6928,16 +6928,16 @@
 ],
 [
 "0-2:#ffffff/#141414/0",
-"2-16:#eeeeee/#141414/0",
-"16-44:#ffffff/#141414/0",
-"44-48:#fab283/#141414/0",
+"2-20:#eeeeee/#141414/0",
+"20-41:#ffffff/#141414/0",
+"41-48:#fab283/#141414/0",
 "48-50:#ffffff/#141414/0"
 ],
 [
 "0-2:#ffffff/#141414/0",
 "2-8:#eeeeee/#141414/0",
-"8-44:#ffffff/#141414/0",
-"44-48:#fab283/#141414/0",
+"8-41:#ffffff/#141414/0",
+"41-48:#fab283/#141414/0",
 "48-50:#ffffff/#141414/0"
 ],
 [
@@ -6957,20 +6957,20 @@
 "rows": [
 "",
 "",
-"  Settings               left/right change · esc",
+"  Configurações    esquerda/direita altera · esc",
 "",
-"  Search",
+"  Buscar",
 "",
-"  Transcript",
-"  Verbosity                              Default",
-"  Thinking                                  show",
-"  Tools                                     hide",
-"  Shell                                     hide",
-"  Turn summary                              show",
+"  Transcrição",
+"  Detalhamento                            Padrão",
+"  Pensamento                             mostrar",
+"  Ferramentas                            ocultar",
+"  Shell                                  ocultar",
+"  Resumo do turno                        mostrar",
 "",
 "  Terminal",
-"  Footer details                            show",
-"  Splash                                    show",
+"  Detalhes do rodapé                     mostrar",
+"  Splash                                 mostrar",
 "▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀"
 ],
 "styles": [
@@ -6982,9 +6982,9 @@
 ],
 [
 "0-2:#ffffff/#141414/0",
-"2-10:#eeeeee/#141414/1",
-"10-25:#ffffff/#141414/0",
-"25-48:#808080/#141414/0",
+"2-15:#eeeeee/#141414/1",
+"15-19:#ffffff/#141414/0",
+"19-48:#808080/#141414/0",
 "48-50:#ffffff/#141414/0"
 ],
 [
@@ -7001,42 +7001,42 @@
 ],
 [
 "0-2:#ffffff/#141414/0",
-"2-12:#808080/#141414/1",
-"12-50:#ffffff/#141414/0"
-],
-[
-"0-2:#ffffff/#141414/0",
-"2-11:#eeeeee/#141414/0",
-"11-41:#ffffff/#141414/0",
-"41-48:#fab283/#141414/0",
-"48-50:#ffffff/#141414/0"
-],
-[
-"0-2:#ffffff/#fab283/0",
-"2-10:#0a0a0a/#fab283/1",
-"10-44:#ffffff/#fab283/0",
-"44-48:#0a0a0a/#fab283/1",
-"48-50:#ffffff/#fab283/0"
-],
-[
-"0-2:#ffffff/#141414/0",
-"2-7:#eeeeee/#141414/0",
-"7-44:#ffffff/#141414/0",
-"44-48:#fab283/#141414/0",
-"48-50:#ffffff/#141414/0"
-],
-[
-"0-2:#ffffff/#141414/0",
-"2-7:#eeeeee/#141414/0",
-"7-44:#ffffff/#141414/0",
-"44-48:#fab283/#141414/0",
-"48-50:#ffffff/#141414/0"
+"2-13:#808080/#141414/1",
+"13-50:#ffffff/#141414/0"
 ],
 [
 "0-2:#ffffff/#141414/0",
 "2-14:#eeeeee/#141414/0",
-"14-44:#ffffff/#141414/0",
-"44-48:#fab283/#141414/0",
+"14-42:#ffffff/#141414/0",
+"42-48:#fab283/#141414/0",
+"48-50:#ffffff/#141414/0"
+],
+[
+"0-2:#ffffff/#fab283/0",
+"2-12:#0a0a0a/#fab283/1",
+"12-41:#ffffff/#fab283/0",
+"41-48:#0a0a0a/#fab283/1",
+"48-50:#ffffff/#fab283/0"
+],
+[
+"0-2:#ffffff/#141414/0",
+"2-13:#eeeeee/#141414/0",
+"13-41:#ffffff/#141414/0",
+"41-48:#fab283/#141414/0",
+"48-50:#ffffff/#141414/0"
+],
+[
+"0-2:#ffffff/#141414/0",
+"2-7:#eeeeee/#141414/0",
+"7-41:#ffffff/#141414/0",
+"41-48:#fab283/#141414/0",
+"48-50:#ffffff/#141414/0"
+],
+[
+"0-2:#ffffff/#141414/0",
+"2-17:#eeeeee/#141414/0",
+"17-41:#ffffff/#141414/0",
+"41-48:#fab283/#141414/0",
 "48-50:#ffffff/#141414/0"
 ],
 [
@@ -7049,16 +7049,16 @@
 ],
 [
 "0-2:#ffffff/#141414/0",
-"2-16:#eeeeee/#141414/0",
-"16-44:#ffffff/#141414/0",
-"44-48:#fab283/#141414/0",
+"2-20:#eeeeee/#141414/0",
+"20-41:#ffffff/#141414/0",
+"41-48:#fab283/#141414/0",
 "48-50:#ffffff/#141414/0"
 ],
 [
 "0-2:#ffffff/#141414/0",
 "2-8:#eeeeee/#141414/0",
-"8-44:#ffffff/#141414/0",
-"44-48:#fab283/#141414/0",
+"8-41:#ffffff/#141414/0",
+"41-48:#fab283/#141414/0",
 "48-50:#ffffff/#141414/0"
 ],
 [
@@ -7812,20 +7812,20 @@
 "rows": [
 "",
 "",
-" Commands                     esc",
+" Comandos                     esc",
 "",
-" Search",
+" Buscar",
 "",
-" Session",
-" Open editor              /editor",
-" Show status",
-" Compact session         /compact",
-" New session                 /new",
+" Sessão",
+" Abrir editor             /editor",
+" Mostrar status",
+" Compactar sessão        /compact",
+" Nova sessão                 /new",
 "",
-" Agent",
-" Switch agent",
-" Switch model",
-" Variant cycle             ctrl+t",
+" Agente",
+" Trocar agente",
+" Trocar modelo",
+" Alternar variante         ctrl+t",
 "▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀"
 ],
 "styles": [
@@ -7856,25 +7856,25 @@
 ],
 [
 "0-1:#ffffff/#141414/0",
-"1-8:#808080/#141414/1",
-"8-34:#ffffff/#141414/0"
+"1-7:#808080/#141414/1",
+"7-34:#ffffff/#141414/0"
 ],
 [
 "0-1:#ffffff/#fab283/0",
-"1-12:#0a0a0a/#fab283/1",
-"12-26:#ffffff/#fab283/0",
+"1-13:#0a0a0a/#fab283/1",
+"13-26:#ffffff/#fab283/0",
 "26-33:#0a0a0a/#fab283/1",
 "33-34:#ffffff/#fab283/0"
 ],
 [
 "0-1:#ffffff/#141414/0",
-"1-12:#eeeeee/#141414/0",
-"12-34:#ffffff/#141414/0"
+"1-15:#eeeeee/#141414/0",
+"15-34:#ffffff/#141414/0"
 ],
 [
 "0-1:#ffffff/#141414/0",
-"1-16:#eeeeee/#141414/0",
-"16-25:#ffffff/#141414/0",
+"1-17:#eeeeee/#141414/0",
+"17-25:#ffffff/#141414/0",
 "25-33:#808080/#141414/0",
 "33-34:#ffffff/#141414/0"
 ],
@@ -7890,23 +7890,23 @@
 ],
 [
 "0-1:#ffffff/#141414/0",
-"1-6:#808080/#141414/1",
-"6-34:#ffffff/#141414/0"
-],
-[
-"0-1:#ffffff/#141414/0",
-"1-13:#eeeeee/#141414/0",
-"13-34:#ffffff/#141414/0"
-],
-[
-"0-1:#ffffff/#141414/0",
-"1-13:#eeeeee/#141414/0",
-"13-34:#ffffff/#141414/0"
+"1-7:#808080/#141414/1",
+"7-34:#ffffff/#141414/0"
 ],
 [
 "0-1:#ffffff/#141414/0",
 "1-14:#eeeeee/#141414/0",
-"14-27:#ffffff/#141414/0",
+"14-34:#ffffff/#141414/0"
+],
+[
+"0-1:#ffffff/#141414/0",
+"1-14:#eeeeee/#141414/0",
+"14-34:#ffffff/#141414/0"
+],
+[
+"0-1:#ffffff/#141414/0",
+"1-18:#eeeeee/#141414/0",
+"18-27:#ffffff/#141414/0",
 "27-33:#808080/#141414/0",
 "33-34:#ffffff/#141414/0"
 ],
@@ -7927,20 +7927,20 @@
 "rows": [
 "",
 "",
-" Commands                     esc",
+" Comandos                     esc",
 "",
-" Search",
+" Buscar",
 "",
-" Session",
-" Open editor              /editor",
-" Show status",
-" Compact session         /compact",
-" New session                 /new",
+" Sessão",
+" Abrir editor             /editor",
+" Mostrar status",
+" Compactar sessão        /compact",
+" Nova sessão                 /new",
 "",
-" Agent",
-" Switch agent",
-" Switch model",
-" Variant cycle             ctrl+t",
+" Agente",
+" Trocar agente",
+" Trocar modelo",
+" Alternar variante         ctrl+t",
 "▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀"
 ],
 "styles": [
@@ -7971,25 +7971,25 @@
 ],
 [
 "0-1:#ffffff/#141414/0",
-"1-8:#808080/#141414/1",
-"8-34:#ffffff/#141414/0"
+"1-7:#808080/#141414/1",
+"7-34:#ffffff/#141414/0"
 ],
 [
 "0-1:#ffffff/#141414/0",
-"1-12:#eeeeee/#141414/0",
-"12-26:#ffffff/#141414/0",
+"1-13:#eeeeee/#141414/0",
+"13-26:#ffffff/#141414/0",
 "26-33:#808080/#141414/0",
 "33-34:#ffffff/#141414/0"
 ],
 [
 "0-1:#ffffff/#141414/0",
-"1-12:#eeeeee/#141414/0",
-"12-34:#ffffff/#141414/0"
+"1-15:#eeeeee/#141414/0",
+"15-34:#ffffff/#141414/0"
 ],
 [
 "0-1:#ffffff/#fab283/0",
-"1-16:#0a0a0a/#fab283/1",
-"16-25:#ffffff/#fab283/0",
+"1-17:#0a0a0a/#fab283/1",
+"17-25:#ffffff/#fab283/0",
 "25-33:#0a0a0a/#fab283/1",
 "33-34:#ffffff/#fab283/0"
 ],
@@ -8005,23 +8005,23 @@
 ],
 [
 "0-1:#ffffff/#141414/0",
-"1-6:#808080/#141414/1",
-"6-34:#ffffff/#141414/0"
-],
-[
-"0-1:#ffffff/#141414/0",
-"1-13:#eeeeee/#141414/0",
-"13-34:#ffffff/#141414/0"
-],
-[
-"0-1:#ffffff/#141414/0",
-"1-13:#eeeeee/#141414/0",
-"13-34:#ffffff/#141414/0"
+"1-7:#808080/#141414/1",
+"7-34:#ffffff/#141414/0"
 ],
 [
 "0-1:#ffffff/#141414/0",
 "1-14:#eeeeee/#141414/0",
-"14-27:#ffffff/#141414/0",
+"14-34:#ffffff/#141414/0"
+],
+[
+"0-1:#ffffff/#141414/0",
+"1-14:#eeeeee/#141414/0",
+"14-34:#ffffff/#141414/0"
+],
+[
+"0-1:#ffffff/#141414/0",
+"1-18:#eeeeee/#141414/0",
+"18-27:#ffffff/#141414/0",
 "27-33:#808080/#141414/0",
 "33-34:#ffffff/#141414/0"
 ],
@@ -8042,14 +8042,14 @@
 "rows": [
 "",
 "",
-" Commands                     esc",
+" Comandos                     esc",
 "",
 " mod",
 "",
-" Switch model",
-" Switch model variant",
-" Show status",
-" Open editor              /editor",
+" Trocar modelo",
+" Trocar variante do modelo",
+" Mostrar status",
+" Abrir editor             /editor",
 "",
 "",
 "",
@@ -8086,23 +8086,23 @@
 ],
 [
 "0-1:#ffffff/#fab283/0",
-"1-13:#0a0a0a/#fab283/1",
-"13-34:#ffffff/#fab283/0"
+"1-14:#0a0a0a/#fab283/1",
+"14-34:#ffffff/#fab283/0"
 ],
 [
 "0-1:#ffffff/#141414/0",
-"1-21:#eeeeee/#141414/0",
-"21-34:#ffffff/#141414/0"
+"1-26:#eeeeee/#141414/0",
+"26-34:#ffffff/#141414/0"
 ],
 [
 "0-1:#ffffff/#141414/0",
-"1-12:#eeeeee/#141414/0",
-"12-34:#ffffff/#141414/0"
+"1-15:#eeeeee/#141414/0",
+"15-34:#ffffff/#141414/0"
 ],
 [
 "0-1:#ffffff/#141414/0",
-"1-12:#eeeeee/#141414/0",
-"12-26:#ffffff/#141414/0",
+"1-13:#eeeeee/#141414/0",
+"13-26:#ffffff/#141414/0",
 "26-33:#808080/#141414/0",
 "33-34:#ffffff/#141414/0"
 ],
@@ -8141,15 +8141,15 @@
 "rows": [
 "",
 "",
-" Select model 3               esc",
+" Selecionar modelo 3          esc",
 "",
-" Search",
+" Buscar",
 "",
 " OpenCode Zen",
-" Big Pickle                  Free",
+" Big Pickle                Grátis",
 "",
 " Mock",
-" Mock One                 current",
+" Mock One                   atual",
 " Mock Two                      m2",
 "",
 "",
@@ -8166,9 +8166,9 @@
 ],
 [
 "0-1:#ffffff/d#0a0a0a/0",
-"1-13:#eeeeee/d#0a0a0a/1",
-"13-15:#808080/d#0a0a0a/0",
-"15-30:#ffffff/d#0a0a0a/0",
+"1-18:#eeeeee/d#0a0a0a/1",
+"18-20:#808080/d#0a0a0a/0",
+"20-30:#ffffff/d#0a0a0a/0",
 "30-33:#808080/d#0a0a0a/0",
 "33-34:#ffffff/d#0a0a0a/0"
 ],
@@ -8191,8 +8191,8 @@
 [
 "0-1:#ffffff/d#0a0a0a/0",
 "1-11:#eeeeee/d#0a0a0a/0",
-"11-29:#ffffff/d#0a0a0a/0",
-"29-33:#808080/d#0a0a0a/0",
+"11-27:#ffffff/d#0a0a0a/0",
+"27-33:#808080/d#0a0a0a/0",
 "33-34:#ffffff/d#0a0a0a/0"
 ],
 [
@@ -8206,8 +8206,8 @@
 [
 "0-1:#ffffff/#fab283/0",
 "1-9:#0a0a0a/#fab283/1",
-"9-26:#ffffff/#fab283/0",
-"26-33:#0a0a0a/#fab283/1",
+"9-28:#ffffff/#fab283/0",
+"28-33:#0a0a0a/#fab283/1",
 "33-34:#ffffff/#fab283/0"
 ],
 [
@@ -8816,14 +8816,14 @@
 "footerHeight": 15,
 "rows": [
 "",
-"△ Permission required",
-"→ Edit src/a.ts                  █",
-"Index: src/a.ts                  █",
-"===                              █",
-"--- src/a.ts                     █",
-"+++ src/a.ts                     █",
-"@@ -1,3 +1,3 @@                  █",
-" const a = 1                     ▀",
+"△ Permissão necessária",
+"→ Edit src/a.ts",
+"Index: src/a.ts",
+"===",
+"--- src/a.ts",
+"+++ src/a.ts",
+"@@ -1,3 +1,3 @@",
+" const a = 1",
 "-const b = 2",
 "+const b = 3",
 " const c = 4",
@@ -8831,82 +8831,7 @@
 " Reject",
 "pgup/pgdn scroll"
 ],
-"styles": [
-[
-"0-34:#ffffff/d#0a0a0a/0"
-],
-[
-"0-2:#9d7cd8/#141414/0",
-"2-21:#eeeeee/#141414/0",
-"21-34:#ffffff/#141414/0"
-],
-[
-"0-2:#808080/#141414/0",
-"2-15:#eeeeee/#141414/0",
-"15-33:#ffffff/#141414/0",
-"33-34:#1e1e1e/#141414/0"
-],
-[
-"0-15:#eeeeee/#141414/0",
-"15-33:#ffffff/#141414/0",
-"33-34:#1e1e1e/#141414/0"
-],
-[
-"0-3:#eeeeee/#141414/0",
-"3-33:#ffffff/#141414/0",
-"33-34:#1e1e1e/#141414/0"
-],
-[
-"0-12:#eeeeee/#141414/0",
-"12-33:#ffffff/#141414/0",
-"33-34:#1e1e1e/#141414/0"
-],
-[
-"0-12:#eeeeee/#141414/0",
-"12-33:#ffffff/#141414/0",
-"33-34:#1e1e1e/#141414/0"
-],
-[
-"0-15:#eeeeee/#141414/0",
-"15-33:#ffffff/#141414/0",
-"33-34:#1e1e1e/#141414/0"
-],
-[
-"0-12:#eeeeee/#141414/0",
-"12-33:#ffffff/#141414/0",
-"33-34:#1e1e1e/#141414/0"
-],
-[
-"0-12:#eeeeee/#141414/0",
-"12-34:#ffffff/#141414/0"
-],
-[
-"0-12:#eeeeee/#141414/0",
-"12-34:#ffffff/#141414/0"
-],
-[
-"0-12:#eeeeee/#141414/0",
-"12-34:#ffffff/#141414/0"
-],
-[
-"0-1:#ffffff/#fab283/0",
-"1-11:#0a0a0a/#fab283/0",
-"11-12:#ffffff/#fab283/0",
-"12-14:#ffffff/#1e1e1e/0",
-"14-26:#808080/#1e1e1e/0",
-"26-34:#ffffff/#1e1e1e/0"
-],
-[
-"0-1:#ffffff/#1e1e1e/0",
-"1-7:#808080/#1e1e1e/0",
-"7-34:#ffffff/#1e1e1e/0"
-],
-[
-"0-9:#eeeeee/#1e1e1e/0",
-"9-16:#808080/#1e1e1e/0",
-"16-34:#ffffff/#1e1e1e/0"
-]
-],
+"styles": null,
 "cursor": null
 },
 {
@@ -8916,14 +8841,14 @@
 "footerHeight": 15,
 "rows": [
 "",
-"△ Permission required",
-"→ Edit src/a.ts                  █",
-"Index: src/a.ts                  █",
-"===                              █",
-"--- src/a.ts                     █",
-"+++ src/a.ts                     █",
-"@@ -1,3 +1,3 @@                  █",
-" const a = 1                     ▀",
+"△ Permissão necessária",
+"→ Edit src/a.ts",
+"Index: src/a.ts",
+"===",
+"--- src/a.ts",
+"+++ src/a.ts",
+"@@ -1,3 +1,3 @@",
+" const a = 1",
 "-const b = 2",
 "+const b = 3",
 " const c = 4",
@@ -8931,83 +8856,7 @@
 " Reject",
 "pgup/pgdn scroll"
 ],
-"styles": [
-[
-"0-34:#ffffff/d#0a0a0a/0"
-],
-[
-"0-2:#9d7cd8/#141414/0",
-"2-21:#eeeeee/#141414/0",
-"21-34:#ffffff/#141414/0"
-],
-[
-"0-2:#808080/#141414/0",
-"2-15:#eeeeee/#141414/0",
-"15-33:#ffffff/#141414/0",
-"33-34:#1e1e1e/#141414/0"
-],
-[
-"0-15:#eeeeee/#141414/0",
-"15-33:#ffffff/#141414/0",
-"33-34:#1e1e1e/#141414/0"
-],
-[
-"0-3:#eeeeee/#141414/0",
-"3-33:#ffffff/#141414/0",
-"33-34:#1e1e1e/#141414/0"
-],
-[
-"0-12:#eeeeee/#141414/0",
-"12-33:#ffffff/#141414/0",
-"33-34:#1e1e1e/#141414/0"
-],
-[
-"0-12:#eeeeee/#141414/0",
-"12-33:#ffffff/#141414/0",
-"33-34:#1e1e1e/#141414/0"
-],
-[
-"0-15:#eeeeee/#141414/0",
-"15-33:#ffffff/#141414/0",
-"33-34:#1e1e1e/#141414/0"
-],
-[
-"0-12:#eeeeee/#141414/0",
-"12-33:#ffffff/#141414/0",
-"33-34:#1e1e1e/#141414/0"
-],
-[
-"0-12:#eeeeee/#141414/0",
-"12-34:#ffffff/#141414/0"
-],
-[
-"0-12:#eeeeee/#141414/0",
-"12-34:#ffffff/#141414/0"
-],
-[
-"0-12:#eeeeee/#141414/0",
-"12-34:#ffffff/#141414/0"
-],
-[
-"0-1:#ffffff/#1e1e1e/0",
-"1-11:#808080/#1e1e1e/0",
-"11-13:#ffffff/#1e1e1e/0",
-"13-14:#ffffff/#fab283/0",
-"14-26:#0a0a0a/#fab283/0",
-"26-27:#ffffff/#fab283/0",
-"27-34:#ffffff/#1e1e1e/0"
-],
-[
-"0-1:#ffffff/#1e1e1e/0",
-"1-7:#808080/#1e1e1e/0",
-"7-34:#ffffff/#1e1e1e/0"
-],
-[
-"0-9:#eeeeee/#1e1e1e/0",
-"9-16:#808080/#1e1e1e/0",
-"16-34:#ffffff/#1e1e1e/0"
-]
-],
+"styles": null,
 "cursor": null
 },
 {
@@ -9017,7 +8866,7 @@
 "footerHeight": 15,
 "rows": [
 "",
-"△ Reject permission",
+"△ Rejeitar permissão",
 "",
 "",
 "",
@@ -9032,62 +8881,7 @@
 "differently",
 "enter reject esc back"
 ],
-"styles": [
-[
-"0-34:#ffffff/d#0a0a0a/0"
-],
-[
-"0-2:#9d7cd8/#141414/0",
-"2-19:#eeeeee/#141414/0",
-"19-34:#ffffff/#141414/0"
-],
-[
-"0-34:#ffffff/#141414/0"
-],
-[
-"0-34:#ffffff/#141414/0"
-],
-[
-"0-34:#ffffff/#141414/0"
-],
-[
-"0-34:#ffffff/#141414/0"
-],
-[
-"0-34:#ffffff/#141414/0"
-],
-[
-"0-34:#ffffff/#141414/0"
-],
-[
-"0-34:#ffffff/#141414/0"
-],
-[
-"0-34:#ffffff/#141414/0"
-],
-[
-"0-34:#ffffff/#141414/0"
-],
-[
-"0-34:#ffffff/#141414/0"
-],
-[
-"0-25:#808080/#0a0a0a/0",
-"25-34:#ffffff/#0a0a0a/0"
-],
-[
-"0-11:#808080/#0a0a0a/0",
-"11-34:#ffffff/#0a0a0a/0"
-],
-[
-"0-6:#eeeeee/#1e1e1e/0",
-"6-12:#808080/#1e1e1e/0",
-"12-13:#ffffff/#1e1e1e/0",
-"13-17:#eeeeee/#1e1e1e/0",
-"17-21:#808080/#1e1e1e/0",
-"21-34:#ffffff/#1e1e1e/0"
-]
-],
+"styles": null,
 "cursor": [
 1,
 13
@@ -9100,7 +8894,7 @@
 "footerHeight": 15,
 "rows": [
 "",
-"△ Reject permission",
+"△ Rejeitar permissão",
 "",
 "",
 "",
@@ -9115,61 +8909,7 @@
 "no",
 "enter reject esc back"
 ],
-"styles": [
-[
-"0-34:#ffffff/d#0a0a0a/0"
-],
-[
-"0-2:#9d7cd8/#141414/0",
-"2-19:#eeeeee/#141414/0",
-"19-34:#ffffff/#141414/0"
-],
-[
-"0-34:#ffffff/#141414/0"
-],
-[
-"0-34:#ffffff/#141414/0"
-],
-[
-"0-34:#ffffff/#141414/0"
-],
-[
-"0-34:#ffffff/#141414/0"
-],
-[
-"0-34:#ffffff/#141414/0"
-],
-[
-"0-34:#ffffff/#141414/0"
-],
-[
-"0-34:#ffffff/#141414/0"
-],
-[
-"0-34:#ffffff/#141414/0"
-],
-[
-"0-34:#ffffff/#141414/0"
-],
-[
-"0-34:#ffffff/#141414/0"
-],
-[
-"0-34:#ffffff/#141414/0"
-],
-[
-"0-2:#fab283/#0a0a0a/0",
-"2-34:#ffffff/#0a0a0a/0"
-],
-[
-"0-6:#eeeeee/#1e1e1e/0",
-"6-12:#808080/#1e1e1e/0",
-"12-13:#ffffff/#1e1e1e/0",
-"13-17:#eeeeee/#1e1e1e/0",
-"17-21:#808080/#1e1e1e/0",
-"21-34:#ffffff/#1e1e1e/0"
-]
-],
+"styles": null,
 "cursor": [
 3,
 14
@@ -9182,14 +8922,14 @@
 "footerHeight": 15,
 "rows": [
 "",
-"△ Permission required",
-"→ Edit src/a.ts                  █",
-"Index: src/a.ts                  █",
-"===                              █",
-"--- src/a.ts                     █",
-"+++ src/a.ts                     █",
-"@@ -1,3 +1,3 @@                  █",
-" const a = 1                     ▀",
+"△ Permissão necessária",
+"→ Edit src/a.ts",
+"Index: src/a.ts",
+"===",
+"--- src/a.ts",
+"+++ src/a.ts",
+"@@ -1,3 +1,3 @@",
+" const a = 1",
 "-const b = 2",
 "+const b = 3",
 " const c = 4",
@@ -9197,82 +8937,7 @@
 " Reject",
 "pgup/pgdn scroll"
 ],
-"styles": [
-[
-"0-34:#ffffff/d#0a0a0a/0"
-],
-[
-"0-2:#9d7cd8/#141414/0",
-"2-21:#eeeeee/#141414/0",
-"21-34:#ffffff/#141414/0"
-],
-[
-"0-2:#808080/#141414/0",
-"2-15:#eeeeee/#141414/0",
-"15-33:#ffffff/#141414/0",
-"33-34:#1e1e1e/#141414/0"
-],
-[
-"0-15:#eeeeee/#141414/0",
-"15-33:#ffffff/#141414/0",
-"33-34:#1e1e1e/#141414/0"
-],
-[
-"0-3:#eeeeee/#141414/0",
-"3-33:#ffffff/#141414/0",
-"33-34:#1e1e1e/#141414/0"
-],
-[
-"0-12:#eeeeee/#141414/0",
-"12-33:#ffffff/#141414/0",
-"33-34:#1e1e1e/#141414/0"
-],
-[
-"0-12:#eeeeee/#141414/0",
-"12-33:#ffffff/#141414/0",
-"33-34:#1e1e1e/#141414/0"
-],
-[
-"0-15:#eeeeee/#141414/0",
-"15-33:#ffffff/#141414/0",
-"33-34:#1e1e1e/#141414/0"
-],
-[
-"0-12:#eeeeee/#141414/0",
-"12-33:#ffffff/#141414/0",
-"33-34:#1e1e1e/#141414/0"
-],
-[
-"0-12:#eeeeee/#141414/0",
-"12-34:#ffffff/#141414/0"
-],
-[
-"0-12:#eeeeee/#141414/0",
-"12-34:#ffffff/#141414/0"
-],
-[
-"0-12:#eeeeee/#141414/0",
-"12-34:#ffffff/#141414/0"
-],
-[
-"0-1:#ffffff/#1e1e1e/0",
-"1-11:#808080/#1e1e1e/0",
-"11-14:#ffffff/#1e1e1e/0",
-"14-26:#808080/#1e1e1e/0",
-"26-34:#ffffff/#1e1e1e/0"
-],
-[
-"0-1:#ffffff/#fab283/0",
-"1-7:#0a0a0a/#fab283/0",
-"7-8:#ffffff/#fab283/0",
-"8-34:#ffffff/#1e1e1e/0"
-],
-[
-"0-9:#eeeeee/#1e1e1e/0",
-"9-16:#808080/#1e1e1e/0",
-"16-34:#ffffff/#1e1e1e/0"
-]
-],
+"styles": null,
 "cursor": null
 },
 {
@@ -9282,92 +8947,22 @@
 "footerHeight": 15,
 "rows": [
 "",
-"△ Permission required",
-"# Shell command                  █",
-"- ls -la                         █",
-"                                 █",
-"                                 █",
-"                                 █",
-"                                 █",
-"                                 █",
-"                                 █",
-"                                 █",
-"                                 █",
+"△ Permissão necessária",
+"# Shell command",
+"- ls -la",
+"",
+"",
+"",
+"",
+"",
+"",
+"",
+"",
 " Allow once   Always allow",
 " Reject",
 "pgup/pgdn scroll"
 ],
-"styles": [
-[
-"0-34:#ffffff/d#0a0a0a/0"
-],
-[
-"0-2:#9d7cd8/#141414/0",
-"2-21:#eeeeee/#141414/0",
-"21-34:#ffffff/#141414/0"
-],
-[
-"0-2:#808080/#141414/0",
-"2-15:#eeeeee/#141414/0",
-"15-33:#ffffff/#141414/0",
-"33-34:#1e1e1e/#141414/0"
-],
-[
-"0-8:#eeeeee/#141414/0",
-"8-33:#ffffff/#141414/0",
-"33-34:#1e1e1e/#141414/0"
-],
-[
-"0-33:#ffffff/#141414/0",
-"33-34:#1e1e1e/#141414/0"
-],
-[
-"0-33:#ffffff/#141414/0",
-"33-34:#1e1e1e/#141414/0"
-],
-[
-"0-33:#ffffff/#141414/0",
-"33-34:#1e1e1e/#141414/0"
-],
-[
-"0-33:#ffffff/#141414/0",
-"33-34:#1e1e1e/#141414/0"
-],
-[
-"0-33:#ffffff/#141414/0",
-"33-34:#1e1e1e/#141414/0"
-],
-[
-"0-33:#ffffff/#141414/0",
-"33-34:#1e1e1e/#141414/0"
-],
-[
-"0-33:#ffffff/#141414/0",
-"33-34:#1e1e1e/#141414/0"
-],
-[
-"0-33:#ffffff/#141414/0",
-"33-34:#1e1e1e/#141414/0"
-],
-[
-"0-1:#ffffff/#fab283/0",
-"1-11:#0a0a0a/#fab283/0",
-"11-12:#ffffff/#fab283/0",
-"12-14:#ffffff/#1e1e1e/0",
-"14-26:#808080/#1e1e1e/0",
-"26-34:#ffffff/#1e1e1e/0"
-],
-[
-"0-1:#ffffff/#1e1e1e/0",
-"1-7:#808080/#1e1e1e/0",
-"7-34:#ffffff/#1e1e1e/0"
-],
-[
-"0-9:#eeeeee/#1e1e1e/0",
-"9-16:#808080/#1e1e1e/0",
-"16-34:#ffffff/#1e1e1e/0"
-]
-],
+"styles": null,
 "cursor": null
 },
 {
@@ -9377,91 +8972,22 @@
 "footerHeight": 15,
 "rows": [
 "",
-"△ Permission required",
-"# Shell command                  █",
-"- ls -la                         █",
-"                                 █",
-"                                 █",
-"                                 █",
-"                                 █",
-"                                 █",
-"                                 █",
-"                                 █",
-"                                 █",
+"△ Permissão necessária",
+"# Shell command",
+"- ls -la",
+"",
+"",
+"",
+"",
+"",
+"",
+"",
+"",
 " Allow once   Always allow",
 " Reject",
 "Waiting…"
 ],
-"styles": [
-[
-"0-34:#ffffff/d#0a0a0a/0"
-],
-[
-"0-2:#9d7cd8/#141414/0",
-"2-21:#eeeeee/#141414/0",
-"21-34:#ffffff/#141414/0"
-],
-[
-"0-2:#808080/#141414/0",
-"2-15:#eeeeee/#141414/0",
-"15-33:#ffffff/#141414/0",
-"33-34:#1e1e1e/#141414/0"
-],
-[
-"0-8:#eeeeee/#141414/0",
-"8-33:#ffffff/#141414/0",
-"33-34:#1e1e1e/#141414/0"
-],
-[
-"0-33:#ffffff/#141414/0",
-"33-34:#1e1e1e/#141414/0"
-],
-[
-"0-33:#ffffff/#141414/0",
-"33-34:#1e1e1e/#141414/0"
-],
-[
-"0-33:#ffffff/#141414/0",
-"33-34:#1e1e1e/#141414/0"
-],
-[
-"0-33:#ffffff/#141414/0",
-"33-34:#1e1e1e/#141414/0"
-],
-[
-"0-33:#ffffff/#141414/0",
-"33-34:#1e1e1e/#141414/0"
-],
-[
-"0-33:#ffffff/#141414/0",
-"33-34:#1e1e1e/#141414/0"
-],
-[
-"0-33:#ffffff/#141414/0",
-"33-34:#1e1e1e/#141414/0"
-],
-[
-"0-33:#ffffff/#141414/0",
-"33-34:#1e1e1e/#141414/0"
-],
-[
-"0-1:#ffffff/#fab283/0",
-"1-11:#0a0a0a/#fab283/0",
-"11-12:#ffffff/#fab283/0",
-"12-14:#ffffff/#1e1e1e/0",
-"14-26:#808080/#1e1e1e/0",
-"26-34:#ffffff/#1e1e1e/0"
-],
-[
-"0-1:#ffffff/#1e1e1e/0",
-"1-7:#808080/#1e1e1e/0",
-"7-34:#ffffff/#1e1e1e/0"
-],
-[
-"0-8:#fab283/#1e1e1e/0",
-"8-34:#ffffff/#1e1e1e/0"
-]
-],
+"styles": null,
 "cursor": null
 },
 {
@@ -9476,33 +9002,7 @@
 "",
 "Build · Mock One · Mock"
 ],
-"styles": [
-[
-"0-34:#ffffff/d#0a0a0a/0"
-],
-[
-"0-1:#5c9cf5/d#0a0a0a/0",
-"1-2:#ffffff/d#0a0a0a/0",
-"2-32:#808080/d#0a0a0a/0",
-"32-34:#ffffff/d#0a0a0a/0"
-],
-[
-"0-1:#5c9cf5/d#0a0a0a/0",
-"1-2:#ffffff/d#0a0a0a/0",
-"2-16:#808080/d#0a0a0a/0",
-"16-34:#ffffff/d#0a0a0a/0"
-],
-[
-"0-34:#ffffff/d#0a0a0a/0"
-],
-[
-"0-5:#5c9cf5/d#0a0a0a/0",
-"5-8:#808080/d#0a0a0a/0",
-"8-16:#eeeeee/d#0a0a0a/0",
-"16-23:#808080/d#0a0a0a/0",
-"23-34:#ffffff/d#0a0a0a/0"
-]
-],
+"styles": null,
 "cursor": [
 3,
 2
@@ -10367,20 +9867,20 @@
 "rows": [
 "",
 "",
-" Settings left/right change · esc",
+" Configurações                esc",
 "",
-" Search",
+" Buscar",
 "",
-" Transcript",
-" Verbosity                Default",
-" Thinking                    show",
-" Tools                       hide",
-" Shell                       hide",
-" Turn summary                show",
+" Transcrição",
+" Detalhamento              Padrão",
+" Pensamento               mostrar",
+" Ferramentas              ocultar",
+" Shell                    ocultar",
+" Resumo do turno          mostrar",
 "",
 " Terminal",
-" Footer details              show",
-" Splash                      show",
+" Detalhes do rodapé       mostrar",
+" Splash                   mostrar",
 "▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀"
 ],
 "styles": [
@@ -10392,9 +9892,9 @@
 ],
 [
 "0-1:#ffffff/#141414/0",
-"1-9:#eeeeee/#141414/1",
-"9-10:#ffffff/#141414/0",
-"10-33:#808080/#141414/0",
+"1-14:#eeeeee/#141414/1",
+"14-30:#ffffff/#141414/0",
+"30-33:#808080/#141414/0",
 "33-34:#ffffff/#141414/0"
 ],
 [
@@ -10411,42 +9911,42 @@
 ],
 [
 "0-1:#ffffff/#141414/0",
-"1-11:#808080/#141414/1",
-"11-34:#ffffff/#141414/0"
+"1-12:#808080/#141414/1",
+"12-34:#ffffff/#141414/0"
 ],
 [
 "0-1:#ffffff/#fab283/0",
-"1-10:#0a0a0a/#fab283/1",
-"10-26:#ffffff/#fab283/0",
-"26-33:#0a0a0a/#fab283/1",
+"1-13:#0a0a0a/#fab283/1",
+"13-27:#ffffff/#fab283/0",
+"27-33:#0a0a0a/#fab283/1",
 "33-34:#ffffff/#fab283/0"
 ],
 [
 "0-1:#ffffff/#141414/0",
-"1-9:#eeeeee/#141414/0",
-"9-29:#ffffff/#141414/0",
-"29-33:#fab283/#141414/0",
+"1-11:#eeeeee/#141414/0",
+"11-26:#ffffff/#141414/0",
+"26-33:#fab283/#141414/0",
+"33-34:#ffffff/#141414/0"
+],
+[
+"0-1:#ffffff/#141414/0",
+"1-12:#eeeeee/#141414/0",
+"12-26:#ffffff/#141414/0",
+"26-33:#fab283/#141414/0",
 "33-34:#ffffff/#141414/0"
 ],
 [
 "0-1:#ffffff/#141414/0",
 "1-6:#eeeeee/#141414/0",
-"6-29:#ffffff/#141414/0",
-"29-33:#fab283/#141414/0",
+"6-26:#ffffff/#141414/0",
+"26-33:#fab283/#141414/0",
 "33-34:#ffffff/#141414/0"
 ],
 [
 "0-1:#ffffff/#141414/0",
-"1-6:#eeeeee/#141414/0",
-"6-29:#ffffff/#141414/0",
-"29-33:#fab283/#141414/0",
-"33-34:#ffffff/#141414/0"
-],
-[
-"0-1:#ffffff/#141414/0",
-"1-13:#eeeeee/#141414/0",
-"13-29:#ffffff/#141414/0",
-"29-33:#fab283/#141414/0",
+"1-16:#eeeeee/#141414/0",
+"16-26:#ffffff/#141414/0",
+"26-33:#fab283/#141414/0",
 "33-34:#ffffff/#141414/0"
 ],
 [
@@ -10459,16 +9959,16 @@
 ],
 [
 "0-1:#ffffff/#141414/0",
-"1-15:#eeeeee/#141414/0",
-"15-29:#ffffff/#141414/0",
-"29-33:#fab283/#141414/0",
+"1-19:#eeeeee/#141414/0",
+"19-26:#ffffff/#141414/0",
+"26-33:#fab283/#141414/0",
 "33-34:#ffffff/#141414/0"
 ],
 [
 "0-1:#ffffff/#141414/0",
 "1-7:#eeeeee/#141414/0",
-"7-29:#ffffff/#141414/0",
-"29-33:#fab283/#141414/0",
+"7-26:#ffffff/#141414/0",
+"26-33:#fab283/#141414/0",
 "33-34:#ffffff/#141414/0"
 ],
 [
@@ -10488,20 +9988,20 @@
 "rows": [
 "",
 "",
-" Settings left/right change · esc",
+" Configurações                esc",
 "",
-" Search",
+" Buscar",
 "",
-" Transcript",
-" Verbosity                Default",
-" Thinking                    show",
-" Tools                       hide",
-" Shell                       hide",
-" Turn summary                show",
+" Transcrição",
+" Detalhamento              Padrão",
+" Pensamento               mostrar",
+" Ferramentas              ocultar",
+" Shell                    ocultar",
+" Resumo do turno          mostrar",
 "",
 " Terminal",
-" Footer details              show",
-" Splash                      show",
+" Detalhes do rodapé       mostrar",
+" Splash                   mostrar",
 "▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀"
 ],
 "styles": [
@@ -10513,9 +10013,9 @@
 ],
 [
 "0-1:#ffffff/#141414/0",
-"1-9:#eeeeee/#141414/1",
-"9-10:#ffffff/#141414/0",
-"10-33:#808080/#141414/0",
+"1-14:#eeeeee/#141414/1",
+"14-30:#ffffff/#141414/0",
+"30-33:#808080/#141414/0",
 "33-34:#ffffff/#141414/0"
 ],
 [
@@ -10532,42 +10032,42 @@
 ],
 [
 "0-1:#ffffff/#141414/0",
-"1-11:#808080/#141414/1",
-"11-34:#ffffff/#141414/0"
-],
-[
-"0-1:#ffffff/#141414/0",
-"1-10:#eeeeee/#141414/0",
-"10-26:#ffffff/#141414/0",
-"26-33:#fab283/#141414/0",
-"33-34:#ffffff/#141414/0"
-],
-[
-"0-1:#ffffff/#fab283/0",
-"1-9:#0a0a0a/#fab283/1",
-"9-29:#ffffff/#fab283/0",
-"29-33:#0a0a0a/#fab283/1",
-"33-34:#ffffff/#fab283/0"
-],
-[
-"0-1:#ffffff/#141414/0",
-"1-6:#eeeeee/#141414/0",
-"6-29:#ffffff/#141414/0",
-"29-33:#fab283/#141414/0",
-"33-34:#ffffff/#141414/0"
-],
-[
-"0-1:#ffffff/#141414/0",
-"1-6:#eeeeee/#141414/0",
-"6-29:#ffffff/#141414/0",
-"29-33:#fab283/#141414/0",
-"33-34:#ffffff/#141414/0"
+"1-12:#808080/#141414/1",
+"12-34:#ffffff/#141414/0"
 ],
 [
 "0-1:#ffffff/#141414/0",
 "1-13:#eeeeee/#141414/0",
-"13-29:#ffffff/#141414/0",
-"29-33:#fab283/#141414/0",
+"13-27:#ffffff/#141414/0",
+"27-33:#fab283/#141414/0",
+"33-34:#ffffff/#141414/0"
+],
+[
+"0-1:#ffffff/#fab283/0",
+"1-11:#0a0a0a/#fab283/1",
+"11-26:#ffffff/#fab283/0",
+"26-33:#0a0a0a/#fab283/1",
+"33-34:#ffffff/#fab283/0"
+],
+[
+"0-1:#ffffff/#141414/0",
+"1-12:#eeeeee/#141414/0",
+"12-26:#ffffff/#141414/0",
+"26-33:#fab283/#141414/0",
+"33-34:#ffffff/#141414/0"
+],
+[
+"0-1:#ffffff/#141414/0",
+"1-6:#eeeeee/#141414/0",
+"6-26:#ffffff/#141414/0",
+"26-33:#fab283/#141414/0",
+"33-34:#ffffff/#141414/0"
+],
+[
+"0-1:#ffffff/#141414/0",
+"1-16:#eeeeee/#141414/0",
+"16-26:#ffffff/#141414/0",
+"26-33:#fab283/#141414/0",
 "33-34:#ffffff/#141414/0"
 ],
 [
@@ -10580,16 +10080,16 @@
 ],
 [
 "0-1:#ffffff/#141414/0",
-"1-15:#eeeeee/#141414/0",
-"15-29:#ffffff/#141414/0",
-"29-33:#fab283/#141414/0",
+"1-19:#eeeeee/#141414/0",
+"19-26:#ffffff/#141414/0",
+"26-33:#fab283/#141414/0",
 "33-34:#ffffff/#141414/0"
 ],
 [
 "0-1:#ffffff/#141414/0",
 "1-7:#eeeeee/#141414/0",
-"7-29:#ffffff/#141414/0",
-"29-33:#fab283/#141414/0",
+"7-26:#ffffff/#141414/0",
+"26-33:#fab283/#141414/0",
 "33-34:#ffffff/#141414/0"
 ],
 [
@@ -11088,17 +10588,17 @@
 "footerHeight": 12,
 "rows": [
 "",
-"  Commands                                                                 esc",
-"  Search",
-"  Open editor                                                          /editor",
-"  Show status",
-"  Compact session                                                     /compact",
-"  New session                                                             /new",
-"  Switch agent",
-"  Switch model",
-"  Variant cycle                                                         ctrl+t",
-"  Switch model variant",
-"  Clear screen                                                          ctrl+l"
+"  Comandos                                                                 esc",
+"  Buscar",
+"  Abrir editor                                                         /editor",
+"  Mostrar status",
+"  Compactar sessão                                                    /compact",
+"  Nova sessão                                                             /new",
+"  Trocar agente",
+"  Trocar modelo",
+"  Alternar variante                                                     ctrl+t",
+"  Trocar variante do modelo",
+"  Limpar tela                                                           ctrl+l"
 ],
 "styles": [
 [
@@ -11119,20 +10619,20 @@
 ],
 [
 "0-2:#ffffff/#fab283/0",
-"2-13:#0a0a0a/#fab283/1",
-"13-71:#ffffff/#fab283/0",
+"2-14:#0a0a0a/#fab283/1",
+"14-71:#ffffff/#fab283/0",
 "71-78:#0a0a0a/#fab283/1",
 "78-80:#ffffff/#fab283/0"
 ],
 [
 "0-2:#ffffff/#141414/0",
-"2-13:#eeeeee/#141414/0",
-"13-80:#ffffff/#141414/0"
+"2-16:#eeeeee/#141414/0",
+"16-80:#ffffff/#141414/0"
 ],
 [
 "0-2:#ffffff/#141414/0",
-"2-17:#eeeeee/#141414/0",
-"17-70:#ffffff/#141414/0",
+"2-18:#eeeeee/#141414/0",
+"18-70:#ffffff/#141414/0",
 "70-78:#808080/#141414/0",
 "78-80:#ffffff/#141414/0"
 ],
@@ -11145,30 +10645,30 @@
 ],
 [
 "0-2:#ffffff/#141414/0",
-"2-14:#eeeeee/#141414/0",
-"14-80:#ffffff/#141414/0"
-],
-[
-"0-2:#ffffff/#141414/0",
-"2-14:#eeeeee/#141414/0",
-"14-80:#ffffff/#141414/0"
+"2-15:#eeeeee/#141414/0",
+"15-80:#ffffff/#141414/0"
 ],
 [
 "0-2:#ffffff/#141414/0",
 "2-15:#eeeeee/#141414/0",
-"15-72:#ffffff/#141414/0",
+"15-80:#ffffff/#141414/0"
+],
+[
+"0-2:#ffffff/#141414/0",
+"2-19:#eeeeee/#141414/0",
+"19-72:#ffffff/#141414/0",
 "72-78:#808080/#141414/0",
 "78-80:#ffffff/#141414/0"
 ],
 [
 "0-2:#ffffff/#141414/0",
-"2-22:#eeeeee/#141414/0",
-"22-80:#ffffff/#141414/0"
+"2-27:#eeeeee/#141414/0",
+"27-80:#ffffff/#141414/0"
 ],
 [
 "0-2:#ffffff/#141414/0",
-"2-14:#eeeeee/#141414/0",
-"14-72:#ffffff/#141414/0",
+"2-13:#eeeeee/#141414/0",
+"13-72:#ffffff/#141414/0",
 "72-78:#808080/#141414/0",
 "78-80:#ffffff/#141414/0"
 ]

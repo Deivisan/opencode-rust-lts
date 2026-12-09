@@ -44,10 +44,10 @@ fn count_label(count: usize, total: usize, query: &str) -> String {
 
 fn subagent_status_label(s: SubagentStatus) -> &'static str {
     match s {
-        SubagentStatus::Completed => "done",
-        SubagentStatus::Cancelled => "cancelled",
-        SubagentStatus::Error => "error",
-        SubagentStatus::Running => "running",
+        SubagentStatus::Completed => "concluído",
+        SubagentStatus::Cancelled => "cancelado",
+        SubagentStatus::Error => "erro",
+        SubagentStatus::Running => "executando",
     }
 }
 
@@ -176,34 +176,34 @@ impl Panel {
             PanelKind::Command => {
                 let active = d.subagents.iter().filter(|s| s.status == SubagentStatus::Running).count();
                 let mut v = vec![
-                    PanelEntry::new("Session", "Open editor", PanelAction::Editor).footer(Some("/editor".into())).keywords("editor compose draft external editor"),
-                    PanelEntry::new("Session", "Show status", PanelAction::Status).keywords("status activity model context usage footer"),
+                    PanelEntry::new("Sessão", "Abrir editor", PanelAction::Editor).footer(Some("/editor".into())).keywords("editor compose draft external editor"),
+                    PanelEntry::new("Sessão", "Mostrar status", PanelAction::Status).keywords("status activity model context usage footer"),
                 ];
                 if !d.subagents.is_empty() {
                     v.push(
-                        PanelEntry::new("Session", "View subagents", PanelAction::Subagent)
-                            .footer(Some(if active > 0 { format!("{active} active") } else { format!("{} recent", d.subagents.len()) }))
+                        PanelEntry::new("Sessão", "Ver subagentes", PanelAction::Subagent)
+                            .footer(Some(if active > 0 { format!("{active} ativo{}", if active == 1 { "" } else { "s" }) } else { format!("{} recentes", d.subagents.len()) }))
                             .keywords(d.subagents.iter().map(|s| format!("{} {} {}", s.label, s.description, s.title.clone().unwrap_or_default())).collect::<Vec<_>>().join(" ")),
                     );
                 }
-                v.push(PanelEntry::new("Session", "Compact session", PanelAction::Slash("compact".into())).footer(Some("/compact".into())).keywords("compact session context"));
-                v.push(PanelEntry::new("Session", "New session", PanelAction::Slash("new".into())).footer(Some("/new".into())).keywords("new session clear"));
-                v.push(PanelEntry::new("Agent", "Switch agent", PanelAction::Agent));
-                v.push(PanelEntry::new("Agent", "Switch model", PanelAction::Model));
+                v.push(PanelEntry::new("Sessão", "Compactar sessão", PanelAction::Slash("compact".into())).footer(Some("/compact".into())).keywords("compact session context"));
+                v.push(PanelEntry::new("Sessão", "Nova sessão", PanelAction::Slash("new".into())).footer(Some("/new".into())).keywords("new session clear"));
+                v.push(PanelEntry::new("Agente", "Trocar agente", PanelAction::Agent));
+                v.push(PanelEntry::new("Agente", "Trocar modelo", PanelAction::Model));
                 if !d.queued.is_empty() {
                     v.push(
-                        PanelEntry::new("Agent", "View pending prompts", PanelAction::Queued)
-                            .footer(Some(format!("{} pending", d.queued.len())))
+                        PanelEntry::new("Agente", "Ver prompts pendentes", PanelAction::Queued)
+                            .footer(Some(format!("{} pendente{}", d.queued.len(), if d.queued.len() == 1 { "" } else { "s" })))
                             .keywords(d.queued.iter().map(|q| q.prompt.text.clone()).collect::<Vec<_>>().join(" ")),
                     );
                 }
-                v.push(PanelEntry::new("Agent", "Variant cycle", PanelAction::VariantCycle).footer(Some(d.variant_cycle.clone()).filter(|s| !s.is_empty())).keywords("variant cycle"));
+                v.push(PanelEntry::new("Agente", "Alternar variante", PanelAction::VariantCycle).footer(Some(d.variant_cycle.clone()).filter(|s| !s.is_empty())).keywords("variant cycle"));
                 if !d.variants.is_empty() {
-                    v.push(PanelEntry::new("Agent", "Switch model variant", PanelAction::VariantList).keywords(format!("variant variants {}", d.variants.join(" "))));
+                    v.push(PanelEntry::new("Agente", "Trocar variante do modelo", PanelAction::VariantList).keywords(format!("variant variants {}", d.variants.join(" "))));
                 }
-                v.push(PanelEntry::new("System", "Clear screen", PanelAction::Clear).footer(Some(d.clear_shortcut.clone()).filter(|s| !s.is_empty())).keywords("clear screen cls redraw"));
-                v.push(PanelEntry::new("System", "Settings", PanelAction::Settings).footer(Some("/settings".into())).keywords("/settings settings preferences configuration"));
-                v.push(PanelEntry::new("System", "Exit", PanelAction::Exit).footer(Some("/exit".into())).keywords("/exit exit"));
+                v.push(PanelEntry::new("Sistema", "Limpar tela", PanelAction::Clear).footer(Some(d.clear_shortcut.clone()).filter(|s| !s.is_empty())).keywords("clear screen cls redraw"));
+                v.push(PanelEntry::new("Sistema", "Configurações", PanelAction::Settings).footer(Some("/settings".into())).keywords("/settings settings preferences configuration"));
+                v.push(PanelEntry::new("Sistema", "Sair", PanelAction::Exit).footer(Some("/exit".into())).keywords("/exit exit"));
                 v
             }
             PanelKind::Agent => d
@@ -212,7 +212,7 @@ impl Panel {
                 .filter(|a| a.mode != "subagent" && !a.hidden)
                 .map(|a| {
                     let current = d.current_agent.as_deref() == Some(a.id.as_str());
-                    let mut e = PanelEntry::new("", &a.id, PanelAction::PickAgent(a.id.clone())).footer(current.then(|| "current".into())).keywords(format!("{} {} {}", a.id, a.name, a.description.clone().unwrap_or_default()));
+                    let mut e = PanelEntry::new("", &a.id, PanelAction::PickAgent(a.id.clone())).footer(current.then(|| "atual".into())).keywords(format!("{} {} {}", a.id, a.name, a.description.clone().unwrap_or_default()));
                     e.item.description = a.description.clone();
                     e.item.footer_tone = Some(FooterTone::Selection);
                     e.item.current = current;
@@ -223,14 +223,14 @@ impl Panel {
             PanelKind::Variant => {
                 let mut v = Vec::new();
                 let current = d.current_variant.is_none();
-                let mut e = PanelEntry::new("", "Default", PanelAction::PickVariant(None)).footer(current.then(|| "current".into())).keywords("default");
+                let mut e = PanelEntry::new("", "Padrão", PanelAction::PickVariant(None)).footer(current.then(|| "atual".into())).keywords("default");
                 e.item.footer_tone = Some(FooterTone::Selection);
                 e.item.current = current;
                 e.current = current;
                 v.push(e);
                 for variant in &d.variants {
                     let current = d.current_variant.as_deref() == Some(variant.as_str());
-                    let mut e = PanelEntry::new("", variant, PanelAction::PickVariant(Some(variant.clone()))).footer(current.then(|| "current".into())).keywords(variant.clone());
+                    let mut e = PanelEntry::new("", variant, PanelAction::PickVariant(Some(variant.clone()))).footer(current.then(|| "atual".into())).keywords(variant.clone());
                     e.item.footer_tone = Some(FooterTone::Selection);
                     e.item.current = current;
                     e.current = current;
@@ -240,24 +240,24 @@ impl Panel {
             }
             PanelKind::Settings => {
                 let s = &d.settings;
-                let show = |b: bool| if b { "show" } else { "hide" }.to_string();
+                let show = |b: bool| if b { "mostrar" } else { "ocultar" }.to_string();
                 let row = |cat: &str, display: &str, key: &'static str, value: String, keywords: String| {
                     let saving = self.saving == Some(key);
-                    let mut e = PanelEntry::new(cat, display, PanelAction::Setting(key)).footer(Some(if saving { "saving".into() } else { value })).keywords(keywords);
+                    let mut e = PanelEntry::new(cat, display, PanelAction::Setting(key)).footer(Some(if saving { "salvando".into() } else { value })).keywords(keywords);
                     e.item.footer_tone = Some(if saving { FooterTone::Running } else { FooterTone::Selection });
                     e
                 };
                 let level = verbosity_label(match_mini_verbosity(s));
                 let mut v = vec![
-                    row("Transcript", "Verbosity", "verbosity", level.into(), format!("verbosity quiet default everything custom noise {level}")),
-                    row("Transcript", "Thinking", "thinking", show(s.thinking), format!("thinking reasoning {}", show(s.thinking))),
-                    row("Transcript", "Tools", "tools", show(s.tools), format!("tools files skills activity work steps intermediate {}", show(s.tools))),
-                    row("Transcript", "Shell", "shell_output", show(s.shell_output), format!("shell tool command output {}", show(s.shell_output))),
-                    row("Transcript", "Turn summary", "turn_summary", show(s.turn_summary), format!("turn summary agent model duration {}", show(s.turn_summary))),
-                    row("Terminal", "Footer details", "footer", show(s.footer), format!("footer status activity model context usage {}", show(s.footer))),
+                    row("Transcrição", "Detalhamento", "verbosity", level.into(), format!("verbosity quiet default everything custom noise {level}")),
+                    row("Transcrição", "Pensamento", "thinking", show(s.thinking), format!("thinking reasoning {}", show(s.thinking))),
+                    row("Transcrição", "Ferramentas", "tools", show(s.tools), format!("tools files skills activity work steps intermediate {}", show(s.tools))),
+                    row("Transcrição", "Shell", "shell_output", show(s.shell_output), format!("shell tool command output {}", show(s.shell_output))),
+                    row("Transcrição", "Resumo do turno", "turn_summary", show(s.turn_summary), format!("turn summary agent model duration {}", show(s.turn_summary))),
+                    row("Terminal", "Detalhes do rodapé", "footer", show(s.footer), format!("footer status activity model context usage {}", show(s.footer))),
                     row("Terminal", "Splash", "splash", show(s.splash), format!("splash entry exit banner {}", show(s.splash))),
-                    row("Terminal", "Monochrome UI", "mono", if s.mono { "on" } else { "off" }.into(), format!("mono monochrome ascii legacy compat terminal {}", if s.mono { "on" } else { "off" })),
-                    row("Terminal", "Work spinner", "work_spinner", s.work_spinner.trim_start_matches("block-").replace('-', " "), format!("work spinner animation {}", s.work_spinner)),
+                    row("Terminal", "UI monocromática", "mono", if s.mono { "sim" } else { "não" }.into(), format!("mono monochrome ascii legacy compat terminal {}", if s.mono { "on" } else { "off" })),
+                    row("Terminal", "Indicador de trabalho", "work_spinner", s.work_spinner.trim_start_matches("block-").replace('-', " "), format!("work spinner animation {}", s.work_spinner)),
                 ];
                 let spinner = if s.mono { motion::seed_mono() } else { motion::work_spinner(&s.work_spinner) };
                 v[8].item.icon = Some((if s.mono { "*".into() } else { spinner.frames[0].clone() }, None));
@@ -273,10 +273,10 @@ impl Panel {
                     let mut e = PanelEntry::new("", &title, PanelAction::PickSubagent(t.session_id.clone()))
                         .footer(Some(subagent_status_label(t.status).into()))
                         .keywords(format!("{} {} {} {}", t.label, t.description, t.title.clone().unwrap_or_default(), match t.status {
-                            SubagentStatus::Running => "running",
+                            SubagentStatus::Running => "executando",
                             SubagentStatus::Completed => "completed",
-                            SubagentStatus::Cancelled => "cancelled",
-                            SubagentStatus::Error => "error",
+                            SubagentStatus::Cancelled => "cancelado",
+                            SubagentStatus::Error => "erro",
                         }));
                     e.item.description = (title != t.label).then(|| t.label.clone());
                     e.item.footer_tone = match t.status {
@@ -292,7 +292,7 @@ impl Panel {
             PanelKind::Queued => d
                 .queued
                 .iter()
-                .map(|q| PanelEntry::new("", &q.prompt.text.replace('\n', " "), PanelAction::PickQueued(q.clone())).footer(Some(if q.delivery == Delivery::Queue { "queued" } else { "steering" }.into())).keywords(q.prompt.text.clone()))
+                .map(|q| PanelEntry::new("", &q.prompt.text.replace('\n', " "), PanelAction::PickQueued(q.clone())).footer(Some(if q.delivery == Delivery::Queue { "na fila" } else { "guiando" }.into())).keywords(q.prompt.text.clone()))
                 .collect(),
             PanelKind::Model => {
                 let mut v: Vec<PanelEntry> = Vec::new();
@@ -304,9 +304,9 @@ impl Panel {
                         let title = m.name.clone().unwrap_or(model_id.clone());
                         let current = d.current_model.as_ref().is_some_and(|c| c.provider_id == p.id && &c.model_id == model_id);
                         let footer = if current {
-                            Some("current".to_string())
+                            Some("atual".to_string())
                         } else if m.cost_input == Some(0.0) && p.id == "opencode" {
-                            Some("Free".into())
+                            Some("Grátis".into())
                         } else if &title != model_id {
                             Some(model_id.clone())
                         } else {
@@ -472,23 +472,23 @@ impl Panel {
         let total = self.entries(d).len();
         let query = self.query();
         let (title, count_visible, hint, background, empty) = match self.kind {
-            PanelKind::Command => ("Commands", false, None, true, "No results found"),
-            PanelKind::Agent => ("Select agent", true, None, true, "No agents found"),
-            PanelKind::Variant => ("Select variant", true, None, true, "No results found"),
-            PanelKind::Settings => ("Settings", false, Some("left/right change".to_string()), true, "No settings found"),
-            PanelKind::Subagent => ("Select subagent", true, Some(format!("tab show {}", if self.active { "inactive" } else { "active" })), true, "No subagents found"),
+            PanelKind::Command => ("Comandos", false, None, true, "Nenhum resultado"),
+            PanelKind::Agent => ("Selecionar agente", true, None, true, "Nenhum agente encontrado"),
+            PanelKind::Variant => ("Selecionar variante", true, None, true, "Nenhum resultado"),
+            PanelKind::Settings => ("Configurações", false, Some("esquerda/direita altera".to_string()), true, "Nenhuma configuração encontrada"),
+            PanelKind::Subagent => ("Selecionar subagente", true, Some(format!("tab mostrar {}", if self.active { "inativos" } else { "ativos" })), true, "Nenhum subagente encontrado"),
             PanelKind::Queued => {
-                let enter = if items.get(self.menu.selected as usize).is_some_and(|e| matches!(&e.action, PanelAction::PickQueued(q) if q.delivery == Delivery::Steer)) { "enter queue" } else { "enter steer" };
+                let enter = if items.get(self.menu.selected as usize).is_some_and(|e| matches!(&e.action, PanelAction::PickQueued(q) if q.delivery == Delivery::Steer)) { "enter na fila" } else { "enter guiar" };
                 let mut parts = vec![enter.to_string()];
                 if !d.delete_shortcut.is_empty() {
-                    parts.push(format!("{} delete", d.delete_shortcut));
+                    parts.push(format!("{} apagar", d.delete_shortcut));
                 }
                 if !d.undo_shortcut.is_empty() {
-                    parts.push(format!("{} undo", d.undo_shortcut));
+                    parts.push(format!("{} desfazer", d.undo_shortcut));
                 }
-                ("Pending prompts", true, Some(parts.join(" · ")), true, "No pending prompts")
+                ("Prompts pendentes", true, Some(parts.join(" · ")), true, "Nenhum prompt pendente")
             }
-            PanelKind::Model => ("Select model", true, None, false, if d.providers.is_some() { "No results found" } else { "Models loading" }),
+            PanelKind::Model => ("Selecionar modelo", true, None, false, if d.providers.is_some() { "Nenhum resultado" } else { "Carregando modelos" }),
         };
         let pad = if width < FOOTER_COMPACT_WIDTH { 1 } else { panel_pad(mono) };
         let bg = if background { theme.shade } else { Color::TRANSPARENT };
@@ -529,7 +529,7 @@ impl Panel {
         let cursor_col = self.input.cursor_offset();
         let scroll = if cursor_col >= iw { cursor_col + 1 - iw } else { 0 };
         if query.is_empty() {
-            buf.draw_chunks(pad as i32, row as i32, &[StyledChunk { text: "Search".into(), fg: theme.muted, bg: field_bg, attrs: 0 }], iw);
+            buf.draw_chunks(pad as i32, row as i32, &[StyledChunk { text: "Buscar".into(), fg: theme.muted, bg: field_bg, attrs: 0 }], iw);
         } else {
             let visible = locale::take_width(&super::util::skip_width(&query, scroll), iw);
             buf.draw_chunks(pad as i32, row as i32, &[StyledChunk { text: visible, fg: field_fg, bg: field_bg, attrs: 0 }], iw);

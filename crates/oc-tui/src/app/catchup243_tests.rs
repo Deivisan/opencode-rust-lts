@@ -288,12 +288,12 @@ fn message_actions_are_searched_in_the_title_row() {
     session(&mut a);
     a.on_click(crate::ui::text::Click::OpenMessage("msg_1".into()));
     let screen = joined(&render(&mut a, 100, 30));
-    assert!(screen.contains("Search actions"), "{screen}");
-    for c in "fork".chars() {
+    assert!(screen.contains("Buscar ações"), "{screen}");
+    for c in "bifur".chars() {
         a.on_key(Stroke::key(&c.to_string()));
     }
     let screen = joined(&render(&mut a, 100, 30));
-    assert!(screen.contains("Fork") && !screen.contains("Revert"), "{screen}");
+    assert!(screen.contains("Bifurcar") && !screen.contains("Reverter"), "{screen}");
 }
 
 // ---- #66841: URLs in user messages are links -----------------------------------------------------------

@@ -1733,7 +1733,7 @@ impl App {
                 let mut sel = dialog::Select::new("Message Actions", opts);
                 // Searched in the title row under the new designs (2.4.3).
                 sel.search_in_title = true;
-                sel.title_placeholder = Some("Search actions".into());
+                sel.title_placeholder = Some("Buscar ações".into());
                 let mut nd = dialog::Dialog::select("message", sel, dialog::Size::Medium);
                 nd.data = json!(v);
                 self.open_dialog(nd);
@@ -2665,7 +2665,7 @@ impl App {
                 let mut sel = dialog::Select::new("Message Actions", opts);
                 // Searched in the title row under the new designs (2.4.3).
                 sel.search_in_title = true;
-                sel.title_placeholder = Some("Search actions".into());
+                sel.title_placeholder = Some("Buscar ações".into());
                 let mut d = dialog::Dialog::select("message", sel, dialog::Size::Medium);
                 d.data = json!(id);
                 self.open_dialog(d);
