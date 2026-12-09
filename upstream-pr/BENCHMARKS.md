@@ -52,13 +52,18 @@ an identical sandbox protocol (fresh XDG dirs; startup = first HTTP
 response; PSS after 5 s idle and after first session create; 2 runs
 each, 2026-12-08):
 
-| Metric (sandbox) | v0.5.8 (2.4.5) | v0.5.9 (2.4.6) |
+| Metric (sandbox) | v0.5.8 (2.4.5) | v2.4.6 (rodin) |
 |---|---:|---:|
 | Startup to first HTTP 200 | 0.29 s | 1.08 s |
 | Idle PSS (5 s) | ~33 MiB | ~130 MiB (stable, no decay at 35 s) |
 | PSS after session create | ~138 MiB | ~143 MiB |
 | Session CRUD | 200/204 | 200/204 |
 | context/usage + context/raw | 404 (absent) | **200** (full payload) |
+
+Release naming note: both binaries are the same commit (`8e9dab6`);
+the rodin build was first tagged `v0.5.9`, then re-tagged `v2.4.6`
+(opencode-version naming, per fork policy) — only the BUILD version
+string differs, measurements are from that code.
 
 Reading: warm-state memory is at parity (+~4% after create, within
 run-to-run variance for file-backed pages), and the 2.4.6 endpoints work

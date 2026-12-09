@@ -43,7 +43,7 @@ per-area triage and batch table: `docs/UPGRADE-2.4.6.md` on `lts/2.4.5`.
 - Per-batch greens include P3 `48141976772`, F6 `48149203798`,
   T3 `48149211423`, T6 `48149219945` (+ `plugin-host 48145354084`),
   R1 renames `48154581143`. Final integrated gate `48160424699` and version-bump gate `48165029098`
-green; release build `48169610759` (tag `v0.5.9`). On-device smoke
+green; release builds `48189262989` (rodin) + `48189263186` (full) for tag `v2.4.6` (same commit first released as `v0.5.9`, then renamed to opencode-version naming). On-device smoke
 (sandbox serve + session CRUD + context-usage/raw on the release
 binary): all OK; warm PSS at parity vs v0.5.8, cold idle/startup heavier
 — numbers and caveat in BENCHMARKS.md.

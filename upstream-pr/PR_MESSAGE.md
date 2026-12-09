@@ -74,7 +74,8 @@ whatever is easiest on your side.
 
 - GitHub Actions (ubuntu-22.04-arm) `test-rodin` green per batch and on
   the integrated branch (final gates: `48160424699` integrated,
-  `48165029098` version bump; release `48169610759`). On-device smoke of
+  `48165029098` version bump; release `48189262989`/`48189263186`
+  for tag `v2.4.6`). On-device smoke of
   the release binary: session CRUD + new context endpoints OK.
 - `oc-core` was only ever built in CI; light crates also got local
   checkpoint builds.
