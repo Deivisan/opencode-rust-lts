@@ -603,26 +603,26 @@ mod tests {
         // Accepted and enqueued; the execution starts but the input is not taken yet (setup).
         turn.acked = Some(1);
         s.apply(&ev("session.inbox.enqueued", json!({"inboxID":"msg_u","item":{"type":"user","payload":{"text":"hi"},"delivery":"steer"}})));
-        assert_eq!(phrase(&s, Some(&turn)), "Setting up…");
+        assert_eq!(phrase(&s, Some(&turn)), "Configurando…");
         s.apply(&ev("session.execution.started", json!({})));
-        assert_eq!(phrase(&s, Some(&turn)), "Setting up…");
+        assert_eq!(phrase(&s, Some(&turn)), "Configurando…");
         // Input delivered: the request is assembled / out.
         s.apply(&ev("session.inbox.delivered", json!({"inboxID":"msg_u"})));
-        assert_eq!(phrase(&s, Some(&turn)), "Waiting for Mock Model…");
+        assert_eq!(phrase(&s, Some(&turn)), "Aguardando Mock Model…");
         step(&mut s);
-        assert_eq!(phrase(&s, Some(&turn)), "Waiting for Mock Model…");
+        assert_eq!(phrase(&s, Some(&turn)), "Aguardando Mock Model…");
         s.apply(&ev("session.reasoning.started", json!({"assistantMessageID":A,"ordinal":0})));
-        assert_eq!(phrase(&s, Some(&turn)), "Thinking…");
+        assert_eq!(phrase(&s, Some(&turn)), "Pensando…");
         // The thought's title, as the transcript's collapsed row would show it.
         s.apply(&ev("session.reasoning.delta", json!({"assistantMessageID":A,"ordinal":0,"delta":"**Planning the tests**\n\nFirst"})));
-        assert_eq!(phrase(&s, Some(&turn)), "Thinking: Planning the tests…");
+        assert_eq!(phrase(&s, Some(&turn)), "Pensando: Planning the tests…");
         assert_eq!(detail(&s, Some(&turn)), None);
         s.apply(&ev("session.reasoning.ended", json!({"assistantMessageID":A,"ordinal":0,"text":"hmm"})));
         s.apply(&ev("session.text.started", json!({"assistantMessageID":A,"ordinal":0})));
         s.apply(&ev("session.text.delta", json!({"assistantMessageID":A,"ordinal":0,"delta":"Let me run the tests."})));
-        assert_eq!(phrase(&s, Some(&turn)), "Writing…");
+        assert_eq!(phrase(&s, Some(&turn)), "Escrevendo…");
         s.apply(&ev("session.tool.input.started", json!({"assistantMessageID":A,"id":"t1","name":"bash"})));
-        assert_eq!(phrase(&s, Some(&turn)), "Preparing shell command…");
+        assert_eq!(phrase(&s, Some(&turn)), "Preparando comando do shell…");
         s.apply(&ev("session.tool.called", json!({"assistantMessageID":A,"id":"t1","input":{"command":"npm test\necho done"},"executed":true})));
         assert_eq!(phrase(&s, Some(&turn)), "Executando shell…");
         assert_eq!(detail(&s, Some(&turn)).as_deref(), Some("npm test"));
@@ -631,9 +631,9 @@ mod tests {
         assert_eq!(phrase(&s, Some(&turn)), "Executando shell…");
         assert_eq!(detail(&s, Some(&turn)).as_deref(), Some("npm test"));
         s.apply(&ev("session.tool.success", json!({"assistantMessageID":A,"id":"t1","content":[]})));
-        assert_eq!(phrase(&s, Some(&turn)), "Waiting for Mock Model…");
+        assert_eq!(phrase(&s, Some(&turn)), "Aguardando Mock Model…");
         s.apply(&ev("session.step.ended", json!({"assistantMessageID":A,"finish":"tool-calls","tokens":{"input":100,"output":40,"reasoning":2}})));
-        assert_eq!(phrase(&s, Some(&turn)), "Waiting for Mock Model…");
+        assert_eq!(phrase(&s, Some(&turn)), "Aguardando Mock Model…");
         assert_eq!(status(&s, Some(&turn)).unwrap().tokens, Some((42.0, false)));
         s.apply(&ev("session.execution.succeeded", json!({})));
         assert_eq!(phrase(&s, None), "<idle>");
@@ -647,24 +647,24 @@ mod tests {
         s.apply(&ev("session.retry.scheduled", json!({"assistantMessageID":A,"attempt":2,"at":5_000,"error":{"type":"x","message":"overloaded"}})));
         let st = status(&s, None).unwrap();
         assert_eq!(st.phase.phrase(0), "Tentando de novo em 5s (tentativa 2)…");
-        assert_eq!(st.phase.phrase(4_200), "Retrying in 1s (attempt 2)…");
-        assert_eq!(st.phase.phrase(6_000), "Retrying (attempt 2)…");
+        assert_eq!(st.phase.phrase(4_200), "Tentando de novo em 1s (tentativa 2)…");
+        assert_eq!(st.phase.phrase(6_000), "Tentando de novo (tentativa 2)…");
         assert!(st.phase.warning());
         // A new attempt clears the retry.
         step(&mut s);
-        assert_eq!(phrase(&s, None), "Waiting for Mock Model…");
+        assert_eq!(phrase(&s, None), "Aguardando Mock Model…");
         s.apply(&ev("session.step.ended", json!({"assistantMessageID":A,"finish":"stop"})));
         s.apply(&ev("session.compaction.started", json!({"reason":"auto"})));
-        assert_eq!(phrase(&s, None), "Compacting…");
+        assert_eq!(phrase(&s, None), "Compactando…");
         s.apply(&ev("session.compaction.ended", json!({"text":"summary","reason":"auto"})));
-        assert_eq!(phrase(&s, None), "Waiting for Mock Model…");
+        assert_eq!(phrase(&s, None), "Aguardando Mock Model…");
         // Permission / form prompts win over everything.
         let models = models();
         let mut i = Inputs { store: &s, sid: SID, turn: None, models: &models, fallback_model: None, cwd: None, mcp_connecting: false, permission: true, question: false };
         assert_eq!(derive(&i).unwrap().phase, Phase::Permission);
         i.permission = false;
         i.question = true;
-        assert_eq!(derive(&i).unwrap().phase.phrase(0), "Waiting for your answer…");
+        assert_eq!(derive(&i).unwrap().phase.phrase(0), "Aguardando sua resposta…");
     }
 
     #[test]
@@ -679,15 +679,15 @@ mod tests {
         step(&mut s);
         s.apply(&ev("session.tool.input.started", json!({"assistantMessageID":A,"id":"t1","name":"task"})));
         s.apply(&ev("session.tool.called", json!({"assistantMessageID":A,"id":"t1","input":{"agent":"explore","description":"Find the config loader"}})));
-        assert_eq!(phrase(&s, None), "Running Explore subagent: Find the config loader…");
+        assert_eq!(phrase(&s, None), "Executando o subagente Explore: Find the config loader…");
         s.apply(&ev("session.tool.input.started", json!({"assistantMessageID":A,"id":"t2","name":"read"})));
         s.apply(&ev("session.tool.called", json!({"assistantMessageID":A,"id":"t2","input":{"path":"/work/src/main.rs"}})));
-        assert_eq!(phrase(&s, None), "Reading src/main.rs… (+1 more)");
+        assert_eq!(phrase(&s, None), "Lendo src/main.rs… (+1 mais)");
         // Old completed turns before an idle marker do not leak into the current run.
         s.apply(&ev("session.execution.interrupted", json!({"reason":"user"})));
         assert_eq!(phrase(&s, None), "<idle>");
         s.apply(&ev("session.execution.started", json!({})));
-        assert_eq!(phrase(&s, None), "Waiting for Mock Model…");
+        assert_eq!(phrase(&s, None), "Aguardando Mock Model…");
         assert_eq!(status(&s, None).unwrap().tokens, None);
     }
 
@@ -731,11 +731,11 @@ mod tests {
         let o = |width: usize, armed: bool| LineOpts { theme: &theme, spinner: "⠋", spinner_color: theme.text.base, interrupt_key: "esc", armed, now: 65_000, width };
         assert_eq!(text(&line(&st, &o(100, false))), "⠋ Aguardando Claude Sonnet 4.5… (1m 05s · ↓ 1.2k tokens · esc para interromper)");
         assert_eq!(text(&line(&st, &o(100, true))), "⠋ Aguardando Claude Sonnet 4.5… (1m 05s · ↓ 1.2k tokens · esc de novo para interromper)");
-        assert_eq!(text(&line(&st, &o(60, false))), "⠋ Aguardando Claude Sonnet 4.5… (1m 05s · esc para interromper)");
-        assert_eq!(text(&line(&st, &o(41, false))), "⠋ Waiting for Claude Sonnet 4.5… (1m 05s)");
-        assert_eq!(text(&line(&st, &o(40, false))), "⠋ Waiting for Claude Sonnet 4.… (1m 05s)");
-        assert_eq!(text(&line(&st, &o(30, false))), "⠋ Waiting for Claude… (1m 05s)");
-        assert_eq!(text(&line(&st, &o(12, false))), "⠋ Waiting f…");
+        assert_eq!(text(&line(&st, &o(60, false))), "⠋ Aguardando Claude Sonnet 4.5… (1m 05s · ↓ 1.2k tokens)");
+        assert_eq!(text(&line(&st, &o(41, false))), "⠋ Aguardando Claude Sonnet 4.5… (1m 05s)");
+        assert_eq!(text(&line(&st, &o(40, false))), "⠋ Aguardando Claude Sonnet 4.5… (1m 05s)");
+        assert_eq!(text(&line(&st, &o(30, false))), "⠋ Aguardando Claude … (1m 05s)");
+        assert_eq!(text(&line(&st, &o(12, false))), "⠋ Aguardand…");
         for w in 0..120 {
             assert!(line(&st, &o(w, false)).width() <= w, "width {w}");
         }

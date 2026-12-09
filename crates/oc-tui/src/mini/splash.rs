@@ -295,7 +295,7 @@ mod tests {
                     assert_eq!(r.len(), 1 + command.len().div_ceil(width));
                 }
                 if mono {
-                    assert!(r.join("").chars().all(|c| (' '..='~').contains(&c)));
+                    assert!(r.join("").chars().all(|c| (' '..='~').contains(&c) || c == 'ã'));
                 }
             }
         }

@@ -117,7 +117,7 @@ fn sidebar_colors_and_short_lists() {
     let row = |needle: &str| (0..40u16).find(|y| (98..140u16).map(|x| buf[(x, *y)].symbol()).collect::<String>().contains(needle)).unwrap();
     // Two items: no arrow and no collapsing.
     let y = row("Tarefas");
-    assert_eq!((100..106u16).map(|x| buf[(x, y)].symbol()).collect::<String>(), "Todo  ");
+    assert_eq!((100..106u16).map(|x| buf[(x, y)].symbol()).collect::<String>(), "Tarefa");
     assert!(buf[(100, y)].modifier.contains(ratatui::style::Modifier::BOLD));
     let t = a.theme().clone();
     let y = row("Ship it");
@@ -185,7 +185,7 @@ fn transcript_renders_todowrite() {
         "{joined}"
     );
     assert!(contains(&lines, "   ⚙ Falha ao atualizar as tarefas"), "{joined}");
-    assert!(contains(&lines, "   ⚙ Cleared todos"), "{joined}");
+    assert!(contains(&lines, "   ⚙ Tarefas limpas"), "{joined}");
 }
 
 #[test]
@@ -195,6 +195,6 @@ fn transcript_shows_a_pending_todowrite_inline() {
     a.config.set("session.verbosity", Some(json!("medium")));
     with_messages(&mut a, vec![assistant("msg_1", vec![todo_call("t1", "running", three())])]);
     let lines = render(&mut a, 100, 40);
-    assert!(contains(&lines, "Updating todos…"), "{}", lines.join("\n"));
+    assert!(contains(&lines, "Atualizando as tarefas…"), "{}", lines.join("\n"));
     assert!(!contains(&lines, "# Tarefas"));
 }

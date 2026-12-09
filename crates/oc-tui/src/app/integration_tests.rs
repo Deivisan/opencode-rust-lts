@@ -291,7 +291,7 @@ fn delete_asks_for_a_second_press_and_moving_cancels_it() {
     a.on_key(Stroke::ctrl("d"));
     let lines = render(&mut a, 100, 30);
     let r = row(&lines, "de novo para confirmar");
-    assert_eq!(inner(r), "Press ctrl+d again to confirm");
+    assert_eq!(inner(r), "Pressione ctrl+d de novo para confirmar");
     let t = a.theme().dialog().clone();
     let buf = frame(&mut a, 100, 30);
     let y = lines.iter().position(|l| l.contains("de novo para confirmar")).unwrap() as u16;
@@ -342,7 +342,7 @@ fn text_fields_without_a_description_have_no_empty_row_and_validate() {
     assert_eq!(inner(&lines[y + 4]), "enviar enter");
     a.on_key(Stroke::key("return"));
     let lines = render(&mut a, 100, 30);
-    assert_eq!(inner(&lines[y + 2]), "Answer required");
+    assert_eq!(inner(&lines[y + 2]), "Resposta obrigatória");
     assert_eq!(inner(&lines[y + 4]), "e.g. my-models");
     for c in "my-models".chars() {
         a.on_key(Stroke::key(&c.to_string()));
@@ -386,12 +386,12 @@ fn choice_fields_number_their_rows() {
     assert_eq!(lines[y].trim_end(), "                       AWS profile                                        esc");
     assert_eq!(inner(&lines[y + 2]), "No profiles found in your AWS configuration.");
     assert_eq!(inner(&lines[y + 4]), "1. Digite sua própria resposta");
-    assert_eq!(inner(&lines[y + 6]), "select ↑/↓  confirm enter  cancel esc");
+    assert_eq!(inner(&lines[y + 6]), "selecionar ↑/↓  confirmar enter  cancelar esc");
     a.on_key(Stroke::key("return"));
     a.on_key(Stroke::key("return"));
     let lines = render(&mut a, 100, 30);
     assert_eq!(inner(&lines[y + 4]), "1. Profile name");
-    assert_eq!(inner(&lines[y + 6]), "Answer required");
+    assert_eq!(inner(&lines[y + 6]), "Resposta obrigatória");
     assert_eq!(inner(&lines[y + 8]), "submit enter  back esc");
     for c in "dev".chars() {
         a.on_key(Stroke::key(&c.to_string()));
@@ -401,7 +401,7 @@ fn choice_fields_number_their_rows() {
     a.on_key(Stroke::key("escape"));
     let lines = render(&mut a, 100, 30);
     assert_eq!(inner(&lines[y + 4]), "1. dev");
-    assert_eq!(inner(&lines[y + 6]), "select ↑/↓  confirm enter  cancel esc");
+    assert_eq!(inner(&lines[y + 6]), "selecionar ↑/↓  confirmar enter  cancelar esc");
     a.on_key(Stroke::key("escape"));
     assert!(a.dialogs.is_empty());
 }
@@ -422,7 +422,7 @@ fn the_sidebar_offers_the_getting_started_card_until_something_connects() {
     let y = lines.iter().position(|l| l.contains("Primeiros passos")).unwrap_or_else(|| panic!("{joined}"));
     let trimmed: Vec<String> = lines[y..y + 10].iter().map(|l| l.split("  ").filter(|p| !p.trim().is_empty()).last().unwrap_or("").trim().to_string()).collect();
     assert!(lines[y].trim_end().ends_with("⬖ Primeiros passos               ✕"), "{joined}");
-    assert_eq!(trimmed[2..4], ["O OpenCode inclui modelos gratuitos", "para você começar imediatamente."], "{joined}");
+    assert_eq!(trimmed[2..4], ["O OpenCode inclui modelos", "gratuitos para você começar"], "{joined}");
     assert_eq!(trimmed[5..8], ["Conecte-se a mais de 75 provedores para", "usar outros modelos, incluindo", "Claude, GPT, Gemini etc"], "{joined}");
     assert!(lines[y + 9].trim_end().ends_with("Conectar provedor       /connect"), "{joined}");
     // Under 22 rows, with a provider declared only in config (2.4.1), or once dismissed, it is gone.
@@ -897,7 +897,7 @@ async fn a_login_command_shows_its_output_until_it_finishes() {
     drive_until(&mut a, &mut rx, 3000, |a| texts(a).contains("Open the page")).await;
     let lines = render(&mut a, 100, 30);
     assert_eq!(lines[y + 3].trim(), "Open the page to continue.");
-    assert_eq!(lines[y + 6].trim(), "Waiting for command to finish…");
+    assert_eq!(lines[y + 6].trim(), "Aguardando o comando terminar…");
     let t = a.theme().clone();
     let buf = frame(&mut a, 100, 30);
     assert_eq!(buf[(6, y as u16 + 2)].bg, t.background.raised.high.tui());
@@ -924,7 +924,7 @@ async fn a_paste_attempt_takes_the_redirect_url() {
     assert_eq!(inner(&lines[y + 7]), "link. Se o navegador não conseguir alcançar esta");
     assert_eq!(inner(&lines[y + 8]), "máquina, cole a URL para a qual ele foi redirecionado.");
     assert_eq!(inner(&lines[y + 10]), "URL de redirecionamento");
-    assert_eq!(inner(&lines[y + 12]), "submit enter  copy link tab");
+    assert_eq!(inner(&lines[y + 12]), "enviar enter  copiar link tab");
     // `o` and `c` type into the prompt; tab copies the link's code (or the link).
     crate::clipboard::TEST_CLIPBOARD.with(|c| *c.borrow_mut() = None);
     a.on_key(Stroke::key("tab"));

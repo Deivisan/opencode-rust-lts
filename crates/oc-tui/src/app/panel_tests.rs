@@ -56,7 +56,7 @@ fn diff_opens_docked_beside_the_transcript_and_toggles_closed() {
     let n = lines.len();
     assert!(lines[n - 3][lines[n - 3].char_indices().nth(70).unwrap().0..].starts_with("▀▀▀"), "{joined}");
     assert_eq!(col(&lines[n - 2], "ctrl+x ← focar o prompt"), 72, "{joined}");
-    assert!(lines[n - 2].ends_with("? see all"), "{joined}");
+    assert!(lines[n - 2].ends_with("? ver tudo"), "{joined}");
     assert_eq!(crate::util::locale::width(&lines[n - 2]), 139);
     // Unified: the pane is narrower than the split threshold.
     assert!(!contains(&lines, "1    export"), "{joined}");
@@ -151,7 +151,7 @@ fn compact_full_screen_layout_below_88_columns() {
     assert_eq!(lines[16], "▄".repeat(80), "{joined}");
     assert_eq!(col(&lines[17], "src/new.ts"), 2, "{joined}");
     assert_eq!(lines[19], "  1 + export const created = true", "{joined}");
-    assert_eq!(lines[29], format!("  escape fechar{}? ver tudo", " ".repeat(70 - 15)), "{joined}");
+    assert_eq!(lines[29], format!("  escape fechar{}? ver tudo", " ".repeat(70 - 16)), "{joined}");
     // The help drops the file tree row in the compact layout and has no full-screen toggle.
     a.on_key(Stroke::key("?"));
     let lines = render(&mut a, 80, 30);

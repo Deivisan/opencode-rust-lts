@@ -221,7 +221,7 @@ fn service_lifecycle_debug_config_and_models() {
     let set = env.run(&["service", "set", "port", &port.to_string()]);
     assert_eq!(set.status.code(), Some(0), "{}", common::text(&set.stderr));
     assert_eq!(common::text(&env.run(&["service", "get", "port"]).stdout), format!("{port}\n"));
-    assert_eq!(common::text(&env.run(&["service", "status"]).stdout), "stopped\n");
+    assert_eq!(common::text(&env.run(&["service", "status"]).stdout), "parado\n");
 
     let start = env.run(&["service", "start"]);
     assert_eq!(common::text(&start.stdout), format!("http://127.0.0.1:{port}\n"), "{}", common::text(&start.stderr));
@@ -245,7 +245,7 @@ fn service_lifecycle_debug_config_and_models() {
 
     let stop = env.run(&["service", "stop"]);
     assert_eq!(stop.status.code(), Some(0));
-    assert_eq!(common::text(&env.run(&["service", "status"]).stdout), "stopped\n");
+    assert_eq!(common::text(&env.run(&["service", "status"]).stdout), "parado\n");
     assert!(!env.path("state/opencode/service.json").exists());
 }
 
@@ -261,7 +261,7 @@ fn an_invalid_service_config_is_refused_and_kept_while_status_and_stop_work() {
     std::fs::create_dir_all(file.parent().unwrap()).unwrap();
     std::fs::create_dir_all(registration.parent().unwrap()).unwrap();
     std::fs::write(&file, raw).unwrap();
-    let message = format!("ServiceConfig.InvalidError: Invalid service config at {}: Expected number | undefined\n  at [\"port\"]\n", file.display());
+    let message = format!("ServiceConfig.InvalidError: Invalid service config at {}: Esperado número | undefined\n  at [\"port\"]\n", file.display());
 
     // A free port on the command line: should the config ever be read past, nothing reaches a real service.
     let port = free_port().to_string();
@@ -361,7 +361,7 @@ fn run_streams_text_and_tools_from_a_mock_provider() {
     let out = env.run(&["run", "--standalone", "REFUSE", "now"]);
     assert_eq!(out.status.code(), Some(1));
     assert_eq!(common::text(&out.stdout), "");
-    assert_eq!(common::text(&out.stderr), "\x1b[0m\n> build · m1\n\x1b[91m\x1b[1mError: \x1b[0mmock refuses\n");
+    assert_eq!(common::text(&out.stderr), "\x1b[0m\n> build · m1\n\x1b[91m\x1b[1mErro: \x1b[0mmock refuses\n");
     let out = env.run(&["run", "--standalone", "--format", "json", "REFUSE", "now"]);
     assert_eq!(out.status.code(), Some(1));
     let lines: Vec<Value> = common::text(&out.stdout).lines().map(|l| serde_json::from_str(l).unwrap()).collect();
@@ -374,17 +374,17 @@ fn run_streams_text_and_tools_from_a_mock_provider() {
     // missing message
     let out = env.run(&["run", "--standalone"]);
     assert_eq!(out.status.code(), Some(1));
-    assert_eq!(common::text(&out.stderr), "\x1b[91m\x1b[1mError: \x1b[0mYou must provide a message\n");
+    assert_eq!(common::text(&out.stderr), "\x1b[91m\x1b[1mErro: \x1b[0mVocê precisa fornecer uma mensagem\n");
     let out = env.run(&["run", "--standalone", "--format", "json"]);
     assert_eq!(out.status.code(), Some(1));
     let line: Value = serde_json::from_str(common::text(&out.stdout).trim()).unwrap();
-    assert_eq!(line["error"], json!({"type": "unknown", "message": "You must provide a message"}));
+    assert_eq!(line["error"], json!({"type": "unknown", "message": "Você precisa fornecer uma mensagem"}));
     assert_eq!(line["sessionID"], "");
 
     // --server and --standalone together fail before running (top-level error)
     let out = env.run(&["run", "--standalone", "--server", "http://127.0.0.1:1", "x"]);
     assert_eq!(out.status.code(), Some(1));
-    assert!(common::text(&out.stderr).contains("--server and --standalone cannot be combined"));
+    assert!(common::text(&out.stderr).contains("--server e --standalone não podem ser combinados"));
 }
 
 /// 2.4.3 (#67047): `run` works in the process's directory, not `$PWD`, and resolves a relative `--file` there too: a
@@ -403,7 +403,7 @@ fn run_uses_the_process_directory_not_pwd() {
 
     let out = env.command(&["run", "--standalone", "--file", "elsewhere.txt", "say", "hi"]).env("PWD", env.path("home")).output().unwrap();
     assert_eq!(out.status.code(), Some(1));
-    assert!(common::text(&out.stderr).contains("File not found: elsewhere.txt"), "{}", common::text(&out.stderr));
+    assert!(common::text(&out.stderr).contains("Arquivo não encontrado: elsewhere.txt"), "{}", common::text(&out.stderr));
 
     // The project config sits in the process's directory, so the mock model answered from there, not from `PWD`.
 }
@@ -433,7 +433,7 @@ fn run_in_a_git_repository_prints_its_steps_with_snapshots() {
 
     let out = env.run(&["run", "--standalone", "REFUSE", "now"]);
     assert_eq!(out.status.code(), Some(1));
-    assert_eq!(common::text(&out.stderr), "\x1b[0m\n> build · m1\n\x1b[91m\x1b[1mError: \x1b[0mmock refuses\n");
+    assert_eq!(common::text(&out.stderr), "\x1b[0m\n> build · m1\n\x1b[91m\x1b[1mErro: \x1b[0mmock refuses\n");
     let out = env.run(&["run", "--standalone", "--format", "json", "REFUSE", "now"]);
     assert_eq!(out.status.code(), Some(1));
     let lines: Vec<Value> = common::text(&out.stdout).lines().map(|l| serde_json::from_str(l).unwrap()).collect();
@@ -503,11 +503,11 @@ fn run_stopped_by_a_signal_cancels_and_exits_at_once() {
         let elapsed = sent.elapsed();
         let stderr = common::text(&out.stderr);
         assert_eq!(out.status.code(), Some(code), "{args:?}: {stderr}");
-        assert!(!stderr.contains("shutdown did not finish"), "{stderr}");
+        assert!(!stderr.contains("o encerramento não terminou"), "{stderr}");
         assert!(elapsed < Duration::from_secs(6), "{args:?} took {elapsed:?}");
         if ready == 2 {
             assert_eq!(common::text(&out.stdout), "Waiting for the command.\n");
-            assert!(stderr.ends_with("\x1b[90mwaiting for 1 background job\x1b[0m\n"), "{stderr}");
+            assert!(stderr.ends_with("\x1b[90maguardando 1 job(s) em segundo plano\x1b[0m\n"), "{stderr}");
         }
     }
 }
@@ -572,7 +572,7 @@ fn run_cancels_an_open_stdin_read_on_sigterm_and_sigint() {
         let mut stderr = child.stderr.take().unwrap();
         let mut seen = Vec::new();
         let mut chunk = [0u8; 1024];
-        while !String::from_utf8_lossy(&seen).contains("Continuing anyway.") {
+        while !String::from_utf8_lossy(&seen).contains("Continuando mesmo assim.") {
             let n = stderr.read(&mut chunk).unwrap();
             assert!(n > 0, "no warning: {}", String::from_utf8_lossy(&seen));
             seen.extend_from_slice(&chunk[..n]);
@@ -587,7 +587,7 @@ fn run_cancels_an_open_stdin_read_on_sigterm_and_sigint() {
         let elapsed = sent.elapsed();
         let text = String::from_utf8_lossy(&seen).to_string();
         assert_eq!(out.status.code(), Some(code), "{text}");
-        assert!(!text.contains("shutdown did not finish"), "{text}");
+        assert!(!text.contains("o encerramento não terminou"), "{text}");
         assert_eq!(common::text(&out.stdout), "");
         assert!(elapsed < Duration::from_secs(5), "took {elapsed:?}");
     }

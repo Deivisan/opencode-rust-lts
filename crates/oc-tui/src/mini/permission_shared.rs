@@ -358,7 +358,7 @@ mod tests {
         let r = req("websearch", &[], json!({"provider": "parallel"}), Some(running("websearch", json!({"query": "current releases"}), json!({"provider": "exa", "retained": true}), "call-search")));
         let info = permission_info(&r, None, false);
         assert_eq!(info.title, "Busca na web via Parallel \"current releases\"");
-        assert_eq!(info.lines, vec!["Query: current releases"]);
+        assert_eq!(info.lines, vec!["Consulta: current releases"]);
     }
 
     #[test]

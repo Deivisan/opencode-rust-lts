@@ -233,7 +233,7 @@ mod tests {
     #[test]
     fn summaries_ids_and_clipping() {
         let r = reports(&[working("a", "A"), working("b", "B")]);
-        assert_eq!(encode(&r[""]), format!("\x1b]7501;state=working:app=opencode:msg={}\x1b\\", base64::engine::general_purpose::STANDARD.encode("MiBzZXNzw7VlcyB0cmFiYWxoYW5kbw==")));
+        assert_eq!(encode(&r[""]), format!("\x1b]7501;state=working:app=opencode:msg={}\x1b\\", base64::engine::general_purpose::STANDARD.encode("2 sessões trabalhando")));
         let blocked = |id: &str, kind: &str| Pending::Blocked { id: id.into(), title: None, kind: kind.into(), message: "m".into() };
         let r = reports(&[blocked("a", "question"), blocked("b", "permission")]);
         assert_eq!(r[""].kind, None);

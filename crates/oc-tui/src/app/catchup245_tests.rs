@@ -257,7 +257,7 @@ async fn the_palette_finds_a_session_by_id() {
     let lines = render(&mut a, 100, 30).join("\n");
     assert!(lines.contains("Buscando sessão…"), "{lines}");
     drive_until(&mut a, &mut rx, 5000, |a| !a.palette_session.loading).await;
-    assert_eq!(palette_rows(&a), [("Found by ID".to_string(), Some("Archived session · sub".to_string()))]);
+    assert_eq!(palette_rows(&a), [("Found by ID".to_string(), Some("Sessão arquivada · sub".to_string()))]);
     let lines = render(&mut a, 100, 30).join("\n");
     assert!(lines.contains("Found by ID"), "{lines}");
     // `@session:` mentions are IDs too; a short `ses_` is not.

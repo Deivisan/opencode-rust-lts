@@ -82,7 +82,7 @@ async fn the_background_notice_shows_under_the_logo_and_skip_remembers_it() {
     settle(&mut a, &mut rx, |a| a.update.notification.is_some()).await;
     assert_eq!(a.update.notification, Some(UpdateNotice::Available("0.2.0".into())));
     let lines = render(&mut a, 100, 30);
-    let row = lines.iter().position(|l| l.contains("/update to install v0.2.0")).expect("notice row");
+    let row = lines.iter().position(|l| l.contains("/update para instalar a v0.2.0")).expect("notice row");
     let logo_bottom = lines.iter().rposition(|l| l.contains('█')).unwrap();
     assert_eq!(row, logo_bottom + 2, "one blank row under the logo:\n{}", lines.join("\n"));
     let centered = lines[row].trim_start().len();
@@ -94,9 +94,9 @@ async fn the_background_notice_shows_under_the_logo_and_skip_remembers_it() {
 
     // Clicking it opens the dialog with the known update; the active button is the last one, not "Skip".
     a.on_click(crate::ui::text::Click::Custom(super::update::NOTIFICATION_CLICK.into()));
-    assert_eq!(top_title(&a), "Update available");
-    assert_eq!(top_text(&a), "An update is available. After installing, you'll be prompted to restart ocd.");
-    assert_eq!(a.update_buttons(), vec!["Skip", "Update"]);
+    assert_eq!(top_title(&a), "Atualização disponível");
+    assert_eq!(top_text(&a), "Uma atualização está disponível. Após instalar, você será solicitado a reiniciar o OpenCode Rodin Rs.");
+    assert_eq!(a.update_buttons(), vec!["Pular", "Atualizar"]);
     a.on_key(Stroke::key("escape"));
     assert!(a.dialogs.is_empty());
     assert!(a.update.notification.is_some(), "escape is not skip");
@@ -125,25 +125,25 @@ async fn update_checks_installs_and_offers_a_restart() {
     assert_eq!(a.update_display(), UpdateState::Checking);
     assert_eq!(top_text(&a), "Verificando atualizações…");
     settle(&mut a, &mut rx, |a| a.update.check.is_none()).await;
-    assert_eq!(top_title(&a), "Update available");
+    assert_eq!(top_title(&a), "Atualização disponível");
     let screen = render(&mut a, 100, 30);
-    assert!(screen.iter().any(|l| l.contains("Update available") && l.contains("esc")), "{}", screen.join("\n"));
+    assert!(screen.iter().any(|l| l.contains("Atualização disponível") && l.contains("esc")), "{}", screen.join("\n"));
     // 2.2.7: a row of buttons, the last one active, without an `enter` hint.
-    assert!(screen.iter().any(|l| l.trim_end().contains(" Skip  Update")), "{}", screen.join("\n"));
+    assert!(screen.iter().any(|l| l.trim_end().contains(" Pular  Atualizar")), "{}", screen.join("\n"));
     assert!(!screen.iter().any(|l| l.contains("enter")), "{}", screen.join("\n"));
     a.on_key(Stroke::key("return"));
     assert_eq!(a.update_display(), UpdateState::Installing("0.2.0".into()));
-    assert_eq!(top_title(&a), "Updating ocd");
-    assert_eq!(top_text(&a), "Installing ocd 0.2.0…");
+    assert_eq!(top_title(&a), "Atualizando o OpenCode Rodin Rs");
+    assert_eq!(top_text(&a), "Instalando o OpenCode Rodin Rs 0.2.0…");
     assert!(a.update_buttons().is_empty());
     settle(&mut a, &mut rx, |a| matches!(a.update.state, Some(UpdateState::Installed(_)))).await;
     assert_eq!(*fake.applied.lock().unwrap(), vec!["0.2.0".to_string()]);
-    assert_eq!(top_text(&a), "Update successful! Restart closes ocd, then run ocd to use the new version.");
-    assert_eq!(a.update_buttons(), vec!["Skip", "Restart"]);
+    assert_eq!(top_text(&a), "Atualização concluída! Reiniciar fecha o OpenCode Rodin Rs; rode-o de novo para usar a nova versão.");
+    assert_eq!(a.update_buttons(), vec!["Pular", "Reiniciar"]);
     // The exit epilogue names the new version.
     let epilogue = a.exit_epilogue().unwrap();
-    assert!(epilogue.contains("Run \x1b[0m\x1b[1mOpenCode-Rodin\x1b[0m\x1b[90m to use \x1b[0m\x1b[1m0.2.0"), "{epilogue:?}");
-    assert!(!epilogue.contains("Session"));
+    assert!(epilogue.contains("Rode \x1b[0m\x1b[1mOpenCode-Rodin\x1b[0m\x1b[90m para usar a \x1b[0m\x1b[1m0.2.0"), "{epilogue:?}");
+    assert!(!epilogue.contains("Sessão"));
     a.on_key(Stroke::key("return"));
     assert!(a.quit);
 }
@@ -154,8 +154,8 @@ async fn update_reports_current_unavailable_and_failures() {
     let (mut a, mut rx) = app_with(Some(h));
     a.open_update(false);
     settle(&mut a, &mut rx, |a| a.update.check.is_none()).await;
-    assert_eq!((top_title(&a), top_text(&a)), ("Update".to_string(), "ocd is already up to date.".to_string()));
-    assert_eq!(a.update_buttons(), vec!["Skip"]);
+    assert_eq!((top_title(&a), top_text(&a)), ("Atualização".to_string(), "O OpenCode Rodin Rs já está atualizado.".to_string()));
+    assert_eq!(a.update_buttons(), vec!["Pular"]);
 
     let (h, _) = hooks(Ok(Some(UpdateCheck::Unavailable("This ocd is a local build.".into()))), true);
     let (mut a, mut rx) = app_with(Some(h));
@@ -177,7 +177,7 @@ async fn update_reports_current_unavailable_and_failures() {
     assert!(a.update.check.is_none(), "a known update needs no lookup");
     a.on_key(Stroke::key("return"));
     settle(&mut a, &mut rx, |a| matches!(a.update.state, Some(UpdateState::Failed(_)))).await;
-    assert_eq!(top_title(&a), "Update available");
+    assert_eq!(top_title(&a), "Atualização disponível");
     assert_eq!(top_text(&a), "Cannot replace /usr/bin/ocd");
     assert_eq!(fake.applied.lock().unwrap().len(), 1);
     assert!(a.update.updated_version.is_none());

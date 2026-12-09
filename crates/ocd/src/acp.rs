@@ -3168,7 +3168,7 @@ mod tests {
         assert_eq!(opts[1]["options"][2]["value"], "default");
         assert_eq!(opts[2]["options"][0], json!({"value": "build", "name": "Build"}));
         assert_eq!(opts[2]["options"][1]["description"], "Plans");
-        assert_eq!(available_commands(&c)[1], json!({"name": "compact", "description": "Compact the session"}));
+        assert_eq!(available_commands(&c)[1], json!({"name": "compact", "description": "Compactar a sessão"}));
     }
 
     #[test]
@@ -3177,9 +3177,9 @@ mod tests {
         let sel = Selection::default();
         let Change::Model(m) = resolve_change(&c, &sel, "model", "b/m2/high").ok().unwrap() else { panic!() };
         assert_eq!(m, json!({"providerID": "b", "id": "m2", "variant": "high"}));
-        assert_eq!(resolve_change(&c, &sel, "model", "z/q").err().unwrap().message, "Invalid params: model not found: z/q");
+        assert_eq!(resolve_change(&c, &sel, "model", "z/q").err().unwrap().message, "Parâmetros inválidos: modelo não encontrado: z/q");
         assert_eq!(resolve_change(&c, &sel, "mode", "nope").err().unwrap().data, json!({"mode": "nope"}));
-        assert_eq!(resolve_change(&c, &sel, "other", "x").err().unwrap().message, "Invalid params: unknown config option: other");
+        assert_eq!(resolve_change(&c, &sel, "other", "x").err().unwrap().message, "Parâmetros inválidos: opção de configuração desconhecida: other");
     }
 
     // session.test.ts "pushes a session's goal changes to the client" (2.4.6, #68394): the event's session and
@@ -3358,9 +3358,9 @@ mod tests {
         assert_eq!(
             options,
             json!([
-                {"optionId": "once", "kind": "allow_once", "name": "Allow once"},
-                {"optionId": "always", "kind": "allow_always", "name": "Always allow"},
-                {"optionId": "reject", "kind": "reject_once", "name": "Reject"},
+                {"optionId": "once", "kind": "allow_once", "name": "Permitir uma vez"},
+                {"optionId": "always", "kind": "allow_always", "name": "Permitir sempre"},
+                {"optionId": "reject", "kind": "reject_once", "name": "Rejeitar"},
             ])
         );
     }
@@ -3747,7 +3747,7 @@ mod tests {
             available_commands(&c),
             json!([
                 {"name": "review", "description": ""},
-                {"name": "compact", "description": "Compact the session"},
+                {"name": "compact", "description": "Compactar a sessão"},
                 {"name": "aws", "description": "AWS observability"},
                 {"name": "notes", "description": ""},
             ])
@@ -3772,9 +3772,9 @@ mod tests {
             status: 500,
             body: json!({"_tag": "CommandExecutionError", "command": "review", "message": "Usage: /review <target>"}),
         });
-        assert_eq!((e.code, e.message.as_str(), &e.data), (-32603, "Internal error: Usage: /review <target>", &json!({"service": "command", "errorName": "CommandExecutionError"})));
+        assert_eq!((e.code, e.message.as_str(), &e.data), (-32603, "Erro interno: Usage: /review <target>", &json!({"service": "command", "errorName": "CommandExecutionError"})));
         let e = classify(ClientError::Declared { status: 404, body: json!({"_tag": "CommandNotFoundError", "command": "nope", "message": "Command not found: nope"}) });
-        assert_eq!((e.code, e.message.as_str(), &e.data), (-32602, "Invalid params: Command not found: nope", &json!({"field": "prompt"})));
+        assert_eq!((e.code, e.message.as_str(), &e.data), (-32602, "Parâmetros inválidos: Command not found: nope", &json!({"field": "prompt"})));
     }
 
     // 2.4.3 (`prompt.test.ts`, #65520)
@@ -3782,7 +3782,7 @@ mod tests {
     fn service_failures_carry_the_providers_status_and_retry_delay() {
         let error = json!({"type": "provider.rate-limit", "message": "Rate limit reached", "status": 429, "retryAfterMs": 60000});
         let e = AcpError::service_failure("Rate limit reached", Some("session"), Some("provider.rate-limit")).with_retry_hints(&error);
-        assert_eq!(e.message, "Internal error: Rate limit reached");
+        assert_eq!(e.message, "Erro interno: Rate limit reached");
         assert_eq!(serde_json::to_string(&e.data).unwrap(), r#"{"service":"session","errorName":"provider.rate-limit","status":429,"retryAfterMs":60000}"#);
         let e = AcpError::service_failure("Overloaded", Some("session"), Some("provider.unavailable")).with_retry_hints(&json!({"type": "provider.unavailable", "status": 503}));
         assert_eq!(e.data, json!({"service": "session", "errorName": "provider.unavailable", "status": 503}));

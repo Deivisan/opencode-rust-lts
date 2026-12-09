@@ -124,7 +124,8 @@ fn sidebar_limit_block_sits_between_context_and_mcp() {
     assert!(lines[limit + 1].trim_end().ends_with("$6 restantes"), "{joined}");
     a.disabled_builtins.insert("opencode.sidebar.limit".into());
     let lines = render(&mut a, 160, 40);
-    assert!(!contains(&lines, "$6 restantes"));
+    let joined = lines.join("\n");
+    assert!(lines.iter().position(|l| l.trim_end().ends_with("Limite")).is_none(), "{joined}");
 }
 
 #[test]
@@ -134,7 +135,7 @@ fn usage_dialog_lists_limited_models_and_opens_one() {
     // Opening reloads the limits (the request goes nowhere in tests); the loaded ones stay meanwhile.
     let lines = render(&mut a, 110, 36);
     let joined = lines.join("\n");
-    assert!(contains(&lines, "Usage") && contains(&lines, "Buscar modelos"), "{joined}");
+    assert!(contains(&lines, "Uso") && contains(&lines, "Buscar modelos"), "{joined}");
     // Only the selected row shows its amount: shared money would look counted twice.
     assert!(lines.iter().any(|l| l.contains("Claude Opus 5") && l.trim_end().ends_with("$6 restantes")), "{joined}");
     assert!(!lines.iter().any(|l| l.contains("GPT 5.6 Sol") && l.contains("$6 restantes") && !l.contains("OpenCode")), "{joined}");
@@ -143,8 +144,8 @@ fn usage_dialog_lists_limited_models_and_opens_one() {
     let joined = lines.join("\n");
     assert!(contains(&lines, "Uso › Claude Opus 5"), "{joined}");
     assert!(contains(&lines, "$6 restantes"), "{joined}");
-    assert!(contains(&lines, "• $44 used of $50"), "{joined}");
-    assert!(contains(&lines, "  Only you · GPT 5.6 Sol, Claude Opus 5"), "{joined}");
+    assert!(contains(&lines, "• $44 usados de $50"), "{joined}");
+    assert!(contains(&lines, "  Só você · GPT 5.6 Sol, Claude Opus 5"), "{joined}");
 }
 
 #[test]
@@ -202,8 +203,8 @@ fn go_limit_and_credit_notices() {
     m.touch();
     let lines = render(&mut a, 110, 36);
     let joined = lines.join("\n");
-    assert!(contains(&lines, "  ┃ Acme is out of credits"), "{joined}");
-    assert!(contains(&lines, "  ┃ Paid models are paused until an admin adds credits in OpenCode Console."), "{joined}");
+    assert!(contains(&lines, "  ┃ Acme está sem créditos"), "{joined}");
+    assert!(contains(&lines, "  ┃ Modelos pagos ficam pausados até um administrador adicionar créditos no OpenCode Console."), "{joined}");
 }
 
 fn ev(kind: &str, data: serde_json::Value, dir: Option<&str>) -> Event {
@@ -261,7 +262,7 @@ fn goal_status_follows_changed_events_and_opens_the_dialog() {
     a.on_event(ev(super::goal::CHANGED, json!({ "sessionID": sid, "goal": goal("active", None) }), Some("/work/proj")));
     let lines = render(&mut a, 110, 36);
     let joined = lines.join("\n");
-    let footer = lines.iter().find(|l| l.contains("◎ goal")).unwrap_or_else(|| panic!("{joined}"));
+    let footer = lines.iter().find(|l| l.contains("◎ meta")).unwrap_or_else(|| panic!("{joined}"));
     // The goal alone hides the agents hint and never shows rounds.
     assert!(!footer.contains("agents") && !footer.contains("3/50"), "{footer}");
     // A click on the item opens the dialog.
@@ -269,23 +270,23 @@ fn goal_status_follows_changed_events_and_opens_the_dialog() {
     a.on_click(hit.1);
     let lines = render(&mut a, 110, 36);
     let joined = lines.join("\n");
-    assert!(contains(&lines, "Goal") && contains(&lines, "Make every parser test pass") && contains(&lines, "◎ Active"), "{joined}");
-    assert!(contains(&lines, "pause p") && contains(&lines, "clear x") && !contains(&lines, "resume r"), "{joined}");
+    assert!(contains(&lines, "Meta") && contains(&lines, "Make every parser test pass") && contains(&lines, "◎ Ativa"), "{joined}");
+    assert!(contains(&lines, "pausar p") && contains(&lines, "limpar x") && !contains(&lines, "retomar r"), "{joined}");
     // A pause arrives as an event; the dialog follows it.
     a.on_event(ev(super::goal::CHANGED, json!({ "sessionID": sid, "goal": goal("paused", Some("Paused by the user")) }), Some("/work/proj")));
     let lines = render(&mut a, 110, 36);
     let joined = lines.join("\n");
-    assert!(contains(&lines, "◎ Paused") && contains(&lines, "Paused by the user") && contains(&lines, "resume r"), "{joined}");
+    assert!(contains(&lines, "◎ Pausada") && contains(&lines, "Paused by the user") && contains(&lines, "retomar r"), "{joined}");
     a.dialogs.clear();
     let lines = render(&mut a, 110, 36);
-    assert!(contains(&lines, "◎ goal paused"), "{}", lines.join("\n"));
+    assert!(contains(&lines, "◎ meta pausada"), "{}", lines.join("\n"));
     a.on_event(ev(super::goal::CHANGED, json!({ "sessionID": sid, "goal": goal("complete", None) }), Some("/work/proj")));
     let lines = render(&mut a, 110, 36);
-    assert!(contains(&lines, "◎ goal met"), "{}", lines.join("\n"));
+    assert!(contains(&lines, "◎ meta cumprida"), "{}", lines.join("\n"));
     // Clearing removes it.
     a.on_event(ev(super::goal::CHANGED, json!({ "sessionID": sid, "goal": null }), Some("/work/proj")));
     let lines = render(&mut a, 110, 36);
-    assert!(!contains(&lines, "◎ goal"));
+    assert!(!contains(&lines, "◎ meta"));
 }
 
 #[test]
@@ -320,7 +321,8 @@ fn usage_dialog_describes_the_workspace_under_the_new_designs() {
         let lines = render(&mut a, 110, 36);
         let joined = lines.join("\n");
         let _reset = crate::util::usage_limits::format_reset(1_793_491_200_000.0);
-        assert_eq!(contains(&lines, "Redefine em") || contains(&lines, "redefinem em"), nd, "{joined}");
+        let title = lines.iter().position(|l| l.contains("Uso")).unwrap_or(0);
+        assert_eq!(lines[title..].iter().any(|l| l.contains("Redefine em") || l.contains("redefinem em")), nd, "{joined}");
     }
 }
 

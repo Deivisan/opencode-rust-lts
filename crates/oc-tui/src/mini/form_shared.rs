@@ -397,6 +397,6 @@ mod tests {
         let invalid = request(json!([{"key": "required", "type": "string", "required": true}, {"key": "external", "type": "external", "url": "https://example.com"}]));
         assert!(form_validate(&invalid, &create_form_body_state(&invalid)).unwrap().contains("Resposta obrigatória"));
         assert!(form_unsupported(&request(json!([{"key": "value", "type": "string", "pattern": "^a"}]))).unwrap().contains("padrão"));
-        assert!(form_unsupported(&request(json!([{"key": "toggle", "type": "boolean"}, {"key": "value", "type": "string", "when": [{"key": "toggle", "op": "eq", "value": true}]}]))).unwrap().contains("Conditional"));
+        assert!(form_unsupported(&request(json!([{"key": "toggle", "type": "boolean"}, {"key": "value", "type": "string", "when": [{"key": "toggle", "op": "eq", "value": true}]}]))).unwrap().contains("condicionais"));
     }
 }

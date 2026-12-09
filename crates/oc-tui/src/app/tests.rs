@@ -215,7 +215,7 @@ fn session_transcript_narrow() {
     let lines = render(&mut a, 80, 60);
     let joined = lines.join("\n");
     assert!(contains(&lines, "┃  Fix the bug in parser.ts"), "{joined}");
-    assert!(contains(&lines, " file  src/parser.ts"), "{joined}");
+    assert!(contains(&lines, " arquivo  src/parser.ts"), "{joined}");
     assert!(contains(&lines, "+ Pensou: Inspecting parser · 2.4s"), "{joined}");
     assert!(contains(&lines, "→ Explorado: 1 leitura, 1 busca"), "{joined}");
     assert!(contains(&lines, "┃  $ bun test"), "{joined}");
@@ -245,7 +245,7 @@ fn session_wide_with_sidebar_and_split_diff() {
     assert!(contains(&lines, "Context"), "{joined}");
     assert!(contains(&lines, "12,300 tokens"), "{joined}");
     assert!(contains(&lines, "6% usado"));
-    assert!(contains(&lines, "$0.12 spent"));
+    assert!(contains(&lines, "$0.12 gasto"));
     // Split diff: both sides on one row.
     let row = lines.iter().find(|l| l.contains("- b")).unwrap();
     assert!(row.contains("+ c"), "{row}");
@@ -263,7 +263,7 @@ fn thinking_show_mode_and_verbosity_low() {
     a.config.set("session.thinking", Some(json!("hide")));
     a.config.set("session.verbosity", Some(json!("low")));
     let lines = render(&mut a, 80, 60);
-    assert!(contains(&lines, "+ 1 command, 1 edit, 1 thought, 1 read, 2 tools"), "{}", lines.join("\n"));
+    assert!(contains(&lines, "+ 1 comando, 1 edição, 1 pensamento, 1 leitura, 2 ferramentas"), "{}", lines.join("\n"));
 }
 
 #[test]
@@ -482,7 +482,7 @@ fn form_prompt() {
     let lines = render(&mut a, 100, 50);
     let joined = lines.join("\n");
     assert!(contains(&lines, "Setup"), "{joined}");
-    assert!(contains(&lines, "Language  Tests  Submit"), "{joined}");
+    assert!(contains(&lines, "Language  Tests  Enviar"), "{joined}");
     assert!(contains(&lines, "Which language?"));
     assert!(contains(&lines, "1. TypeScript"));
     assert!(contains(&lines, "3. Digite sua própria resposta"));
@@ -629,7 +629,7 @@ fn diff_viewer_route() {
     a.run_command("diff.open", None);
     a.diff.as_mut().unwrap().loading = false;
     let lines = render(&mut a, 80, 20);
-    assert!(contains(&lines, "No changes to show"), "{}", lines.join("\n"));
+    assert!(contains(&lines, "Nenhuma alteração para mostrar"), "{}", lines.join("\n"));
 }
 
 #[test]
@@ -650,7 +650,7 @@ fn stats_route() {
     assert!(contains(&lines, "estatísticas"), "{joined}");
     assert!(contains(&lines, "TOKENS"));
     assert!(contains(&lines, "4 dias"));
-    assert!(contains(&lines, "active days"));
+    assert!(contains(&lines, "dias ativos"));
     assert!(contains(&lines, "opencode.ai"));
     a.on_key(Stroke::key("escape"));
     assert_eq!(a.route, Route::Home);
@@ -930,7 +930,7 @@ fn migration_badge_hides_and_reports_errors() {
     // `new Error("")` falls back to the error name.
     a.toast = None;
     a.on_migration_status(S::Error(String::new()));
-    assert_eq!(a.toast.clone().unwrap().message, "Error");
+    assert_eq!(a.toast.clone().unwrap().message, "Erro");
 }
 
 #[test]
@@ -1198,7 +1198,7 @@ fn reconnecting_banner_managed_text() {
     a.opts.service = Some(hooks);
     let lines = render(&mut a, 100, 30);
     assert!(contains(&lines, "Reiniciando o serviço…"), "{}", lines.join("\n"));
-    assert!(contains(&lines, "Your session will resume automatically."));
+    assert!(contains(&lines, "Sua sessão voltará automaticamente."));
 }
 
 /// OpenTUI's `MacOSScrollAccel`: 1 line for a tick that starts a streak or follows within 6 ms,

@@ -301,7 +301,7 @@ mod tests {
         let e = tool_commit(tc("edit", json!({"status": "completed", "input": {"path": "src/a.ts"}, "metadata": {"files": [{"file": "src/a.ts", "status": "modified", "patch": "@@ -1 +1 @@\n-old\n+new\n"}]}, "content": [{"type": "text", "text": ""}]})));
         assert_eq!(
             structured(&e),
-            ToolSnapshot::Diff { items: vec![DiffItem { title: "# Edited src/a.ts".into(), diff: "@@ -1 +1 @@\n-old\n+new\n".into(), file: Some("src/a.ts".into()), deletions: None }] }
+            ToolSnapshot::Diff { items: vec![DiffItem { title: "# Editou src/a.ts".into(), diff: "@@ -1 +1 @@\n-old\n+new\n".into(), file: Some("src/a.ts".into()), deletions: None }] }
         );
         let p = tool_commit(tc("patch", json!({"status": "completed", "input": {}, "content": [{"type": "text", "text": ""}], "metadata": {"files": [{"status": "modified", "file": "src/a.ts", "patch": "@@ -1 +1 @@\n-old\n+new\n"}]}})));
         assert_eq!(
@@ -428,7 +428,7 @@ mod tests {
             "patch",
             json!({"status": "completed", "input": {"patchText": "*** Begin Patch\n*** End Patch"}, "content": [{"type": "text", "text": ""}], "metadata": {"files": [{"status": "modified", "file": "src/a.ts"}, {"status": "added", "file": "README-demo.md"}]}}),
         ));
-        assert_eq!(entry_body(&c, BodyOptions::default()), text("+ Created README-demo.md"));
+        assert_eq!(entry_body(&c, BodyOptions::default()), text("+ Criado README-demo.md"));
     }
 
     #[test]

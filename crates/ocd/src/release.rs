@@ -261,7 +261,7 @@ pub fn format_error(e: &UpgradeError, columns: usize) -> String {
     let clean = |v: &str| crate::cli::help::strip_ansi(v).replace('\r', "").trim().to_string();
     let line = |v: &str| clean(v).split_whitespace().collect::<Vec<_>>().join(" ");
     let field = |label: &str, value: &str| {
-        let prefix = format!("{label:<9}");
+        let prefix = format!("{label:<width$}", width = 9usize.max(label.chars().count() + 1));
         let width = 24usize.max(61usize.min(columns.saturating_sub(prefix.len() + 10)));
         wrap(value, width)
             .iter()
@@ -373,7 +373,7 @@ pub async fn fetch(source: &Source, target: Option<&str>, timeout: Duration) -> 
             let reset = header("x-ratelimit-reset")
                 .and_then(|r| r.parse::<i64>().ok())
                 .and_then(|r| chrono::DateTime::from_timestamp(r, 0))
-                .map(|t| format!(" until {}", t.with_timezone(&chrono::Local).format("%H:%M")))
+                .map(|t| format!(" até {}", t.with_timezone(&chrono::Local).format("%H:%M")))
                 .unwrap_or_default();
             return Err(UpgradeError::new(
                 "Limite de requisições da API do GitHub atingido",

@@ -303,8 +303,8 @@ pub fn tool_inline_info(tool: &Value, directory: &str) -> Inline {
             let icon = if status == "error" { "✗" } else if status == "running" { "•" } else { "✓" };
             Inline {
                 icon: icon.into(),
-                title: if desc.is_empty() { format!("{kind} Subagent") } else { desc.clone() },
-                description: (!desc.is_empty()).then(|| format!("{kind} Agent")),
+                title: if desc.is_empty() { format!("{kind} Subagente") } else { desc.clone() },
+                description: (!desc.is_empty()).then(|| format!("{kind} Agente")),
                 block: false,
                 body: None,
             }
@@ -1047,8 +1047,7 @@ fn final_error(run: &Projected, failure: Option<&Value>, outcomes: &[Outcome]) -
     if last.outcome == "succeeded" {
         return None;
     }
-    let fallback =
-        json!({"type": if last.outcome == "failed" { "unknown" } else { "aborted" }, "message": format!("Sessão {}", last.outcome)});
+    let fallback = json!({"type": if last.outcome == "failed" { "unknown" } else { "aborted" }, "message": format!("Sessão {}", match last.outcome { "failed" => "falhou", "interrupted" => "interrompida", _ => "não concluída" })});
     Some(last.error.clone().or_else(|| outcomes.iter().find(|t| t.id == last.id).and_then(|t| t.error.clone())).unwrap_or(fallback))
 }
 
@@ -1985,7 +1984,7 @@ mod tests {
         let m = parse_model("openrouter/openai/gpt-5#high").unwrap();
         assert_eq!((m.provider_id.as_str(), m.id.as_str(), m.variant.as_deref()), ("openrouter", "openai/gpt-5", Some("high")));
         for bad in ["gpt", "/x", "a/", "a/b#", "a#x/b", "a/b#c#d"] {
-            assert_eq!(parse_model(bad).err().unwrap().to_string(), format!("Invalid model reference: {bad}"));
+            assert_eq!(parse_model(bad).err().unwrap().to_string(), format!("Referência de modelo inválida: {bad}"));
         }
     }
 
@@ -2026,13 +2025,13 @@ mod tests {
         // With a background wait, every idle marker counts.
         assert_eq!(
             final_error(&run(vec![idle("msg_1", "succeeded"), idle("msg_2", "failed")], true), None, &[]),
-            Some(json!({"type": "unknown", "message": "Session failed"}))
+            Some(json!({"type": "unknown", "message": "Sessão falhou"}))
         );
         let err = json!({"type": "provider", "message": "boom"});
         assert_eq!(final_error(&run(vec![idle("msg_1", "failed")], false), None, &[outcome("msg_1", "failed", Some(err.clone()))]), Some(err));
         assert_eq!(
             final_error(&run(vec![idle("msg_1", "interrupted")], false), None, &[]),
-            Some(json!({"type": "aborted", "message": "Session interrupted"}))
+            Some(json!({"type": "aborted", "message": "Sessão interrompida"}))
         );
         // Without stored markers, the live outcomes decide.
         assert_eq!(final_error(&run(vec![], false), None, &[outcome("msg_1", "succeeded", None)]), None);
@@ -2043,7 +2042,7 @@ mod tests {
         let e = json!({"id": "evt_1", "type": "session.execution.interrupted", "data": {"sessionID": "ses_1", "reason": "user"}});
         let o = terminal_outcome(&e).unwrap();
         assert_eq!((o.id.as_str(), o.outcome), ("msg_1", "interrupted"));
-        assert_eq!(o.error, Some(json!({"type": "aborted", "message": "Session interrupted: user"})));
+        assert_eq!(o.error, Some(json!({"type": "aborted", "message": "Sessão interrompida: user"})));
         assert!(terminal_outcome(&json!({"id": "evt_2", "type": "session.step.ended", "data": {}})).is_none());
     }
 
@@ -2054,9 +2053,9 @@ mod tests {
         assert_eq!((i.icon.as_str(), i.title.as_str(), i.body.as_deref()), ("$", "ls", Some("a")));
         let read = json!({"name": "read", "state": {"status": "completed", "input": {"filePath": "/w/src/a.rs", "offset": 2}}});
         let i = tool_inline_info(&read, "/w");
-        assert_eq!((i.title.as_str(), i.description.as_deref()), ("Read src/a.rs", Some("[filePath=/w/src/a.rs, offset=2]")));
+        assert_eq!((i.title.as_str(), i.description.as_deref()), ("Ler src/a.rs", Some("[filePath=/w/src/a.rs, offset=2]")));
         let grep = json!({"name": "grep", "state": {"status": "completed", "input": {"pattern": "x", "path": "/w/src"}, "metadata": {"matches": 1}}});
-        assert_eq!(tool_inline_info(&grep, "/w").description.as_deref(), Some("in src · 1 match"));
+        assert_eq!(tool_inline_info(&grep, "/w").description.as_deref(), Some("em src · 1 correspondência"));
         let other = json!({"name": "mcp_x", "state": {"status": "completed", "input": {}}});
         assert_eq!(tool_inline_info(&other, "/w").title, "mcp_x Unknown");
     }

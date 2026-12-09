@@ -328,7 +328,7 @@ mod tests {
         let (out, _) = lines(&mut c, 60, 30, false, &t);
         let text: Vec<String> = out.iter().map(|l| l.text().trim_end().to_string()).collect();
         assert_eq!(&text[4..9], &["   1. global", "   2. us", "   3. eu", "   4. Digite sua própria resposta", ""], "{text:#?}");
-        assert!(text.iter().any(|l| l == "   select ↑/↓  confirm enter  cancel esc"), "{text:#?}");
+        assert!(text.iter().any(|l| l == "   selecionar ↑/↓  confirmar enter  cancelar esc"), "{text:#?}");
         // Five rows with Skip, on a short terminal the list keeps 3 and follows the selection.
         let mut field = location();
         field["required"] = json!(false);

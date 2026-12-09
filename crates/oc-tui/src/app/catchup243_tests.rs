@@ -207,7 +207,7 @@ async fn the_migration_badge_retries_transient_failures_while_the_server_boots()
     let (mut a, mut rx, _) = flow(migration_routes(vec![starting()], polls.clone())).await;
     a.start_migration_poll_every(interval);
     drive_until(&mut a, &mut rx, 10_000, |a| a.toast.is_some()).await;
-    assert_eq!(a.toast.clone().unwrap().title.as_deref(), Some("Data migration failed"));
+    assert_eq!(a.toast.clone().unwrap().title.as_deref(), Some("Falha na migração de dados"));
     assert_eq!(polls.load(Ordering::SeqCst), 31);
     // A declared error (400) is not retried.
     let polls = Arc::new(AtomicUsize::new(0));

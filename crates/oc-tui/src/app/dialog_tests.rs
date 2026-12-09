@@ -306,8 +306,8 @@ fn execute_detail_dialog() {
     let lines = render(&mut a, 140, 40);
     let joined = lines.join("\n");
     // XLarge dialog at x=12: header at the inset of 3, status before `esc` (gap 2).
-    let header = row(&lines, "execução");
-    assert_eq!(col(header, "execução"), 15, "{joined}");
+    let header = row(&lines, "execute");
+    assert_eq!(col(header, "execute"), 15, "{joined}");
     assert!(header.contains("Concluído · 1.2s  esc"), "{joined}");
     assert_eq!(col(row(&lines, "Código"), "Código"), 15);
     assert!(contains(&lines, "1 const a = 1"), "{joined}");
@@ -321,7 +321,7 @@ fn execute_detail_dialog() {
     a.on_key(Stroke::key("c"));
     assert_eq!(clipboard().as_deref(), Some("const a = 1\nreturn a"));
     let lines = render(&mut a, 140, 40);
-    assert!(contains(&lines, "scroll ↑/↓  ✓ copied  copy output o  back esc"), "{}", lines.join("\n"));
+    assert!(contains(&lines, "rolar ↑/↓  ✓ copiado  copiar saída o  voltar esc"), "{}", lines.join("\n"));
     a.on_key(Stroke::key("escape"));
     assert!(a.dialogs.is_empty());
 }
@@ -333,7 +333,7 @@ fn plugins_dialog() {
     let lines = render(&mut a, 100, 30);
     let joined = lines.join("\n");
     assert!(contains(&lines, "Nenhum item disponível"), "{joined}");
-    assert!(row(&lines, "mostrar internos").contains("show internal ctrl+a"), "{joined}");
+    assert!(row(&lines, "mostrar internos").contains("mostrar internos ctrl+a"), "{joined}");
     // ctrl+a shows the built-in (internal) TUI entries.
     a.on_key(Stroke::ctrl("a"));
     let lines = render(&mut a, 100, 30);
@@ -344,8 +344,8 @@ fn plugins_dialog() {
     a.on_key(Stroke::key("return"));
     assert!(!a.builtin_active("opencode.btw"));
     let lines = render(&mut a, 100, 30);
-    assert!(row(&lines, "opencode.btw").trim_end().ends_with("inactive"), "{}", lines.join("\n"));
-    assert!(row(&lines, "hide internal ctrl+a").trim_end().ends_with("enable enter"));
+    assert!(row(&lines, "opencode.btw").trim_end().ends_with("inativo"), "{}", lines.join("\n"));
+    assert!(row(&lines, "ocultar internos ctrl+a").trim_end().ends_with("ativar enter"));
     assert!(!a.commands().iter().any(|c| c.id == "session.aside"));
     a.on_key(Stroke::key("return"));
     assert!(a.builtin_active("opencode.btw"));
@@ -359,26 +359,26 @@ fn plugins_dialog() {
     a.on_key(Stroke::ctrl("a"));
     let lines = render(&mut a, 100, 30);
     let joined = lines.join("\n");
-    assert!(row(&lines, "acme").trim_end().ends_with("1.0.0, update available"), "{joined}");
-    assert!(row(&lines, "broken").trim_end().ends_with("failed, local"), "{joined}");
+    assert!(row(&lines, "acme").trim_end().ends_with("1.0.0, atualização disponível"), "{joined}");
+    assert!(row(&lines, "broken").trim_end().ends_with("falhou, local"), "{joined}");
     assert!(!joined.contains("tui-only"), "{joined}");
-    assert!(row(&lines, "check for updates").contains("check for updates ctrl+r"), "{joined}");
+    assert!(row(&lines, "verificar atualizações").contains("verificar atualizações ctrl+r"), "{joined}");
     a.on_key(Stroke::key("down"));
     let lines = render(&mut a, 100, 30);
-    assert!(row(&lines, "show internal ctrl+a").trim_end().ends_with("view error enter"), "{}", lines.join("\n"));
+    assert!(row(&lines, "mostrar internos ctrl+a").trim_end().ends_with("ver erro enter"), "{}", lines.join("\n"));
     a.on_key(Stroke::key("return"));
     let lines = render(&mut a, 100, 30);
     let joined = lines.join("\n");
-    let y = lines.iter().position(|l| l.contains("Server plugin error")).unwrap_or_else(|| panic!("{joined}"));
+    let y = lines.iter().position(|l| l.contains("Erro no plugin Servidor")).unwrap_or_else(|| panic!("{joined}"));
     assert!(lines[y].contains("esc"));
     assert!(lines[y + 1].contains("plugin.ts"), "{joined}");
     assert!(lines[y + 3].contains("boom"), "{joined}");
-    assert!(contains(&lines, "Reference: ref_1"), "{joined}");
-    assert!(contains(&lines, "investigate i  copy details c"), "{joined}");
+    assert!(contains(&lines, "Referência: ref_1"), "{joined}");
+    assert!(contains(&lines, "investigar i  copiar detalhes c"), "{joined}");
     a.on_key(Stroke::key("c"));
     let copied = clipboard().unwrap();
-    assert!(copied.starts_with("Server plugin error\nPlugin: broken\nStatus: failed\nRuntime: server\nSource: "), "{copied}");
-    assert!(copied.ends_with("Error: boom\nReference: ref_1"), "{copied}");
+    assert!(copied.starts_with("Erro no plugin Servidor\nPlugin: broken\nStatus: falhou\nRuntime: servidor\nOrigem: "), "{copied}");
+    assert!(copied.ends_with("Erro: boom\nReferência: ref_1"), "{copied}");
     a.on_key(Stroke::key("escape"));
     assert_eq!(a.dialogs.last().map(|d| d.purpose.as_str()), Some("plugins"));
 }

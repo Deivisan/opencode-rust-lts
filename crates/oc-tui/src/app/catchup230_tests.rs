@@ -212,7 +212,7 @@ fn undo_restores_a_paste_chip() {
     a.on_key(Stroke::ctrl("w"));
     assert_eq!(a.editor.text, "");
     a.on_key(undo);
-    assert_eq!(a.editor.text, "[Pasted ~4 lines]");
+    assert_eq!(a.editor.text, "[Colado ~4 linhas]");
     assert_eq!(a.editor.input_text(), pasted);
 }
 
@@ -226,7 +226,7 @@ fn copying_a_prompt_selection_expands_pastes_by_position() {
     a.paste("second\nsecond\nsecond");
     assert_eq!(a.editor.text, "[Colado ~3 linhas] and [Colado ~3 linhas] ");
     let lines = render(&mut a, 100, 30);
-    let (x, y) = at(&lines, "[Pasted ~3 lines] and");
+    let (x, y) = at(&lines, "[Colado ~3 linhas] and");
     let copy = |a: &mut App, from: u16, to: u16| {
         a.selection = Some(super::selection::Selection { anchor: (from, y), focus: (to, y), dragged: true, active: false });
         crate::clipboard::TEST_CLIPBOARD.with(|c| *c.borrow_mut() = None);

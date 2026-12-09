@@ -820,7 +820,7 @@ fn collapse_tail(output: &str, max_lines: usize, max_chars: usize) -> String {
         return output.to_string();
     }
     let count = (lines.len() as isize - (max_lines as isize - 1).max(0)).max(1);
-    let label = format!("({count} {} anterior{})", if count == 1 { "linha" } else { "linhas" }, if count == 1 { "" } else { "s" });
+    let label = format!("({count} {} {})", if count == 1 { "linha" } else { "linhas" }, if count == 1 { "anterior" } else { "anteriores" });
     if max_lines <= 1 {
         return label;
     }
@@ -2008,6 +2008,7 @@ fn group_lines(ctx: &RCtx, kind: GroupKind, children: &[Node], completed: bool, 
                     let n = canonical_tool(&t.name);
                     let name = match n {
                         "grep" | "glob" | "websearch" | "webfetch" => "busca",
+                        "read" => "leitura",
                         o => o,
                     }
                     .to_string();
@@ -2278,9 +2279,9 @@ mod tests {
             change_counts(&file).map(|(a, d, unit)| [a, d].into_iter().filter(|p| !p.is_empty()).collect::<Vec<_>>().join(" ") + unit)
         };
         assert_eq!(text(Some(2), Some(0)).as_deref(), Some("+2 linhas"));
-        assert_eq!(text(None, Some(40)).as_deref(), Some("-40 lines"));
-        assert_eq!(text(None, Some(1)).as_deref(), Some("-1 line"));
-        assert_eq!(text(Some(5), Some(1)).as_deref(), Some("+5 -1 lines"));
+        assert_eq!(text(None, Some(40)).as_deref(), Some("-40 linhas"));
+        assert_eq!(text(None, Some(1)).as_deref(), Some("-1 linha"));
+        assert_eq!(text(Some(5), Some(1)).as_deref(), Some("+5 -1 linhas"));
         assert_eq!(text(Some(0), Some(0)), None);
         assert_eq!(text(None, None), None);
     }
@@ -2351,7 +2352,7 @@ mod tests {
         let out: String = (0..30).map(|i| format!("line{i}")).collect::<Vec<_>>().join("\n");
         let (_, o, of) = collapse_shell("$ ls", &out, 10, 2000);
         assert!(of);
-        assert!(o.starts_with("(23 earlier lines)"), "{o}");
+        assert!(o.starts_with("(23 linhas anteriores)"), "{o}");
         assert_eq!(o.lines().count(), 8);
     }
 
@@ -2447,7 +2448,7 @@ mod tests {
     fn labels() {
         let m = ModelRef { id: "x".into(), provider_id: "p".into(), variant: Some("high".into()) };
         assert_eq!(switch_label(&m, &[], None), "Modelo trocado para p/x/high");
-        assert_eq!(switch_label(&m, &[], Some(&ModelRef { id: "x".into(), provider_id: "p".into(), variant: None })), "Switched variant to high");
+        assert_eq!(switch_label(&m, &[], Some(&ModelRef { id: "x".into(), provider_id: "p".into(), variant: None })), "Variante trocada para high");
         assert_eq!(subagent_model_label("anthropic/claude#high", &[]), "anthropic/claude (high)");
         assert_eq!(reasoning_title("**Inspecting PR**\n\nbody"), Some("Inspecting PR".into()));
     }

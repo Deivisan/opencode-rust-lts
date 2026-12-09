@@ -169,7 +169,7 @@ fn a_click_opens_the_preview_and_arrows_page() {
     assert!(joined.contains("Imagem 1 de 1"), "{joined}");
     // One image: no paging labels, the footer names the image.
     assert!(!joined.contains("← previous"), "{joined}");
-    assert!(joined.contains("Image 1"), "{joined}");
+    assert!(joined.contains("Imagem 1"), "{joined}");
     // The dialog's image is fitted: 96 x 48 into 92 x 22 cells twice as tall as wide gives 88 x 22.
     assert!(sent.contains("\x1b[5;7H\x1b_Ga=p,i="), "{sent:?}");
     assert!(sent.contains(",c=88,r=22,x=0,y=0,w=96,h=48,"), "{sent:?}");
@@ -190,16 +190,16 @@ fn the_preview_pages_through_prompt_images() {
     let (rows, _) = frame(&mut a, &mut term);
     let joined = rows.join("\n");
     // The broken image says so in its box; the prompt grew by the strip and its blank row.
-    assert!(joined.contains("No preview"), "{joined}");
+    assert!(joined.contains("Sem prévia"), "{joined}");
     assert!(a.run_command("prompt.images.view", None));
     let (rows, _) = frame(&mut a, &mut term);
     let joined = rows.join("\n");
     assert!(joined.contains("Imagem 1 de 2"), "{joined}");
-    assert!(joined.contains("← previous") && joined.contains("next →") && joined.contains("[Image 1]"), "{joined}");
+    assert!(joined.contains("← anterior") && joined.contains("próxima →") && joined.contains("[Image 1]"), "{joined}");
     a.on_key(Stroke::key("right"));
     let (rows, _) = frame(&mut a, &mut term);
     let joined = rows.join("\n");
-    assert!(joined.contains("Image 2 of 2") && joined.contains("No preview"), "{joined}");
+    assert!(joined.contains("Imagem 2 de 2") && joined.contains("Sem prévia"), "{joined}");
     a.on_key(Stroke::key("right"));
     let (rows, _) = frame(&mut a, &mut term);
     assert!(rows.join("\n").contains("Imagem 1 de 2"));

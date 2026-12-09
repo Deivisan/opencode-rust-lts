@@ -152,9 +152,9 @@ fn image_preview_footer() {
     let buf = frame(&mut d, 100, 30, true);
     let text = super::fixture::buffer_text(&buf);
     let row = text.iter().position(|l| l.contains("[Image 1]")).expect("the label");
-    assert!(text[row].contains("previous ←   next →"), "{text:#?}");
+    assert!(text[row].contains("anterior ←   próxima →"), "{text:#?}");
     let x = text[row].find("[Image 1]").unwrap() as u16;
     assert_eq!(buf[(x, row as u16)].bg, theme().dialog().background.raised.high.tui());
     let legacy = super::fixture::buffer_text(&frame(&mut d, 100, 30, false));
-    assert!(legacy.iter().any(|l| l.contains("← previous") && l.contains("next →")), "{legacy:#?}");
+    assert!(legacy.iter().any(|l| l.contains("← anterior") && l.contains("próxima →")), "{legacy:#?}");
 }

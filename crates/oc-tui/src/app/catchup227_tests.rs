@@ -355,7 +355,7 @@ fn the_update_dialog_has_buttons_moved_with_arrows_and_tab() {
     let row = |y: u16| (r.x..r.right()).map(|x| buf[(x, y)].symbol()).collect::<String>();
     let title = (0..30).find(|y| row(*y).contains("Atualização disponível")).unwrap();
     assert!(row(title + 1).trim().is_empty());
-    assert!(row(title + 2).contains("An update is available."));
+    assert!(row(title + 2).contains("Uma atualização está disponível."));
     let body_end = (title + 2..30).find(|y| row(*y).trim().is_empty()).unwrap();
     assert!(row(body_end + 1).contains(" Pular  Atualizar "), "{}", row(body_end + 1));
     assert!(row(body_end + 2).trim().is_empty());

@@ -135,7 +135,7 @@ fn acp_initialize_new_session_prompt_and_eof() {
     send(json!({"jsonrpc": "2.0", "id": 2, "method": "authenticate", "params": {"methodId": "nope"}}));
     let auth = read_until_id(2, &mut seen);
     assert_eq!(auth["error"]["code"], -32602);
-    assert_eq!(auth["error"]["message"], "Invalid params: unknown auth method: nope");
+    assert_eq!(auth["error"]["message"], "Parâmetros inválidos: método de autenticação desconhecido: nope");
 
     let cwd = env.path("work").display().to_string();
     send(json!({"jsonrpc": "2.0", "id": 3, "method": "session/new", "params": {"cwd": cwd, "mcpServers": []}}));
@@ -181,7 +181,7 @@ fn acp_initialize_new_session_prompt_and_eof() {
     assert_eq!(steer["result"], json!({"outcome": "promptRequired", "reason": "noRunningTurn"}), "{steer}");
     send(json!({"jsonrpc": "2.0", "id": 8, "method": "_session/steering", "params": {"sessionId": sid}}));
     let bad = read_until_id(8, &mut seen);
-    assert_eq!(bad["error"], json!({"code": -32602, "message": "Invalid params", "data": {"details": "Missing key\n  at [\"prompt\"]"}}));
+    assert_eq!(bad["error"], json!({"code": -32602, "message": "Parâmetros inválidos", "data": {"details": "Chave ausente\n  at [\"prompt\"]"}}));
 
     // Closing a session nobody prompted removes it; a prompted one stays.
     send(json!({"jsonrpc": "2.0", "id": 9, "method": "session/new", "params": {"cwd": cwd, "mcpServers": []}}));

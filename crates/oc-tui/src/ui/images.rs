@@ -164,6 +164,6 @@ mod tests {
     fn more_box() {
         let s = strip((0..5).map(|i| i.to_string()).collect(), 4, 100, true);
         assert_eq!(s.boxes, vec![(0, 8), (9, 8), (18, 8)]);
-        assert_eq!(s.more, Some((27, 8, "+2 more".into())));
+        assert_eq!(s.more, Some((27, 8, "+2 mais".into())));
     }
 }

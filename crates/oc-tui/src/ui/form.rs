@@ -293,16 +293,16 @@ mod tests {
     fn validation_messages() {
         let f = json!({"key":"a","type":"string","required":true,"minLength":3});
         assert_eq!(validate(&f, None).as_deref(), Some("Resposta obrigatória"));
-        assert_eq!(validate(&f, Some(&json!("ab"))).as_deref(), Some("Must be at least 3 characters"));
+        assert_eq!(validate(&f, Some(&json!("ab"))).as_deref(), Some("Deve ter pelo menos 3 caracteres"));
         let f = json!({"key":"a","type":"integer","minimum":1,"maximum":5});
-        assert_eq!(validate(&f, Some(&json!(1.5))).as_deref(), Some("Expected an integer"));
-        assert_eq!(validate(&f, Some(&json!(9))).as_deref(), Some("Must be at most 5"));
+        assert_eq!(validate(&f, Some(&json!(1.5))).as_deref(), Some("Esperado um número inteiro"));
+        assert_eq!(validate(&f, Some(&json!(9))).as_deref(), Some("Deve ser no máximo 5"));
         assert_eq!(placeholder(&f), "1-5");
         let f = json!({"key":"a","type":"multiselect","options":[{"value":"x","label":"X"}],"required":true});
-        assert_eq!(validate(&f, Some(&json!([]))).as_deref(), Some("Select at least one option"));
+        assert_eq!(validate(&f, Some(&json!([]))).as_deref(), Some("Selecione pelo menos uma opção"));
         assert_eq!(display(&f, Some(&json!(["x"])), "(none)"), "X");
         let f = json!({"key":"e","type":"string","format":"email"});
-        assert_eq!(validate(&f, Some(&json!("nope"))).as_deref(), Some("Expected an email address"));
+        assert_eq!(validate(&f, Some(&json!("nope"))).as_deref(), Some("Esperado um endereço de e-mail"));
     }
 
     #[test]
@@ -319,6 +319,6 @@ mod tests {
         let (icon, title, lines, _) = permission_presentation("bash", &["ls".into()], Some(&json!({"command":"ls -la"})), &|s| s.to_string());
         assert_eq!((icon.as_str(), title.as_str()), ("#", "Comando do shell"));
         assert_eq!(lines, vec!["$ ls -la"]);
-        assert_eq!(always_lines("edit", &["*".into()]), vec!["This will always allow edit for this project."]);
+        assert_eq!(always_lines("edit", &["*".into()]), vec!["Isso sempre permitirá edit para este projeto."]);
     }
 }

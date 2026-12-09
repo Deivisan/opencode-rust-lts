@@ -329,7 +329,7 @@ async fn queued_undo_needs_normal_mode_and_reports_failures() {
     a.undo_queued("msg_q");
     drive_until(&mut a, &mut rx, 3000, |a| a.toast.is_some()).await;
     let toast = a.toast.clone().unwrap();
-    assert_eq!((toast.title.as_deref(), toast.message.as_str()), (Some("Failed to undo pending prompt"), "boom"));
+    assert_eq!((toast.title.as_deref(), toast.message.as_str()), (Some("Falha ao undo prompt pendente"), "boom"));
     assert_eq!(a.editor.text, "ls");
     assert!(a.pending_actions.is_empty());
 }

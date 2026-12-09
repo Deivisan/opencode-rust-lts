@@ -712,7 +712,7 @@ mod tests {
         assert_eq!(e.input_text(), "a\nb\nc ");
         let info = e.info();
         assert_eq!(info.pasted.len(), 1);
-        assert_eq!(info.pasted[0].source.end, 17.0);
+        assert_eq!(info.pasted[0].source.end, 18.0);
         let mut f = Editor::new();
         f.set(&info);
         assert_eq!(f.chips.len(), 1);

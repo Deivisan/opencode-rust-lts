@@ -721,7 +721,7 @@ mod tests {
 
     #[test]
     fn helpers() {
-        assert_eq!(time_ago(0, 30_000), "now");
+        assert_eq!(time_ago(0, 30_000), "agora");
         assert_eq!(time_ago(0, 5 * 60_000), "5m");
         assert_eq!(time_ago(0, 3 * 3_600_000), "3h");
         assert_eq!(time_ago(0, 40 * 86_400_000), "1mo");

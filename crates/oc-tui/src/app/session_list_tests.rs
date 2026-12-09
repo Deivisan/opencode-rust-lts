@@ -41,7 +41,7 @@ fn scoped_to_the_project_directory_until_ctrl_a() {
     a.refresh_session_list();
     let lines = render(&mut a, 100, 30);
     let joined = lines.join("\n");
-    assert!(row(&lines, "Sessions for proj").contains("esc"), "{joined}");
+    assert!(row(&lines, "Sessões em proj").contains("esc"), "{joined}");
     assert!(joined.contains("Here"), "{joined}");
     assert!(!joined.contains("Other project"), "{joined}");
     assert!(row(&lines, "delete ctrl+d").trim_end().ends_with("all projects ctrl+a"), "{joined}");
@@ -51,7 +51,7 @@ fn scoped_to_the_project_directory_until_ctrl_a() {
     a.refresh_session_list();
     let lines = render(&mut a, 100, 30);
     let joined = lines.join("\n");
-    assert!(!joined.contains("Sessions for proj"), "{joined}");
+    assert!(!joined.contains("Sessões em proj"), "{joined}");
     assert!(joined.contains("Other project"), "{joined}");
     assert!(row(&lines, "delete ctrl+d").trim_end().ends_with("current directory ctrl+a"), "{joined}");
 }
@@ -77,7 +77,7 @@ fn search_results_replace_the_local_list() {
     a.store.sessions.clear();
     a.refresh_session_list();
     let joined = render(&mut a, 100, 30).join("\n");
-    assert!(joined.contains("Could not load sessions."), "{joined}");
+    assert!(joined.contains("Não foi possível carregar as sessões."), "{joined}");
 }
 
 #[test]

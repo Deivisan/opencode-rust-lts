@@ -1267,7 +1267,7 @@ impl App {
         let rw: usize = right.iter().map(|x| x.width()).sum();
         let band_line = |segs: Vec<Seg>| SLine::new(segs).prefixed(&[bar.clone(), pad(2)]).with_bg(Some(band.tui()));
         out.push(SLine::new(vec![bar.clone()]).with_bg(Some(band.tui())));
-        if self.size.0 < 80 {
+        if self.size.0 < 80 || lw + rw + 6 > width {
             out.push(band_line(left));
             out.push(band_line(right));
         } else {
@@ -1375,12 +1375,12 @@ impl App {
                         let active = i == ui.row;
                         body.push(SLine::new(vec![s(format!("{}. ", i + 1), if active { t.text.formfield.focused } else { t.text.muted }), s(text, if ui.editing { t.text.formfield.focused } else { t.text.muted })]));
                     }
-                    action = if multi { if ui.row >= rows.len() { "editar" } else { "alternar" } } else { "confirm" };
+                    action = if multi { if ui.row >= rows.len() { "editar" } else { "alternar" } } else { "confirmar" };
                 }
             }
         }
         if single {
-            action = "submit";
+            action = "enviar";
         }
         let mut out: Vec<SLine> = vec![SLine::new(vec![bar.clone()]).with_bg(Some(bg.tui()))];
         for l in body {
