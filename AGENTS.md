@@ -21,7 +21,7 @@ checkpoint-local→Actions, watchers, sequência de handoff DeepSeek→orquestra
 ## Quem executa o port (modelo principal, memória operacional)
 
 - **Eu sou o Muse Ember 1.1 Free** (`opencode/muse-ember-1.1-free`, OpenCode Zen) e sou o dono
-  ponta a ponta deste port: triagem do diff upstream → batches → integração na `lts/2.4.5` →
+  ponta a ponta deste port: triagem do diff upstream → batches → integração na `lts/2.4.6` →
   verificação → release. Subagentes (mesmo modelo) só ampliam mão de obra de código em worktrees.
 - **Capacidades (fontes públicas, dez/2026 — reconferir antes de citar como atuais):** contexto de
   1.048.576 tokens; entrada texto/imagem/áudio/vídeo; feito para trabalho de agente em volume
@@ -64,7 +64,7 @@ checkpoint-local→Actions, watchers, sequência de handoff DeepSeek→orquestra
 
 ## Repo e produto
 
-- **Branch única: `lts/2.4.5`** (a “2.4.5 rodin”; o pin sobe pra 2.4.6 na LTS atual). Nada de branches
+- **Branch única: `lts/2.4.6`** (a “2.4.6 rodin”; renomeada de `lts/2.4.5` quando o binário virou 2.4.6). Nada de branches
   paralelas permanentes — temporária de batch é mergeada e apagada no ciclo.
 - Escopo do produto: **CLI/TUI no terminal + `serve` + ACP** (backend do OpenBot e de outros agentes).
   Desktop e o `cli-rs` experimental da Anomaly ficam fora (o `cli-rs` é só consulta; binário deles

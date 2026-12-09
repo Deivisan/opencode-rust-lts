@@ -13,7 +13,7 @@ buildado pelo GitHub Actions como `OpenCode-Rodin` e usado no device como o `ope
 | `upstream` | `sphinxid/ocd` | fetch only — é daqui que vêm os ports Rust prontos |
 | (API) | `anomalyco/opencode` | referência mainline: tags `v2.x` e a branch `2.0`, consultadas via API/clone separado, nunca mergeadas |
 
-- **Uma branch só: `lts/2.4.5`** — a “2.4.5 rodin”. Todo trabalho entra como commits atômicos nela;
+- **Uma branch só: `lts/2.4.6`** — a “2.4.6 rodin” (renomeada de `lts/2.4.5` quando o binário virou 2.4.6). Todo trabalho entra como commits atômicos nela;
   branch temporária de experimento, se um dia existir, é mergeada e apagada no mesmo ciclo.
 - Pins atuais (2026-12-08): opencode **2.4.6** (`v2.4.6`, `9f37636`), rodin **v2.4.6** (releases rodin nomeadas pela versão do opencode, não 0.5.x);
   `main` do ocd upstream segue em 2.4.5 (`dbe2549`). Notas do device: [LTS-RODIN.md](LTS-RODIN.md).
@@ -25,12 +25,12 @@ buildado pelo GitHub Actions como `OpenCode-Rodin` e usado no device como o `ope
 
 ```sh
 git fetch upstream
-git merge-tree --write-tree --name-only lts/2.4.5 upstream/main   # dry-run: tem que sair limpo
-git checkout lts/2.4.5
-git merge --no-ff upstream/main -m "Merge sphinxid/ocd main into lts/2.4.5 (rodin)"
+git merge-tree --write-tree --name-only lts/2.4.6 upstream/main   # dry-run: tem que sair limpo
+git checkout lts/2.4.6
+git merge --no-ff upstream/main -m "Merge sphinxid/ocd main into lts/2.4.6 (rodin)"
 cargo test -p oc-tui --locked                                     # suíte da UI (674 testes)
 # + testes dos crates tocados pelo merge, ex.: cargo test -p oc-ai --locked --test google_adc
-git push origin lts/2.4.5
+git push origin lts/2.4.6
 ```
 
 Verificado em 2026-12-08: dry-run limpo, merge dos 2 commits pós-v0.5.5 aplicado sem conflito,

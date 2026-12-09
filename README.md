@@ -12,8 +12,8 @@ ported here and shipped as the `OpenCode-Rodin` binary — see [upstream policy]
   and `OPENCODE_*` variables. The binary ships as `OpenCode-Rodin` (the `opencode` name is kept as a symlink on the
   device); every `opencode`-named surface — data folders, config, database, `OPENCODE_*` env, HTTP headers — stays
   exactly as upstream so the official Android app and tooling keep working.
-- **Up to date:** the single canonical branch, `lts/2.4.5` (the "2.4.5 rodin"), tracks opencode **2.4.6**
-  (tag `v2.4.6`, commit `9f37636`) — current release **v0.5.9** — and is compared against the official binary
+- **Up to date:** the single canonical branch, `lts/2.4.6` (the "2.4.6 rodin"), tracks opencode **2.4.6**
+  (tag `v2.4.6`, commit `9f37636`) — current release **v2.4.6** — and is compared against the official binary
   side by side ([how](docs/COMPATIBILITY.md#how-it-is-compared)). How new upstream commits land here:
   [docs/UPSTREAM.md](docs/UPSTREAM.md).
 - **One self-contained binary:** TUI, server and web UI, built for ARMv9 (`-C target-cpu=cortex-a725`) with the
@@ -110,9 +110,9 @@ side-by-side comparison with upstream runs on Linux x86_64.
 
 ```sh
 git clone https://github.com/Deivisan/opencode-rust-lts.git && cd opencode-rust-lts
-git checkout lts/2.4.5                # the single canonical branch ("2.4.5 rodin")
+git checkout lts/2.4.6                # the single canonical branch ("2.4.6 rodin")
 cargo build --release -p ocd          # needs Rust 1.88+ and a C compiler; the crate is still named ocd
-./target/release/ocd --version        # ocd v0.5.8+<sha> (opencode 2.4.5)
+./target/release/ocd --version        # OpenCode Rodin Rs v2.4.6+<sha> (opencode 2.4.6)
 ```
 
 For the device itself, prefer the Actions build (`release-rodin.yml`, Arch glibc + Cortex-A725 + mimalloc) over a
