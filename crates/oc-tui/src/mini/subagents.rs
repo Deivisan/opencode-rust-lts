@@ -12,7 +12,7 @@ use std::collections::{HashMap, HashSet};
 const CHILD_FRAME_LIMIT: usize = 80;
 const CHILD_EVENT_BUFFER_LIMIT: usize = 64;
 const FAMILY_LIST_LIMIT: usize = 100;
-const FALLBACK_LABEL: &str = "Subagent";
+const FALLBACK_LABEL: &str = "Subagente";
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Job {
@@ -267,7 +267,7 @@ impl SubagentTracker {
                                 ro += 1;
                                 let u = child.fragments.project(&mm, &p, s(item, "text"), true);
                                 if thinking {
-                                    Self::set_frame(child, u.key, StreamCommit { kind: EntryKind::Reasoning, source: Source::Reasoning, text: format!("Thinking: {}", s(item, "text")), phase: Phase::Progress, message_id: Some(id.clone()), part_id: Some(p), ..Default::default() });
+                                    Self::set_frame(child, u.key, StreamCommit { kind: EntryKind::Reasoning, source: Source::Reasoning, text: format!("Pensando: {}", s(item, "text")), phase: Phase::Progress, message_id: Some(id.clone()), part_id: Some(p), ..Default::default() });
                                 }
                             }
                             _ => Self::child_tool(child, &ToolPart::from_value(item), &id, directory.as_deref()),
@@ -337,7 +337,7 @@ impl SubagentTracker {
                         return;
                     }
                     let t = if kind == "session.reasoning.delta" { update.text.clone() } else { s(data, "text").to_string() };
-                    Self::set_frame(child, update.key.clone(), StreamCommit { kind: EntryKind::Reasoning, source: Source::Reasoning, text: format!("Thinking: {t}"), phase: Phase::Progress, message_id: Some(am.clone()), part_id: Some(update.part_id.clone()), ..Default::default() });
+                    Self::set_frame(child, update.key.clone(), StreamCommit { kind: EntryKind::Reasoning, source: Source::Reasoning, text: format!("Pensando: {t}"), phase: Phase::Progress, message_id: Some(am.clone()), part_id: Some(update.part_id.clone()), ..Default::default() });
                     detail = true;
                 }
                 "session.tool.input.started" => {

@@ -141,6 +141,6 @@ fn prints_a_failed_decode_caption_and_continues() {
     st.complete(&mut sink, false);
     let text: Vec<String> = sink.commits.iter().flat_map(|c| (0..c.buf.height).map(|y| c.buf.row_text(y).trim_end().to_string()).collect::<Vec<_>>()).collect();
     let joined = text.join("\n");
-    assert!(joined.contains("\u{203a} broken.png\nNo preview"), "{joined}");
+    assert!(joined.contains("\u{203a} broken.png\nSem prévia"), "{joined}");
     assert!(joined.contains("still running"), "{joined}");
 }

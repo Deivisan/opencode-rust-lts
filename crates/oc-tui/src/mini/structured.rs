@@ -193,7 +193,7 @@ fn diff_items(items: &[DiffItem], width: usize, theme: &RunTheme, suppress: bool
             let title = text(&item.title, theme.block.muted, 0, width, WrapMode::Word);
             let body = if item.diff.trim().is_empty() {
                 let n = item.deletions.unwrap_or(0);
-                text(&format!("-{n} line{}", if n == 1 { "" } else { "s" }), theme.block.diff_removed, 0, width, WrapMode::Word)
+                text(&format!("-{n} linha{}", if n == 1 { "" } else { "s" }), theme.block.diff_removed, 0, width, WrapMode::Word)
             } else {
                 padded(&patch_diff(&item.diff, width.saturating_sub(1).max(1), theme, suppress), width, 1)
             };
@@ -224,7 +224,7 @@ pub fn render(snap: &ToolSnapshot, theme: &RunTheme, _syntax: &MiniSyntax, width
             column(vec![t, body], width, 1)
         }
         ToolSnapshot::Todo { items } => {
-            let t = text("# Todos", b.muted, 0, width, WrapMode::Word);
+            let t = text("# Tarefas", b.muted, 0, width, WrapMode::Word);
             let rows: Vec<Buffer> = items
                 .iter()
                 .map(|item| {
@@ -245,7 +245,7 @@ pub fn render(snap: &ToolSnapshot, theme: &RunTheme, _syntax: &MiniSyntax, width
             column(vec![t, column(rows, width, 0)], width, 1)
         }
         ToolSnapshot::Question { items, tail } => {
-            let t = text("# Questions", b.muted, 0, width, WrapMode::Word);
+            let t = text("# Perguntas", b.muted, 0, width, WrapMode::Word);
             let mut parts: Vec<Buffer> = items
                 .iter()
                 .map(|(q, a)| column(vec![text(q, b.muted, 0, width, WrapMode::Word), text(a, b.text, 0, width, WrapMode::Word)], width, 0))

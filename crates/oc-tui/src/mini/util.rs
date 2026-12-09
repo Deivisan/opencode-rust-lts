@@ -239,7 +239,7 @@ pub fn web_search_provider_name(provider: Option<&Value>) -> String {
 /// `webSearchProviderLabel`.
 pub fn web_search_provider_label(provider: Option<&Value>) -> String {
     let name = web_search_provider_name(provider);
-    if name.is_empty() { "Web Search".into() } else { format!("Web Search via {name}") }
+    if name.is_empty() { "Busca na web".into() } else { format!("Busca na web via {name}") }
 }
 
 /// `dict(v)`.

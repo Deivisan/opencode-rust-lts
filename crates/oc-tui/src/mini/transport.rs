@@ -127,7 +127,7 @@ pub fn tool_commit(input: &ToolPart, message_id: &str, phase: Phase, value: Opti
     let output = if status == ToolStatus::Streaming { String::new() } else { tool_output_text(&part.name, tool_display_content(&part)) };
     let partial = status == ToolStatus::Error && phase == Phase::Progress && value.is_some();
     let text = if status == ToolStatus::Running || partial {
-        value.map(str::to_string).unwrap_or_else(|| if part.name == "subagent" { "running subagent".into() } else { format!("running {}", part.name) })
+        value.map(str::to_string).unwrap_or_else(|| if part.name == "subagent" { "subagente em execução".into() } else { format!("{} em execução", part.name) })
     } else if status == ToolStatus::Completed {
         value.map(str::to_string).unwrap_or(output)
     } else if status == ToolStatus::Error {
@@ -184,8 +184,8 @@ pub fn pick_blocker_view(permission: Option<&MiniPermission>, form: Option<&Mini
 /// `blockerStatus`.
 pub fn blocker_status(view: &FooterView) -> &'static str {
     match view {
-        FooterView::Permission(_) => "awaiting permission",
-        FooterView::Form(_) => "awaiting form",
+        FooterView::Permission(_) => "aguardando permissão",
+        FooterView::Form(_) => "aguardando formulário",
         FooterView::Prompt => "",
     }
 }
@@ -199,7 +199,7 @@ fn error_message(error: &Value) -> String {
     if !t.is_empty() {
         return t.into();
     }
-    "Session execution failed".into()
+    "Falha na execução da sessão".into()
 }
 
 /// `userImageCommits`: inline image files as caption entries.
@@ -253,14 +253,14 @@ fn shell_terminal(id: &str, command: &str, shell: &Value, output: &Value) -> Vec
     let size = output.get("size").and_then(|c| c.as_i64()).unwrap_or(0);
     let truncated = output.get("truncated").and_then(|c| c.as_bool()).unwrap_or(false);
     let incomplete = truncated || cursor < size;
-    let text = format!("{out}{}", if incomplete { format!("{}[output truncated]", if out.ends_with('\n') || out.is_empty() { "" } else { "\n" }) } else { String::new() });
+    let text = format!("{out}{}", if incomplete { format!("{}[saída truncada]", if out.ends_with('\n') || out.is_empty() { "" } else { "\n" }) } else { String::new() });
     let status = data_str(shell, "status");
     let exit = shell.get("exit");
     let exit_zero = exit.and_then(|e| e.as_i64()) == Some(0);
     let error = if status == "exited" && exit_zero {
         None
     } else if status == "exited" {
-        Some(format!("Shell exited with code {}", exit.map(super::util::js_string).filter(|s| !s.is_empty() && s != "null").unwrap_or("unknown".into())))
+        Some(format!("O shell saiu com código {}", exit.map(super::util::js_string).filter(|s| !s.is_empty() && s != "null").unwrap_or("desconhecido".into())))
     } else {
         Some(format!("Shell {status}"))
     };
@@ -282,7 +282,7 @@ fn skill_commit(message_id: &str, name: &str, skill_id: &str) -> StreamCommit {
 }
 
 fn compaction_commit(message_id: &str) -> StreamCommit {
-    StreamCommit { kind: EntryKind::System, source: Source::System, message_id: Some(message_id.into()), part_id: Some("compaction:header".into()), text: "Compaction".into(), phase: Phase::Start, compaction: true, ..Default::default() }
+    StreamCommit { kind: EntryKind::System, source: Source::System, message_id: Some(message_id.into()), part_id: Some("compaction:header".into()), text: "Compactação".into(), phase: Phase::Start, compaction: true, ..Default::default() }
 }
 
 fn compaction_summary(message_id: &str, text: &str, phase: Phase) -> StreamCommit {
@@ -461,7 +461,7 @@ impl Transport {
                     (Some(m), Some(p)) if matches!(c.kind, EntryKind::Assistant | EntryKind::Reasoning) => {
                         let text = self.fragments.value(m, p).map(str::to_string);
                         let text = match (c.kind, text) {
-                            (EntryKind::Reasoning, Some(t)) if !t.is_empty() => format!("Thinking: {t}"),
+                            (EntryKind::Reasoning, Some(t)) if !t.is_empty() => format!("Pensando: {t}"),
                             (_, Some(t)) => t,
                             (_, None) => c.text.clone(),
                         };
@@ -679,7 +679,7 @@ impl Transport {
             let ready = part.name != "websearch" || part.metadata.get("provider").is_some_and(|p| p.is_string());
             if render && !started && ready {
                 let name = part.name.clone();
-                self.write(vec![tool_commit(&part, message_id, Phase::Start, None, dir.as_deref(), version)], Some(FooterPatch { phase: Some(FooterPhase::Running), status: Some(format!("running {name}")), ..Default::default() }));
+                self.write(vec![tool_commit(&part, message_id, Phase::Start, None, dir.as_deref(), version)], Some(FooterPatch { phase: Some(FooterPhase::Running), status: Some(format!("{name} em execução")), ..Default::default() }));
             }
             if render && !delta.is_empty() {
                 self.write(vec![tool_commit(&part, message_id, Phase::Progress, Some(&delta), dir.as_deref(), version)], None);
@@ -757,7 +757,7 @@ impl Transport {
                 }
                 if !self.shell_started.contains(&shell_id) {
                     self.shell_started.insert(shell_id.clone());
-                    self.write(vec![shell_commit(&shell_id, &command, "running shell", Phase::Start, ToolStateKind::Running, None)], None);
+                    self.write(vec![shell_commit(&shell_id, &command, "executando shell", Phase::Start, ToolStateKind::Running, None)], None);
                 }
                 if completed
                     && let Some(output) = message.get("output").filter(|o| !o.is_null())
@@ -836,7 +836,7 @@ impl Transport {
                             let text = data_str(item, "text").to_string();
                             let update = self.fragments.project(&m, &p, &text, render);
                             if render && self.thinking && text.len() > update.previous.len() {
-                                let t = if update.previous.is_empty() { format!("Thinking: {text}") } else { text.get(update.previous.len()..).unwrap_or_default().to_string() };
+                                let t = if update.previous.is_empty() { format!("Pensando: {text}") } else { text.get(update.previous.len()..).unwrap_or_default().to_string() };
                                 self.write(vec![StreamCommit { kind: EntryKind::Reasoning, source: Source::Reasoning, text: t, phase: Phase::Progress, message_id: Some(id.clone()), part_id: Some(p), ..Default::default() }], None);
                             }
                         }
@@ -903,7 +903,7 @@ impl Transport {
         let jobs = self.subagents.hydrate(projected, active, reconnect);
         self.push_subagent_jobs(jobs);
         let running = self.root_active;
-        let status = if running { "assistant responding".to_string() } else { blocker_status(&self.view).to_string() };
+        let status = if running { "assistente respondendo".to_string() } else { blocker_status(&self.view).to_string() };
         self.write(vec![], Some(FooterPatch { phase: Some(if running { FooterPhase::Running } else { FooterPhase::Idle }), status: Some(status), ..Default::default() }));
     }
 
@@ -1001,7 +1001,7 @@ impl Transport {
                 if let Some((q, files)) = pending {
                     self.render_user(&q.message_id, &q.prompt.text, &files, &q.skills, true);
                 }
-                self.patch(Some(FooterPhase::Running), Some("waiting for assistant"));
+                self.patch(Some(FooterPhase::Running), Some("aguardando o assistente"));
             }
             "session.inbox.delivery.changed" => {
                 let inbox = data_str(data, "inboxID").to_string();
@@ -1020,7 +1020,7 @@ impl Transport {
             "session.step.started" => {
                 let m = data.get("model").cloned().unwrap_or(Value::Null);
                 self.step_model = Some(ModelSel { provider_id: data_str(&m, "providerID").into(), model_id: data_str(&m, "id").into() });
-                self.patch(Some(FooterPhase::Running), Some("assistant responding"));
+                self.patch(Some(FooterPhase::Running), Some("assistente respondendo"));
             }
             "session.skill.activated" => {
                 let mid = message_id_from_event(&event.id);
@@ -1043,7 +1043,7 @@ impl Transport {
                     return;
                 }
                 self.message_ids.insert(mid.clone());
-                self.write(vec![compaction_commit(&mid)], Some(FooterPatch { phase: Some(FooterPhase::Running), status: Some("compacting session".into()), ..Default::default() }));
+                self.write(vec![compaction_commit(&mid)], Some(FooterPatch { phase: Some(FooterPhase::Running), status: Some("compactando a sessão".into()), ..Default::default() }));
             }
             "session.compaction.delta" => {
                 let Some(mid) = self.active_compaction.clone() else { return };
@@ -1087,7 +1087,7 @@ impl Transport {
                     return;
                 }
                 self.shell_started.insert(sid.clone());
-                self.write(vec![shell_commit(&sid, &command, "running shell", Phase::Start, ToolStateKind::Running, None)], Some(FooterPatch { phase: Some(FooterPhase::Running), status: Some("running shell".into()), ..Default::default() }));
+                self.write(vec![shell_commit(&sid, &command, "executando shell", Phase::Start, ToolStateKind::Running, None)], Some(FooterPatch { phase: Some(FooterPhase::Running), status: Some("executando shell".into()), ..Default::default() }));
             }
             "session.shell.ended" => {
                 let shell = data.get("shell").cloned().unwrap_or(Value::Null);
@@ -1097,7 +1097,7 @@ impl Transport {
                 if !self.shell_started.contains(&sid) {
                     self.shell_started.insert(sid.clone());
                     if !command.is_empty() {
-                        commits.push(shell_commit(&sid, &command, "running shell", Phase::Start, ToolStateKind::Running, None));
+                        commits.push(shell_commit(&sid, &command, "executando shell", Phase::Start, ToolStateKind::Running, None));
                     }
                 }
                 if !self.shell_ended.contains(&sid) {
@@ -1140,7 +1140,7 @@ impl Transport {
                 let delta = data_str(data, "delta").to_string();
                 let Some(update) = self.fragments.delta(&m, &p, &delta) else { return };
                 if self.thinking {
-                    let text = if update.previous.is_empty() { format!("Thinking: {delta}") } else { delta };
+                    let text = if update.previous.is_empty() { format!("Pensando: {delta}") } else { delta };
                     self.write(vec![StreamCommit { kind: EntryKind::Reasoning, source: Source::Reasoning, text, phase: Phase::Progress, message_id: Some(am), part_id: Some(update.part_id), ..Default::default() }], None);
                 }
             }
@@ -1149,7 +1149,7 @@ impl Transport {
                 let text = data_str(data, "text").to_string();
                 let update = self.fragments.end(&m, &p, &text);
                 if self.thinking && text.len() > update.previous.len() {
-                    let t = if update.previous.is_empty() { format!("Thinking: {text}") } else { text.get(update.previous.len()..).unwrap_or_default().to_string() };
+                    let t = if update.previous.is_empty() { format!("Pensando: {text}") } else { text.get(update.previous.len()..).unwrap_or_default().to_string() };
                     self.write(vec![StreamCommit { kind: EntryKind::Reasoning, source: Source::Reasoning, text: t, phase: Phase::Progress, message_id: Some(am), part_id: Some(update.part_id), ..Default::default() }], None);
                 }
             }
@@ -1324,7 +1324,7 @@ impl Transport {
                     return;
                 }
                 if kind == "session.execution.interrupted" {
-                    w.terminal_error = Some(format!("Session interrupted: {}", data_str(data, "reason")));
+                    w.terminal_error = Some(format!("Sessão interrompida: {}", data_str(data, "reason")));
                 }
             }
             _ => {}
@@ -1365,7 +1365,7 @@ impl Transport {
             if let (Some(m), Some(p)) = (&c.message_id, &c.part_id)
                 && matches!(c.kind, EntryKind::Assistant | EntryKind::Reasoning)
             {
-                let prefix = if c.kind == EntryKind::Reasoning { "Thinking: " } else { "" };
+                let prefix = if c.kind == EntryKind::Reasoning { "Pensando: " } else { "" };
                 let text = c.text.strip_prefix(prefix).unwrap_or(&c.text).to_string();
                 match self.fragments.restore(m, p, &text) {
                     Restore::Covered => continue,

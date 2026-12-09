@@ -196,7 +196,7 @@
 "footerHeight": 4,
 "rows": [
 "",
-"┃ Ask anything, / for commands, @ for context…",
+"┃ Pergunte qualquer coisa, / para comandos, @ para contexto…",
 "",
 "Build · Mock One · Mock · ctrl+p menu"
 ],
@@ -207,8 +207,8 @@
 [
 "0-1:#5c9cf5/d#0a0a0a/0",
 "1-2:#ffffff/d#0a0a0a/0",
-"2-46:#808080/d#0a0a0a/0",
-"46-80:#ffffff/d#0a0a0a/0"
+"2-60:#808080/d#0a0a0a/0",
+"60-80:#ffffff/d#0a0a0a/0"
 ],
 [
 "0-80:#ffffff/d#0a0a0a/0"
@@ -313,7 +313,7 @@
 "",
 "┃",
 "",
-"▪ esc interrupt · Build · Mock One · Mock · ctrl+p menu"
+"▪ esc interromper · Build · Mock One · Mock · ctrl+p menu"
 ],
 "styles": [
 [
@@ -329,15 +329,15 @@
 [
 "0-1:#5c9cf5/d#0a0a0a/0",
 "1-2:#ffffff/d#0a0a0a/0",
-"2-15:#eeeeee/d#0a0a0a/0",
-"15-18:#808080/d#0a0a0a/0",
-"18-23:#5c9cf5/d#0a0a0a/0",
-"23-26:#808080/d#0a0a0a/0",
-"26-34:#eeeeee/d#0a0a0a/0",
-"34-44:#808080/d#0a0a0a/0",
-"44-50:#eeeeee/d#0a0a0a/0",
-"50-55:#808080/d#0a0a0a/0",
-"55-80:#ffffff/d#0a0a0a/0"
+"2-17:#eeeeee/d#0a0a0a/0",
+"17-20:#808080/d#0a0a0a/0",
+"20-25:#5c9cf5/d#0a0a0a/0",
+"25-28:#808080/d#0a0a0a/0",
+"28-36:#eeeeee/d#0a0a0a/0",
+"36-46:#808080/d#0a0a0a/0",
+"46-52:#eeeeee/d#0a0a0a/0",
+"52-57:#808080/d#0a0a0a/0",
+"57-80:#ffffff/d#0a0a0a/0"
 ]
 ],
 "cursor": [
@@ -354,7 +354,7 @@
 "",
 "┃",
 "",
-"▪ esc interrupt · Build · Mock One · Mock · ctrl+p menu"
+"▪ esc interromper · Build · Mock One · Mock · ctrl+p menu"
 ],
 "styles": [
 [
@@ -370,15 +370,15 @@
 [
 "0-1:#5c9cf5/d#0a0a0a/0",
 "1-2:#ffffff/d#0a0a0a/0",
-"2-15:#eeeeee/d#0a0a0a/0",
-"15-18:#808080/d#0a0a0a/0",
-"18-23:#5c9cf5/d#0a0a0a/0",
-"23-26:#808080/d#0a0a0a/0",
-"26-34:#eeeeee/d#0a0a0a/0",
-"34-44:#808080/d#0a0a0a/0",
-"44-50:#eeeeee/d#0a0a0a/0",
-"50-55:#808080/d#0a0a0a/0",
-"55-80:#ffffff/d#0a0a0a/0"
+"2-17:#eeeeee/d#0a0a0a/0",
+"17-20:#808080/d#0a0a0a/0",
+"20-25:#5c9cf5/d#0a0a0a/0",
+"25-28:#808080/d#0a0a0a/0",
+"28-36:#eeeeee/d#0a0a0a/0",
+"36-46:#808080/d#0a0a0a/0",
+"46-52:#eeeeee/d#0a0a0a/0",
+"52-57:#808080/d#0a0a0a/0",
+"57-80:#ffffff/d#0a0a0a/0"
 ]
 ],
 "cursor": [
@@ -395,7 +395,7 @@
 "",
 "┃",
 "",
-"▪ Press esc again to interrupt"
+"▪ Pressione esc de novo para interromper"
 ],
 "styles": [
 [
@@ -411,8 +411,8 @@
 [
 "0-1:#5c9cf5/d#0a0a0a/0",
 "1-2:#ffffff/d#0a0a0a/0",
-"2-30:#f5a742/d#0a0a0a/0",
-"30-80:#ffffff/d#0a0a0a/0"
+"2-40:#f5a742/d#0a0a0a/0",
+"40-80:#ffffff/d#0a0a0a/0"
 ]
 ],
 "cursor": [
@@ -466,7 +466,7 @@
 "",
 "┃",
 "",
-"Press ctrl+c again to exit"
+"Pressione ctrl+c de novo para sair"
 ],
 "styles": [
 [
@@ -480,8 +480,8 @@
 "0-80:#ffffff/d#0a0a0a/0"
 ],
 [
-"0-26:#e06c75/d#0a0a0a/0",
-"26-80:#ffffff/d#0a0a0a/0"
+"0-34:#e06c75/d#0a0a0a/0",
+"34-80:#ffffff/d#0a0a0a/0"
 ]
 ],
 "cursor": [
@@ -1101,7 +1101,7 @@
 "footerHeight": 4,
 "rows": [
 "",
-"┃ Ask anything, / for commands, @ for context…",
+"┃ Pergunte qualquer coisa, / para comandos, @ para contexto…",
 "",
 "Build · Mock Two · Mock · ctrl+p menu"
 ],
@@ -1112,8 +1112,8 @@
 [
 "0-1:#5c9cf5/d#0a0a0a/0",
 "1-2:#ffffff/d#0a0a0a/0",
-"2-46:#808080/d#0a0a0a/0",
-"46-80:#ffffff/d#0a0a0a/0"
+"2-60:#808080/d#0a0a0a/0",
+"60-80:#ffffff/d#0a0a0a/0"
 ],
 [
 "0-80:#ffffff/d#0a0a0a/0"
@@ -1671,16 +1671,16 @@
 "",
 "  △ Permissão necessária",
 "",
-"   → Edit src/a.ts                                                          █",
+"   → Editar src/a.ts                                                        █",
 "                                                                            █",
 "   1   const a = 1                                                          █",
 "   2 - const b = 2                                                          █",
-"   2 + const b = 3                                                          █",
-"   3   const c = 4                                                          █",
-"                                                                            █",
+"   2 + const b = 3",
 "",
 "",
-"   Allow once   Always allow   Reject     ⇆ select  enter confirm  esc reject",
+"   Permitir uma vez   Permitir sempre   Rejeitar",
+"",
+"  ⇆ selecionar  enter confirmar  esc rejeitar",
 ""
 ],
 "styles": [
@@ -1702,8 +1702,8 @@
 [
 "0-3:#ffffff/#141414/0",
 "3-5:#808080/#141414/0",
-"5-18:#eeeeee/#141414/0",
-"18-76:#ffffff/#141414/0",
+"5-20:#eeeeee/#141414/0",
+"20-76:#ffffff/#141414/0",
 "76-77:#1e1e1e/#141414/0",
 "77-80:#ffffff/#141414/0"
 ],
@@ -1743,25 +1743,7 @@
 "6-7:#ffffff/i235/0",
 "7-18:#eeeeee/i236/0",
 "18-75:#ffffff/i236/0",
-"75-76:#ffffff/#141414/0",
-"76-77:#1e1e1e/#141414/0",
-"77-80:#ffffff/#141414/0"
-],
-[
-"0-2:#ffffff/#141414/0",
-"2-3:#ffffff/i233/0",
-"3-4:i246/i233/0",
-"4-7:#ffffff/i233/0",
-"7-18:#eeeeee/i233/0",
-"18-75:#ffffff/i233/0",
-"75-76:#ffffff/#141414/0",
-"76-77:#1e1e1e/#141414/0",
-"77-80:#ffffff/#141414/0"
-],
-[
-"0-76:#ffffff/#141414/0",
-"76-77:#1e1e1e/#141414/0",
-"77-80:#ffffff/#141414/0"
+"75-80:#ffffff/#141414/0"
 ],
 [
 "0-80:#ffffff/#141414/0"
@@ -1772,20 +1754,26 @@
 [
 "0-2:#ffffff/#1e1e1e/0",
 "2-3:#ffffff/#fab283/0",
-"3-13:#0a0a0a/#fab283/0",
-"13-14:#ffffff/#fab283/0",
-"14-16:#ffffff/#1e1e1e/0",
-"16-28:#808080/#1e1e1e/0",
-"28-31:#ffffff/#1e1e1e/0",
-"31-37:#808080/#1e1e1e/0",
-"37-42:#ffffff/#1e1e1e/0",
-"42-43:#eeeeee/#1e1e1e/0",
-"43-52:#808080/#1e1e1e/0",
-"52-57:#eeeeee/#1e1e1e/0",
-"57-67:#808080/#1e1e1e/0",
-"67-70:#eeeeee/#1e1e1e/0",
-"70-77:#808080/#1e1e1e/0",
-"77-80:#ffffff/#1e1e1e/0"
+"3-19:#0a0a0a/#fab283/0",
+"19-20:#ffffff/#fab283/0",
+"20-22:#ffffff/#1e1e1e/0",
+"22-37:#808080/#1e1e1e/0",
+"37-40:#ffffff/#1e1e1e/0",
+"40-48:#808080/#1e1e1e/0",
+"48-80:#ffffff/#1e1e1e/0"
+],
+[
+"0-80:#ffffff/#1e1e1e/0"
+],
+[
+"0-2:#ffffff/#1e1e1e/0",
+"2-3:#eeeeee/#1e1e1e/0",
+"3-16:#808080/#1e1e1e/0",
+"16-21:#eeeeee/#1e1e1e/0",
+"21-33:#808080/#1e1e1e/0",
+"33-36:#eeeeee/#1e1e1e/0",
+"36-45:#808080/#1e1e1e/0",
+"45-80:#ffffff/#1e1e1e/0"
 ],
 [
 "0-80:#ffffff/#1e1e1e/0"
@@ -1803,16 +1791,16 @@
 "",
 "  △ Permissão necessária",
 "",
-"   → Edit src/a.ts                                                          █",
+"   → Editar src/a.ts                                                        █",
 "                                                                            █",
 "   1   const a = 1                                                          █",
 "   2 - const b = 2                                                          █",
-"   2 + const b = 3                                                          █",
-"   3   const c = 4                                                          █",
-"                                                                            █",
+"   2 + const b = 3",
 "",
 "",
-"   Allow once   Always allow   Reject     ⇆ select  enter confirm  esc reject",
+"   Permitir uma vez   Permitir sempre   Rejeitar",
+"",
+"  ⇆ selecionar  enter confirmar  esc rejeitar",
 ""
 ],
 "styles": [
@@ -1834,8 +1822,8 @@
 [
 "0-3:#ffffff/#141414/0",
 "3-5:#808080/#141414/0",
-"5-18:#eeeeee/#141414/0",
-"18-76:#ffffff/#141414/0",
+"5-20:#eeeeee/#141414/0",
+"20-76:#ffffff/#141414/0",
 "76-77:#1e1e1e/#141414/0",
 "77-80:#ffffff/#141414/0"
 ],
@@ -1875,25 +1863,7 @@
 "6-7:#ffffff/i235/0",
 "7-18:#eeeeee/i236/0",
 "18-75:#ffffff/i236/0",
-"75-76:#ffffff/#141414/0",
-"76-77:#1e1e1e/#141414/0",
-"77-80:#ffffff/#141414/0"
-],
-[
-"0-2:#ffffff/#141414/0",
-"2-3:#ffffff/i233/0",
-"3-4:i246/i233/0",
-"4-7:#ffffff/i233/0",
-"7-18:#eeeeee/i233/0",
-"18-75:#ffffff/i233/0",
-"75-76:#ffffff/#141414/0",
-"76-77:#1e1e1e/#141414/0",
-"77-80:#ffffff/#141414/0"
-],
-[
-"0-76:#ffffff/#141414/0",
-"76-77:#1e1e1e/#141414/0",
-"77-80:#ffffff/#141414/0"
+"75-80:#ffffff/#141414/0"
 ],
 [
 "0-80:#ffffff/#141414/0"
@@ -1903,21 +1873,27 @@
 ],
 [
 "0-3:#ffffff/#1e1e1e/0",
-"3-13:#808080/#1e1e1e/0",
-"13-15:#ffffff/#1e1e1e/0",
-"15-16:#ffffff/#fab283/0",
-"16-28:#0a0a0a/#fab283/0",
-"28-29:#ffffff/#fab283/0",
-"29-31:#ffffff/#1e1e1e/0",
-"31-37:#808080/#1e1e1e/0",
-"37-42:#ffffff/#1e1e1e/0",
-"42-43:#eeeeee/#1e1e1e/0",
-"43-52:#808080/#1e1e1e/0",
-"52-57:#eeeeee/#1e1e1e/0",
-"57-67:#808080/#1e1e1e/0",
-"67-70:#eeeeee/#1e1e1e/0",
-"70-77:#808080/#1e1e1e/0",
-"77-80:#ffffff/#1e1e1e/0"
+"3-19:#808080/#1e1e1e/0",
+"19-21:#ffffff/#1e1e1e/0",
+"21-22:#ffffff/#fab283/0",
+"22-37:#0a0a0a/#fab283/0",
+"37-38:#ffffff/#fab283/0",
+"38-40:#ffffff/#1e1e1e/0",
+"40-48:#808080/#1e1e1e/0",
+"48-80:#ffffff/#1e1e1e/0"
+],
+[
+"0-80:#ffffff/#1e1e1e/0"
+],
+[
+"0-2:#ffffff/#1e1e1e/0",
+"2-3:#eeeeee/#1e1e1e/0",
+"3-16:#808080/#1e1e1e/0",
+"16-21:#eeeeee/#1e1e1e/0",
+"21-33:#808080/#1e1e1e/0",
+"33-36:#eeeeee/#1e1e1e/0",
+"36-45:#808080/#1e1e1e/0",
+"45-80:#ffffff/#1e1e1e/0"
 ],
 [
 "0-80:#ffffff/#1e1e1e/0"
@@ -1935,7 +1911,7 @@
 "",
 "  △ Rejeitar permissão",
 "",
-"  Tell OpenCode what to do differently",
+"  Diga ao OpenCode o que fazer diferente",
 "",
 "",
 "",
@@ -1944,7 +1920,7 @@
 "",
 "",
 "",
-"  Tell OpenCode what to do differently              enter confirm  esc cancel",
+"  Diga ao OpenCode o que fazer diferente        enter confirmar  esc cancelar",
 ""
 ],
 "styles": [
@@ -1965,8 +1941,8 @@
 ],
 [
 "0-2:#ffffff/#141414/0",
-"2-38:#808080/#141414/0",
-"38-80:#ffffff/#141414/0"
+"2-40:#808080/#141414/0",
+"40-80:#ffffff/#141414/0"
 ],
 [
 "0-80:#ffffff/#141414/0"
@@ -1994,14 +1970,14 @@
 ],
 [
 "0-2:#ffffff/#1e1e1e/0",
-"2-38:#808080/#0a0a0a/0",
-"38-51:#ffffff/#0a0a0a/0",
-"51-52:#ffffff/#1e1e1e/0",
-"52-58:#eeeeee/#1e1e1e/0",
-"58-65:#808080/#1e1e1e/0",
-"65-67:#ffffff/#1e1e1e/0",
-"67-71:#eeeeee/#1e1e1e/0",
-"71-77:#808080/#1e1e1e/0",
+"2-40:#808080/#0a0a0a/0",
+"40-47:#ffffff/#0a0a0a/0",
+"47-48:#ffffff/#1e1e1e/0",
+"48-54:#eeeeee/#1e1e1e/0",
+"54-63:#808080/#1e1e1e/0",
+"63-65:#ffffff/#1e1e1e/0",
+"65-69:#eeeeee/#1e1e1e/0",
+"69-77:#808080/#1e1e1e/0",
 "77-80:#ffffff/#1e1e1e/0"
 ],
 [
@@ -2023,7 +1999,7 @@
 "",
 "  △ Rejeitar permissão",
 "",
-"  Tell OpenCode what to do differently",
+"  Diga ao OpenCode o que fazer diferente",
 "",
 "",
 "",
@@ -2032,7 +2008,7 @@
 "",
 "",
 "",
-"  no                                                enter confirm  esc cancel",
+"  no                                            enter confirmar  esc cancelar",
 ""
 ],
 "styles": [
@@ -2053,8 +2029,8 @@
 ],
 [
 "0-2:#ffffff/#141414/0",
-"2-38:#808080/#141414/0",
-"38-80:#ffffff/#141414/0"
+"2-40:#808080/#141414/0",
+"40-80:#ffffff/#141414/0"
 ],
 [
 "0-80:#ffffff/#141414/0"
@@ -2083,13 +2059,13 @@
 [
 "0-2:#ffffff/#1e1e1e/0",
 "2-4:#fab283/#0a0a0a/0",
-"4-51:#ffffff/#0a0a0a/0",
-"51-52:#ffffff/#1e1e1e/0",
-"52-58:#eeeeee/#1e1e1e/0",
-"58-65:#808080/#1e1e1e/0",
-"65-67:#ffffff/#1e1e1e/0",
-"67-71:#eeeeee/#1e1e1e/0",
-"71-77:#808080/#1e1e1e/0",
+"4-47:#ffffff/#0a0a0a/0",
+"47-48:#ffffff/#1e1e1e/0",
+"48-54:#eeeeee/#1e1e1e/0",
+"54-63:#808080/#1e1e1e/0",
+"63-65:#ffffff/#1e1e1e/0",
+"65-69:#eeeeee/#1e1e1e/0",
+"69-77:#808080/#1e1e1e/0",
 "77-80:#ffffff/#1e1e1e/0"
 ],
 [
@@ -2111,16 +2087,16 @@
 "",
 "  △ Permissão necessária",
 "",
-"   → Edit src/a.ts                                                          █",
+"   → Editar src/a.ts                                                        █",
 "                                                                            █",
 "   1   const a = 1                                                          █",
 "   2 - const b = 2                                                          █",
-"   2 + const b = 3                                                          █",
-"   3   const c = 4                                                          █",
-"                                                                            █",
+"   2 + const b = 3",
 "",
 "",
-"   Allow once   Always allow   Reject     ⇆ select  enter confirm  esc reject",
+"   Permitir uma vez   Permitir sempre   Rejeitar",
+"",
+"  ⇆ selecionar  enter confirmar  esc rejeitar",
 ""
 ],
 "styles": [
@@ -2142,8 +2118,8 @@
 [
 "0-3:#ffffff/#141414/0",
 "3-5:#808080/#141414/0",
-"5-18:#eeeeee/#141414/0",
-"18-76:#ffffff/#141414/0",
+"5-20:#eeeeee/#141414/0",
+"20-76:#ffffff/#141414/0",
 "76-77:#1e1e1e/#141414/0",
 "77-80:#ffffff/#141414/0"
 ],
@@ -2183,25 +2159,7 @@
 "6-7:#ffffff/i235/0",
 "7-18:#eeeeee/i236/0",
 "18-75:#ffffff/i236/0",
-"75-76:#ffffff/#141414/0",
-"76-77:#1e1e1e/#141414/0",
-"77-80:#ffffff/#141414/0"
-],
-[
-"0-2:#ffffff/#141414/0",
-"2-3:#ffffff/i233/0",
-"3-4:i246/i233/0",
-"4-7:#ffffff/i233/0",
-"7-18:#eeeeee/i233/0",
-"18-75:#ffffff/i233/0",
-"75-76:#ffffff/#141414/0",
-"76-77:#1e1e1e/#141414/0",
-"77-80:#ffffff/#141414/0"
-],
-[
-"0-76:#ffffff/#141414/0",
-"76-77:#1e1e1e/#141414/0",
-"77-80:#ffffff/#141414/0"
+"75-80:#ffffff/#141414/0"
 ],
 [
 "0-80:#ffffff/#141414/0"
@@ -2211,21 +2169,27 @@
 ],
 [
 "0-3:#ffffff/#1e1e1e/0",
-"3-13:#808080/#1e1e1e/0",
-"13-16:#ffffff/#1e1e1e/0",
-"16-28:#808080/#1e1e1e/0",
-"28-30:#ffffff/#1e1e1e/0",
-"30-31:#ffffff/#fab283/0",
-"31-37:#0a0a0a/#fab283/0",
-"37-38:#ffffff/#fab283/0",
-"38-42:#ffffff/#1e1e1e/0",
-"42-43:#eeeeee/#1e1e1e/0",
-"43-52:#808080/#1e1e1e/0",
-"52-57:#eeeeee/#1e1e1e/0",
-"57-67:#808080/#1e1e1e/0",
-"67-70:#eeeeee/#1e1e1e/0",
-"70-77:#808080/#1e1e1e/0",
-"77-80:#ffffff/#1e1e1e/0"
+"3-19:#808080/#1e1e1e/0",
+"19-22:#ffffff/#1e1e1e/0",
+"22-37:#808080/#1e1e1e/0",
+"37-39:#ffffff/#1e1e1e/0",
+"39-40:#ffffff/#fab283/0",
+"40-48:#0a0a0a/#fab283/0",
+"48-49:#ffffff/#fab283/0",
+"49-80:#ffffff/#1e1e1e/0"
+],
+[
+"0-80:#ffffff/#1e1e1e/0"
+],
+[
+"0-2:#ffffff/#1e1e1e/0",
+"2-3:#eeeeee/#1e1e1e/0",
+"3-16:#808080/#1e1e1e/0",
+"16-21:#eeeeee/#1e1e1e/0",
+"21-33:#808080/#1e1e1e/0",
+"33-36:#eeeeee/#1e1e1e/0",
+"36-45:#808080/#1e1e1e/0",
+"45-80:#ffffff/#1e1e1e/0"
 ],
 [
 "0-80:#ffffff/#1e1e1e/0"
@@ -2243,16 +2207,16 @@
 "",
 "  △ Permissão necessária",
 "",
-"   # Shell command                                                          █",
+"   # Comando do shell                                                       █",
 "                                                                            █",
 "  - ls -la                                                                  █",
 "                                                                            █",
 "                                                                            █",
-"                                                                            █",
-"                                                                            █",
 "",
 "",
-"   Allow once   Always allow   Reject     ⇆ select  enter confirm  esc reject",
+"   Permitir uma vez   Permitir sempre   Rejeitar",
+"",
+"  ⇆ selecionar  enter confirmar  esc rejeitar",
 ""
 ],
 "styles": [
@@ -2274,8 +2238,8 @@
 [
 "0-3:#ffffff/#141414/0",
 "3-5:#808080/#141414/0",
-"5-18:#eeeeee/#141414/0",
-"18-76:#ffffff/#141414/0",
+"5-21:#eeeeee/#141414/0",
+"21-76:#ffffff/#141414/0",
 "76-77:#1e1e1e/#141414/0",
 "77-80:#ffffff/#141414/0"
 ],
@@ -2302,16 +2266,6 @@
 "77-80:#ffffff/#141414/0"
 ],
 [
-"0-76:#ffffff/#141414/0",
-"76-77:#1e1e1e/#141414/0",
-"77-80:#ffffff/#141414/0"
-],
-[
-"0-76:#ffffff/#141414/0",
-"76-77:#1e1e1e/#141414/0",
-"77-80:#ffffff/#141414/0"
-],
-[
 "0-80:#ffffff/#141414/0"
 ],
 [
@@ -2320,20 +2274,26 @@
 [
 "0-2:#ffffff/#1e1e1e/0",
 "2-3:#ffffff/#fab283/0",
-"3-13:#0a0a0a/#fab283/0",
-"13-14:#ffffff/#fab283/0",
-"14-16:#ffffff/#1e1e1e/0",
-"16-28:#808080/#1e1e1e/0",
-"28-31:#ffffff/#1e1e1e/0",
-"31-37:#808080/#1e1e1e/0",
-"37-42:#ffffff/#1e1e1e/0",
-"42-43:#eeeeee/#1e1e1e/0",
-"43-52:#808080/#1e1e1e/0",
-"52-57:#eeeeee/#1e1e1e/0",
-"57-67:#808080/#1e1e1e/0",
-"67-70:#eeeeee/#1e1e1e/0",
-"70-77:#808080/#1e1e1e/0",
-"77-80:#ffffff/#1e1e1e/0"
+"3-19:#0a0a0a/#fab283/0",
+"19-20:#ffffff/#fab283/0",
+"20-22:#ffffff/#1e1e1e/0",
+"22-37:#808080/#1e1e1e/0",
+"37-40:#ffffff/#1e1e1e/0",
+"40-48:#808080/#1e1e1e/0",
+"48-80:#ffffff/#1e1e1e/0"
+],
+[
+"0-80:#ffffff/#1e1e1e/0"
+],
+[
+"0-2:#ffffff/#1e1e1e/0",
+"2-3:#eeeeee/#1e1e1e/0",
+"3-16:#808080/#1e1e1e/0",
+"16-21:#eeeeee/#1e1e1e/0",
+"21-33:#808080/#1e1e1e/0",
+"33-36:#eeeeee/#1e1e1e/0",
+"36-45:#808080/#1e1e1e/0",
+"45-80:#ffffff/#1e1e1e/0"
 ],
 [
 "0-80:#ffffff/#1e1e1e/0"
@@ -2351,16 +2311,16 @@
 "",
 "  △ Permissão necessária",
 "",
-"   # Shell command                                                          █",
+"   # Comando do shell                                                       █",
 "                                                                            █",
 "  - ls -la                                                                  █",
 "                                                                            █",
 "                                                                            █",
-"                                                                            █",
-"                                                                            █",
 "",
 "",
-"   Allow once   Always allow   Reject         Aguardando evento de permissão…",
+"   Permitir uma vez   Permitir sempre   Rejeitar",
+"",
+"  Aguardando evento de permissão…",
 ""
 ],
 "styles": [
@@ -2382,8 +2342,8 @@
 [
 "0-3:#ffffff/#141414/0",
 "3-5:#808080/#141414/0",
-"5-18:#eeeeee/#141414/0",
-"18-76:#ffffff/#141414/0",
+"5-21:#eeeeee/#141414/0",
+"21-76:#ffffff/#141414/0",
 "76-77:#1e1e1e/#141414/0",
 "77-80:#ffffff/#141414/0"
 ],
@@ -2410,16 +2370,6 @@
 "77-80:#ffffff/#141414/0"
 ],
 [
-"0-76:#ffffff/#141414/0",
-"76-77:#1e1e1e/#141414/0",
-"77-80:#ffffff/#141414/0"
-],
-[
-"0-76:#ffffff/#141414/0",
-"76-77:#1e1e1e/#141414/0",
-"77-80:#ffffff/#141414/0"
-],
-[
 "0-80:#ffffff/#141414/0"
 ],
 [
@@ -2428,15 +2378,21 @@
 [
 "0-2:#ffffff/#1e1e1e/0",
 "2-3:#ffffff/#fab283/0",
-"3-13:#0a0a0a/#fab283/0",
-"13-14:#ffffff/#fab283/0",
-"14-16:#ffffff/#1e1e1e/0",
-"16-28:#808080/#1e1e1e/0",
-"28-31:#ffffff/#1e1e1e/0",
-"31-37:#808080/#1e1e1e/0",
-"37-46:#ffffff/#1e1e1e/0",
-"46-77:#fab283/#1e1e1e/0",
-"77-80:#ffffff/#1e1e1e/0"
+"3-19:#0a0a0a/#fab283/0",
+"19-20:#ffffff/#fab283/0",
+"20-22:#ffffff/#1e1e1e/0",
+"22-37:#808080/#1e1e1e/0",
+"37-40:#ffffff/#1e1e1e/0",
+"40-48:#808080/#1e1e1e/0",
+"48-80:#ffffff/#1e1e1e/0"
+],
+[
+"0-80:#ffffff/#1e1e1e/0"
+],
+[
+"0-2:#ffffff/#1e1e1e/0",
+"2-33:#fab283/#1e1e1e/0",
+"33-80:#ffffff/#1e1e1e/0"
 ],
 [
 "0-80:#ffffff/#1e1e1e/0"
@@ -2451,7 +2407,7 @@
 "footerHeight": 4,
 "rows": [
 "",
-"┃ Ask anything, / for commands, @ for context…",
+"┃ Pergunte qualquer coisa, / para comandos, @ para contexto…",
 "",
 "Build · Mock One · Mock · ctrl+p menu"
 ],
@@ -2462,8 +2418,8 @@
 [
 "0-1:#5c9cf5/d#0a0a0a/0",
 "1-2:#ffffff/d#0a0a0a/0",
-"2-46:#808080/d#0a0a0a/0",
-"46-80:#ffffff/d#0a0a0a/0"
+"2-60:#808080/d#0a0a0a/0",
+"60-80:#ffffff/d#0a0a0a/0"
 ],
 [
 "0-80:#ffffff/d#0a0a0a/0"
@@ -2706,7 +2662,7 @@
 "",
 "  ◆ Pick a color",
 "",
-"  Color (required)",
+"  Color (obrigatório)",
 "",
 "  1. Red",
 "  2. Blue calm",
@@ -2717,7 +2673,7 @@
 "",
 "",
 "",
-"  ↑↓ select   enter choose   tab next   esc dismiss",
+"  ↑↓ selecionar   enter escolher   tab próxima   esc dispensar",
 ""
 ],
 "styles": [
@@ -2739,8 +2695,8 @@
 ],
 [
 "0-2:#ffffff/#141414/0",
-"2-18:#eeeeee/#141414/0",
-"18-80:#ffffff/#141414/0"
+"2-21:#eeeeee/#141414/0",
+"21-80:#ffffff/#141414/0"
 ],
 [
 "0-80:#ffffff/#141414/0"
@@ -2785,8 +2741,8 @@
 ],
 [
 "0-2:#ffffff/#141414/0",
-"2-51:#808080/#141414/0",
-"51-80:#ffffff/#141414/0"
+"2-62:#808080/#141414/0",
+"62-80:#ffffff/#141414/0"
 ],
 [
 "0-80:#ffffff/#141414/0"
@@ -2804,7 +2760,7 @@
 "",
 "  ◆ Pick a color",
 "",
-"  Color (required)",
+"  Color (obrigatório)",
 "",
 "  1. Red",
 "  2. Blue calm",
@@ -2815,7 +2771,7 @@
 "",
 "",
 "",
-"  ↑↓ select   enter choose   tab next   esc dismiss",
+"  ↑↓ selecionar   enter escolher   tab próxima   esc dispensar",
 ""
 ],
 "styles": [
@@ -2837,8 +2793,8 @@
 ],
 [
 "0-2:#ffffff/#141414/0",
-"2-18:#eeeeee/#141414/0",
-"18-80:#ffffff/#141414/0"
+"2-21:#eeeeee/#141414/0",
+"21-80:#ffffff/#141414/0"
 ],
 [
 "0-80:#ffffff/#141414/0"
@@ -2883,8 +2839,8 @@
 ],
 [
 "0-2:#ffffff/#141414/0",
-"2-51:#808080/#141414/0",
-"51-80:#ffffff/#141414/0"
+"2-62:#808080/#141414/0",
+"62-80:#ffffff/#141414/0"
 ],
 [
 "0-80:#ffffff/#141414/0"
@@ -2902,18 +2858,18 @@
 "",
 "  ◆ Details 1/2",
 "",
-"  Name (required)",
+"  Name (obrigatório)",
 "",
-"  Type your answer",
-"",
-"",
+"  Digite sua resposta",
 "",
 "",
 "",
 "",
 "",
 "",
-"  enter save   esc dismiss",
+"",
+"",
+"  enter salvar   esc dispensar",
 ""
 ],
 "styles": [
@@ -2937,16 +2893,16 @@
 ],
 [
 "0-2:#ffffff/#141414/0",
-"2-17:#eeeeee/#141414/0",
-"17-80:#ffffff/#141414/0"
+"2-20:#eeeeee/#141414/0",
+"20-80:#ffffff/#141414/0"
 ],
 [
 "0-80:#ffffff/#141414/0"
 ],
 [
 "0-2:#ffffff/#141414/0",
-"2-18:#808080/#0a0a0a/0",
-"18-77:#ffffff/#0a0a0a/0",
+"2-21:#808080/#0a0a0a/0",
+"21-77:#ffffff/#0a0a0a/0",
 "77-80:#ffffff/#141414/0"
 ],
 [
@@ -2975,8 +2931,8 @@
 ],
 [
 "0-2:#ffffff/#141414/0",
-"2-26:#808080/#141414/0",
-"26-80:#ffffff/#141414/0"
+"2-30:#808080/#141414/0",
+"30-80:#ffffff/#141414/0"
 ],
 [
 "0-80:#ffffff/#141414/0"
@@ -2997,7 +2953,7 @@
 "",
 "  ◆ Details 1/2",
 "",
-"  Name (required)",
+"  Name (obrigatório)",
 "",
 "  Bob",
 "",
@@ -3008,7 +2964,7 @@
 "",
 "",
 "",
-"  enter save   esc dismiss",
+"  enter salvar   esc dispensar",
 ""
 ],
 "styles": [
@@ -3032,8 +2988,8 @@
 ],
 [
 "0-2:#ffffff/#141414/0",
-"2-17:#eeeeee/#141414/0",
-"17-80:#ffffff/#141414/0"
+"2-20:#eeeeee/#141414/0",
+"20-80:#ffffff/#141414/0"
 ],
 [
 "0-80:#ffffff/#141414/0"
@@ -3070,8 +3026,8 @@
 ],
 [
 "0-2:#ffffff/#141414/0",
-"2-26:#808080/#141414/0",
-"26-80:#ffffff/#141414/0"
+"2-30:#808080/#141414/0",
+"30-80:#ffffff/#141414/0"
 ],
 [
 "0-80:#ffffff/#141414/0"
@@ -3492,7 +3448,7 @@
 "footerHeight": 4,
 "rows": [
 "",
-"┃ Ask anything, / for commands, @ for context…",
+"┃ Pergunte qualquer coisa, / para comandos, @ para contexto…",
 "",
 "Build · Mock One · Mock · ctrl+p menu"
 ],
@@ -3503,8 +3459,8 @@
 [
 "0-1:#5c9cf5/d#0a0a0a/0",
 "1-2:#ffffff/d#0a0a0a/0",
-"2-46:#808080/d#0a0a0a/0",
-"46-80:#ffffff/d#0a0a0a/0"
+"2-60:#808080/d#0a0a0a/0",
+"60-80:#ffffff/d#0a0a0a/0"
 ],
 [
 "0-80:#ffffff/d#0a0a0a/0"
@@ -3531,9 +3487,9 @@
 "footerHeight": 4,
 "rows": [
 "",
-"┃ Ask anything, / for commands, @ for context…",
+"┃ Pergunte qualquer coisa, / para comandos, @ para contexto…",
 "",
-"no variants available"
+"nenhuma variante disponível"
 ],
 "styles": [
 [
@@ -3542,15 +3498,15 @@
 [
 "0-1:#5c9cf5/d#0a0a0a/0",
 "1-2:#ffffff/d#0a0a0a/0",
-"2-46:#808080/d#0a0a0a/0",
-"46-80:#ffffff/d#0a0a0a/0"
+"2-60:#808080/d#0a0a0a/0",
+"60-80:#ffffff/d#0a0a0a/0"
 ],
 [
 "0-80:#ffffff/d#0a0a0a/0"
 ],
 [
-"0-21:#eeeeee/d#0a0a0a/0",
-"21-80:#ffffff/d#0a0a0a/0"
+"0-27:#eeeeee/d#0a0a0a/0",
+"27-80:#ffffff/d#0a0a0a/0"
 ]
 ],
 "cursor": [
@@ -3759,10 +3715,11 @@
 "name": "first",
 "width": 50,
 "height": 4,
-"footerHeight": 4,
+"footerHeight": 5,
 "rows": [
 "",
-"┃ Ask anything, / for commands, @ for context…",
+"┃ Pergunte qualquer coisa, / para comandos, @",
+"┃ para contexto…",
 "",
 "Build · Mock One · Mock · ctrl+p menu"
 ],
@@ -3775,6 +3732,12 @@
 "1-2:#ffffff/d#0a0a0a/0",
 "2-46:#808080/d#0a0a0a/0",
 "46-50:#ffffff/d#0a0a0a/0"
+],
+[
+"0-1:#5c9cf5/d#0a0a0a/0",
+"1-2:#ffffff/d#0a0a0a/0",
+"2-16:#808080/d#0a0a0a/0",
+"16-50:#ffffff/d#0a0a0a/0"
 ],
 [
 "0-50:#ffffff/d#0a0a0a/0"
@@ -3879,7 +3842,7 @@
 "",
 "┃",
 "",
-"▪ esc stop · Build · Mock One · Mock · ctrl+p menu"
+"▪ esc parar · Build · Mock One · Mock"
 ],
 "styles": [
 [
@@ -3895,14 +3858,13 @@
 [
 "0-1:#5c9cf5/d#0a0a0a/0",
 "1-2:#ffffff/d#0a0a0a/0",
-"2-10:#eeeeee/d#0a0a0a/0",
-"10-13:#808080/d#0a0a0a/0",
-"13-18:#5c9cf5/d#0a0a0a/0",
-"18-21:#808080/d#0a0a0a/0",
-"21-29:#eeeeee/d#0a0a0a/0",
-"29-39:#808080/d#0a0a0a/0",
-"39-45:#eeeeee/d#0a0a0a/0",
-"45-50:#808080/d#0a0a0a/0"
+"2-11:#eeeeee/d#0a0a0a/0",
+"11-14:#808080/d#0a0a0a/0",
+"14-19:#5c9cf5/d#0a0a0a/0",
+"19-22:#808080/d#0a0a0a/0",
+"22-30:#eeeeee/d#0a0a0a/0",
+"30-37:#808080/d#0a0a0a/0",
+"37-50:#ffffff/d#0a0a0a/0"
 ]
 ],
 "cursor": [
@@ -3919,7 +3881,7 @@
 "",
 "┃",
 "",
-"▪ esc stop · Build · Mock One · Mock · ctrl+p menu"
+"▪ esc parar · Build · Mock One · Mock"
 ],
 "styles": [
 [
@@ -3935,14 +3897,13 @@
 [
 "0-1:#5c9cf5/d#0a0a0a/0",
 "1-2:#ffffff/d#0a0a0a/0",
-"2-10:#eeeeee/d#0a0a0a/0",
-"10-13:#808080/d#0a0a0a/0",
-"13-18:#5c9cf5/d#0a0a0a/0",
-"18-21:#808080/d#0a0a0a/0",
-"21-29:#eeeeee/d#0a0a0a/0",
-"29-39:#808080/d#0a0a0a/0",
-"39-45:#eeeeee/d#0a0a0a/0",
-"45-50:#808080/d#0a0a0a/0"
+"2-11:#eeeeee/d#0a0a0a/0",
+"11-14:#808080/d#0a0a0a/0",
+"14-19:#5c9cf5/d#0a0a0a/0",
+"19-22:#808080/d#0a0a0a/0",
+"22-30:#eeeeee/d#0a0a0a/0",
+"30-37:#808080/d#0a0a0a/0",
+"37-50:#ffffff/d#0a0a0a/0"
 ]
 ],
 "cursor": [
@@ -3959,7 +3920,7 @@
 "",
 "┃",
 "",
-"▪ Press esc again to interrupt"
+"▪ Pressione esc de novo para interromper"
 ],
 "styles": [
 [
@@ -3975,8 +3936,8 @@
 [
 "0-1:#5c9cf5/d#0a0a0a/0",
 "1-2:#ffffff/d#0a0a0a/0",
-"2-30:#f5a742/d#0a0a0a/0",
-"30-50:#ffffff/d#0a0a0a/0"
+"2-40:#f5a742/d#0a0a0a/0",
+"40-50:#ffffff/d#0a0a0a/0"
 ]
 ],
 "cursor": [
@@ -4030,7 +3991,7 @@
 "",
 "┃",
 "",
-"Press ctrl+c again to exit"
+"Pressione ctrl+c de novo para sair"
 ],
 "styles": [
 [
@@ -4044,8 +4005,8 @@
 "0-50:#ffffff/d#0a0a0a/0"
 ],
 [
-"0-26:#e06c75/d#0a0a0a/0",
-"26-50:#ffffff/d#0a0a0a/0"
+"0-34:#e06c75/d#0a0a0a/0",
+"34-50:#ffffff/d#0a0a0a/0"
 ]
 ],
 "cursor": [
@@ -4662,10 +4623,11 @@
 "name": "picked",
 "width": 50,
 "height": 4,
-"footerHeight": 4,
+"footerHeight": 5,
 "rows": [
 "",
-"┃ Ask anything, / for commands, @ for context…",
+"┃ Pergunte qualquer coisa, / para comandos, @",
+"┃ para contexto…",
 "",
 "Build · Mock Two · Mock · ctrl+p menu"
 ],
@@ -4678,6 +4640,12 @@
 "1-2:#ffffff/d#0a0a0a/0",
 "2-46:#808080/d#0a0a0a/0",
 "46-50:#ffffff/d#0a0a0a/0"
+],
+[
+"0-1:#5c9cf5/d#0a0a0a/0",
+"1-2:#ffffff/d#0a0a0a/0",
+"2-16:#808080/d#0a0a0a/0",
+"16-50:#ffffff/d#0a0a0a/0"
 ],
 [
 "0-50:#ffffff/d#0a0a0a/0"
@@ -5233,7 +5201,7 @@
 "rows": [
 "",
 "△ Permissão necessária",
-"→ Edit src/a.ts                                  █",
+"→ Editar src/a.ts                                █",
 " 1   const a = 1                                 █",
 " 2 - const b = 2                                 █",
 " 2 + const b = 3                                 █",
@@ -5244,8 +5212,8 @@
 "                                                 █",
 "                                                 █",
 "                                                 █",
-" Allow once   Always allow   Reject",
-"pgup/pgdn scroll"
+" Permitir uma vez   Permitir sempre   Rejeitar",
+"pgup/pgdn rolar"
 ],
 "styles": [
 [
@@ -5258,8 +5226,8 @@
 ],
 [
 "0-2:#808080/#141414/0",
-"2-15:#eeeeee/#141414/0",
-"15-49:#ffffff/#141414/0",
+"2-17:#eeeeee/#141414/0",
+"17-49:#ffffff/#141414/0",
 "49-50:#1e1e1e/#141414/0"
 ],
 [
@@ -5326,18 +5294,18 @@
 ],
 [
 "0-1:#ffffff/#fab283/0",
-"1-11:#0a0a0a/#fab283/0",
-"11-12:#ffffff/#fab283/0",
-"12-14:#ffffff/#1e1e1e/0",
-"14-26:#808080/#1e1e1e/0",
-"26-29:#ffffff/#1e1e1e/0",
-"29-35:#808080/#1e1e1e/0",
-"35-50:#ffffff/#1e1e1e/0"
+"1-17:#0a0a0a/#fab283/0",
+"17-18:#ffffff/#fab283/0",
+"18-20:#ffffff/#1e1e1e/0",
+"20-35:#808080/#1e1e1e/0",
+"35-38:#ffffff/#1e1e1e/0",
+"38-46:#808080/#1e1e1e/0",
+"46-50:#ffffff/#1e1e1e/0"
 ],
 [
 "0-9:#eeeeee/#1e1e1e/0",
-"9-16:#808080/#1e1e1e/0",
-"16-50:#ffffff/#1e1e1e/0"
+"9-15:#808080/#1e1e1e/0",
+"15-50:#ffffff/#1e1e1e/0"
 ]
 ],
 "cursor": null
@@ -5350,7 +5318,7 @@
 "rows": [
 "",
 "△ Permissão necessária",
-"→ Edit src/a.ts                                  █",
+"→ Editar src/a.ts                                █",
 " 1   const a = 1                                 █",
 " 2 - const b = 2                                 █",
 " 2 + const b = 3                                 █",
@@ -5361,8 +5329,8 @@
 "                                                 █",
 "                                                 █",
 "                                                 █",
-" Allow once   Always allow   Reject",
-"pgup/pgdn scroll"
+" Permitir uma vez   Permitir sempre   Rejeitar",
+"pgup/pgdn rolar"
 ],
 "styles": [
 [
@@ -5375,8 +5343,8 @@
 ],
 [
 "0-2:#808080/#141414/0",
-"2-15:#eeeeee/#141414/0",
-"15-49:#ffffff/#141414/0",
+"2-17:#eeeeee/#141414/0",
+"17-49:#ffffff/#141414/0",
 "49-50:#1e1e1e/#141414/0"
 ],
 [
@@ -5443,19 +5411,19 @@
 ],
 [
 "0-1:#ffffff/#1e1e1e/0",
-"1-11:#808080/#1e1e1e/0",
-"11-13:#ffffff/#1e1e1e/0",
-"13-14:#ffffff/#fab283/0",
-"14-26:#0a0a0a/#fab283/0",
-"26-27:#ffffff/#fab283/0",
-"27-29:#ffffff/#1e1e1e/0",
-"29-35:#808080/#1e1e1e/0",
-"35-50:#ffffff/#1e1e1e/0"
+"1-17:#808080/#1e1e1e/0",
+"17-19:#ffffff/#1e1e1e/0",
+"19-20:#ffffff/#fab283/0",
+"20-35:#0a0a0a/#fab283/0",
+"35-36:#ffffff/#fab283/0",
+"36-38:#ffffff/#1e1e1e/0",
+"38-46:#808080/#1e1e1e/0",
+"46-50:#ffffff/#1e1e1e/0"
 ],
 [
 "0-9:#eeeeee/#1e1e1e/0",
-"9-16:#808080/#1e1e1e/0",
-"16-50:#ffffff/#1e1e1e/0"
+"9-15:#808080/#1e1e1e/0",
+"15-50:#ffffff/#1e1e1e/0"
 ]
 ],
 "cursor": null
@@ -5479,8 +5447,8 @@
 "",
 "",
 "",
-"Tell OpenCode what to do differently",
-"enter reject esc back"
+"Diga ao OpenCode o que fazer diferente",
+"enter rejeitar esc voltar"
 ],
 "styles": [
 [
@@ -5525,16 +5493,16 @@
 "0-50:#ffffff/#141414/0"
 ],
 [
-"0-36:#808080/#0a0a0a/0",
-"36-50:#ffffff/#0a0a0a/0"
+"0-38:#808080/#0a0a0a/0",
+"38-50:#ffffff/#0a0a0a/0"
 ],
 [
 "0-6:#eeeeee/#1e1e1e/0",
-"6-12:#808080/#1e1e1e/0",
-"12-13:#ffffff/#1e1e1e/0",
-"13-17:#eeeeee/#1e1e1e/0",
-"17-21:#808080/#1e1e1e/0",
-"21-50:#ffffff/#1e1e1e/0"
+"6-14:#808080/#1e1e1e/0",
+"14-15:#ffffff/#1e1e1e/0",
+"15-19:#eeeeee/#1e1e1e/0",
+"19-25:#808080/#1e1e1e/0",
+"25-50:#ffffff/#1e1e1e/0"
 ]
 ],
 "cursor": [
@@ -5562,7 +5530,7 @@
 "",
 "",
 "no",
-"enter reject esc back"
+"enter rejeitar esc voltar"
 ],
 "styles": [
 [
@@ -5612,11 +5580,11 @@
 ],
 [
 "0-6:#eeeeee/#1e1e1e/0",
-"6-12:#808080/#1e1e1e/0",
-"12-13:#ffffff/#1e1e1e/0",
-"13-17:#eeeeee/#1e1e1e/0",
-"17-21:#808080/#1e1e1e/0",
-"21-50:#ffffff/#1e1e1e/0"
+"6-14:#808080/#1e1e1e/0",
+"14-15:#ffffff/#1e1e1e/0",
+"15-19:#eeeeee/#1e1e1e/0",
+"19-25:#808080/#1e1e1e/0",
+"25-50:#ffffff/#1e1e1e/0"
 ]
 ],
 "cursor": [
@@ -5632,7 +5600,7 @@
 "rows": [
 "",
 "△ Permissão necessária",
-"→ Edit src/a.ts                                  █",
+"→ Editar src/a.ts                                █",
 " 1   const a = 1                                 █",
 " 2 - const b = 2                                 █",
 " 2 + const b = 3                                 █",
@@ -5643,8 +5611,8 @@
 "                                                 █",
 "                                                 █",
 "                                                 █",
-" Allow once   Always allow   Reject",
-"pgup/pgdn scroll"
+" Permitir uma vez   Permitir sempre   Rejeitar",
+"pgup/pgdn rolar"
 ],
 "styles": [
 [
@@ -5657,8 +5625,8 @@
 ],
 [
 "0-2:#808080/#141414/0",
-"2-15:#eeeeee/#141414/0",
-"15-49:#ffffff/#141414/0",
+"2-17:#eeeeee/#141414/0",
+"17-49:#ffffff/#141414/0",
 "49-50:#1e1e1e/#141414/0"
 ],
 [
@@ -5725,19 +5693,19 @@
 ],
 [
 "0-1:#ffffff/#1e1e1e/0",
-"1-11:#808080/#1e1e1e/0",
-"11-14:#ffffff/#1e1e1e/0",
-"14-26:#808080/#1e1e1e/0",
-"26-28:#ffffff/#1e1e1e/0",
-"28-29:#ffffff/#fab283/0",
-"29-35:#0a0a0a/#fab283/0",
-"35-36:#ffffff/#fab283/0",
-"36-50:#ffffff/#1e1e1e/0"
+"1-17:#808080/#1e1e1e/0",
+"17-20:#ffffff/#1e1e1e/0",
+"20-35:#808080/#1e1e1e/0",
+"35-37:#ffffff/#1e1e1e/0",
+"37-38:#ffffff/#fab283/0",
+"38-46:#0a0a0a/#fab283/0",
+"46-47:#ffffff/#fab283/0",
+"47-50:#ffffff/#1e1e1e/0"
 ],
 [
 "0-9:#eeeeee/#1e1e1e/0",
-"9-16:#808080/#1e1e1e/0",
-"16-50:#ffffff/#1e1e1e/0"
+"9-15:#808080/#1e1e1e/0",
+"15-50:#ffffff/#1e1e1e/0"
 ]
 ],
 "cursor": null
@@ -5750,7 +5718,7 @@
 "rows": [
 "",
 "△ Permissão necessária",
-"# Shell command                                  █",
+"# Comando do shell                               █",
 "- ls -la                                         █",
 "                                                 █",
 "                                                 █",
@@ -5761,8 +5729,8 @@
 "                                                 █",
 "                                                 █",
 "                                                 █",
-" Allow once   Always allow   Reject",
-"pgup/pgdn scroll"
+" Permitir uma vez   Permitir sempre   Rejeitar",
+"pgup/pgdn rolar"
 ],
 "styles": [
 [
@@ -5775,8 +5743,8 @@
 ],
 [
 "0-2:#808080/#141414/0",
-"2-15:#eeeeee/#141414/0",
-"15-49:#ffffff/#141414/0",
+"2-18:#eeeeee/#141414/0",
+"18-49:#ffffff/#141414/0",
 "49-50:#1e1e1e/#141414/0"
 ],
 [
@@ -5822,18 +5790,18 @@
 ],
 [
 "0-1:#ffffff/#fab283/0",
-"1-11:#0a0a0a/#fab283/0",
-"11-12:#ffffff/#fab283/0",
-"12-14:#ffffff/#1e1e1e/0",
-"14-26:#808080/#1e1e1e/0",
-"26-29:#ffffff/#1e1e1e/0",
-"29-35:#808080/#1e1e1e/0",
-"35-50:#ffffff/#1e1e1e/0"
+"1-17:#0a0a0a/#fab283/0",
+"17-18:#ffffff/#fab283/0",
+"18-20:#ffffff/#1e1e1e/0",
+"20-35:#808080/#1e1e1e/0",
+"35-38:#ffffff/#1e1e1e/0",
+"38-46:#808080/#1e1e1e/0",
+"46-50:#ffffff/#1e1e1e/0"
 ],
 [
 "0-9:#eeeeee/#1e1e1e/0",
-"9-16:#808080/#1e1e1e/0",
-"16-50:#ffffff/#1e1e1e/0"
+"9-15:#808080/#1e1e1e/0",
+"15-50:#ffffff/#1e1e1e/0"
 ]
 ],
 "cursor": null
@@ -5846,7 +5814,7 @@
 "rows": [
 "",
 "△ Permissão necessária",
-"# Shell command                                  █",
+"# Comando do shell                               █",
 "- ls -la                                         █",
 "                                                 █",
 "                                                 █",
@@ -5857,8 +5825,8 @@
 "                                                 █",
 "                                                 █",
 "                                                 █",
-" Allow once   Always allow   Reject",
-"Waiting…"
+" Permitir uma vez   Permitir sempre   Rejeitar",
+"Aguardando…"
 ],
 "styles": [
 [
@@ -5871,8 +5839,8 @@
 ],
 [
 "0-2:#808080/#141414/0",
-"2-15:#eeeeee/#141414/0",
-"15-49:#ffffff/#141414/0",
+"2-18:#eeeeee/#141414/0",
+"18-49:#ffffff/#141414/0",
 "49-50:#1e1e1e/#141414/0"
 ],
 [
@@ -5918,17 +5886,17 @@
 ],
 [
 "0-1:#ffffff/#fab283/0",
-"1-11:#0a0a0a/#fab283/0",
-"11-12:#ffffff/#fab283/0",
-"12-14:#ffffff/#1e1e1e/0",
-"14-26:#808080/#1e1e1e/0",
-"26-29:#ffffff/#1e1e1e/0",
-"29-35:#808080/#1e1e1e/0",
-"35-50:#ffffff/#1e1e1e/0"
+"1-17:#0a0a0a/#fab283/0",
+"17-18:#ffffff/#fab283/0",
+"18-20:#ffffff/#1e1e1e/0",
+"20-35:#808080/#1e1e1e/0",
+"35-38:#ffffff/#1e1e1e/0",
+"38-46:#808080/#1e1e1e/0",
+"46-50:#ffffff/#1e1e1e/0"
 ],
 [
-"0-8:#fab283/#1e1e1e/0",
-"8-50:#ffffff/#1e1e1e/0"
+"0-11:#fab283/#1e1e1e/0",
+"11-50:#ffffff/#1e1e1e/0"
 ]
 ],
 "cursor": null
@@ -5937,10 +5905,11 @@
 "name": "prompt",
 "width": 50,
 "height": 4,
-"footerHeight": 4,
+"footerHeight": 5,
 "rows": [
 "",
-"┃ Ask anything, / for commands, @ for context…",
+"┃ Pergunte qualquer coisa, / para comandos, @",
+"┃ para contexto…",
 "",
 "Build · Mock One · Mock · ctrl+p menu"
 ],
@@ -5953,6 +5922,12 @@
 "1-2:#ffffff/d#0a0a0a/0",
 "2-46:#808080/d#0a0a0a/0",
 "46-50:#ffffff/d#0a0a0a/0"
+],
+[
+"0-1:#5c9cf5/d#0a0a0a/0",
+"1-2:#ffffff/d#0a0a0a/0",
+"2-16:#808080/d#0a0a0a/0",
+"16-50:#ffffff/d#0a0a0a/0"
 ],
 [
 "0-50:#ffffff/d#0a0a0a/0"
@@ -6196,7 +6171,7 @@
 "rows": [
 "",
 "◆ Pick a color",
-"Color (required)",
+"Color (obrigatório)",
 "1. Red",
 "2. Blue calm",
 "",
@@ -6210,7 +6185,7 @@
 "",
 "",
 "",
-"enter choose esc dismiss pgup/pgdn scroll"
+"enter escolher esc dispensar pgup/pgdn scroll"
 ],
 "styles": [
 [
@@ -6223,8 +6198,8 @@
 "14-50:#ffffff/#141414/0"
 ],
 [
-"0-16:#eeeeee/#141414/0",
-"16-50:#ffffff/#141414/0"
+"0-19:#eeeeee/#141414/0",
+"19-50:#ffffff/#141414/0"
 ],
 [
 "0-2:#fab283/#0a0a0a/0",
@@ -6275,12 +6250,12 @@
 "0-50:#ffffff/#141414/0"
 ],
 [
-"0-12:#808080/#141414/0",
-"12-13:#ffffff/#141414/0",
-"13-24:#808080/#141414/0",
-"24-25:#ffffff/#141414/0",
-"25-41:#808080/#141414/0",
-"41-50:#ffffff/#141414/0"
+"0-14:#808080/#141414/0",
+"14-15:#ffffff/#141414/0",
+"15-28:#808080/#141414/0",
+"28-29:#ffffff/#141414/0",
+"29-45:#808080/#141414/0",
+"45-50:#ffffff/#141414/0"
 ]
 ],
 "cursor": null
@@ -6293,7 +6268,7 @@
 "rows": [
 "",
 "◆ Pick a color",
-"Color (required)",
+"Color (obrigatório)",
 "1. Red",
 "2. Blue calm",
 "",
@@ -6307,7 +6282,7 @@
 "",
 "",
 "",
-"enter choose esc dismiss pgup/pgdn scroll"
+"enter escolher esc dispensar pgup/pgdn scroll"
 ],
 "styles": [
 [
@@ -6320,8 +6295,8 @@
 "14-50:#ffffff/#141414/0"
 ],
 [
-"0-16:#eeeeee/#141414/0",
-"16-50:#ffffff/#141414/0"
+"0-19:#eeeeee/#141414/0",
+"19-50:#ffffff/#141414/0"
 ],
 [
 "0-2:#eeeeee/#141414/0",
@@ -6372,12 +6347,12 @@
 "0-50:#ffffff/#141414/0"
 ],
 [
-"0-12:#808080/#141414/0",
-"12-13:#ffffff/#141414/0",
-"13-24:#808080/#141414/0",
-"24-25:#ffffff/#141414/0",
-"25-41:#808080/#141414/0",
-"41-50:#ffffff/#141414/0"
+"0-14:#808080/#141414/0",
+"14-15:#ffffff/#141414/0",
+"15-28:#808080/#141414/0",
+"28-29:#ffffff/#141414/0",
+"29-45:#808080/#141414/0",
+"45-50:#ffffff/#141414/0"
 ]
 ],
 "cursor": null
@@ -6390,7 +6365,7 @@
 "rows": [
 "",
 "◆ Details 1/2",
-"Name (required)",
+"Name (obrigatório)",
 "",
 "",
 "",
@@ -6403,8 +6378,8 @@
 "",
 "",
 "",
-"Type your answer",
-"enter save esc dismiss pgup/pgdn scroll"
+"Digite sua resposta",
+"enter salvar esc dispensar pgup/pgdn scroll"
 ],
 "styles": [
 [
@@ -6419,8 +6394,8 @@
 "13-50:#ffffff/#141414/0"
 ],
 [
-"0-15:#eeeeee/#141414/0",
-"15-50:#ffffff/#141414/0"
+"0-18:#eeeeee/#141414/0",
+"18-50:#ffffff/#141414/0"
 ],
 [
 "0-50:#ffffff/#141414/0"
@@ -6459,16 +6434,16 @@
 "0-50:#ffffff/#141414/0"
 ],
 [
-"0-16:#808080/#0a0a0a/0",
-"16-50:#ffffff/#0a0a0a/0"
+"0-19:#808080/#0a0a0a/0",
+"19-50:#ffffff/#0a0a0a/0"
 ],
 [
-"0-10:#808080/#141414/0",
-"10-11:#ffffff/#141414/0",
-"11-22:#808080/#141414/0",
-"22-23:#ffffff/#141414/0",
-"23-39:#808080/#141414/0",
-"39-50:#ffffff/#141414/0"
+"0-12:#808080/#141414/0",
+"12-13:#ffffff/#141414/0",
+"13-26:#808080/#141414/0",
+"26-27:#ffffff/#141414/0",
+"27-43:#808080/#141414/0",
+"43-50:#ffffff/#141414/0"
 ]
 ],
 "cursor": [
@@ -6484,7 +6459,7 @@
 "rows": [
 "",
 "◆ Details 1/2",
-"Name (required)",
+"Name (obrigatório)",
 "",
 "",
 "",
@@ -6498,7 +6473,7 @@
 "",
 "",
 "Bob",
-"enter save esc dismiss pgup/pgdn scroll"
+"enter salvar esc dispensar pgup/pgdn scroll"
 ],
 "styles": [
 [
@@ -6513,8 +6488,8 @@
 "13-50:#ffffff/#141414/0"
 ],
 [
-"0-15:#eeeeee/#141414/0",
-"15-50:#ffffff/#141414/0"
+"0-18:#eeeeee/#141414/0",
+"18-50:#ffffff/#141414/0"
 ],
 [
 "0-50:#ffffff/#141414/0"
@@ -6557,12 +6532,12 @@
 "3-50:#ffffff/#0a0a0a/0"
 ],
 [
-"0-10:#808080/#141414/0",
-"10-11:#ffffff/#141414/0",
-"11-22:#808080/#141414/0",
-"22-23:#ffffff/#141414/0",
-"23-39:#808080/#141414/0",
-"39-50:#ffffff/#141414/0"
+"0-12:#808080/#141414/0",
+"12-13:#ffffff/#141414/0",
+"13-26:#808080/#141414/0",
+"26-27:#ffffff/#141414/0",
+"27-43:#808080/#141414/0",
+"43-50:#ffffff/#141414/0"
 ]
 ],
 "cursor": [
@@ -6579,8 +6554,8 @@
 "",
 "◆ Details 2/2",
 "Proceed?",
-"1. Yes",
-"2. No",
+"1. Sim",
+"2. Não",
 "",
 "",
 "",
@@ -6592,7 +6567,7 @@
 "",
 "",
 "",
-"enter choose esc dismiss pgup/pgdn scroll"
+"enter escolher esc dispensar pgup/pgdn scroll"
 ],
 "styles": [
 [
@@ -6620,8 +6595,8 @@
 [
 "0-2:#eeeeee/#141414/0",
 "2-3:#ffffff/#141414/0",
-"3-5:#eeeeee/#141414/0",
-"5-50:#ffffff/#141414/0"
+"3-6:#eeeeee/#141414/0",
+"6-50:#ffffff/#141414/0"
 ],
 [
 "0-50:#ffffff/#141414/0"
@@ -6657,12 +6632,12 @@
 "0-50:#ffffff/#141414/0"
 ],
 [
-"0-12:#808080/#141414/0",
-"12-13:#ffffff/#141414/0",
-"13-24:#808080/#141414/0",
-"24-25:#ffffff/#141414/0",
-"25-41:#808080/#141414/0",
-"41-50:#ffffff/#141414/0"
+"0-14:#808080/#141414/0",
+"14-15:#ffffff/#141414/0",
+"15-28:#808080/#141414/0",
+"28-29:#ffffff/#141414/0",
+"29-45:#808080/#141414/0",
+"45-50:#ffffff/#141414/0"
 ]
 ],
 "cursor": null
@@ -7074,10 +7049,11 @@
 "name": "closed",
 "width": 50,
 "height": 4,
-"footerHeight": 4,
+"footerHeight": 5,
 "rows": [
 "",
-"┃ Ask anything, / for commands, @ for context…",
+"┃ Pergunte qualquer coisa, / para comandos, @",
+"┃ para contexto…",
 "",
 "Build · Mock One · Mock · ctrl+p menu"
 ],
@@ -7090,6 +7066,12 @@
 "1-2:#ffffff/d#0a0a0a/0",
 "2-46:#808080/d#0a0a0a/0",
 "46-50:#ffffff/d#0a0a0a/0"
+],
+[
+"0-1:#5c9cf5/d#0a0a0a/0",
+"1-2:#ffffff/d#0a0a0a/0",
+"2-16:#808080/d#0a0a0a/0",
+"16-50:#ffffff/d#0a0a0a/0"
 ],
 [
 "0-50:#ffffff/d#0a0a0a/0"
@@ -7113,12 +7095,13 @@
 "name": "cycle",
 "width": 50,
 "height": 4,
-"footerHeight": 4,
+"footerHeight": 5,
 "rows": [
 "",
-"┃ Ask anything, / for commands, @ for context…",
+"┃ Pergunte qualquer coisa, / para comandos, @",
+"┃ para contexto…",
 "",
-"no variants available"
+"nenhuma variante disponível"
 ],
 "styles": [
 [
@@ -7131,11 +7114,17 @@
 "46-50:#ffffff/d#0a0a0a/0"
 ],
 [
+"0-1:#5c9cf5/d#0a0a0a/0",
+"1-2:#ffffff/d#0a0a0a/0",
+"2-16:#808080/d#0a0a0a/0",
+"16-50:#ffffff/d#0a0a0a/0"
+],
+[
 "0-50:#ffffff/d#0a0a0a/0"
 ],
 [
-"0-21:#eeeeee/d#0a0a0a/0",
-"21-50:#ffffff/d#0a0a0a/0"
+"0-27:#eeeeee/d#0a0a0a/0",
+"27-50:#ffffff/d#0a0a0a/0"
 ]
 ],
 "cursor": [
@@ -7344,11 +7333,12 @@
 "name": "first",
 "width": 34,
 "height": 5,
-"footerHeight": 5,
+"footerHeight": 6,
 "rows": [
 "",
-"┃ Ask anything, / for commands,",
-"┃ @ for context…",
+"┃ Pergunte qualquer coisa, /",
+"┃ para comandos, @ para",
+"┃ contexto…",
 "",
 "Build · Mock One · Mock"
 ],
@@ -7359,14 +7349,20 @@
 [
 "0-1:#5c9cf5/d#0a0a0a/0",
 "1-2:#ffffff/d#0a0a0a/0",
-"2-32:#808080/d#0a0a0a/0",
-"32-34:#ffffff/d#0a0a0a/0"
+"2-29:#808080/d#0a0a0a/0",
+"29-34:#ffffff/d#0a0a0a/0"
 ],
 [
 "0-1:#5c9cf5/d#0a0a0a/0",
 "1-2:#ffffff/d#0a0a0a/0",
-"2-16:#808080/d#0a0a0a/0",
-"16-34:#ffffff/d#0a0a0a/0"
+"2-24:#808080/d#0a0a0a/0",
+"24-34:#ffffff/d#0a0a0a/0"
+],
+[
+"0-1:#5c9cf5/d#0a0a0a/0",
+"1-2:#ffffff/d#0a0a0a/0",
+"2-11:#808080/d#0a0a0a/0",
+"11-34:#ffffff/d#0a0a0a/0"
 ],
 [
 "0-34:#ffffff/d#0a0a0a/0"
@@ -7465,7 +7461,7 @@
 "",
 "┃",
 "",
-"▪ esc stop · Build · Mock One"
+"▪ esc parar · Build · Mock One"
 ],
 "styles": [
 [
@@ -7481,12 +7477,12 @@
 [
 "0-1:#5c9cf5/d#0a0a0a/0",
 "1-2:#ffffff/d#0a0a0a/0",
-"2-10:#eeeeee/d#0a0a0a/0",
-"10-13:#808080/d#0a0a0a/0",
-"13-18:#5c9cf5/d#0a0a0a/0",
-"18-21:#808080/d#0a0a0a/0",
-"21-29:#eeeeee/d#0a0a0a/0",
-"29-34:#ffffff/d#0a0a0a/0"
+"2-11:#eeeeee/d#0a0a0a/0",
+"11-14:#808080/d#0a0a0a/0",
+"14-19:#5c9cf5/d#0a0a0a/0",
+"19-22:#808080/d#0a0a0a/0",
+"22-30:#eeeeee/d#0a0a0a/0",
+"30-34:#ffffff/d#0a0a0a/0"
 ]
 ],
 "cursor": [
@@ -7503,7 +7499,7 @@
 "",
 "┃",
 "",
-"▪ esc stop · Build · Mock One"
+"▪ esc parar · Build · Mock One"
 ],
 "styles": [
 [
@@ -7519,12 +7515,12 @@
 [
 "0-1:#5c9cf5/d#0a0a0a/0",
 "1-2:#ffffff/d#0a0a0a/0",
-"2-10:#eeeeee/d#0a0a0a/0",
-"10-13:#808080/d#0a0a0a/0",
-"13-18:#5c9cf5/d#0a0a0a/0",
-"18-21:#808080/d#0a0a0a/0",
-"21-29:#eeeeee/d#0a0a0a/0",
-"29-34:#ffffff/d#0a0a0a/0"
+"2-11:#eeeeee/d#0a0a0a/0",
+"11-14:#808080/d#0a0a0a/0",
+"14-19:#5c9cf5/d#0a0a0a/0",
+"19-22:#808080/d#0a0a0a/0",
+"22-30:#eeeeee/d#0a0a0a/0",
+"30-34:#ffffff/d#0a0a0a/0"
 ]
 ],
 "cursor": [
@@ -7541,7 +7537,7 @@
 "",
 "┃",
 "",
-"▪ Press esc again to interrupt"
+"▪ esc de novo para interromper"
 ],
 "styles": [
 [
@@ -7610,7 +7606,7 @@
 "",
 "┃",
 "",
-"Press ctrl+c again to exit"
+"Pressione ctrl+c de novo para sair"
 ],
 "styles": [
 [
@@ -7624,8 +7620,7 @@
 "0-34:#ffffff/d#0a0a0a/0"
 ],
 [
-"0-26:#e06c75/d#0a0a0a/0",
-"26-34:#ffffff/d#0a0a0a/0"
+"0-34:#e06c75/d#0a0a0a/0"
 ]
 ],
 "cursor": [
@@ -8242,11 +8237,12 @@
 "name": "picked",
 "width": 34,
 "height": 5,
-"footerHeight": 5,
+"footerHeight": 6,
 "rows": [
 "",
-"┃ Ask anything, / for commands,",
-"┃ @ for context…",
+"┃ Pergunte qualquer coisa, /",
+"┃ para comandos, @ para",
+"┃ contexto…",
 "",
 "Build · Mock Two · Mock"
 ],
@@ -8257,14 +8253,20 @@
 [
 "0-1:#5c9cf5/d#0a0a0a/0",
 "1-2:#ffffff/d#0a0a0a/0",
-"2-32:#808080/d#0a0a0a/0",
-"32-34:#ffffff/d#0a0a0a/0"
+"2-29:#808080/d#0a0a0a/0",
+"29-34:#ffffff/d#0a0a0a/0"
 ],
 [
 "0-1:#5c9cf5/d#0a0a0a/0",
 "1-2:#ffffff/d#0a0a0a/0",
-"2-16:#808080/d#0a0a0a/0",
-"16-34:#ffffff/d#0a0a0a/0"
+"2-24:#808080/d#0a0a0a/0",
+"24-34:#ffffff/d#0a0a0a/0"
+],
+[
+"0-1:#5c9cf5/d#0a0a0a/0",
+"1-2:#ffffff/d#0a0a0a/0",
+"2-11:#808080/d#0a0a0a/0",
+"11-34:#ffffff/d#0a0a0a/0"
 ],
 [
 "0-34:#ffffff/d#0a0a0a/0"
@@ -8817,7 +8819,7 @@
 "rows": [
 "",
 "△ Permissão necessária",
-"→ Edit src/a.ts",
+"→ Editar src/a.ts",
 "Index: src/a.ts",
 "===",
 "--- src/a.ts",
@@ -8827,9 +8829,9 @@
 "-const b = 2",
 "+const b = 3",
 " const c = 4",
-" Allow once   Always allow",
-" Reject",
-"pgup/pgdn scroll"
+" Permitir uma vez",
+" Permitir sempre   Rejeitar",
+"pgup/pgdn rolar"
 ],
 "styles": null,
 "cursor": null
@@ -8842,7 +8844,7 @@
 "rows": [
 "",
 "△ Permissão necessária",
-"→ Edit src/a.ts",
+"→ Editar src/a.ts",
 "Index: src/a.ts",
 "===",
 "--- src/a.ts",
@@ -8852,9 +8854,9 @@
 "-const b = 2",
 "+const b = 3",
 " const c = 4",
-" Allow once   Always allow",
-" Reject",
-"pgup/pgdn scroll"
+" Permitir uma vez",
+" Permitir sempre   Rejeitar",
+"pgup/pgdn rolar"
 ],
 "styles": null,
 "cursor": null
@@ -8877,9 +8879,9 @@
 "",
 "",
 "",
-"Tell OpenCode what to do",
-"differently",
-"enter reject esc back"
+"Diga ao OpenCode o que fazer",
+"diferente",
+"enter rejeitar esc voltar"
 ],
 "styles": null,
 "cursor": [
@@ -8907,7 +8909,7 @@
 "",
 "",
 "no",
-"enter reject esc back"
+"enter rejeitar esc voltar"
 ],
 "styles": null,
 "cursor": [
@@ -8923,7 +8925,7 @@
 "rows": [
 "",
 "△ Permissão necessária",
-"→ Edit src/a.ts",
+"→ Editar src/a.ts",
 "Index: src/a.ts",
 "===",
 "--- src/a.ts",
@@ -8933,9 +8935,9 @@
 "-const b = 2",
 "+const b = 3",
 " const c = 4",
-" Allow once   Always allow",
-" Reject",
-"pgup/pgdn scroll"
+" Permitir uma vez",
+" Permitir sempre   Rejeitar",
+"pgup/pgdn rolar"
 ],
 "styles": null,
 "cursor": null
@@ -8948,7 +8950,7 @@
 "rows": [
 "",
 "△ Permissão necessária",
-"# Shell command",
+"# Comando do shell",
 "- ls -la",
 "",
 "",
@@ -8958,9 +8960,9 @@
 "",
 "",
 "",
-" Allow once   Always allow",
-" Reject",
-"pgup/pgdn scroll"
+" Permitir uma vez",
+" Permitir sempre   Rejeitar",
+"pgup/pgdn rolar"
 ],
 "styles": null,
 "cursor": null
@@ -8973,7 +8975,7 @@
 "rows": [
 "",
 "△ Permissão necessária",
-"# Shell command",
+"# Comando do shell",
 "- ls -la",
 "",
 "",
@@ -8983,9 +8985,9 @@
 "",
 "",
 "",
-" Allow once   Always allow",
-" Reject",
-"Waiting…"
+" Permitir uma vez",
+" Permitir sempre   Rejeitar",
+"Aguardando…"
 ],
 "styles": null,
 "cursor": null
@@ -8994,11 +8996,12 @@
 "name": "prompt",
 "width": 34,
 "height": 5,
-"footerHeight": 5,
+"footerHeight": 6,
 "rows": [
 "",
-"┃ Ask anything, / for commands,",
-"┃ @ for context…",
+"┃ Pergunte qualquer coisa, /",
+"┃ para comandos, @ para",
+"┃ contexto…",
 "",
 "Build · Mock One · Mock"
 ],
@@ -9232,7 +9235,7 @@
 "rows": [
 "",
 "◆ Pick a color",
-"Color (required)",
+"Color (obrigatório)",
 "1. Red",
 "2. Blue calm",
 "",
@@ -9245,7 +9248,7 @@
 "",
 "",
 "",
-"enter choose esc dismiss",
+"enter escolher esc dispensar",
 "pgup/pgdn scroll"
 ],
 "styles": [
@@ -9259,8 +9262,8 @@
 "14-34:#ffffff/#141414/0"
 ],
 [
-"0-16:#eeeeee/#141414/0",
-"16-34:#ffffff/#141414/0"
+"0-19:#eeeeee/#141414/0",
+"19-34:#ffffff/#141414/0"
 ],
 [
 "0-2:#fab283/#0a0a0a/0",
@@ -9308,10 +9311,10 @@
 "0-34:#ffffff/#141414/0"
 ],
 [
-"0-12:#808080/#141414/0",
-"12-13:#ffffff/#141414/0",
-"13-24:#808080/#141414/0",
-"24-34:#ffffff/#141414/0"
+"0-14:#808080/#141414/0",
+"14-15:#ffffff/#141414/0",
+"15-28:#808080/#141414/0",
+"28-34:#ffffff/#141414/0"
 ],
 [
 "0-16:#808080/#141414/0",
@@ -9328,7 +9331,7 @@
 "rows": [
 "",
 "◆ Pick a color",
-"Color (required)",
+"Color (obrigatório)",
 "1. Red",
 "2. Blue calm",
 "",
@@ -9341,7 +9344,7 @@
 "",
 "",
 "",
-"enter choose esc dismiss",
+"enter escolher esc dispensar",
 "pgup/pgdn scroll"
 ],
 "styles": [
@@ -9355,8 +9358,8 @@
 "14-34:#ffffff/#141414/0"
 ],
 [
-"0-16:#eeeeee/#141414/0",
-"16-34:#ffffff/#141414/0"
+"0-19:#eeeeee/#141414/0",
+"19-34:#ffffff/#141414/0"
 ],
 [
 "0-2:#eeeeee/#141414/0",
@@ -9404,10 +9407,10 @@
 "0-34:#ffffff/#141414/0"
 ],
 [
-"0-12:#808080/#141414/0",
-"12-13:#ffffff/#141414/0",
-"13-24:#808080/#141414/0",
-"24-34:#ffffff/#141414/0"
+"0-14:#808080/#141414/0",
+"14-15:#ffffff/#141414/0",
+"15-28:#808080/#141414/0",
+"28-34:#ffffff/#141414/0"
 ],
 [
 "0-16:#808080/#141414/0",
@@ -9424,7 +9427,7 @@
 "rows": [
 "",
 "◆ Details 1/2",
-"Name (required)",
+"Name (obrigatório)",
 "",
 "",
 "",
@@ -9436,8 +9439,8 @@
 "",
 "",
 "",
-"Type your answer",
-"enter save esc dismiss",
+"Digite sua resposta",
+"enter salvar esc dispensar",
 "pgup/pgdn scroll"
 ],
 "styles": [
@@ -9453,8 +9456,8 @@
 "13-34:#ffffff/#141414/0"
 ],
 [
-"0-15:#eeeeee/#141414/0",
-"15-34:#ffffff/#141414/0"
+"0-18:#eeeeee/#141414/0",
+"18-34:#ffffff/#141414/0"
 ],
 [
 "0-34:#ffffff/#141414/0"
@@ -9490,14 +9493,14 @@
 "0-34:#ffffff/#141414/0"
 ],
 [
-"0-16:#808080/#0a0a0a/0",
-"16-34:#ffffff/#0a0a0a/0"
+"0-19:#808080/#0a0a0a/0",
+"19-34:#ffffff/#0a0a0a/0"
 ],
 [
-"0-10:#808080/#141414/0",
-"10-11:#ffffff/#141414/0",
-"11-22:#808080/#141414/0",
-"22-34:#ffffff/#141414/0"
+"0-12:#808080/#141414/0",
+"12-13:#ffffff/#141414/0",
+"13-26:#808080/#141414/0",
+"26-34:#ffffff/#141414/0"
 ],
 [
 "0-16:#808080/#141414/0",
@@ -9517,7 +9520,7 @@
 "rows": [
 "",
 "◆ Details 1/2",
-"Name (required)",
+"Name (obrigatório)",
 "",
 "",
 "",
@@ -9530,7 +9533,7 @@
 "",
 "",
 "Bob",
-"enter save esc dismiss",
+"enter salvar esc dispensar",
 "pgup/pgdn scroll"
 ],
 "styles": [
@@ -9546,8 +9549,8 @@
 "13-34:#ffffff/#141414/0"
 ],
 [
-"0-15:#eeeeee/#141414/0",
-"15-34:#ffffff/#141414/0"
+"0-18:#eeeeee/#141414/0",
+"18-34:#ffffff/#141414/0"
 ],
 [
 "0-34:#ffffff/#141414/0"
@@ -9587,10 +9590,10 @@
 "3-34:#ffffff/#0a0a0a/0"
 ],
 [
-"0-10:#808080/#141414/0",
-"10-11:#ffffff/#141414/0",
-"11-22:#808080/#141414/0",
-"22-34:#ffffff/#141414/0"
+"0-12:#808080/#141414/0",
+"12-13:#ffffff/#141414/0",
+"13-26:#808080/#141414/0",
+"26-34:#ffffff/#141414/0"
 ],
 [
 "0-16:#808080/#141414/0",
@@ -9611,8 +9614,8 @@
 "",
 "◆ Details 2/2",
 "Proceed?",
-"1. Yes",
-"2. No",
+"1. Sim",
+"2. Não",
 "",
 "",
 "",
@@ -9623,7 +9626,7 @@
 "",
 "",
 "",
-"enter choose esc dismiss",
+"enter escolher esc dispensar",
 "pgup/pgdn scroll"
 ],
 "styles": [
@@ -9652,8 +9655,8 @@
 [
 "0-2:#eeeeee/#141414/0",
 "2-3:#ffffff/#141414/0",
-"3-5:#eeeeee/#141414/0",
-"5-34:#ffffff/#141414/0"
+"3-6:#eeeeee/#141414/0",
+"6-34:#ffffff/#141414/0"
 ],
 [
 "0-34:#ffffff/#141414/0"
@@ -9686,10 +9689,10 @@
 "0-34:#ffffff/#141414/0"
 ],
 [
-"0-12:#808080/#141414/0",
-"12-13:#ffffff/#141414/0",
-"13-24:#808080/#141414/0",
-"24-34:#ffffff/#141414/0"
+"0-14:#808080/#141414/0",
+"14-15:#ffffff/#141414/0",
+"15-28:#808080/#141414/0",
+"28-34:#ffffff/#141414/0"
 ],
 [
 "0-16:#808080/#141414/0",
@@ -10105,11 +10108,12 @@
 "name": "closed",
 "width": 34,
 "height": 5,
-"footerHeight": 5,
+"footerHeight": 6,
 "rows": [
 "",
-"┃ Ask anything, / for commands,",
-"┃ @ for context…",
+"┃ Pergunte qualquer coisa, /",
+"┃ para comandos, @ para",
+"┃ contexto…",
 "",
 "Build · Mock One · Mock"
 ],
@@ -10120,14 +10124,20 @@
 [
 "0-1:#5c9cf5/d#0a0a0a/0",
 "1-2:#ffffff/d#0a0a0a/0",
-"2-32:#808080/d#0a0a0a/0",
-"32-34:#ffffff/d#0a0a0a/0"
+"2-29:#808080/d#0a0a0a/0",
+"29-34:#ffffff/d#0a0a0a/0"
 ],
 [
 "0-1:#5c9cf5/d#0a0a0a/0",
 "1-2:#ffffff/d#0a0a0a/0",
-"2-16:#808080/d#0a0a0a/0",
-"16-34:#ffffff/d#0a0a0a/0"
+"2-24:#808080/d#0a0a0a/0",
+"24-34:#ffffff/d#0a0a0a/0"
+],
+[
+"0-1:#5c9cf5/d#0a0a0a/0",
+"1-2:#ffffff/d#0a0a0a/0",
+"2-11:#808080/d#0a0a0a/0",
+"11-34:#ffffff/d#0a0a0a/0"
 ],
 [
 "0-34:#ffffff/d#0a0a0a/0"
@@ -10149,13 +10159,14 @@
 "name": "cycle",
 "width": 34,
 "height": 5,
-"footerHeight": 5,
+"footerHeight": 6,
 "rows": [
 "",
-"┃ Ask anything, / for commands,",
-"┃ @ for context…",
+"┃ Pergunte qualquer coisa, /",
+"┃ para comandos, @ para",
+"┃ contexto…",
 "",
-"no variants available"
+"nenhuma variante disponível"
 ],
 "styles": [
 [
@@ -10164,21 +10175,27 @@
 [
 "0-1:#5c9cf5/d#0a0a0a/0",
 "1-2:#ffffff/d#0a0a0a/0",
-"2-32:#808080/d#0a0a0a/0",
-"32-34:#ffffff/d#0a0a0a/0"
+"2-29:#808080/d#0a0a0a/0",
+"29-34:#ffffff/d#0a0a0a/0"
 ],
 [
 "0-1:#5c9cf5/d#0a0a0a/0",
 "1-2:#ffffff/d#0a0a0a/0",
-"2-16:#808080/d#0a0a0a/0",
-"16-34:#ffffff/d#0a0a0a/0"
+"2-24:#808080/d#0a0a0a/0",
+"24-34:#ffffff/d#0a0a0a/0"
+],
+[
+"0-1:#5c9cf5/d#0a0a0a/0",
+"1-2:#ffffff/d#0a0a0a/0",
+"2-11:#808080/d#0a0a0a/0",
+"11-34:#ffffff/d#0a0a0a/0"
 ],
 [
 "0-34:#ffffff/d#0a0a0a/0"
 ],
 [
-"0-21:#eeeeee/d#0a0a0a/0",
-"21-34:#ffffff/d#0a0a0a/0"
+"0-27:#eeeeee/d#0a0a0a/0",
+"27-34:#ffffff/d#0a0a0a/0"
 ]
 ],
 "cursor": [
@@ -10337,7 +10354,7 @@
 "rows": [
 "▪ oc mini v0.0.0-test · ~/project",
 "",
-"┃ Ask anything, / for commands, @ for context…",
+"┃ Pergunte qualquer coisa, / para comandos, @ para contexto…",
 "",
 "Build · Mock One · Mock · ctrl+p menu"
 ],
@@ -10353,8 +10370,8 @@
 [
 "0-1:#5c9cf5/d#0a0a0a/0",
 "1-2:#ffffff/d#0a0a0a/0",
-"2-46:#808080/d#0a0a0a/0",
-"46-80:#ffffff/d#0a0a0a/0"
+"2-60:#808080/d#0a0a0a/0",
+"60-80:#ffffff/d#0a0a0a/0"
 ],
 [
 "0-80:#ffffff/d#0a0a0a/0"
@@ -10381,7 +10398,7 @@
 "footerHeight": 4,
 "rows": [
 "",
-"┃ Ask anything, / for commands, @ for context…",
+"┃ Pergunte qualquer coisa, / para comandos, @ para contexto…",
 "",
 "Build · Mock One · Mock · ctrl+p menu"
 ],
@@ -10392,8 +10409,8 @@
 [
 "0-1:#5c9cf5/d#0a0a0a/0",
 "1-2:#ffffff/d#0a0a0a/0",
-"2-46:#808080/d#0a0a0a/0",
-"46-80:#ffffff/d#0a0a0a/0"
+"2-60:#808080/d#0a0a0a/0",
+"60-80:#ffffff/d#0a0a0a/0"
 ],
 [
 "0-80:#ffffff/d#0a0a0a/0"
@@ -10556,15 +10573,15 @@
 "height": 2,
 "footerHeight": 2,
 "rows": [
-"┃ Ask anything, / for commands, @ for context…",
+"┃ Pergunte qualquer coisa, / para comandos, @ para contexto…",
 "Build · Mock One · Mock · ctrl+p menu"
 ],
 "styles": [
 [
 "0-1:#5c9cf5/d#0a0a0a/0",
 "1-2:#ffffff/d#0a0a0a/0",
-"2-46:#808080/d#0a0a0a/0",
-"46-80:#ffffff/d#0a0a0a/0"
+"2-60:#808080/d#0a0a0a/0",
+"60-80:#ffffff/d#0a0a0a/0"
 ],
 [
 "0-5:#5c9cf5/d#0a0a0a/0",
@@ -10829,7 +10846,7 @@
 "footerHeight": 4,
 "rows": [
 "",
-"| Ask anything, / for commands, @ for context...",
+"| Pergunte qualquer coisa, / para comandos, @ para contexto...",
 "",
 "Build - Mock One - Mock - ctrl+p menu"
 ],
@@ -10840,8 +10857,8 @@
 [
 "0-1:d#ffffff/d#000000/0",
 "1-2:#ffffff/d#000000/0",
-"2-48:d#ffffff/d#000000/0",
-"48-80:#ffffff/d#000000/0"
+"2-62:d#ffffff/d#000000/0",
+"62-80:#ffffff/d#000000/0"
 ],
 [
 "0-80:#ffffff/d#000000/0"
@@ -10865,7 +10882,7 @@
 "",
 "|",
 "",
-"* esc interrupt - Build - Mock One - Mock - ctrl+p menu"
+"* esc interromper - Build - Mock One - Mock - ctrl+p menu"
 ],
 "styles": [
 [
@@ -10881,8 +10898,8 @@
 [
 "0-1:d#ffffff/d#000000/0",
 "1-2:#ffffff/d#000000/0",
-"2-55:d#ffffff/d#000000/0",
-"55-80:#ffffff/d#000000/0"
+"2-57:d#ffffff/d#000000/0",
+"57-80:#ffffff/d#000000/0"
 ]
 ],
 "cursor": [

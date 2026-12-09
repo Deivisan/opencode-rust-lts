@@ -268,7 +268,7 @@ impl Footer {
         }
         match &self.selected_agent {
             Some(s) => locale::titlecase(s),
-            None => "Default".into(),
+            None => "Padrão".into(),
         }
     }
 
@@ -360,7 +360,7 @@ impl Footer {
                 self.interrupt_deadline = None;
                 self.exit_deadline = None;
                 self.notice_deadline = None;
-                self.patch(FooterPatch { phase: Some(FooterPhase::Running), status: Some("sending prompt".into()), notice: Some(String::new()), interrupt: Some(0), exit: Some(0), ..Default::default() });
+                self.patch(FooterPatch { phase: Some(FooterPhase::Running), status: Some("enviando prompt".into()), notice: Some(String::new()), interrupt: Some(0), exit: Some(0), ..Default::default() });
             }
             FooterEvent::TurnIdle => {
                 self.notice_deadline = None;
@@ -578,7 +578,7 @@ impl Footer {
         }
         self.interrupt_deadline = None;
         self.patch(FooterPatch { interrupt: Some(0), ..Default::default() });
-        self.set_notice("interrupting".into());
+        self.set_notice("interrompendo".into());
         self.actions.push(FooterAction::Interrupt);
         true
     }
@@ -596,7 +596,7 @@ impl Footer {
             return true;
         }
         self.exit_deadline = None;
-        self.patch(FooterPatch { exit: Some(0), status: Some("exiting".into()), ..Default::default() });
+        self.patch(FooterPatch { exit: Some(0), status: Some("saindo".into()), ..Default::default() });
         self.close();
         true
     }
@@ -631,12 +631,12 @@ impl Footer {
     /// `handleCycle` result: `None` → "no variants available".
     pub fn cycle_result(&mut self, result: Option<(Option<String>, String, Option<String>)>) {
         match result {
-            None => self.set_notice("no variants available".into()),
+            None => self.set_notice("nenhuma variante disponível".into()),
             Some((variant, label, status)) => {
                 let had_status = status.is_some();
                 self.apply_selection(None, Some(variant), Some(label), status);
                 if !had_status {
-                    self.set_notice("variant updated".into());
+                    self.set_notice("variante atualizada".into());
                 }
             }
         }
@@ -661,7 +661,7 @@ impl Footer {
         self.selected_agent = Some(agent.clone());
         self.actions.push(FooterAction::AgentSelect(agent));
         let name = self.current_agent();
-        self.set_notice(format!("agent {name}"));
+        self.set_notice(format!("agente {name}"));
     }
 
     /// Mini settings were saved: apply them (`handleMiniSettingChange`).
@@ -682,14 +682,14 @@ impl Footer {
                 self.scrollback.set_theme(t);
             }
         }
-        self.set_notice("settings updated".into());
+        self.set_notice("configurações atualizadas".into());
     }
 
     pub fn settings_failed(&mut self) {
         if let Some(p) = self.panel.as_mut() {
             p.saving = None;
         }
-        self.set_notice("failed to save settings".into());
+        self.set_notice("falha ao salvar as configurações".into());
     }
 
     pub fn set_theme(&mut self, theme: RunTheme) {
@@ -986,10 +986,10 @@ impl Footer {
         let armed = self.state.interrupt > 0;
         if exiting || (self.busy() && armed) {
             let key = if exiting { Some(self.shortcut("prompt.clear")).filter(|k| !k.is_empty()) } else { self.interrupt_label() };
-            let action = if exiting { "exit" } else { "stop" };
-            let Some(key) = key else { return if exiting { "Exit pending" } else { "Stop pending" }.into() };
-            let verb = if exiting { "exit" } else { "interrupt" };
-            let phrases = [format!("Press {key} again to {verb}"), format!("{key} again to {verb}"), format!("{key} again: {action}"), format!("{key} {action}")];
+            let action = if exiting { "sair" } else { "parar" };
+            let Some(key) = key else { return if exiting { "Saída pendente" } else { "Parada pendente" }.into() };
+            let verb = if exiting { "sair" } else { "interromper" };
+            let phrases = [format!("Pressione {key} de novo para {verb}"), format!("{key} de novo para {verb}"), format!("{key} de novo: {action}"), format!("{key} {action}")];
             let w = self.status_width();
             return phrases.iter().find(|p| sw(p) <= w).cloned().unwrap_or(phrases[3].clone());
         }
@@ -1002,12 +1002,12 @@ impl Footer {
         }
         let status = self.state.status.trim();
         if self.busy() {
-            if status == "reconnecting" {
-                return "reconnecting".into();
+            if status == "reconectar" {
+                return "reconectar".into();
             }
             return match self.interrupt_label() {
-                Some(l) => format!("{l} stop"),
-                None => "Running".into(),
+                Some(l) => format!("{l} parar"),
+                None => "Em execução".into(),
             };
         }
         if !status.is_empty() {
@@ -1041,12 +1041,12 @@ impl Footer {
         if details && prompt && !shell {
             let q = self.shortcut("session.queued_prompts");
             if !self.queued.is_empty() && !q.is_empty() {
-                work.push((GroupId::Queued, Action { key: q, label: format!("{} pending", self.queued.len()), expanded: None }));
+                work.push((GroupId::Queued, Action { key: q, label: format!("{} pendente{}", self.queued.len(), if self.queued.len() == 1 { "" } else { "s" }), expanded: None }));
             }
             let active = self.active_tabs().len();
             let s = self.shortcut("session.child.first");
             if active > 0 && !s.is_empty() {
-                work.push((GroupId::Subagents, Action { key: s, label: format!("{active} sub"), expanded: Some(format!("{active} subagent{}", if active == 1 { "" } else { "s" })) }));
+                work.push((GroupId::Subagents, Action { key: s, label: format!("{active} sub"), expanded: Some(format!("{active} subagente{}", if active == 1 { "" } else { "s" })) }));
             }
         }
         let command = self.shortcut("command.palette.show");
@@ -1055,7 +1055,7 @@ impl Footer {
         let input = StatusInput {
             width: self.term_width,
             mono: self.settings.mono,
-            status: Some((self.status_text(), if details && self.busy() { self.interrupt_label().map(|l| format!("{l} interrupt")) } else { None })),
+            status: Some((self.status_text(), if details && self.busy() { self.interrupt_label().map(|l| format!("{l} interromper")) } else { None })),
             escape: if shell && !self.takeover() { Some(Action { key: "esc".into(), label: "normal".into(), expanded: None }) } else { None },
             work,
             model: model_status,
@@ -1079,7 +1079,7 @@ impl Footer {
     /// The status text for "Show status" (`footerStatus()`).
     fn footer_status(&self) -> String {
         let current = self.current_model.as_ref().map(|m| model_info(self.providers.as_deref(), m).1).unwrap_or_else(|| self.state.model.trim().to_string());
-        let mut details = vec![if self.busy() { "running".to_string() } else { "idle".into() }, format!("agent {}", self.current_agent())];
+        let mut details = vec![if self.busy() { "executando".to_string() } else { "ocioso".into() }, format!("agente {}", self.current_agent())];
         if !current.is_empty() {
             details.push(match &self.current_variant {
                 Some(v) => format!("{current} {v}"),
@@ -1095,11 +1095,11 @@ impl Footer {
             details.push(cost);
         }
         if !self.queued.is_empty() {
-            details.push(format!("{} pending", self.queued.len()));
+            details.push(format!("{} pendente{}", self.queued.len(), if self.queued.len() == 1 { "" } else { "s" }));
         }
         let active = self.active_tabs().len();
         if active > 0 {
-            details.push(format!("{active} subagent{}", if active == 1 { "" } else { "s" }));
+            details.push(format!("{active} subagente{}", if active == 1 { "" } else { "s" }));
         }
         details.join(if self.settings.mono { " - " } else { " · " })
     }
@@ -1343,7 +1343,7 @@ impl Footer {
                 } else {
                     let current = self.composer.current();
                     if current.shell && !current.text.is_empty() {
-                        self.set_notice("leave shell mode before undoing a queued prompt".into());
+                        self.set_notice("saia do modo shell antes de desfazer um prompt na fila".into());
                         return true;
                     }
                     self.actions.push(FooterAction::QueuedAction(QueuedPromptAction::Cancel, q.message_id.clone()));

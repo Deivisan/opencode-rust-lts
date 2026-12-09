@@ -269,7 +269,7 @@ impl PermissionBody {
         row += 1;
         if !compact && stage == Stage::Reject {
             row += gap;
-            buf.draw_chunks(pl as i32, row as i32, &[StyledChunk::plain("Tell OpenCode what to do differently", t.muted)], hw);
+            buf.draw_chunks(pl as i32, row as i32, &[StyledChunk::plain("Diga ao OpenCode o que fazer diferente", t.muted)], hw);
             row += 1;
         }
         row += if compact { 0 } else { 1 };
@@ -279,10 +279,10 @@ impl PermissionBody {
             let wide = width >= 80;
             let (bpl, bpr, bpt) = if compact { (0, 0, 0) } else { (2, 3, 1) };
             let inner = width.saturating_sub(bpl + bpr);
-            let hint_w = if busy { 0 } else { sw(if compact { "enter reject" } else { "enter confirm" }) + if compact { 1 } else { 2 } + sw(if compact { "esc back" } else { "esc cancel" }) };
+            let hint_w = if busy { 0 } else { sw(if compact { "enter rejeitar" } else { "enter confirmar" }) + if compact { 1 } else { 2 } + sw(if compact { "esc voltar" } else { "esc cancelar" }) };
             let field_w = if wide { inner.saturating_sub(hint_w + if compact { 0 } else { 1 }) } else { inner };
             let field_rows = self.reject.rows(field_w, t.formfield_focused_text);
-            let placeholder_rows = text_rows("Tell OpenCode what to do differently", t.muted, field_w, WrapMode::Word);
+            let placeholder_rows = text_rows("Diga ao OpenCode o que fazer diferente", t.muted, field_w, WrapMode::Word);
             let fh = if self.reject.plain_text().is_empty() { placeholder_rows.len() } else { field_rows.len() }.clamp(1, 3);
             let box_h = if wide { fh } else { fh + if compact { 0 } else { 1 } + 1 } + bpt * 2;
             let top = bottom.saturating_sub(box_h);
@@ -306,12 +306,12 @@ impl PermissionBody {
             let hy = if wide { fy } else { fy + fh + if compact { 0 } else { 1 } };
             let hx = if wide { width.saturating_sub(bpr + hint_w.max(if busy { 1 } else { 0 })) } else { bpl };
             if busy {
-                let msg = if compact { "Waiting…" } else { "Aguardando evento de permissão…" };
+                let msg = if compact { "Aguardando…" } else { "Aguardando evento de permissão…" };
                 let x = if wide { width.saturating_sub(bpr + sw(msg)) } else { bpl };
                 buf.draw_chunks(x as i32, hy as i32, &[StyledChunk::plain(msg, t.running)], inner);
             } else {
-                let a = vec![StyledChunk::plain("enter ", t.text), StyledChunk::plain(if compact { "reject" } else { "confirm" }, t.muted)];
-                let b = vec![StyledChunk::plain("esc ", t.text), StyledChunk::plain(if compact { "back" } else { "cancel" }, t.muted)];
+                let a = vec![StyledChunk::plain("enter ", t.text), StyledChunk::plain(if compact { "rejeitar" } else { "confirmar" }, t.muted)];
+                let b = vec![StyledChunk::plain("esc ", t.text), StyledChunk::plain(if compact { "voltar" } else { "cancelar" }, t.muted)];
                 let aw: usize = a.iter().map(|c| sw(&c.text)).sum();
                 buf.draw_chunks(hx as i32, hy as i32, &a, inner);
                 buf.draw_chunks((hx + aw + if compact { 1 } else { 2 }) as i32, hy as i32, &b, inner);
@@ -321,7 +321,7 @@ impl PermissionBody {
         // Controls at the bottom.
         let opts = self.options(p);
         let controls_w = opts.iter().map(|o| sw(permission_label(*o)) + 3).sum::<usize>().saturating_sub(1);
-        let hint = if compact && width < 56 { "pgup/pgdn scroll".to_string() } else { format!("{} select  enter confirm  esc {}", if mono { "left/right" } else { "⇆" }, if stage == Stage::Always { "cancel" } else { "reject" }) };
+        let hint = if compact && width < 56 { "pgup/pgdn rolar".to_string() } else { format!("{} selecionar  enter confirmar  esc {}", if mono { "esquerda/direita" } else { "⇆" }, if stage == Stage::Always { "cancelar" } else { "rejeitar" }) };
         let inline = controls_w + sw(&hint) < width.saturating_sub(if compact { 0 } else { 5 });
         let (cpl, cpr, cpt) = if compact { (0, 0, 0) } else { (2, 3, 1) };
         let inner = width.saturating_sub(cpl + cpr);
@@ -353,20 +353,20 @@ impl PermissionBody {
         }
         let hy = if inline { by } else { by + button_rows.len() + if compact { 0 } else { 1 } };
         if busy {
-            let msg = if compact { "Waiting…" } else { "Aguardando evento de permissão…" };
+            let msg = if compact { "Aguardando…" } else { "Aguardando evento de permissão…" };
             let hx = if inline { width.saturating_sub(cpr + sw(msg)) } else { cpl };
             buf.draw_chunks(hx as i32, hy as i32, &[StyledChunk::plain(msg, t.running)], inner);
         } else {
             let chunks = if compact && width < 56 {
-                vec![StyledChunk::plain("pgup/pgdn", t.text), StyledChunk::plain(" scroll", t.muted)]
+                vec![StyledChunk::plain("pgup/pgdn", t.text), StyledChunk::plain(" rolar", t.muted)]
             } else {
                 vec![
                     StyledChunk::plain(if mono { "left/right" } else { "⇆" }, t.text),
-                    StyledChunk::plain(" select  ", t.muted),
+                    StyledChunk::plain(" selecionar  ", t.muted),
                     StyledChunk::plain("enter", t.text),
-                    StyledChunk::plain(" confirm  ", t.muted),
+                    StyledChunk::plain(" confirmar  ", t.muted),
                     StyledChunk::plain("esc", t.text),
-                    StyledChunk::plain(format!(" {}", if stage == Stage::Always { "cancel" } else { "reject" }), t.muted),
+                    StyledChunk::plain(format!(" {}", if stage == Stage::Always { "cancelar" } else { "rejeitar" }), t.muted),
                 ]
             };
             let w: usize = chunks.iter().map(|c| sw(&c.text)).sum();
@@ -635,7 +635,7 @@ impl FormBody {
         buf.draw_chunks(x as i32, row as i32, &[StyledChunk::plain(if mono { "*" } else { "◆" }, if unsupported.is_some() { t.warning } else { t.question })], 1);
         x += 2;
         let counter = if unsupported.is_none() && !form_single(&f.form) {
-            Some(if confirm { "Review".to_string() } else { format!("{}/{}", (self.state.field + 1).min(f.form.fields.len()), f.form.fields.len()) })
+            Some(if confirm { "Revisão".to_string() } else { format!("{}/{}", (self.state.field + 1).min(f.form.fields.len()), f.form.fields.len()) })
         } else {
             None
         };
@@ -651,33 +651,33 @@ impl FormBody {
         row += 1 + if compact { 0 } else { 1 };
         // Footer hints.
         let action = if confirm {
-            "submit".to_string()
+            "enviar".to_string()
         } else if editing {
-            "save".into()
+            "salvar".into()
         } else if let Some(field) = current.as_ref().filter(|c| uf::kind(c) == "external") {
             let key = uf::key(field);
             if self.state.answers.get(&key) == Some(&Value::Bool(true)) {
-                if form_single(&f.form) { "submit".into() } else { "next".into() }
+                if form_single(&f.form) { "enviar".into() } else { "próxima".into() }
             } else if self.state.external_ready.contains(&key) {
-                if width < 24 { "done".into() } else { "acknowledge".into() }
+                if width < 24 { "concluir".into() } else { "reconhecer".into() }
             } else {
-                "open URL".into()
+                "abrir URL".into()
             }
         } else {
-            "choose".into()
+            "escolher".into()
         };
         let rows_count = current.as_ref().map(uf::rows).map(|r| r.len()).unwrap_or(0);
         let mut footer_rows: Vec<Vec<StyledChunk>> = Vec::new();
         if compact {
             let mut parts: Vec<(String, Color)> = Vec::new();
             if unsupported.is_none() {
-                parts.push(if self.state.submitting { ("submitting…".into(), t.running) } else { (format!("enter {action}"), t.muted) });
+                parts.push(if self.state.submitting { ("enviando…".into(), t.running) } else { (format!("enter {action}"), t.muted) });
             }
             if !self.state.submitting {
-                parts.push(("esc dismiss".into(), t.muted));
+                parts.push(("esc dispensar".into(), t.muted));
             }
             if !self.state.submitting && height >= 10 {
-                parts.push((format!("{}pgup/pgdn scroll", if width >= 56 && rows_count > 0 && !self.state.editing { "up/down select  tab next  " } else { "" }), t.muted));
+                parts.push((format!("{}pgup/pgdn scroll", if width >= 56 && rows_count > 0 && !self.state.editing { "cima/baixo selecionar  tab próxima  " } else { "" }), t.muted));
             }
             // A wrapping flex row with a one-column gap.
             let mut line: Vec<StyledChunk> = Vec::new();
@@ -711,17 +711,17 @@ impl FormBody {
             let text = if self.state.submitting {
                 "submitting…".to_string()
             } else if unsupported.is_some() {
-                "esc dismiss".into()
+                "esc dispensar".into()
             } else if confirm {
-                "enter submit   esc dismiss".into()
+                "enter enviar   esc dispensar".into()
             } else if editing {
-                "enter save   esc dismiss".into()
+                "enter salvar   esc dispensar".into()
             } else if current.as_ref().is_some_and(|c| uf::kind(c) == "external") {
-                format!("enter {action}   esc dismiss")
+                format!("enter {action}   esc dispensar")
             } else if mono {
-                "up/down select   enter choose   tab next   esc dismiss".into()
+                "cima/baixo selecionar   enter escolher   tab próxima   esc dispensar".into()
             } else {
-                "↑↓ select   enter choose   tab next   esc dismiss".into()
+                "↑↓ selecionar   enter escolher   tab próxima   esc dispensar".into()
             };
             let fg = if self.state.submitting { t.running } else { t.muted };
             let err_w = if self.state.error.is_empty() { 0 } else { sw(&self.state.error).min(inner / 2) + 1 };
@@ -770,7 +770,7 @@ impl FormBody {
             } else if let Some(field) = current.as_ref().filter(|_| !confirm) {
                 let multiple = uf::kind(field) == "multiselect";
                 let desc = field.get("description").and_then(|d| d.as_str()).map(str::to_string).unwrap_or_else(|| uf::label(field));
-                let label = format!("{desc}{}{}", if field.get("required").and_then(|r| r.as_bool()) == Some(true) { " (required)" } else { "" }, if multiple { " (select all that apply)" } else { "" });
+                let label = format!("{desc}{}{}", if field.get("required").and_then(|r| r.as_bool()) == Some(true) { " (obrigatório)" } else { "" }, if multiple { " (selecione todas as opções aplicáveis)" } else { "" });
                 blocks.push(Block { x: 0, rows: text_rows(&label, t.text, cw, WrapMode::Word), buf: None });
                 if !uf::textual(field) && !self.state.editing {
                     let key = uf::key(field);

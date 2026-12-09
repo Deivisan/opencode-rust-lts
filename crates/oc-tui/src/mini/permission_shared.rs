@@ -72,11 +72,11 @@ pub fn permission_options(stage: Stage) -> Vec<PermOption> {
 /// `permissionOptionLabel`.
 pub fn permission_label(option: PermOption) -> &'static str {
     match option {
-        PermOption::Once => "Allow once",
-        PermOption::Always => "Always allow",
-        PermOption::Reject => "Reject",
-        PermOption::Confirm => "Confirm",
-        PermOption::Cancel => "Cancel",
+        PermOption::Once => "Permitir uma vez",
+        PermOption::Always => "Permitir sempre",
+        PermOption::Reject => "Rejeitar",
+        PermOption::Confirm => "Confirmar",
+        PermOption::Cancel => "Cancelar",
     }
 }
 
@@ -121,30 +121,30 @@ pub fn permission_presentation(action_raw: &str, resources: &[String], metadata:
             let first_file = dict(meta.get("files").and_then(|f| f.as_array()).and_then(|a| a.first()));
             let diff = [text(first_file.get("patch")), text(first_file.get("diff")), text(meta.get("diff"))].into_iter().find(|s| !s.is_empty());
             let patch = if diff.is_some() { None } else { Some(text(input.get("patchText"))).filter(|s| !s.is_empty()) };
-            PermissionPresentation { icon: "→".into(), title: format!("Edit {}", fmt(&file)), lines: vec![], diff, patch, file: Some(file) }
+            PermissionPresentation { icon: "→".into(), title: format!("Editar {}", fmt(&file)), lines: vec![], diff, patch, file: Some(file) }
         }
         "read" | "list" => {
             let value = or(text(input.get("path")), first);
             let title = if action == "read" { "Read" } else { "List" };
-            let lines = if value.is_empty() { vec![] } else { vec![format!("Path: {}", fmt(&value))] };
+            let lines = if value.is_empty() { vec![] } else { vec![format!("Caminho: {}", fmt(&value))] };
             p("→", format!("{title} {}", fmt(&value)), lines)
         }
         "glob" | "grep" => {
             let pattern = or(text(input.get("pattern")), first);
             let title = if action == "glob" { "Glob" } else { "Grep" };
-            let lines = if pattern.is_empty() { vec![] } else { vec![format!("Pattern: {pattern}")] };
+            let lines = if pattern.is_empty() { vec![] } else { vec![format!("Padrão: {pattern}")] };
             p("✱", format!("{title} \"{pattern}\""), lines)
         }
         "shell" => {
             let command = text(input.get("command"));
             let lines = if command.is_empty() { resources.iter().map(|r| format!("- {r}")).collect() } else { vec![format!("$ {command}")] };
-            p("#", "Shell command".into(), lines)
+            p("#", "Comando do shell".into(), lines)
         }
         "subagent" => {
             let agent = or(text(input.get("agent")), "general".into());
             let description = text(input.get("description"));
             let lines = if description.is_empty() { vec![] } else { vec![format!("◉ {description}")] };
-            p("#", format!("{} Subagent", locale::titlecase(&agent)), lines)
+            p("#", format!("{} Subagente", locale::titlecase(&agent)), lines)
         }
         "webfetch" => {
             let url = or(text(input.get("url")), text(meta.get("url")));
@@ -154,7 +154,7 @@ pub fn permission_presentation(action_raw: &str, resources: &[String], metadata:
         "websearch" => {
             let query = or(text(input.get("query")), text(meta.get("query")));
             let title = web_search_provider_label(meta.get("provider"));
-            let lines = if query.is_empty() { vec![] } else { vec![format!("Query: {query}")] };
+            let lines = if query.is_empty() { vec![] } else { vec![format!("Consulta: {query}")] };
             p("◈", if query.is_empty() { title } else { format!("{title} \"{query}\"") }, lines)
         }
         "lsp" => {
@@ -168,13 +168,13 @@ pub fn permission_presentation(action_raw: &str, resources: &[String], metadata:
             };
             let mut lines = Vec::new();
             if input.get("operation").is_some_and(|o| !o.is_null() && o.as_str() != Some("")) {
-                lines.push(format!("Operation: {operation}"));
+                lines.push(format!("Operação: {operation}"));
             }
             if !file.is_empty() {
-                lines.push(format!("Path: {}", fmt(&file)));
+                lines.push(format!("Caminho: {}", fmt(&file)));
             }
             if let Some(pos) = &position {
-                lines.push(format!("Position: {pos}"));
+                lines.push(format!("Posição: {pos}"));
             }
             let title = format!(
                 "LSP {operation}{}",
@@ -185,10 +185,10 @@ pub fn permission_presentation(action_raw: &str, resources: &[String], metadata:
         "external_directory" => {
             let raw = [text(meta.get("parentDir")), text(meta.get("filepath")), first].into_iter().find(|s| !s.is_empty()).unwrap_or_default();
             let directory = wildcard_directory(&raw);
-            p("←", format!("Access external directory {}", fmt(&directory)), resources.iter().map(|r| format!("- {r}")).collect())
+            p("←", format!("Acessar diretório externo {}", fmt(&directory)), resources.iter().map(|r| format!("- {r}")).collect())
         }
-        "doom_loop" => p("⟳", "Continue after repeated failures".into(), vec!["This keeps the session running despite repeated failures.".into()]),
-        _ => p("⚙", format!("Call tool {action_raw}"), vec![format!("Tool: {action_raw}")]),
+        "doom_loop" => p("⟳", "Continuar após falhas repetidas".into(), vec!["Isso mantém a sessão rodando apesar das falhas repetidas.".into()]),
+        _ => p("⚙", format!("Chamar ferramenta {action_raw}"), vec![format!("Ferramenta: {action_raw}")]),
     }
 }
 
@@ -214,9 +214,9 @@ pub fn permission_info(request: &MiniPermission, directory: Option<&str>, mono: 
 /// `permissionAlwaysLines(request)`.
 pub fn permission_always_lines(action: &str, save: &[String]) -> Vec<String> {
     if save.len() == 1 && save[0] == "*" {
-        return vec![format!("This will always allow {action} for this project.")];
+        return vec![format!("Isso sempre permitirá {action} para este projeto.")];
     }
-    let mut out = vec!["This will always allow the following patterns for this project.".to_string()];
+    let mut out = vec!["Isso sempre permitirá os seguintes padrões para este projeto.".to_string()];
     out.extend(save.iter().map(|s| format!("- {s}")));
     out
 }
@@ -344,20 +344,20 @@ mod tests {
     fn display_info() {
         let shell = req("shell", &[], json!({}), Some(running("shell", json!({"command": "git status --short"}), json!({}), "call-shell")));
         let info = permission_info(&shell, None, false);
-        assert_eq!((info.title.as_str(), info.lines.clone()), ("Shell command", vec!["$ git status --short".to_string()]));
+        assert_eq!((info.title.as_str(), info.lines.clone()), ("Comando do shell", vec!["$ git status --short".to_string()]));
         let ext = permission_info(&req("external_directory", &["/tmp/work/**/*.ts", "/tmp/work/**/*.tsx"], json!({}), None), None, false);
-        assert_eq!(ext.title, "Access external directory /tmp/work");
+        assert_eq!(ext.title, "Acessar diretório externo /tmp/work");
         assert_eq!(ext.lines, vec!["- /tmp/work/**/*.ts", "- /tmp/work/**/*.tsx"]);
-        assert_eq!(permission_info(&req("doom_loop", &[], json!({}), None), None, false).title, "Continue after repeated failures");
+        assert_eq!(permission_info(&req("doom_loop", &[], json!({}), None), None, false).title, "Continuar após falhas repetidas");
         let custom = permission_info(&req("custom_tool", &[], json!({}), None), None, false);
-        assert_eq!((custom.title.as_str(), custom.lines.clone()), ("Call tool custom_tool", vec!["Tool: custom_tool".to_string()]));
+        assert_eq!((custom.title.as_str(), custom.lines.clone()), ("Chamar ferramenta custom_tool", vec!["Ferramenta: custom_tool".to_string()]));
     }
 
     #[test]
     fn request_metadata_wins() {
         let r = req("websearch", &[], json!({"provider": "parallel"}), Some(running("websearch", json!({"query": "current releases"}), json!({"provider": "exa", "retained": true}), "call-search")));
         let info = permission_info(&r, None, false);
-        assert_eq!(info.title, "Web Search via Parallel \"current releases\"");
+        assert_eq!(info.title, "Busca na web via Parallel \"current releases\"");
         assert_eq!(info.lines, vec!["Query: current releases"]);
     }
 
@@ -366,17 +366,17 @@ mod tests {
         let patch = "*** Begin Patch\n*** Update File: src/index.ts\n@@\n-old\n+const arrow = \"→\"\n*** End Patch";
         let r = req("edit", &["src/index.ts"], json!({}), Some(running("edit", json!({"patchText": patch}), json!({}), "call-edit")));
         let info = permission_info(&r, Some(&super::super::util::cwd()), false);
-        assert_eq!((info.title.as_str(), info.diff.clone(), info.patch.as_deref()), ("Edit src/index.ts", None, Some(patch)));
+        assert_eq!((info.title.as_str(), info.diff.clone(), info.patch.as_deref()), ("Editar src/index.ts", None, Some(patch)));
         let info = permission_info(&r, Some(&super::super::util::cwd()), true);
-        assert_eq!((info.title.as_str(), info.lines.clone(), info.diff, info.patch), ("Edit src/index.ts", vec![patch.to_string()], None, None));
+        assert_eq!((info.title.as_str(), info.lines.clone(), info.diff, info.patch), ("Editar src/index.ts", vec![patch.to_string()], None, None));
     }
 
     #[test]
     fn always_copy() {
-        assert_eq!(permission_always_lines("bash", &["*".into()]), vec!["This will always allow bash for this project."]);
+        assert_eq!(permission_always_lines("bash", &["*".into()]), vec!["Isso sempre permitirá bash para este projeto."]);
         assert_eq!(
             permission_always_lines("read", &["src/**/*.ts".into(), "src/**/*.tsx".into()]),
-            vec!["This will always allow the following patterns for this project.", "- src/**/*.ts", "- src/**/*.tsx"]
+            vec!["Isso sempre permitirá os seguintes padrões para este projeto.", "- src/**/*.ts", "- src/**/*.tsx"]
         );
     }
 }

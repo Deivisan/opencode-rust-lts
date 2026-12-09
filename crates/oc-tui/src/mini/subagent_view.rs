@@ -82,8 +82,8 @@ impl SubagentInspector {
         let title = tab.map(|t| if !t.description.is_empty() { t.description.clone() } else { t.title.clone().filter(|s| !s.is_empty()).unwrap_or(t.label.clone()) }).unwrap_or_default();
         let subtitle = tab.filter(|t| title != t.label).map(|t| t.label.clone()).unwrap_or_default();
         let hint = interrupt.filter(|_| tab.is_some_and(|t| t.status == SubagentStatus::Running));
-        let count = if total > 1 && index > 0 { format!("{index} of {total}") } else { String::new() };
-        let controls_w = hint.map(|h| sw(&format!("{h} interrupt")) + 1).unwrap_or(0) + if count.is_empty() { 0 } else { sw(&count) + 1 };
+        let count = if total > 1 && index > 0 { format!("{index} de {total}") } else { String::new() };
+        let controls_w = hint.map(|h| sw(&format!("{h} interromper")) + 1).unwrap_or(0) + if count.is_empty() { 0 } else { sw(&count) + 1 };
         let header_controls = !compact && sw(&title) + 2 + controls_w <= w.saturating_sub(4);
         let title_w = w.saturating_sub(if compact { 2 } else { 6 } + if header_controls { controls_w } else { 0 }).max(1);
         if let Some(tab) = tab {
@@ -106,7 +106,7 @@ impl SubagentInspector {
             if header_controls {
                 let mut parts = Vec::new();
                 if let Some(h) = hint {
-                    parts.push(format!("{h} interrupt"));
+                    parts.push(format!("{h} interromper"));
                 }
                 if !count.is_empty() {
                     parts.push(count.clone());
@@ -121,14 +121,14 @@ impl SubagentInspector {
         // Hints at the bottom.
         let mut hint_rows = 0;
         if !header_controls {
-            let mut items: Vec<(String, Color)> = vec![("esc back".into(), t.action_secondary_text)];
+            let mut items: Vec<(String, Color)> = vec![("esc voltar".into(), t.action_secondary_text)];
             if let Some(h) = hint {
-                items.push((format!("{h} {}", if w >= sw(h) + 10 { "interrupt" } else { "stop" }), t.action_secondary_text));
+                items.push((format!("{h} {}", if w >= sw(h) + 10 { "interromper" } else { "parar" }), t.action_secondary_text));
             }
             if w >= 56 {
-                items.push(("pgup/pgdn scroll".into(), t.muted));
+                items.push(("pgup/pgdn rolar".into(), t.muted));
                 if total > 1 && index > 0 {
-                    items.push((format!("tab next {index}/{total}"), t.action_secondary_text));
+                    items.push((format!("tab próxima {index}/{total}"), t.action_secondary_text));
                 }
             }
             let mut lines: Vec<Vec<StyledChunk>> = vec![vec![]];
@@ -155,7 +155,7 @@ impl SubagentInspector {
         let cw = inner.saturating_sub(if mono { 0 } else { 1 });
         let mut parts: Vec<Buffer> = Vec::new();
         if detail.is_empty() {
-            let rows = super::text::layout(&[StyledChunk::plain("No subagent activity yet", t.muted)], cw.max(1), super::text::WrapMode::Word, false);
+            let rows = super::text::layout(&[StyledChunk::plain("Nenhuma atividade do subagente ainda", t.muted)], cw.max(1), super::text::WrapMode::Word, false);
             let mut b = Buffer::new(cw.max(1) as u16, rows.len() as u16);
             for (i, r) in rows.iter().enumerate() {
                 b.draw_chunks(0, i as i32, &r.chunks, cw);

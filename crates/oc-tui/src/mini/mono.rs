@@ -29,8 +29,8 @@ pub fn markdown_sub(c: char) -> Option<&'static str> {
         0x201c | 0x201d => "\"",
         0x2022 => "*",
         0x2026 => "...",
-        0x2191 => "up",
-        0x2193 => "down",
+        0x2191 => "cima",
+        0x2193 => "baixo",
         // Markdown task boxes.
         0x2610 => "[ ]",
         0x2611 => "[x]",
@@ -81,8 +81,8 @@ pub fn mono_tool_text(value: &str, mono: bool) -> String {
     let separator = " \u{b7} ";
     let Some(index) = result.rfind(separator) else { return result };
     let head = &result[..index];
-    let questions = regex::Regex::new(r"^\d+ questions$").unwrap();
-    if !head.contains(" completed") && head != "patch" && !questions.is_match(head) {
+    let questions = regex::Regex::new(r"^\d+ perguntas$").unwrap();
+    if !head.contains(" concluíd") && head != "patch" && !questions.is_match(head) {
         return result;
     }
     format!("{head} - {}", &result[index + separator.len()..])
@@ -93,7 +93,7 @@ pub fn mono_shortcut(value: &str, mono: bool) -> String {
     if !mono {
         return value.to_string();
     }
-    value.replace('\u{2192}', "right").replace('\u{2190}', "left").replace('\u{2191}', "up").replace('\u{2193}', "down")
+    value.replace('\u{2192}', "direita").replace('\u{2190}', "esquerda").replace('\u{2191}', "cima").replace('\u{2193}', "baixo")
 }
 
 /// `monoTruncate(value, width, mono)` (UTF-16 length like upstream).
@@ -118,8 +118,8 @@ mod tests {
         assert_eq!(mono_prefix("→ Read a", true), "-> Read a");
         assert_eq!(mono_prefix("✖ shell failed", true), "! shell failed");
         assert_eq!(mono_prefix("→ Read a", false), "→ Read a");
-        assert_eq!(mono_tool_text("shell completed · 1.0s", true), "shell completed - 1.0s");
-        assert_eq!(mono_tool_text("2 questions · 1.0s", true), "2 questions - 1.0s");
+        assert_eq!(mono_tool_text("shell concluído · 1.0s", true), "shell concluído - 1.0s");
+        assert_eq!(mono_tool_text("2 perguntas · 1.0s", true), "2 perguntas - 1.0s");
         assert_eq!(mono_tool_text("Thing · x", true), "Thing · x");
         assert_eq!(mono_text("a·b…"), "a-b...");
         assert_eq!(mono_truncate("abcdefgh", 6, true), "abc...");

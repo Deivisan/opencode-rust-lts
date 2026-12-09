@@ -441,7 +441,7 @@ impl ScrollbackStream {
         let picture = commit.image.as_deref().and_then(crate::graphics::decode::data_uri_bytes).and_then(|b| crate::graphics::decode::decode(&b).ok()).map(std::sync::Arc::new);
         let width = sink.width().max(1);
         let (fg, attrs) = entry_look(commit, &self.theme.entry);
-        let caption = text_rows(&format!("{text}{}", if picture.is_some() { "" } else { "\nNo preview" }), fg, attrs, width, 0);
+        let caption = text_rows(&format!("{text}{}", if picture.is_some() { "" } else { "\nSem prévia" }), fg, attrs, width, 0);
         let mut images = vec![];
         if let Some(p) = &picture
             && let Some((caps, term, footer)) = sink.graphics()

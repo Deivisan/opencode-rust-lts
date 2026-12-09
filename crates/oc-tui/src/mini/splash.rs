@@ -8,7 +8,7 @@ use super::theme::SplashTheme;
 use crate::util::locale;
 
 const SPLASH_TITLE_LIMIT: usize = 50;
-const SPLASH_TITLE_FALLBACK: &str = "Untitled session";
+const SPLASH_TITLE_FALLBACK: &str = "Sessão sem título";
 
 /// The resume command printed by the exit splash (upstream: `opencode mini -s <id>`).
 pub const RESUME_COMMAND: &str = "ocd mini -s";
@@ -123,8 +123,8 @@ pub fn exit_splash(width: usize, title: Option<&str>, session_id: &str, mono: bo
     let mark: Vec<&str> = if mono { vec!["[O]"] } else { GO_RIGHT.to_vec() };
     let top = 1;
     let body_left = mark[0].chars().count() + 2;
-    let session = "Session  ";
-    let label = "Continue ";
+    let session = "Sessão  ";
+    let label = "Continuar ";
     let command = format!("{RESUME_COMMAND} {session_id}");
     let wide = body_left + locale::width(&format!("{label}{command}")) <= width;
     let command_height = if wide { 1 } else { locale::width(&command).div_ceil(width) };
@@ -143,7 +143,7 @@ pub fn exit_splash(width: usize, title: Option<&str>, session_id: &str, mono: bo
         }
         if show_session {
             put(&mut buf, body_left, top, session, theme.left, Color::TRANSPARENT, 0);
-            put(&mut buf, body_left + session.len(), top, &title, theme.right, Color::TRANSPARENT, attr::BOLD);
+            put(&mut buf, body_left + locale::width(&session), top, &title, theme.right, Color::TRANSPARENT, attr::BOLD);
         }
         put(&mut buf, body_left, top + 1, label, theme.left, Color::TRANSPARENT, 0);
     }
@@ -280,15 +280,15 @@ mod tests {
                 assert_eq!(r[0], "");
                 let command = format!("{RESUME_COMMAND} {SESSION}");
                 // Upstream's longer `opencode mini -s` command is narrow below 80 columns; ours fits at 56.
-                let wide = (if mono { 3 } else { 4 }) + 2 + "Continue ".len() + command.len() <= width;
+                let wide = (if mono { 3 } else { 4 }) + 2 + "Continuar ".len() + command.len() <= width;
                 let command_rows: Vec<String> = if wide { vec![r[2][r[2].find("ocd").unwrap()..].to_string()] } else { r[1..].to_vec() };
                 let n = command_rows.len();
                 let joined: String = command_rows.iter().enumerate().map(|(i, row)| if i + 1 < n { format!("{row:<width$}") } else { row.clone() }).collect();
                 assert_eq!(joined, command);
                 if wide {
                     assert!(r[1].starts_with(if mono { "[O]" } else { "█▀▀█" }));
-                    assert_eq!(r[1].contains("Session  Review mini layout"), show);
-                    assert!(r[2].contains(&format!("Continue {command}")));
+                    assert_eq!(r[1].contains("Sessão  Review mini layout"), show);
+                    assert!(r[2].contains(&format!("Continuar {command}")));
                 } else {
                     let all = r.join("\n");
                     assert!(!all.contains("Session") && !all.contains("Continue") && !all.contains('█') && !all.contains("[O]"));

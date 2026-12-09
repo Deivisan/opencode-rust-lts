@@ -208,12 +208,12 @@ impl Composer {
     /// `placeholder()`: text (muted) or empty.
     pub fn placeholder(&self, first: bool, mono: bool) -> String {
         if self.shell {
-            return "Run a command… \"git status\"".into();
+            return "Rode um comando… \"git status\"".into();
         }
         if !first {
             return String::new();
         }
-        format!("Ask anything, / for commands, @ for context{}", if mono { "..." } else { "…" })
+        format!("Pergunte qualquer coisa, / para comandos, @ para contexto{}", if mono { "..." } else { "…" })
     }
 
     /// Menu width for display trimming (`width()` in createPromptState).
@@ -284,13 +284,13 @@ impl Composer {
             kind: OptionKind::Slash { name: name.into(), action },
         };
         let mut builtins = vec![
-            slash("editor", Some("editor"), "compose in your external editor"),
-            slash("settings", Some("settings"), "configure Mini transcript output"),
-            slash("new", None, "start a new session"),
-            slash("compact", None, "compact older session context to free space"),
+            slash("editor", Some("editor"), "escrever no seu editor externo"),
+            slash("settings", Some("settings"), "configurar a saída da transcrição do Mini"),
+            slash("new", None, "iniciar uma nova sessão"),
+            slash("compact", None, "compactar o contexto antigo da sessão para liberar espaço"),
         ];
         for name in EXIT_COMMANDS {
-            builtins.push(slash(name, None, "close OpenCode"));
+            builtins.push(slash(name, None, "fechar o OpenCode"));
         }
         let hidden: Vec<String> = builtins.iter().map(|b| match &b.kind {
             OptionKind::Slash { name, .. } => name.clone(),
@@ -623,7 +623,7 @@ impl Composer {
             }
             Err(()) => {
                 self.restore(&current, None);
-                host.status("failed to open editor".into());
+                host.status("falha ao abrir o editor".into());
             }
         }
     }
@@ -745,13 +745,13 @@ impl Composer {
                 return;
             }
             let running = host.state().phase == FooterPhase::Running;
-            host.status(if running { "waiting for current response" } else { "empty prompt ignored" }.into());
+            host.status(if running { "aguardando a resposta atual" } else { "prompt vazio ignorado" }.into());
             return;
         }
         let command = if next.shell { None } else { selected_command(&next.text, next.command.as_ref()) };
         let lower = next.text.trim().to_lowercase();
         if delivery == Delivery::Queue && (next.shell || is_new_command(&next.text) || is_compact_command(&next.text) || is_exit_command(&next.text) || lower == "/settings") {
-            host.status("this prompt cannot be queued".into());
+            host.status("este prompt não pode ir para a fila".into());
             return;
         }
         if command.is_none() && !next.shell && is_exit_command(&next.text) {
@@ -769,7 +769,7 @@ impl Composer {
             parse_slash_command(&next.text, host.commands())
         };
         if matches!(parsed, Parsed::Pending) {
-            host.status("loading commands".into());
+            host.status("carregando comandos".into());
             return;
         }
         let mut submit = next.clone();
@@ -948,7 +948,7 @@ impl Composer {
         if l.images > 0 {
             // The previews' row above the textarea: up to three boxes `images * 2` wide, then `+N more`.
             let images = self.images();
-            let more = (images.len() > 3).then(|| format!("+{} more", images.len() - 3));
+            let more = (images.len() > 3).then(|| format!("+{} mais", images.len() - 3));
             let mut basis: Vec<f64> = vec![l.images as f64 * 2.0; images.len().min(3)];
             if let Some(m) = &more {
                 basis.push(super::cell::str_width(m) as f64);

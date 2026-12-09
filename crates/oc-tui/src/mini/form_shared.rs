@@ -81,21 +81,21 @@ pub fn form_sync(state: &FormBodyState, form: &FormInfo) -> FormBodyState {
 /// `formUnsupported(form)`.
 pub fn form_unsupported(form: &FormInfo) -> Option<String> {
     if form.fields.is_empty() {
-        return Some("This form has no supported fields.".into());
+        return Some("Este formulário não tem campos suportados.".into());
     }
     for field in &form.fields {
-        let Some(kind) = field.get("type").and_then(|t| t.as_str()) else { return Some("This form uses an unknown field.".into()) };
+        let Some(kind) = field.get("type").and_then(|t| t.as_str()) else { return Some("Este formulário usa um campo desconhecido.".into()) };
         if field.get("key").and_then(|k| k.as_str()).is_none() {
-            return Some("This form uses an invalid field.".into());
+            return Some("Este formulário usa um campo inválido.".into());
         }
         if field.get("when").and_then(|w| w.as_array()).is_some_and(|w| !w.is_empty()) {
-            return Some("Conditional forms are not supported in Mini yet.".into());
+            return Some("Formulários condicionais ainda não são suportados no Mini.".into());
         }
         if kind == "string" && field.get("pattern").is_some_and(|p| !p.is_null()) {
-            return Some("Pattern-constrained forms are not supported in Mini yet.".into());
+            return Some("Formulários com restrição por padrão ainda não são suportados no Mini.".into());
         }
         if !["string", "number", "integer", "boolean", "multiselect", "external"].contains(&kind) {
-            return Some(format!("Field type {kind} is not supported in Mini yet."));
+            return Some(format!("O tipo de campo {kind} ainda não é suportado no Mini."));
         }
     }
     None
@@ -119,9 +119,9 @@ pub fn form_placeholder(field: Option<&Value>) -> String {
     if let Some(f) = field
         && uf::kind(f) == "string"
     {
-        return f.get("placeholder").and_then(|p| p.as_str()).unwrap_or("Type your answer").to_string();
+        return f.get("placeholder").and_then(|p| p.as_str()).unwrap_or("Digite sua resposta").to_string();
     }
-    "Enter a number".into()
+    "Digite um número".into()
 }
 
 pub fn form_move(state: &FormBodyState, form: &FormInfo, direction: i64) -> FormBodyState {
@@ -182,7 +182,7 @@ pub fn form_validate(form: &FormInfo, state: &FormBodyState) -> Option<String> {
         let key = uf::key(field);
         if uf::kind(field) == "external" {
             if state.answers.get(&key) != Some(&Value::Bool(true)) {
-                return Some(format!("Acknowledge {}", uf::label(field)));
+                return Some(format!("Reconhecer {}", uf::label(field)));
             }
             continue;
         }
@@ -354,7 +354,7 @@ pub fn form_error_message(error: &anyhow::Error) -> String {
         }
     }
     let s = error.to_string();
-    if s.trim().is_empty() { "Form request failed".into() } else { s }
+    if s.trim().is_empty() { "Falha na requisição do formulário".into() } else { s }
 }
 
 #[cfg(test)]
@@ -396,7 +396,7 @@ mod tests {
     fn rejects_invalid_and_unsupported() {
         let invalid = request(json!([{"key": "required", "type": "string", "required": true}, {"key": "external", "type": "external", "url": "https://example.com"}]));
         assert!(form_validate(&invalid, &create_form_body_state(&invalid)).unwrap().contains("Resposta obrigatória"));
-        assert!(form_unsupported(&request(json!([{"key": "value", "type": "string", "pattern": "^a"}]))).unwrap().contains("Pattern"));
+        assert!(form_unsupported(&request(json!([{"key": "value", "type": "string", "pattern": "^a"}]))).unwrap().contains("padrão"));
         assert!(form_unsupported(&request(json!([{"key": "toggle", "type": "boolean"}, {"key": "value", "type": "string", "when": [{"key": "toggle", "op": "eq", "value": true}]}]))).unwrap().contains("Conditional"));
     }
 }

@@ -131,11 +131,6 @@
 ],
 "commits": [
 {
-"width": 80,
-"height": 1,
-"rowColumns": 80,
-"startOnNewLine": true,
-"trailingNewline": false,
 "rows": [
 "› hello there"
 ],
@@ -144,14 +139,11 @@
 "0-13:i255/#000000:0/0",
 "13-80:-"
 ]
-]
+],
+"startOnNewLine": true,
+"trailingNewline": false
 },
 {
-"width": 80,
-"height": 1,
-"rowColumns": 80,
-"startOnNewLine": true,
-"trailingNewline": true,
 "rows": [
 ""
 ],
@@ -159,31 +151,24 @@
 [
 "0-80:-"
 ]
-]
+],
+"startOnNewLine": true,
+"trailingNewline": true
 },
 {
-"width": 80,
-"height": 1,
-"rowColumns": 80,
-"startOnNewLine": false,
-"trailingNewline": false,
 "rows": [
 "Thinking: Let me think about this request."
 ],
 "styles": [
 [
-"0-9:i215/#000000:0/4",
-"9-42:i8/#000000:0/0",
+"0-42:i8/#000000:0/0",
 "42-80:-"
 ]
-]
+],
+"startOnNewLine": false,
+"trailingNewline": false
 },
 {
-"width": 80,
-"height": 1,
-"rowColumns": 80,
-"startOnNewLine": true,
-"trailingNewline": true,
 "rows": [
 ""
 ],
@@ -191,14 +176,11 @@
 [
 "0-80:-"
 ]
-]
+],
+"startOnNewLine": true,
+"trailingNewline": true
 },
 {
-"width": 80,
-"height": 1,
-"rowColumns": 80,
-"startOnNewLine": false,
-"trailingNewline": true,
 "rows": [
 "Hello! I can help with that."
 ],
@@ -209,14 +191,11 @@
 "27-28:i255/#000000:0/0",
 "28-80:-"
 ]
-]
+],
+"startOnNewLine": false,
+"trailingNewline": true
 },
 {
-"width": 80,
-"height": 3,
-"rowColumns": 80,
-"startOnNewLine": false,
-"trailingNewline": false,
 "rows": [
 "",
 "- one",
@@ -236,14 +215,11 @@
 "2-5:i255/#000000:0/0",
 "5-80:-"
 ]
-]
+],
+"startOnNewLine": false,
+"trailingNewline": false
 },
 {
-"width": 80,
-"height": 1,
-"rowColumns": 80,
-"startOnNewLine": true,
-"trailingNewline": true,
 "rows": [
 ""
 ],
@@ -251,14 +227,11 @@
 [
 "0-80:-"
 ]
-]
+],
+"startOnNewLine": true,
+"trailingNewline": true
 },
 {
-"width": 80,
-"height": 1,
-"rowColumns": 80,
-"startOnNewLine": true,
-"trailingNewline": false,
 "rows": [
 "Build · Mock One · 438ms"
 ],
@@ -268,7 +241,9 @@
 "5-24:i8/#000000:0/0",
 "24-80:-"
 ]
-]
+],
+"startOnNewLine": true,
+"trailingNewline": false
 }
 ]
 },
@@ -604,28 +579,19 @@
 ],
 "commits": [
 {
-"width": 80,
-"height": 1,
-"rowColumns": 80,
-"startOnNewLine": false,
-"trailingNewline": false,
 "rows": [
 "Thinking: Let me think about this request."
 ],
 "styles": [
 [
-"0-9:i215/#000000:0/4",
-"9-42:i8/#000000:0/0",
+"0-42:i8/#000000:0/0",
 "42-80:-"
 ]
-]
+],
+"startOnNewLine": false,
+"trailingNewline": false
 },
 {
-"width": 80,
-"height": 1,
-"rowColumns": 80,
-"startOnNewLine": true,
-"trailingNewline": true,
 "rows": [
 ""
 ],
@@ -633,14 +599,11 @@
 [
 "0-80:-"
 ]
-]
+],
+"startOnNewLine": true,
+"trailingNewline": true
 },
 {
-"width": 80,
-"height": 1,
-"rowColumns": 80,
-"startOnNewLine": false,
-"trailingNewline": true,
 "rows": [
 "Hello! I can help with that."
 ],
@@ -651,14 +614,11 @@
 "27-28:i255/#000000:0/0",
 "28-80:-"
 ]
-]
+],
+"startOnNewLine": false,
+"trailingNewline": true
 },
 {
-"width": 80,
-"height": 3,
-"rowColumns": 80,
-"startOnNewLine": false,
-"trailingNewline": false,
 "rows": [
 "",
 "- one",
@@ -678,7 +638,9 @@
 "2-5:i255/#000000:0/0",
 "5-80:-"
 ]
-]
+],
+"startOnNewLine": false,
+"trailingNewline": false
 }
 ]
 },
@@ -3861,20 +3823,17 @@
 ],
 "commits": [
 {
-"width": 80,
-"height": 1,
-"rowColumns": 80,
-"startOnNewLine": true,
-"trailingNewline": true,
 "rows": [
-"→ List src"
+"→ Listar src"
 ],
 "styles": [
 [
-"0-10:i8/#000000:0/0",
-"10-80:-"
+"0-12:i8/#000000:0/0",
+"12-80:-"
 ]
-]
+],
+"startOnNewLine": true,
+"trailingNewline": true
 }
 ]
 },
@@ -4207,11 +4166,6 @@
 ],
 "commits": [
 {
-"width": 80,
-"height": 1,
-"rowColumns": 80,
-"startOnNewLine": true,
-"trailingNewline": true,
 "rows": [
 "$ false"
 ],
@@ -4220,23 +4174,22 @@
 "0-7:i8/#000000:0/0",
 "7-80:-"
 ]
-]
+],
+"startOnNewLine": true,
+"trailingNewline": true
 },
 {
-"width": 80,
-"height": 1,
-"rowColumns": 80,
-"startOnNewLine": true,
-"trailingNewline": true,
 "rows": [
-"✖ shell failed: Command exited with code 1"
+"✖ shell falhou: Command exited with code 1"
 ],
 "styles": [
 [
 "0-42:i167/#000000:0/1",
 "42-80:-"
 ]
-]
+],
+"startOnNewLine": true,
+"trailingNewline": true
 }
 ]
 },
@@ -4333,13 +4286,8 @@
 ],
 "commits": [
 {
-"width": 80,
-"height": 7,
-"rowColumns": 80,
-"startOnNewLine": true,
-"trailingNewline": true,
 "rows": [
-"# Edited src/a.ts",
+"# Editou src/a.ts",
 "",
 "  1   line one",
 "  2 - old line",
@@ -4397,7 +4345,9 @@
 "6-15:i255/#000000:0/0",
 "15-80:-"
 ]
-]
+],
+"startOnNewLine": true,
+"trailingNewline": true
 }
 ]
 },
@@ -4488,13 +4438,8 @@
 ],
 "commits": [
 {
-"width": 80,
-"height": 11,
-"rowColumns": 80,
-"startOnNewLine": true,
-"trailingNewline": true,
 "rows": [
-"# Edited src/b.ts",
+"# Editou src/b.ts",
 "",
 "   1   a",
 "   2 - b",
@@ -4586,7 +4531,9 @@
 "7-8:i255/#000000:0/0",
 "8-80:-"
 ]
-]
+],
+"startOnNewLine": true,
+"trailingNewline": true
 }
 ]
 },
@@ -4671,13 +4618,8 @@
 ],
 "commits": [
 {
-"width": 80,
-"height": 5,
-"rowColumns": 80,
-"startOnNewLine": true,
-"trailingNewline": true,
 "rows": [
-"# Wrote src/new.ts",
+"# Escreveu src/new.ts",
 "",
 "  1 const a = 1",
 "  2 console.log(a)",
@@ -4685,8 +4627,8 @@
 ],
 "styles": [
 [
-"0-18:i8/#000000:0/0",
-"18-80:-"
+"0-21:i8/#000000:0/0",
+"21-80:-"
 ],
 [
 "0-80:-"
@@ -4714,7 +4656,9 @@
 "3-4:#ffffff/#000000:0/0",
 "4-80:-"
 ]
-]
+],
+"startOnNewLine": true,
+"trailingNewline": true
 }
 ]
 },
@@ -4799,13 +4743,8 @@
 ],
 "commits": [
 {
-"width": 80,
-"height": 5,
-"rowColumns": 80,
-"startOnNewLine": true,
-"trailingNewline": true,
 "rows": [
-"# Wrote tool.py",
+"# Escreveu tool.py",
 "",
 "  1 def f():",
 "  2     return 1",
@@ -4813,8 +4752,8 @@
 ],
 "styles": [
 [
-"0-15:i8/#000000:0/0",
-"15-80:-"
+"0-18:i8/#000000:0/0",
+"18-80:-"
 ],
 [
 "0-80:-"
@@ -4842,7 +4781,9 @@
 "3-4:#ffffff/#000000:0/0",
 "4-80:-"
 ]
-]
+],
+"startOnNewLine": true,
+"trailingNewline": true
 }
 ]
 },
@@ -4938,25 +4879,20 @@
 ],
 "commits": [
 {
-"width": 80,
-"height": 8,
-"rowColumns": 80,
-"startOnNewLine": true,
-"trailingNewline": true,
 "rows": [
-"# Created a.txt",
+"# Criado a.txt",
 "",
 "  1 + added",
 "",
-"# Patched b.txt",
+"# Alterado b.txt",
 "",
 "  1 - one",
 "  1 + uno"
 ],
 "styles": [
 [
-"0-15:i8/#000000:0/0",
-"15-80:-"
+"0-14:i8/#000000:0/0",
+"14-80:-"
 ],
 [
 "0-80:-"
@@ -4974,8 +4910,8 @@
 "0-80:-"
 ],
 [
-"0-15:i8/#000000:0/0",
-"15-80:-"
+"0-16:i8/#000000:0/0",
+"16-80:-"
 ],
 [
 "0-80:-"
@@ -4998,7 +4934,9 @@
 "6-9:i255/#000000:0/0",
 "9-80:-"
 ]
-]
+],
+"startOnNewLine": true,
+"trailingNewline": true
 }
 ]
 },
@@ -5208,20 +5146,15 @@
 ],
 "commits": [
 {
-"width": 80,
-"height": 3,
-"rowColumns": 80,
-"startOnNewLine": true,
-"trailingNewline": true,
 "rows": [
-"# Explore Subagent",
+"# Explore Subagente",
 "",
 " Inspect reducer"
 ],
 "styles": [
 [
-"0-18:i8/#000000:0/0",
-"18-80:-"
+"0-19:i8/#000000:0/0",
+"19-80:-"
 ],
 [
 "0-80:-"
@@ -5231,7 +5164,9 @@
 "1-16:i255/#000000:0/0",
 "16-80:-"
 ]
-]
+],
+"startOnNewLine": true,
+"trailingNewline": true
 }
 ]
 },
@@ -5348,13 +5283,8 @@
 ],
 "commits": [
 {
-"width": 80,
-"height": 6,
-"rowColumns": 80,
-"startOnNewLine": true,
-"trailingNewline": true,
 "rows": [
-"# Todos",
+"# Tarefas",
 "",
 "[✓] First",
 "[•] Second",
@@ -5363,8 +5293,8 @@
 ],
 "styles": [
 [
-"0-7:i8/#000000:0/0",
-"7-80:-"
+"0-9:i8/#000000:0/0",
+"9-80:-"
 ],
 [
 "0-80:-"
@@ -5386,7 +5316,9 @@
 "4-11:i8/#000000:0/128",
 "11-80:-"
 ]
-]
+],
+"startOnNewLine": true,
+"trailingNewline": true
 }
 ]
 },
@@ -5490,19 +5422,14 @@
 ],
 "commits": [
 {
-"width": 80,
-"height": 7,
-"rowColumns": 80,
-"startOnNewLine": true,
-"trailingNewline": true,
 "rows": [
-"# Questions",
+"# Perguntas",
 "",
 "Pick one?",
 "A",
 "",
 "Why?",
-"(no answer)"
+"(sem resposta)"
 ],
 "styles": [
 [
@@ -5528,10 +5455,12 @@
 "4-80:-"
 ],
 [
-"0-11:i255/#000000:0/0",
-"11-80:-"
+"0-14:i255/#000000:0/0",
+"14-80:-"
 ]
-]
+],
+"startOnNewLine": true,
+"trailingNewline": true
 }
 ]
 },
@@ -5712,20 +5641,17 @@
 ],
 "commits": [
 {
-"width": 80,
-"height": 1,
-"rowColumns": 80,
-"startOnNewLine": true,
-"trailingNewline": true,
 "rows": [
-"◈ Web Search \"rust tui\""
+"◈ Busca na web \"rust tui\""
 ],
 "styles": [
 [
-"0-23:i8/#000000:0/0",
-"23-80:-"
+"0-25:i8/#000000:0/0",
+"25-80:-"
 ]
-]
+],
+"startOnNewLine": true,
+"trailingNewline": true
 }
 ]
 },
@@ -6061,11 +5987,6 @@
 ],
 "commits": [
 {
-"width": 80,
-"height": 1,
-"rowColumns": 80,
-"startOnNewLine": true,
-"trailingNewline": true,
 "rows": [
 "→ Read missing.ts"
 ],
@@ -6074,23 +5995,22 @@
 "0-17:i8/#000000:0/0",
 "17-80:-"
 ]
-]
+],
+"startOnNewLine": true,
+"trailingNewline": true
 },
 {
-"width": 80,
-"height": 1,
-"rowColumns": 80,
-"startOnNewLine": true,
-"trailingNewline": true,
 "rows": [
-"✖ read failed: File not found: /work/project/missing.ts"
+"✖ read falhou: File not found: /work/project/missing.ts"
 ],
 "styles": [
 [
 "0-55:i167/#000000:0/1",
 "55-80:-"
 ]
-]
+],
+"startOnNewLine": true,
+"trailingNewline": true
 }
 ]
 },
@@ -6567,20 +6487,17 @@
 ],
 "commits": [
 {
-"width": 40,
-"height": 1,
-"rowColumns": 40,
-"startOnNewLine": true,
-"trailingNewline": true,
 "rows": [
-"→ List src"
+"→ Listar src"
 ],
 "styles": [
 [
-"0-10:i8/#000000:0/0",
-"10-40:-"
+"0-12:i8/#000000:0/0",
+"12-40:-"
 ]
-]
+],
+"startOnNewLine": true,
+"trailingNewline": true
 }
 ]
 },
@@ -6913,11 +6830,6 @@
 ],
 "commits": [
 {
-"width": 40,
-"height": 1,
-"rowColumns": 40,
-"startOnNewLine": true,
-"trailingNewline": true,
 "rows": [
 "$ false"
 ],
@@ -6926,16 +6838,13 @@
 "0-7:i8/#000000:0/0",
 "7-40:-"
 ]
-]
+],
+"startOnNewLine": true,
+"trailingNewline": true
 },
 {
-"width": 40,
-"height": 2,
-"rowColumns": 40,
-"startOnNewLine": true,
-"trailingNewline": true,
 "rows": [
-"✖ shell failed: Command exited with code",
+"✖ shell falhou: Command exited with code",
 "1"
 ],
 "styles": [
@@ -6946,7 +6855,9 @@
 "0-1:i167/#000000:0/1",
 "1-40:-"
 ]
-]
+],
+"startOnNewLine": true,
+"trailingNewline": true
 }
 ]
 },
@@ -7043,13 +6954,8 @@
 ],
 "commits": [
 {
-"width": 40,
-"height": 7,
-"rowColumns": 40,
-"startOnNewLine": true,
-"trailingNewline": true,
 "rows": [
-"# Edited src/a.ts",
+"# Editou src/a.ts",
 "",
 "  1   line one",
 "  2 - old line",
@@ -7107,7 +7013,9 @@
 "6-15:i255/#000000:0/0",
 "15-40:-"
 ]
-]
+],
+"startOnNewLine": true,
+"trailingNewline": true
 }
 ]
 },
@@ -7198,13 +7106,8 @@
 ],
 "commits": [
 {
-"width": 40,
-"height": 11,
-"rowColumns": 40,
-"startOnNewLine": true,
-"trailingNewline": true,
 "rows": [
-"# Edited src/b.ts",
+"# Editou src/b.ts",
 "",
 "   1   a",
 "   2 - b",
@@ -7296,7 +7199,9 @@
 "7-8:i255/#000000:0/0",
 "8-40:-"
 ]
-]
+],
+"startOnNewLine": true,
+"trailingNewline": true
 }
 ]
 },
@@ -7381,13 +7286,8 @@
 ],
 "commits": [
 {
-"width": 40,
-"height": 5,
-"rowColumns": 40,
-"startOnNewLine": true,
-"trailingNewline": true,
 "rows": [
-"# Wrote src/new.ts",
+"# Escreveu src/new.ts",
 "",
 "  1 const a = 1",
 "  2 console.log(a)",
@@ -7395,8 +7295,8 @@
 ],
 "styles": [
 [
-"0-18:i8/#000000:0/0",
-"18-40:-"
+"0-21:i8/#000000:0/0",
+"21-40:-"
 ],
 [
 "0-40:-"
@@ -7424,7 +7324,9 @@
 "3-4:#ffffff/#000000:0/0",
 "4-40:-"
 ]
-]
+],
+"startOnNewLine": true,
+"trailingNewline": true
 }
 ]
 },
@@ -7509,13 +7411,8 @@
 ],
 "commits": [
 {
-"width": 40,
-"height": 5,
-"rowColumns": 40,
-"startOnNewLine": true,
-"trailingNewline": true,
 "rows": [
-"# Wrote tool.py",
+"# Escreveu tool.py",
 "",
 "  1 def f():",
 "  2     return 1",
@@ -7523,8 +7420,8 @@
 ],
 "styles": [
 [
-"0-15:i8/#000000:0/0",
-"15-40:-"
+"0-18:i8/#000000:0/0",
+"18-40:-"
 ],
 [
 "0-40:-"
@@ -7552,7 +7449,9 @@
 "3-4:#ffffff/#000000:0/0",
 "4-40:-"
 ]
-]
+],
+"startOnNewLine": true,
+"trailingNewline": true
 }
 ]
 },
@@ -7648,25 +7547,20 @@
 ],
 "commits": [
 {
-"width": 40,
-"height": 8,
-"rowColumns": 40,
-"startOnNewLine": true,
-"trailingNewline": true,
 "rows": [
-"# Created a.txt",
+"# Criado a.txt",
 "",
 "  1 + added",
 "",
-"# Patched b.txt",
+"# Alterado b.txt",
 "",
 "  1 - one",
 "  1 + uno"
 ],
 "styles": [
 [
-"0-15:i8/#000000:0/0",
-"15-40:-"
+"0-14:i8/#000000:0/0",
+"14-40:-"
 ],
 [
 "0-40:-"
@@ -7684,8 +7578,8 @@
 "0-40:-"
 ],
 [
-"0-15:i8/#000000:0/0",
-"15-40:-"
+"0-16:i8/#000000:0/0",
+"16-40:-"
 ],
 [
 "0-40:-"
@@ -7708,7 +7602,9 @@
 "6-9:i255/#000000:0/0",
 "9-40:-"
 ]
-]
+],
+"startOnNewLine": true,
+"trailingNewline": true
 }
 ]
 },
@@ -7918,20 +7814,15 @@
 ],
 "commits": [
 {
-"width": 40,
-"height": 3,
-"rowColumns": 40,
-"startOnNewLine": true,
-"trailingNewline": true,
 "rows": [
-"# Explore Subagent",
+"# Explore Subagente",
 "",
 " Inspect reducer"
 ],
 "styles": [
 [
-"0-18:i8/#000000:0/0",
-"18-40:-"
+"0-19:i8/#000000:0/0",
+"19-40:-"
 ],
 [
 "0-40:-"
@@ -7941,7 +7832,9 @@
 "1-16:i255/#000000:0/0",
 "16-40:-"
 ]
-]
+],
+"startOnNewLine": true,
+"trailingNewline": true
 }
 ]
 },
@@ -8058,13 +7951,8 @@
 ],
 "commits": [
 {
-"width": 40,
-"height": 6,
-"rowColumns": 40,
-"startOnNewLine": true,
-"trailingNewline": true,
 "rows": [
-"# Todos",
+"# Tarefas",
 "",
 "[✓] First",
 "[•] Second",
@@ -8073,8 +7961,8 @@
 ],
 "styles": [
 [
-"0-7:i8/#000000:0/0",
-"7-40:-"
+"0-9:i8/#000000:0/0",
+"9-40:-"
 ],
 [
 "0-40:-"
@@ -8096,7 +7984,9 @@
 "4-11:i8/#000000:0/128",
 "11-40:-"
 ]
-]
+],
+"startOnNewLine": true,
+"trailingNewline": true
 }
 ]
 },
@@ -8200,19 +8090,14 @@
 ],
 "commits": [
 {
-"width": 40,
-"height": 7,
-"rowColumns": 40,
-"startOnNewLine": true,
-"trailingNewline": true,
 "rows": [
-"# Questions",
+"# Perguntas",
 "",
 "Pick one?",
 "A",
 "",
 "Why?",
-"(no answer)"
+"(sem resposta)"
 ],
 "styles": [
 [
@@ -8238,10 +8123,12 @@
 "4-40:-"
 ],
 [
-"0-11:i255/#000000:0/0",
-"11-40:-"
+"0-14:i255/#000000:0/0",
+"14-40:-"
 ]
-]
+],
+"startOnNewLine": true,
+"trailingNewline": true
 }
 ]
 },
@@ -8422,20 +8309,17 @@
 ],
 "commits": [
 {
-"width": 40,
-"height": 1,
-"rowColumns": 40,
-"startOnNewLine": true,
-"trailingNewline": true,
 "rows": [
-"◈ Web Search \"rust tui\""
+"◈ Busca na web \"rust tui\""
 ],
 "styles": [
 [
-"0-23:i8/#000000:0/0",
-"23-40:-"
+"0-25:i8/#000000:0/0",
+"25-40:-"
 ]
-]
+],
+"startOnNewLine": true,
+"trailingNewline": true
 }
 ]
 },
@@ -8771,11 +8655,6 @@
 ],
 "commits": [
 {
-"width": 40,
-"height": 1,
-"rowColumns": 40,
-"startOnNewLine": true,
-"trailingNewline": true,
 "rows": [
 "→ Read missing.ts"
 ],
@@ -8784,16 +8663,13 @@
 "0-17:i8/#000000:0/0",
 "17-40:-"
 ]
-]
+],
+"startOnNewLine": true,
+"trailingNewline": true
 },
 {
-"width": 40,
-"height": 2,
-"rowColumns": 40,
-"startOnNewLine": true,
-"trailingNewline": true,
 "rows": [
-"✖ read failed: File not found: /work/",
+"✖ read falhou: File not found: /work/",
 "project/missing.ts"
 ],
 "styles": [
@@ -8805,7 +8681,9 @@
 "0-18:i167/#000000:0/1",
 "18-40:-"
 ]
-]
+],
+"startOnNewLine": true,
+"trailingNewline": true
 }
 ]
 },
@@ -10368,11 +10246,6 @@
 ],
 "commits": [
 {
-"width": 60,
-"height": 1,
-"rowColumns": 60,
-"startOnNewLine": true,
-"trailingNewline": false,
 "rows": [
 "› think"
 ],
@@ -10381,14 +10254,11 @@
 "0-7:i255/#000000:0/0",
 "7-60:-"
 ]
-]
+],
+"startOnNewLine": true,
+"trailingNewline": false
 },
 {
-"width": 60,
-"height": 1,
-"rowColumns": 60,
-"startOnNewLine": true,
-"trailingNewline": true,
 "rows": [
 ""
 ],
@@ -10396,14 +10266,11 @@
 [
 "0-60:-"
 ]
-]
+],
+"startOnNewLine": true,
+"trailingNewline": true
 },
 {
-"width": 60,
-"height": 12,
-"rowColumns": 60,
-"startOnNewLine": false,
-"trailingNewline": true,
 "rows": [
 "Thinking: ## Plan",
 "",
@@ -10420,8 +10287,7 @@
 ],
 "styles": [
 [
-"0-9:i215/#000000:0/4",
-"9-17:i8/#000000:0/0",
+"0-17:i8/#000000:0/0",
 "17-60:-"
 ],
 [
@@ -10482,14 +10348,11 @@
 "14-15:i215/#000000:0/0",
 "15-60:-"
 ]
-]
+],
+"startOnNewLine": false,
+"trailingNewline": true
 },
 {
-"width": 60,
-"height": 2,
-"rowColumns": 60,
-"startOnNewLine": false,
-"trailingNewline": false,
 "rows": [
 "",
 "Done thinking."
@@ -10502,14 +10365,11 @@
 "0-14:i8/#000000:0/0",
 "14-60:-"
 ]
-]
+],
+"startOnNewLine": false,
+"trailingNewline": false
 },
 {
-"width": 60,
-"height": 1,
-"rowColumns": 60,
-"startOnNewLine": true,
-"trailingNewline": true,
 "rows": [
 ""
 ],
@@ -10517,14 +10377,11 @@
 [
 "0-60:-"
 ]
-]
+],
+"startOnNewLine": true,
+"trailingNewline": true
 },
 {
-"width": 60,
-"height": 1,
-"rowColumns": 60,
-"startOnNewLine": false,
-"trailingNewline": false,
 "rows": [
 "Answer after thought."
 ],
@@ -10533,7 +10390,9 @@
 "0-21:i255/#000000:0/0",
 "21-60:-"
 ]
-]
+],
+"startOnNewLine": false,
+"trailingNewline": false
 }
 ]
 },

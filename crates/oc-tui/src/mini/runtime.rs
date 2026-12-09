@@ -371,7 +371,7 @@ fn err_text(e: &anyhow::Error) -> String {
         }
     }
     let s = e.to_string();
-    if s.is_empty() { "unknown error".into() } else { s }
+    if s.is_empty() { "erro desconhecido".into() } else { s }
 }
 
 /// `resolveSessionTarget(...)` for the launch (`-s`, `--continue`, `--fork`) or a new session.
@@ -391,7 +391,7 @@ async fn resolve_target(client: Client, directory: String, session: Option<Strin
                     return Err(err_text(&err));
                 }
                 if fork {
-                    return Err("Session not found".into());
+                    return Err("Sessão não encontrada".into());
                 }
             }
         }
@@ -982,13 +982,13 @@ impl Runtime {
                         self.variant = cycle_variant(self.variant.as_deref(), &self.variants);
                         self.save_variant(&m, self.variant.as_deref());
                         let status = match &self.variant {
-                            Some(v) => format!("variant {v}"),
-                            None => "variant default".into(),
+                            Some(v) => format!("variante {v}"),
+                            None => "variante padrão".into(),
                         };
                         let label = format_model_label(&m, self.variant.as_deref(), Some(&self.providers));
                         self.footer.cycle_result(Some((self.variant.clone(), label, Some(status))));
                     }
-                    _ => self.footer.cycle_result(Some((self.variant.clone(), self.footer.state.model.clone(), Some("no variants available".into())))),
+                    _ => self.footer.cycle_result(Some((self.variant.clone(), self.footer.state.model.clone(), Some("nenhuma variante disponível".into())))),
                 }
             }
             FooterAction::AgentSelect(a) => self.agent = Some(a),
@@ -1001,18 +1001,18 @@ impl Runtime {
                 let saved = self.saved_variant(&m);
                 self.variant = resolve_variant(None, None, saved.as_deref(), &self.variants);
                 let label = format_model_label(&m, self.variant.as_deref(), Some(&self.providers));
-                self.footer.apply_selection(Some(self.variants.clone()), Some(self.variant.clone()), Some(label), Some(format!("model {}", m.model_id)));
+                self.footer.apply_selection(Some(self.variants.clone()), Some(self.variant.clone()), Some(label), Some(format!("modelo {}", m.model_id)));
             }
             FooterAction::VariantSelect(v) => {
                 let model = self.model.clone().or(self.default_model.clone());
                 let Some(m) = model.filter(|_| !self.variants.is_empty()) else {
-                    self.footer.apply_selection(None, None, None, Some("no variants available".into()));
+                    self.footer.apply_selection(None, None, None, Some("nenhuma variante disponível".into()));
                     return;
                 };
                 if let Some(x) = &v
                     && !self.variants.contains(x)
                 {
-                    self.footer.apply_selection(None, None, None, Some(format!("variant {x} unavailable")));
+                    self.footer.apply_selection(None, None, None, Some(format!("variante {x} indisponível")));
                     return;
                 }
                 if self.model.is_none() {
@@ -1022,7 +1022,7 @@ impl Runtime {
                 self.save_variant(&m, self.variant.as_deref());
                 let status = match &self.variant {
                     Some(x) => format!("variant {x}"),
-                    None => "variant default".into(),
+                    None => "variante padrão".into(),
                 };
                 let label = format_model_label(&m, self.variant.as_deref(), Some(&self.providers));
                 self.footer.apply_selection(Some(self.variants.clone()), Some(self.variant.clone()), Some(label), Some(status));
@@ -1045,7 +1045,7 @@ impl Runtime {
                             QueuedPromptAction::Steer => "steer",
                             QueuedPromptAction::Queue => "queue",
                         };
-                        let _ = tx.send(Msg::QueuedActionFailed(format!("failed to {label} pending prompt: {}", err_text(&e))));
+                        let _ = tx.send(Msg::QueuedActionFailed(format!("falha ao {label} o prompt pendente: {}", err_text(&e))));
                     }
                 });
             }
@@ -1220,12 +1220,12 @@ impl Runtime {
         let connected = self.transport.as_ref().is_some_and(|t| t.connected);
         let Some(prompt) = self.queue.pop_front() else { return };
         if !prompt.shell && is_new_command(&prompt.text) {
-            self.footer.event(FooterEvent::Patch(FooterPatch { phase: Some(FooterPhase::Running), status: Some("starting new session".into()), notice: Some(String::new()), ..Default::default() }));
+            self.footer.event(FooterEvent::Patch(FooterPatch { phase: Some(FooterPhase::Running), status: Some("iniciando nova sessão".into()), notice: Some(String::new()), ..Default::default() }));
             self.new_session();
             return;
         }
         if !prompt.shell && is_compact_command(&prompt.text) {
-            self.footer.event(FooterEvent::Patch(FooterPatch { phase: Some(FooterPhase::Running), status: Some("compacting session".into()), notice: Some(String::new()), ..Default::default() }));
+            self.footer.event(FooterEvent::Patch(FooterPatch { phase: Some(FooterPhase::Running), status: Some("compactando a sessão".into()), notice: Some(String::new()), ..Default::default() }));
             let (client, sid, tx) = (self.client.clone(), self.session_id.clone(), self.tx.clone());
             self.token += 1;
             let token = self.token;
@@ -1254,7 +1254,7 @@ impl Runtime {
             let mid = crate::util::message_id();
             if let Some(t) = self.transport.as_mut() {
                 t.shell_wait = Some(ShellWait { event_id: event_id_from_message(&mid), message_id: mid.clone(), id: None, resolved: false });
-                t.out.push(Out::Patch(FooterPatch { phase: Some(FooterPhase::Running), status: Some("running shell".into()), ..Default::default() }));
+                t.out.push(Out::Patch(FooterPatch { phase: Some(FooterPhase::Running), status: Some("executando shell".into()), ..Default::default() }));
             }
             self.apply_outs();
             tokio::spawn(async move {
@@ -1373,11 +1373,11 @@ impl Runtime {
                 self.footer.event(FooterEvent::View(FooterView::Prompt));
                 self.footer.event(FooterEvent::QueuedPrompts(vec![]));
                 self.footer.event(FooterEvent::Patch(FooterPatch { phase: Some(FooterPhase::Idle), usage: Some(None), first: Some(true), ..Default::default() }));
-                self.footer.append(StreamCommit { kind: EntryKind::System, text: format!("new session {}", self.session_id), phase: Phase::Final, source: Source::System, ..Default::default() });
+                self.footer.append(StreamCommit { kind: EntryKind::System, text: format!("nova sessão {}", self.session_id), phase: Phase::Final, source: Source::System, ..Default::default() });
                 self.ensure_stream();
             }
             Err(e) => {
-                self.footer.event(FooterEvent::Patch(FooterPatch { phase: Some(FooterPhase::Idle), status: Some("failed to start new session".into()), notice: Some(String::new()), ..Default::default() }));
+                self.footer.event(FooterEvent::Patch(FooterPatch { phase: Some(FooterPhase::Idle), status: Some("falha ao iniciar a nova sessão".into()), notice: Some(String::new()), ..Default::default() }));
                 let commit = StreamCommit { kind: EntryKind::Error, text: e, phase: Phase::Start, source: Source::System, message_id: Some(crate::util::message_id()), ..Default::default() };
                 self.remember_local(commit.clone());
                 self.footer.append(commit);
@@ -1492,7 +1492,7 @@ impl Runtime {
                 if self.done {
                     return;
                 }
-                self.footer.event(FooterEvent::Patch(FooterPatch { phase: Some(FooterPhase::Running), status: Some("reconnecting".into()), notice: Some(String::new()), ..Default::default() }));
+                self.footer.event(FooterEvent::Patch(FooterPatch { phase: Some(FooterPhase::Running), status: Some("reconectar".into()), notice: Some(String::new()), ..Default::default() }));
                 let tx = self.tx.clone();
                 tokio::spawn(async move {
                     tokio::time::sleep(Duration::from_millis(250)).await;
@@ -1748,7 +1748,7 @@ impl TurnContext {
                     None => None,
                 };
                 if self.variant.is_some() && selected.is_none() {
-                    return Err("Cannot select a variant before selecting a model".into());
+                    return Err("Não é possível selecionar uma variante antes de selecionar um modelo".into());
                 }
                 if let Some(m) = selected {
                     self.client.switch_model(&self.session_id, &m).await.map_err(e)?;
@@ -1879,7 +1879,7 @@ impl Runtime {
 /// Run `ocd mini` until exit. Returns the process exit code.
 pub async fn run_mini(opts: TuiOptions, mini: MiniOptions) -> anyhow::Result<i32> {
     if !std::io::stdout().is_terminal() {
-        return Ok(fail("ocd mini requires a TTY stdout"));
+        return Ok(fail("O OpenCode-Rodin mini requer um stdout TTY"));
     }
     if mini.replay_limit.is_some_and(|n| n <= 0) {
         return Ok(fail("--replay-limit must be a positive integer"));
@@ -1894,7 +1894,7 @@ pub async fn run_mini(opts: TuiOptions, mini: MiniOptions) -> anyhow::Result<i32
         initial_input = merge_input(Some(&piped), opts.prompt.as_deref());
         #[cfg(unix)]
         if std::fs::OpenOptions::new().read(true).write(true).open("/dev/tty").is_err() {
-            return Ok(fail("ocd mini requires a controlling terminal for input"));
+            return Ok(fail("O OpenCode-Rodin mini requer um terminal de controle para entrada"));
         }
     }
     let config = crate::config::Config::load();
@@ -1944,7 +1944,7 @@ pub async fn run_mini(opts: TuiOptions, mini: MiniOptions) -> anyhow::Result<i32
             agent: opts.agent.clone(),
             model_label: match &model {
                 Some(m) => format_model_label(m, variant.as_deref(), None),
-                None => "Default model".into(),
+                None => "Modelo padrão".into(),
             },
             model: model.clone(),
             variant: variant.clone(),

@@ -262,7 +262,7 @@ fn tool_error(ctx: &ToolFrame) -> String {
 
 fn fail(ctx: &ToolFrame) -> String {
     let error = tool_error(ctx);
-    if !error.is_empty() { format!("✖ {} failed: {error}", ctx.name) } else { format!("✖ {} failed", ctx.name) }
+    if !error.is_empty() { format!("✖ {} falhou: {error}", ctx.name) } else { format!("✖ {} falhou", ctx.name) }
 }
 
 fn fallback_start(ctx: &ToolFrame) -> String {
@@ -278,7 +278,7 @@ fn fallback_final(ctx: &ToolFrame) -> String {
         return ctx.raw.trim().to_string();
     }
     let time = span(ctx);
-    if time.is_empty() { format!("{} completed", ctx.name) } else { format!("{} completed · {time}", ctx.name) }
+    if time.is_empty() { format!("{} concluída", ctx.name) } else { format!("{} concluída · {time}", ctx.name) }
 }
 
 /// `toolPath(input, {home, directory})`.
@@ -297,7 +297,7 @@ fn input_str(p: &ToolFrame, key: &str) -> Option<String> {
 }
 
 fn fallback_inline(ctx: &ToolFrame) -> ToolInline {
-    let title = if !ctx.input.is_empty() { serde_json::to_string(&Value::Object(ctx.input.clone())).unwrap_or_default() } else { "Unknown".into() };
+    let title = if !ctx.input.is_empty() { serde_json::to_string(&Value::Object(ctx.input.clone())).unwrap_or_default() } else { "Desconhecido".into() };
     ToolInline { icon: "⚙".into(), title: format!("{} {title}", ctx.name), ..Default::default() }
 }
 
@@ -308,7 +308,7 @@ fn count(n: f64, label: &str) -> String {
 fn run_search(p: &ToolFrame, kind: &str, key: &str) -> ToolInline {
     let root = input_str(p, "path").unwrap_or_default();
     let title = format!("{kind} \"{}\"", input_str(p, "pattern").unwrap_or_default());
-    let suffix = if root.is_empty() { String::new() } else { format!("in {}", display_path(p, Some(&root), false)) };
+    let suffix = if root.is_empty() { String::new() } else { format!("em {}", display_path(p, Some(&root), false)) };
     let description = match p.meta.get(key).and_then(|v| v.as_f64()) {
         None => suffix,
         Some(m) => format!("{suffix}{}{}", if suffix.is_empty() { "" } else { " · " }, count(m, "match")),
@@ -318,7 +318,7 @@ fn run_search(p: &ToolFrame, kind: &str, key: &str) -> ToolInline {
 
 fn run_inline(name: &str, p: &ToolFrame) -> Option<ToolInline> {
     Some(match name {
-        "invalid" => ToolInline { icon: "✗".into(), title: "Invalid Tool".into(), block: true, body: (p.status == "completed").then(|| p.output.clone()), ..Default::default() },
+        "invalid" => ToolInline { icon: "✗".into(), title: "Ferramenta inválida".into(), block: true, body: (p.status == "completed").then(|| p.output.clone()), ..Default::default() },
         "shell" => ToolInline {
             icon: "$".into(),
             title: input_str(p, "command").unwrap_or_default(),
@@ -328,7 +328,7 @@ fn run_inline(name: &str, p: &ToolFrame) -> Option<ToolInline> {
         },
         "write" => ToolInline {
             icon: "←".into(),
-            title: format!("Write {}", display_path(p, input_str(p, "path").as_deref(), false)),
+            title: format!("Escrever {}", display_path(p, input_str(p, "path").as_deref(), false)),
             block: true,
             body: (p.status == "completed").then(|| p.output.clone()),
             ..Default::default()
@@ -336,21 +336,21 @@ fn run_inline(name: &str, p: &ToolFrame) -> Option<ToolInline> {
         "edit" => {
             let file = list(p.meta.get("files")).into_iter().next();
             let body = file.as_ref().and_then(|f| f.get("patch")).and_then(|v| v.as_str()).map(|s| s.to_string()).or_else(|| p.meta.get("diff").and_then(|d| d.as_str()).map(|s| s.to_string()));
-            ToolInline { icon: "←".into(), title: format!("Edit {}", display_path(p, input_str(p, "path").as_deref(), false)), block: true, body, ..Default::default() }
+            ToolInline { icon: "←".into(), title: format!("Editar {}", display_path(p, input_str(p, "path").as_deref(), false)), block: true, body, ..Default::default() }
         }
         "patch" => {
             let files = p.meta.get("files").and_then(|f| f.as_array()).map(|a| a.len()).unwrap_or(0);
             if files == 0 {
                 ToolInline { icon: "%".into(), title: "Patch".into(), ..Default::default() }
             } else {
-                ToolInline { icon: "%".into(), title: format!("Patch {files} file{}", if files == 1 { "" } else { "s" }), ..Default::default() }
+                ToolInline { icon: "%".into(), title: format!("Patch em {files} arquivo{}", if files == 1 { "" } else { "s" }), ..Default::default() }
             }
         }
         "batch" => {
             let calls = list(p.input.get("tool_calls")).len();
             ToolInline {
                 icon: "#".into(),
-                title: if calls > 0 { format!("Batch {calls} tool{}", if calls == 1 { "" } else { "s" }) } else { "Batch".into() },
+                title: if calls > 0 { format!("Lote de {calls} ferramenta{}", if calls == 1 { "" } else { "s" }) } else { "Lote".into() },
                 block: true,
                 body: (p.status == "completed").then(|| p.output.clone()),
                 ..Default::default()
@@ -362,32 +362,32 @@ fn run_inline(name: &str, p: &ToolFrame) -> Option<ToolInline> {
             let icon = if p.status == "error" { "✗" } else if p.status == "running" { "•" } else { "✓" };
             ToolInline {
                 icon: icon.into(),
-                title: desc.clone().unwrap_or_else(|| format!("{kind} Subagent")),
-                description: desc.map(|_| format!("{kind} Agent")),
+                title: desc.clone().unwrap_or_else(|| format!("{kind} Subagente")),
+                description: desc.map(|_| format!("{kind} Agente")),
                 ..Default::default()
             }
         }
         "todowrite" => ToolInline {
             icon: "#".into(),
-            title: "Todos".into(),
+            title: "Tarefas".into(),
             block: true,
             body: Some(parse_todos(p.input.get("todos").unwrap_or(&Value::Null)).iter().map(|t| format!("{} {}", todo_marker(t.status, false), t.content)).collect::<Vec<_>>().join("\n")),
             ..Default::default()
         },
         "question" => {
             let total = list(p.input.get("questions")).len();
-            ToolInline { icon: "→".into(), title: format!("Asked {total} question{}", if total == 1 { "" } else { "s" }), ..Default::default() }
+            ToolInline { icon: "→".into(), title: format!("Fez {total} pergunta{}", if total == 1 { "" } else { "s" }), ..Default::default() }
         }
         "read" => {
             let file = display_path(p, input_str(p, "path").as_deref(), false);
             let description = primitive_input_summary(&p.input, &["path"]);
-            ToolInline { icon: "→".into(), title: format!("Read {file}"), description: Some(description).filter(|d| !d.is_empty()), ..Default::default() }
+            ToolInline { icon: "→".into(), title: format!("Ler {file}"), description: Some(description).filter(|d| !d.is_empty()), ..Default::default() }
         }
         "glob" => run_search(p, "Glob", "count"),
         "grep" => run_search(p, "Grep", "matches"),
         "list" => {
             let dir = text(p.input.get("path"));
-            ToolInline { icon: "→".into(), title: if dir.is_empty() { "List".into() } else { format!("List {}", display_path(p, Some(&dir), false)) }, ..Default::default() }
+            ToolInline { icon: "→".into(), title: if dir.is_empty() { "Listar".into() } else { format!("Listar {}", display_path(p, Some(&dir), false)) }, ..Default::default() }
         }
         "lsp" => ToolInline { icon: "→".into(), title: lsp_title(&p.input, p.directory.as_deref()), ..Default::default() },
         "webfetch" => {
@@ -422,20 +422,20 @@ fn lsp_title(input: &Map<String, Value>, directory: Option<&str>) -> String {
 fn patch_title(file: &Value, directory: Option<&str>) -> String {
     let f = |k: &str| file.get(k).and_then(|v| v.as_str());
     match f("status") {
-        Some("added") => format!("# Created {}", tool_path(f("file"), false, directory)),
-        Some("deleted") => format!("# Deleted {}", tool_path(f("file"), false, directory)),
-        Some("moved") => format!("# Moved {} -> {}", tool_path(f("from"), false, directory), tool_path(f("file"), false, directory)),
-        _ => format!("# Patched {}", tool_path(f("file"), false, directory)),
+        Some("added") => format!("# Criado {}", tool_path(f("file"), false, directory)),
+        Some("deleted") => format!("# Apagado {}", tool_path(f("file"), false, directory)),
+        Some("moved") => format!("# Movido {} -> {}", tool_path(f("from"), false, directory), tool_path(f("file"), false, directory)),
+        _ => format!("# Alterado {}", tool_path(f("file"), false, directory)),
     }
 }
 
 fn patch_line(file: &Value, directory: Option<&str>) -> String {
     let f = |k: &str| file.get(k).and_then(|v| v.as_str());
     match f("status") {
-        Some("added") => format!("+ Created {}", tool_path(f("file"), false, directory)),
-        Some("deleted") => format!("- Deleted {}", tool_path(f("file"), false, directory)),
-        Some("moved") => format!("→ Moved {} → {}", tool_path(f("from"), false, directory), tool_path(f("file"), false, directory)),
-        _ => format!("~ Patched {}", tool_path(f("file"), false, directory)),
+        Some("added") => format!("+ Criado {}", tool_path(f("file"), false, directory)),
+        Some("deleted") => format!("- Apagado {}", tool_path(f("file"), false, directory)),
+        Some("moved") => format!("→ Movido {} → {}", tool_path(f("from"), false, directory), tool_path(f("file"), false, directory)),
+        _ => format!("~ Alterado {}", tool_path(f("file"), false, directory)),
     }
 }
 
@@ -447,7 +447,7 @@ fn snap(name: &str, p: &ToolFrame) -> Option<ToolSnapshot> {
             if file.is_empty() && content.is_empty() {
                 return None;
             }
-            Some(ToolSnapshot::Code { title: format!("# Wrote {}", display_path(p, Some(&file), false)), content, file: Some(file) })
+            Some(ToolSnapshot::Code { title: format!("# Escreveu {}", display_path(p, Some(&file), false)), content, file: Some(file) })
         }
         "edit" => {
             let item = list(p.meta.get("files")).into_iter().next();
@@ -456,7 +456,7 @@ fn snap(name: &str, p: &ToolFrame) -> Option<ToolSnapshot> {
             if file.is_empty() || diff.trim().is_empty() {
                 return None;
             }
-            Some(ToolSnapshot::Diff { items: vec![DiffItem { title: format!("# Edited {}", display_path(p, Some(&file), false)), diff, file: Some(file), deletions: None }] })
+            Some(ToolSnapshot::Diff { items: vec![DiffItem { title: format!("# Editou {}", display_path(p, Some(&file), false)), diff, file: Some(file), deletions: None }] })
         }
         "patch" => {
             let files = list(p.meta.get("files"));
@@ -487,7 +487,7 @@ fn snap(name: &str, p: &ToolFrame) -> Option<ToolSnapshot> {
         "subagent" => {
             let kind = locale::titlecase(&input_str(p, "agent").filter(|s| !s.is_empty()).unwrap_or_else(|| "general".into()));
             let rows = input_str(p, "description").filter(|s| !s.is_empty()).into_iter().collect();
-            Some(ToolSnapshot::Task { title: format!("# {kind} Subagent"), rows, tail: String::new() })
+            Some(ToolSnapshot::Task { title: format!("# {kind} Subagente"), rows, tail: String::new() })
         }
         "todowrite" => Some(ToolSnapshot::Todo { items: parse_todos(p.input.get("todos").unwrap_or(&Value::Null)) }),
         "question" => {
@@ -497,8 +497,8 @@ fn snap(name: &str, p: &ToolFrame) -> Option<ToolSnapshot> {
                 .enumerate()
                 .map(|(i, item)| {
                     let answer: Vec<String> = list(answers.get(i)).iter().filter_map(|a| a.as_str().map(|s| s.to_string())).collect();
-                    let question = item.get("question").and_then(|q| q.as_str()).filter(|q| !q.is_empty()).map(|s| s.to_string()).unwrap_or_else(|| format!("Question {}", i + 1));
-                    (question, if answer.is_empty() { "(no answer)".to_string() } else { answer.join(", ") })
+                    let question = item.get("question").and_then(|q| q.as_str()).filter(|q| !q.is_empty()).map(|s| s.to_string()).unwrap_or_else(|| format!("Pergunta {}", i + 1));
+                    (question, if answer.is_empty() { "(sem resposta)".to_string() } else { answer.join(", ") })
                 })
                 .collect();
             Some(ToolSnapshot::Question { items, tail: String::new() })
@@ -563,10 +563,10 @@ fn scroll_shell_final(p: &ToolFrame) -> String {
             if time.is_empty() {
                 "shell completed".into()
             } else {
-                format!("shell completed · {time}")
+                format!("shell concluído · {time}")
             }
         }
-        Some(code) => format!("shell completed (exit {}){}", super::util::js_string(code), if time.is_empty() { String::new() } else { format!(" · {time}") }),
+        Some(code) => format!("shell concluído (código {}){}", super::util::js_string(code), if time.is_empty() { String::new() } else { format!(" · {time}") }),
     }
 }
 
@@ -584,7 +584,7 @@ fn scroll_patch_final(p: &ToolFrame) -> String {
     let shown: Vec<&Value> = files.iter().filter(|f| show_modified || status(f).as_deref() != Some("modified")).collect();
     let mut rows: Vec<String> = shown.iter().take(6).map(|f| patch_line(f, p.directory.as_deref())).collect();
     if shown.len() > 6 {
-        rows.push(format!("… and {} more", shown.len() - 6));
+        rows.push(format!("… e {} mais", shown.len() - 6));
     }
     if !rows.is_empty() {
         return rows.join("\n");
@@ -598,8 +598,8 @@ fn scroll_task_final(p: &ToolFrame) -> String {
     }
     let kind = locale::titlecase(&input_str(p, "agent").filter(|s| !s.is_empty()).unwrap_or_else(|| "general".into()));
     match input_str(p, "description").filter(|s| !s.is_empty()) {
-        None => format!("# {kind} Subagent"),
-        Some(row) => format!("# {kind} Subagent\n{row}"),
+        None => format!("# {kind} Subagente"),
+        Some(row) => format!("# {kind} Subagente\n{row}"),
     }
 }
 
@@ -608,14 +608,14 @@ fn scroll_question_final(p: &ToolFrame) -> String {
     let a = list(p.meta.get("answers"));
     let time = span(p);
     if q.is_empty() {
-        return if time.is_empty() { "0 questions".into() } else { format!("0 questions · {time}") };
+        return if time.is_empty() { "0 perguntas".into() } else { format!("0 perguntas · {time}") };
     }
     let mut rows = Vec::new();
     for (i, item) in q.iter().take(4).enumerate() {
-        let prompt = item.get("question").and_then(|q| q.as_str()).filter(|s| !s.is_empty()).map(|s| s.to_string()).unwrap_or_else(|| format!("Question {}", i + 1));
+        let prompt = item.get("question").and_then(|q| q.as_str()).filter(|s| !s.is_empty()).map(|s| s.to_string()).unwrap_or_else(|| format!("Pergunta {}", i + 1));
         let reply: Vec<String> = list(a.get(i)).iter().map(super::util::js_string).collect();
         rows.push(format!("? {prompt}"));
-        rows.push(format!("  {}", if reply.is_empty() { "(no answer)".to_string() } else { reply.join(", ") }));
+        rows.push(format!("  {}", if reply.is_empty() { "(sem resposta)".to_string() } else { reply.join(", ") }));
     }
     if q.len() > 4 {
         rows.push(format!("… and {} more", q.len() - 4));
@@ -654,7 +654,7 @@ fn scroll_hook(name: &str, phase: ToolPhase, p: &ToolFrame) -> Option<String> {
         ("grep", Start) => scroll_search_start(p, "Grep"),
         ("list", Start) => {
             let dir = text(p.input.get("path"));
-            if dir.is_empty() { "→ List".into() } else { format!("→ List {}", display_path(p, Some(&dir), false)) }
+            if dir.is_empty() { "→ Listar".into() } else { format!("→ Listar {}", display_path(p, Some(&dir), false)) }
         }
         ("lsp", Start) => format!("→ {}", lsp_title(&p.input, p.directory.as_deref())),
         ("webfetch", Start) => {

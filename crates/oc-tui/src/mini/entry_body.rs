@@ -54,13 +54,13 @@ fn reasoning_body(raw: &str, mono: bool, rendered: bool) -> EntryBody {
         return EntryBody::None;
     }
     let (lead, body) = lead(&clean);
-    let mark = "Thinking:";
+    let mark = "Pensando:";
     let styled = |content: String| if rendered { markdown_body(content) } else { code_body(content, "markdown") };
     if let Some(rest) = body.strip_prefix(mark) {
         if mono {
             return text_body(format!("{lead}{mark} {}", rest.trim_start()));
         }
-        return styled(format!("{lead}_Thinking:_ {}", rest.trim_start()));
+        return styled(format!("{lead}_Pensamento:_ {}", rest.trim_start()));
     }
     if mono { text_body(clean.clone()) } else { styled(clean.clone()) }
 }
@@ -94,7 +94,7 @@ fn mono_body(body: EntryBody) -> EntryBody {
                 text_body(v.into_iter().filter(|s| !s.is_empty()).collect::<Vec<_>>().join("\n"))
             }
             ToolSnapshot::Question { items, tail } => {
-                let mut v = vec!["# Questions".to_string()];
+                let mut v = vec!["# Perguntas".to_string()];
                 for (q, a) in items {
                     v.push(q);
                     v.push(a);
@@ -172,7 +172,7 @@ pub fn entry_body(commit: &StreamCommit, options: BodyOptions) -> EntryBody {
             Phase::Start => EntryBody::None,
             Phase::Final => {
                 if commit.interrupted {
-                    text_body("assistant interrupted".into())
+                    text_body("assistente interrompido".into())
                 } else {
                     EntryBody::None
                 }
@@ -183,7 +183,7 @@ pub fn entry_body(commit: &StreamCommit, options: BodyOptions) -> EntryBody {
             Phase::Start => EntryBody::None,
             Phase::Final => {
                 if commit.interrupted {
-                    text_body("reasoning interrupted".into())
+                    text_body("raciocínio interrompido".into())
                 } else {
                     EntryBody::None
                 }
@@ -272,23 +272,23 @@ mod tests {
             shell: Some("false".into()),
             ..Default::default()
         };
-        assert_eq!(entry_body(&failed, BodyOptions::default()), text("✖ shell failed: Shell → exited · code 7"));
-        assert_eq!(entry_body(&failed, BodyOptions { mono: true, ..Default::default() }), text("! shell failed: Shell → exited · code 7"));
+        assert_eq!(entry_body(&failed, BodyOptions::default()), text("✖ shell falhou: Shell → exited · code 7"));
+        assert_eq!(entry_body(&failed, BodyOptions { mono: true, ..Default::default() }), text("! shell falhou: Shell → exited · code 7"));
     }
 
     #[test]
     fn display_formats() {
         let a = StreamCommit { part_id: Some("part-1".into()), ..StreamCommit::new(EntryKind::Assistant, "# Title\n\nHello **world**", Phase::Progress, Source::Assistant) };
         assert_eq!(entry_body(&a, BodyOptions::default()), EntryBody::Markdown("# Title\n\nHello **world**".into()));
-        let r = StreamCommit { part_id: Some("reason-1".into()), ..StreamCommit::new(EntryKind::Reasoning, "Thinking: plan next steps", Phase::Progress, Source::Reasoning) };
+        let r = StreamCommit { part_id: Some("reason-1".into()), ..StreamCommit::new(EntryKind::Reasoning, "Pensando: plan next steps", Phase::Progress, Source::Reasoning) };
         let reasoning = entry_body(&r, BodyOptions::default());
         // Reasoning follows session.markdown: native Markdown when rendered (the default), highlighted source otherwise.
-        assert_eq!(reasoning, EntryBody::Markdown("_Thinking:_ plan next steps".into()));
+        assert_eq!(reasoning, EntryBody::Markdown("_Pensamento:_ plan next steps".into()));
         let source = entry_body(&r, BodyOptions { markdown_source: true, ..Default::default() });
-        assert_eq!(source, EntryBody::Code { content: "_Thinking:_ plan next steps".into(), filetype: Some("markdown".into()) });
-        assert_eq!(entry_body(&r, BodyOptions { mono: true, ..Default::default() }), text("Thinking: plan next steps"));
-        assert!(entry_can_stream(&StreamCommit::new(EntryKind::Reasoning, "Thinking: plan next steps", Phase::Progress, Source::Reasoning), &reasoning));
-        assert!(entry_can_stream(&StreamCommit::new(EntryKind::Reasoning, "Thinking: plan next steps", Phase::Progress, Source::Reasoning), &source));
+        assert_eq!(source, EntryBody::Code { content: "_Pensamento:_ plan next steps".into(), filetype: Some("markdown".into()) });
+        assert_eq!(entry_body(&r, BodyOptions { mono: true, ..Default::default() }), text("Pensando: plan next steps"));
+        assert!(entry_can_stream(&StreamCommit::new(EntryKind::Reasoning, "Pensando: plan next steps", Phase::Progress, Source::Reasoning), &reasoning));
+        assert!(entry_can_stream(&StreamCommit::new(EntryKind::Reasoning, "Pensando: plan next steps", Phase::Progress, Source::Reasoning), &source));
         let u = StreamCommit::new(EntryKind::User, "Inspect footer tabs", Phase::Start, Source::System);
         assert_eq!(entry_body(&u, BodyOptions::default()), text("› Inspect footer tabs"));
         assert_eq!(entry_body(&u, BodyOptions { mono: true, ..Default::default() }), text("> Inspect footer tabs"));
@@ -297,7 +297,7 @@ mod tests {
     #[test]
     fn structured_finals() {
         let w = tool_commit(tc("write", json!({"status": "completed", "input": {"path": "src/a.ts", "content": "const x = 1\n"}, "metadata": {}, "content": [{"type": "text", "text": ""}]})));
-        assert_eq!(structured(&w), ToolSnapshot::Code { title: "# Wrote src/a.ts".into(), content: "const x = 1\n".into(), file: Some("src/a.ts".into()) });
+        assert_eq!(structured(&w), ToolSnapshot::Code { title: "# Escreveu src/a.ts".into(), content: "const x = 1\n".into(), file: Some("src/a.ts".into()) });
         let e = tool_commit(tc("edit", json!({"status": "completed", "input": {"path": "src/a.ts"}, "metadata": {"files": [{"file": "src/a.ts", "status": "modified", "patch": "@@ -1 +1 @@\n-old\n+new\n"}]}, "content": [{"type": "text", "text": ""}]})));
         assert_eq!(
             structured(&e),
@@ -328,7 +328,7 @@ mod tests {
             "subagent",
             json!({"status": "completed", "input": {"description": "Inspect reducer", "agent": "explore"}, "metadata": {"sessionID": "ses-child-1", "status": "running"}, "content": [{"type": "text", "text": "The subagent is working in the background (sessionID: ses-child-1)."}]}),
         ));
-        assert_eq!(structured(&launch), ToolSnapshot::Task { title: "# Explore Subagent".into(), rows: vec!["Inspect reducer".into()], tail: String::new() });
+        assert_eq!(structured(&launch), ToolSnapshot::Task { title: "# Explore Subagente".into(), rows: vec!["Inspect reducer".into()], tail: String::new() });
     }
 
     /// "promotes legacy subagent results to markdown and falls back to structured summaries".
@@ -345,7 +345,7 @@ mod tests {
             "subagent",
             json!({"status": "completed", "input": {"description": "Inspect reducer", "agent": "explore"}, "content": [{"type": "text", "text": ""}], "metadata": {"sessionID": "ses-child-1", "status": "completed", "output": ""}}),
         ));
-        assert_eq!(structured(&empty), ToolSnapshot::Task { title: "# Explore Subagent".into(), rows: vec!["Inspect reducer".into()], tail: String::new() });
+        assert_eq!(structured(&empty), ToolSnapshot::Task { title: "# Explore Subagente".into(), rows: vec!["Inspect reducer".into()], tail: String::new() });
     }
 
     #[test]
@@ -423,7 +423,7 @@ mod tests {
     #[test]
     fn patch_summaries() {
         let c = tool_commit(tc("patch", json!({"status": "completed", "input": {"patchText": "*** Begin Patch\n*** End Patch"}, "content": [{"type": "text", "text": ""}], "metadata": {"files": [{"status": "modified", "file": "src/a.ts"}]}})));
-        assert_eq!(entry_body(&c, BodyOptions::default()), text("~ Patched src/a.ts"));
+        assert_eq!(entry_body(&c, BodyOptions::default()), text("~ Alterado src/a.ts"));
         let c = tool_commit(tc(
             "patch",
             json!({"status": "completed", "input": {"patchText": "*** Begin Patch\n*** End Patch"}, "content": [{"type": "text", "text": ""}], "metadata": {"files": [{"status": "modified", "file": "src/a.ts"}, {"status": "added", "file": "README-demo.md"}]}}),
@@ -459,6 +459,6 @@ mod tests {
     #[test]
     fn interrupted_assistant() {
         let c = StreamCommit { interrupted: true, part_id: Some("part-1".into()), ..StreamCommit::new(EntryKind::Assistant, "", Phase::Final, Source::Assistant) };
-        assert_eq!(entry_body(&c, BodyOptions::default()), text("assistant interrupted"));
+        assert_eq!(entry_body(&c, BodyOptions::default()), text("assistente interrompido"));
     }
 }

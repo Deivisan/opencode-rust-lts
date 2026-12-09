@@ -189,7 +189,7 @@ impl<'a> MenuView<'a> {
                 x = 1;
             }
             let avail = width_total.saturating_sub(x + pl + pr);
-            let text = locale::truncate_width(self.empty.unwrap_or("No matching items"), avail);
+            let text = locale::truncate_width(self.empty.unwrap_or("Nenhum item correspondente"), avail);
             buf.draw_chunks((x + pl) as i32, y as i32, &[StyledChunk::plain(text, theme.muted)], avail);
             return;
         }
