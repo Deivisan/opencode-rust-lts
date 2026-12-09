@@ -163,7 +163,7 @@ async fn pair_remote_creates_the_tunnel_and_serves_the_route_through_the_relay()
     let again = service.run(&["pair", "--remote"]);
     assert_eq!(again.status.code(), Some(0));
     assert!(common::text(&again.stdout).starts_with(&format!(
-        "\n  Open a link to connect. Links work once and expire in 5 minutes.\n\n  https://{domain}/auth/connect/"
+        "\n  Abra um link para conectar. Os links funcionam uma vez e expiram em 5 minutos.\n\n  https://{domain}/auth/connect/"
     )));
     let get = common::text(&service.run(&["service", "get"]).stdout);
     assert!(get.contains("\"remote\": {}") && !get.contains(&route), "{get}");

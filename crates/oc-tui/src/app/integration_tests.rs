@@ -424,7 +424,7 @@ fn the_sidebar_offers_the_getting_started_card_until_something_connects() {
     assert!(lines[y].trim_end().ends_with("⬖ Primeiros passos               ✕"), "{joined}");
     assert_eq!(trimmed[2..4], ["O OpenCode inclui modelos", "gratuitos para você começar"], "{joined}");
     assert_eq!(trimmed[5..8], ["", "Conecte-se a mais de 75", "provedores para usar outros"], "{joined}");
-    assert!(lines[y + 9].trim_end().ends_with("Conectar provedor       /connect"), "{joined}");
+    assert!(lines[y + 11].trim_end().ends_with("Conectar provedor       /connect"), "{joined}");
     // Under 22 rows, with a provider declared only in config (2.4.1), or once dismissed, it is gone.
     assert!(!render(&mut a, 170, 21).join("\n").contains("Primeiros passos"));
     use crate::api::types::{ModelInfo, ProviderInfo};

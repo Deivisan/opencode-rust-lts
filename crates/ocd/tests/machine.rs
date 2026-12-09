@@ -142,11 +142,11 @@ fn the_commands_manage_machines_on_a_server_that_has_them() {
 
     assert_eq!(
         run(&env, &["machine", "add", "Bad", "--server", &url]),
-        failed("\"Bad\" is not a valid machine name. Use lowercase letters, digits, and hyphens, starting with a letter, 2 to 63 characters, and not \"local\".\n")
+        failed("\"Bad\" não é um nome de máquina válido. Use letras minúsculas, dígitos e hifens, começando com uma letra, de 2 a 63 caracteres, e não \"local\".\n")
     );
     assert_eq!(
         run(&env, &["machine", "add", "gpu", "--server", &url]),
-        failed("Machine \"gpu\" is already paired. Pass --replace to issue a new join string; once the new computer joins, the computer currently paired stops being able to connect.\n")
+        failed("Máquina \"gpu\" já está pareada. Passe --replace para emitir uma nova string de entrada; quando o novo computador entrar, o que está pareado agora não conseguirá mais conectar.\n")
     );
     assert_eq!(run(&env, &["machine", "remove", "nope", "--server", &url]), failed("No machine named \"nope\".\n"));
 }
@@ -183,7 +183,7 @@ fn the_commands_refuse_a_server_that_does_not_keep_running() {
     // Failing to reach it is reported like any server error, without the `Error:` prefix.
     let (code, stdout, stderr) = run(&env, &["machine", "list", "--server", "http://127.0.0.1:9"]);
     assert_eq!((code, stdout.as_str()), (Some(1), ""));
-    assert!(stderr.starts_with("Could not reach server at http://127.0.0.1:9: "), "{stderr}");
+    assert!(stderr.starts_with("Não foi possível alcançar o servidor em http://127.0.0.1:9: "), "{stderr}");
 }
 
 /// `ocd serve` answers the machine routes as a release build with the `machines` flag off, so `ocd machine` says they
