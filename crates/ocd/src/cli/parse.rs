@@ -133,12 +133,12 @@ impl CliError {
             CliError::MissingArgument { argument } => format!("Argumento obrigatório ausente: {argument}"),
             CliError::Validation { message } => message.clone(),
             CliError::UnexpectedArgument { arguments } => {
-                let label = if arguments.len() == 1 { "argument" } else { "arguments" };
+                let label = if arguments.len() == 1 { "Posicional inesperado" } else { "Posicionais inesperados" };
                 let list: Vec<String> = arguments.iter().map(|a| serde_json::to_string(a).unwrap()).collect();
-                format!("Posicional inesperado {label}: {}", list.join(", "))
+                format!("{label}: {}", list.join(", "))
             }
             CliError::InvalidValue { option, value, expected, argument } => {
-                let expectation = if expected.starts_with("Expected ") || expected.starts_with("Expected:") {
+                let expectation = if expected.starts_with("Esperado") || expected.starts_with("Esperada") {
                     expected.clone()
                 } else {
                     format!("Esperado: {expected}")
@@ -396,7 +396,7 @@ fn consume_value(cursor: &mut Cursor, token: &Tok, spec: &FlagDef, negated: bool
         let invalid = |v: &str| CliError::InvalidValue {
             option: spec.name.into(),
             value: v.into(),
-            expected: format!("omit the value and use {} by itself to set --{} to false", token.raw(), spec.name),
+            expected: format!("omitir o valor e usar {} sozinho para definir --{} como falso", token.raw(), spec.name),
             argument: false,
         };
         if let Some(v) = token.inline() {
@@ -813,8 +813,8 @@ pub(crate) fn parse_flag(f: &FlagDef, values: &[String]) -> Result<V, CliError> 
     if matches!(f.arity, Arity::Default(_) | Arity::Optional) && values.len() > 1 {
         return Err(CliError::InvalidValue {
             option: f.name.into(),
-            value: format!("{} occurrences", values.len()),
-            expected: "at most 1 value".into(),
+            value: format!("{} ocorrências", values.len()),
+            expected: "no máximo 1 valor".into(),
             argument: false,
         });
     }

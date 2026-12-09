@@ -98,8 +98,8 @@ impl Wizard<'_> {
         let toggle = Toggle {
             message: "Executar este comando?".into(),
             initial: true,
-            active: "yes".into(),
-            inactive: "no".into(),
+            active: "sim".into(),
+            inactive: "não".into(),
             theme: self.theme.clone(),
         };
         let run = prompt::run(&toggle, self.term)?;
@@ -213,8 +213,8 @@ impl Wizard<'_> {
         Ok(match prim {
             Prim::Bool => {
                 let mut confirm = Confirm::new(message, false, &self.theme);
-                confirm.label_confirm = "true".into();
-                confirm.label_deny = "false".into();
+                confirm.label_confirm = "sim".into();
+                confirm.label_deny = "não".into();
                 confirm.placeholder_confirm = "(T/f)".into();
                 confirm.placeholder_deny = "(t/F)".into();
                 word(if prompt::run(&confirm, self.term)? { "true" } else { "false" })

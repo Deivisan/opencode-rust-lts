@@ -728,8 +728,8 @@ impl<K: Kind> Prompt<K> {
         // `confirm` submits from its listener: it moves up a line, closes (newline, cursor shown) and
         // unsubscribes everything, so the rest of this keypress only renders and closes again.
         let mut unsubscribed = false;
-        if let Some(c @ ("y" | "n")) = lower.as_deref()
-            && self.kind.on_confirm(c == "y")
+        if let Some(c @ ("y" | "n" | "s")) = lower.as_deref()
+            && self.kind.on_confirm(c == "y" || c == "s")
         {
             out.push_str(&move_cursor(0, -1));
             self.ctx.state = State::Submit;
@@ -975,7 +975,7 @@ impl Kind for MultiSelect {
         match p.state {
             State::Submit => {
                 let chosen = self.chosen("submitted").join(&pc.dim(", "));
-                format!("{title}{}  {}", pc.gray(S_BAR), if chosen.is_empty() { pc.dim("none") } else { chosen })
+                format!("{title}{}  {}", pc.gray(S_BAR), if chosen.is_empty() { pc.dim("nenhum") } else { chosen })
             }
             State::Cancel => {
                 let label = self.chosen("cancelled").join(&pc.dim(", "));
@@ -1318,7 +1318,7 @@ impl Kind for Autocomplete {
                     search_with_cursor(p)
                 };
                 let n = st.filtered.len();
-                let matches = if n != self.options.len() { pc.dim(&format!(" ({n} match{})", if n == 1 { "" } else { "es" })) } else { String::new() };
+                let matches = if n != self.options.len() { pc.dim(&format!(" ({n} correspondência{})", if n == 1 { "" } else { "s" })) } else { String::new() };
                 let filtered: Vec<Opt> = st.filtered.iter().map(|&i| self.options[i].clone()).collect();
                 let style = |o: &Opt, active: bool| {
                     let hint = match &o.hint {
@@ -1328,7 +1328,7 @@ impl Kind for Autocomplete {
                     if active { format!("{} {}{hint}", pc.green(S_RADIO_ACTIVE), o.label) } else { format!("{} {}{hint}", pc.dim(S_RADIO_INACTIVE), pc.dim(&o.label)) }
                 };
                 let options = if filtered.is_empty() { vec![] } else { limit_options(p, &filtered, st.cursor, self.max_items, &style) };
-                let instructions = [format!("{} para selecionar", pc.dim("↑/↓")), format!("{} confirmar", pc.dim("Enter:")), format!("{} para buscar", pc.dim("Type:"))];
+                let instructions = [format!("{} para selecionar", pc.dim("↑/↓")), format!("{} confirmar", pc.dim("Enter:")), format!("{} para buscar", pc.dim("Digite:"))];
                 let mut lines = vec![title, format!("{}  {} {search}{matches}", pc.cyan(S_BAR), pc.dim("Buscar:"))];
                 if filtered.is_empty() && !p.user_input.is_empty() {
                     lines.push(format!("{}  {}", pc.cyan(S_BAR), pc.yellow("Nenhuma correspondência encontrada")));
@@ -1374,7 +1374,6 @@ impl IntegrationPicker {
 
 fn kind_pt(kind: &str) -> (&'static str, &'static str, &'static str) {
     match kind {
-
             "integration" => ("Selecionar integração", "Selecione uma integração", "Nenhuma integração encontrada"),
             "MCP server" => ("Selecionar servidor MCP", "Selecione um servidor MCP", "Nenhum servidor MCP encontrado"),
             _ => ("Selecionar", "Selecione uma opção", "Nenhum resultado encontrado"),
@@ -1451,7 +1450,7 @@ impl Kind for IntegrationPicker {
         if start + max_items < n {
             lines.push(format!("{bar}  {}", pc.dim("…")));
         }
-        let help = if p.columns.unwrap_or(80) < 50 { "↑/↓ navigate • Enter select" } else { "↑/↓ to select • Enter: confirm • Type: to search" };
+        let help = if p.columns.unwrap_or(80) < 50 { "↑/↓ navegar • Enter selecionar" } else { "↑/↓ para selecionar • Enter: confirmar • Digite: para buscar" };
         lines.push(format!("{bar}  {}", pc.dim(help)));
         lines.push(pc.cyan(S_BAR_END));
         lines.join("\n")

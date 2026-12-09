@@ -648,7 +648,7 @@ pub fn root() -> Cmd {
                     arg("name", "name", "Nome da máquina", ArgMode::Optional),
                     boolean("all", "all").desc("Atualizar todas as máquinas online").p(),
                     string("to", "to").desc("Versão do worker para atualizar, como 0.2.0 (padrão: a recomendada por este servidor)").p(),
-                    boolean("force", "force").desc("Parar comandos em execução e encaminhamentos em vez de esperar por eles").p(),
+                    boolean("force", "force").desc("Parar comandos em execução e encaminhamentos de porta em vez de esperar por eles").p(),
                     boolean("wait", "wait").desc("Esperar cada máquina reconectar na nova versão").p(),
                 ]),
             ],

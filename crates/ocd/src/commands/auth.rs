@@ -491,10 +491,10 @@ fn validate_text(field: &Value, value: &str) -> Option<String> {
         }
     }
     match s(field, "format") {
-        "uri" if url::Url::parse(value).is_err() => Some("Esperado uma URL".into()),
+        "uri" if url::Url::parse(value).is_err() => Some("Esperada uma URL".into()),
         "email" if !regex::Regex::new(r"^[^\s@]+@[^\s@]+\.[^\s@]+$").unwrap().is_match(value) => Some("Esperado um endereço de e-mail".into()),
         "date" if chrono::NaiveDate::parse_from_str(value, "%Y-%m-%d").is_err() || value.len() != 10 => Some("Esperada uma data".into()),
-        "date-time" if chrono::DateTime::parse_from_rfc3339(value).is_err() => Some("Esperados uma data e uma hora".into()),
+        "date-time" if chrono::DateTime::parse_from_rfc3339(value).is_err() => Some("Esperada uma data e uma hora".into()),
         _ => None,
     }
 }
@@ -633,7 +633,7 @@ pub fn answer_form(fields: Option<&Value>, input: &[String]) -> Result<Option<Va
         let sep = item.find('=').filter(|i| *i >= 1).ok_or_else(|| anyhow::anyhow!("Esperado --answer no formato chave=valor"))?;
         let key = &item[..sep];
         if !fields.is_some_and(|f| f.iter().any(|x| s(x, "key") == key)) {
-            return Err(Flow::Error(anyhow::anyhow!("Unknown form field: {key}")));
+            return Err(Flow::Error(anyhow::anyhow!("Campo de formulário desconhecido: {key}")));
         }
         supplied.insert(key.to_string(), item[sep + 1..].to_string());
     }
@@ -643,7 +643,7 @@ pub fn answer_form(fields: Option<&Value>, input: &[String]) -> Result<Option<Va
         let key = s(field, "key").to_string();
         if !active(field, &answer) {
             if supplied.contains_key(&key) {
-                return Err(Flow::Error(anyhow::anyhow!("Form field is not active: {key}")));
+                return Err(Flow::Error(anyhow::anyhow!("Campo de formulário não está ativo: {key}")));
             }
             continue;
         }
@@ -651,7 +651,7 @@ pub fn answer_form(fields: Option<&Value>, input: &[String]) -> Result<Option<Va
         let value = match supplied.get(&key) {
             Some(raw) => {
                 if ty == "external" {
-                    return Err(Flow::Error(anyhow::anyhow!("External form field requires interactive confirmation: {key}")));
+                    return Err(Flow::Error(anyhow::anyhow!("Campo de formulário externo exige confirmação interativa: {key}")));
                 }
                 if ty == "string" {
                     Some(Value::String(raw.clone()))

@@ -193,13 +193,13 @@ fn wizard_builds_runs_cancels_and_validates() {
     assert_eq!(out.status.code(), Some(1));
     assert_eq!(
         common::text(&out.stderr),
-        "~effect/cli/CliError/InvalidValue: Invalid value for flag --days: \"-1\". Expected: Schema validation failed: Expected a value greater than or equal to 0\n"
+        "~effect/cli/CliError/InvalidValue: Valor inválido para a flag --days: \"-1\". Esperado: A validação do esquema falhou: esperado um valor maior ou igual a 0\n"
     );
 
     // the end of input ends the wizard like a quit key
     let out = wizard(&env, &["--wizard"], &[]);
     assert_eq!(out.status.code(), Some(0));
-    assert!(common::text(&out.stdout).ends_with("↓ stats \x1b[?25h\nWizard cancelled.\n"));
+    assert!(common::text(&out.stdout).ends_with("↓ stats \x1b[?25h\nWizard cancelado.\n"));
 }
 
 #[test]
@@ -210,7 +210,7 @@ fn version_and_parse_errors() {
     let out = env.run(&["run", "--format", "xml"]);
     assert_eq!(out.status.code(), Some(1));
     assert!(common::text(&out.stdout).starts_with("DESCRIÇÃO\n  Executar o OpenCode com uma mensagem\n"));
-    assert_eq!(common::text(&out.stderr), "\nERROR\n  Invalid value for flag --format: \"xml\". Expected: \"default\" | \"json\"\n");
+    assert_eq!(common::text(&out.stderr), "\nERROR\n  Valor inválido para a flag --format: \"xml\". Esperado: \"default\" | \"json\"\n");
 }
 
 #[test]
