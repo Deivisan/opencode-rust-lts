@@ -4,7 +4,7 @@ use super::{App, Route, Toast};
 use crate::api::types::*;
 use crate::state::cycle_variant;
 use crate::ui::dialog::{Action, Body, DIALOG_INSET, Dialog, Footer, FooterItem, Opt, PromptDialog, Select, Size, TextDialog};
-use crate::util::locale::{self, titlecase};
+use crate::util::locale;
 use serde_json::{Value, json};
 
 #[derive(Clone, Debug, Default)]
@@ -240,159 +240,164 @@ impl App {
         // Registration order of the keymap layers: app, session route, prompt, session frame,
         // feature plugins. The palette groups by first appearance, keeping this order within groups.
         // App commands.
-        v.push(cmd("command.palette.show", "Show command palette", "System").hidden());
-        v.push(cmd("session.list", "Switch session", "Session").slash("sessions").aliases(&["resume", "continue"]).suggested(!self.store.sessions.is_empty()));
-        v.push(cmd("session.new", "New session", "Session").slash("new").suggested(in_session));
-        v.push(cmd("session.clear", "Clear session", "Session").slash("clear"));
-        v.push(cmd("open.menu", "Open session or project", "Session").slash("open").aliases(&["projects", "project"]));
+        v.push(cmd("command.palette.show", "Mostrar paleta de comandos", "Sistema").hidden());
+        v.push(cmd("session.list", "Trocar de sessão", "Sessão").slash("sessions").aliases(&["resume", "continue"]).suggested(!self.store.sessions.is_empty()));
+        v.push(cmd("session.new", "Nova sessão", "Sessão").slash("new").suggested(in_session));
+        v.push(cmd("session.clear", "Limpar sessão", "Sessão").slash("clear"));
+        v.push(cmd("open.menu", "Abrir sessão ou projeto", "Sessão").slash("open").aliases(&["projects", "project"]));
         if tabs {
-            v.push(cmd("session.tab.close", "Close tab", "Session"));
-            v.push(cmd("session.tab.reopen", "Reopen closed tab", "Session"));
-            v.push(cmd("session.tab.next", "Next tab", "Session").hidden());
-            v.push(cmd("session.tab.previous", "Previous tab", "Session").hidden());
+            v.push(cmd("session.tab.close", "Fechar aba", "Sessão"));
+            v.push(cmd("session.tab.reopen", "Reabrir aba fechada", "Sessão"));
+            v.push(cmd("session.tab.next", "Próxima aba", "Sessão").hidden());
+            v.push(cmd("session.tab.previous", "Aba anterior", "Sessão").hidden());
             for i in 1..=10 {
-                v.push(cmd(&format!("session.tab.select.{i}"), format!("Switch to tab {i}"), "Session").hidden());
+                v.push(cmd(&format!("session.tab.select.{i}"), format!("Ir para a aba {i}"), "Sessão").hidden());
             }
         } else {
             for i in 1..=9 {
-                v.push(cmd(&format!("session.quick_switch.{i}"), format!("Switch to session in quick slot {i}"), "Session").hidden());
+                v.push(cmd(&format!("session.quick_switch.{i}"), format!("Ir para a sessão do atalho {i}"), "Sessão").hidden());
             }
         }
-        v.push(cmd("model.list", "Switch model", "Agent").slash("models").suggested(true));
-        v.push(cmd("model.cycle_recent", "Model cycle", "Agent").hidden());
-        v.push(cmd("model.cycle_recent_reverse", "Model cycle reverse", "Agent").hidden());
-        v.push(cmd("model.cycle_favorite", "Favorite cycle", "Agent").hidden());
-        v.push(cmd("model.cycle_favorite_reverse", "Favorite cycle reverse", "Agent").hidden());
-        v.push(cmd("agent.list", "Switch agent", "Agent").slash("agents"));
-        v.push(cmd("usage.show", "View usage", "Agent").slash("usage"));
-        v.push(cmd("mcp.list", "MCP servers", "Agent").slash("mcps"));
-        v.push(cmd("agent.cycle", "Agent cycle", "Agent").hidden());
-        v.push(cmd("variant.cycle", "Variant cycle", "Agent"));
+        v.push(cmd("model.list", "Trocar modelo", "Agente").slash("models").suggested(true));
+        v.push(cmd("model.cycle_recent", "Alternar modelo", "Agente").hidden());
+        v.push(cmd("model.cycle_recent_reverse", "Alternar modelo (reverso)", "Agente").hidden());
+        v.push(cmd("model.cycle_favorite", "Alternar favoritos", "Agente").hidden());
+        v.push(cmd("model.cycle_favorite_reverse", "Alternar favoritos (reverso)", "Agente").hidden());
+        v.push(cmd("agent.list", "Trocar agente", "Agente").slash("agents"));
+        v.push(cmd("usage.show", "Ver uso", "Agente").slash("usage"));
+        v.push(cmd("mcp.list", "Servidores MCP", "Agente").slash("mcps"));
+        v.push(cmd("agent.cycle", "Alternar agente", "Agente").hidden());
+        v.push(cmd("variant.cycle", "Alternar variante", "Agente"));
         let has_variants = self.current_model_info().is_some_and(|m| !m.variants.is_empty());
-        let mut variant = cmd("variant.list", "Switch model variant", "Agent").slash("variants").aliases(&["thinking", "effort"]);
+        let mut variant = cmd("variant.list", "Trocar variante do modelo", "Agente").slash("variants").aliases(&["thinking", "effort"]);
         variant.palette = has_variants;
         v.push(variant);
-        v.push(cmd("agent.cycle.reverse", "Agent cycle reverse", "Agent").hidden());
+        v.push(cmd("agent.cycle.reverse", "Alternar agente (reverso)", "Agente").hidden());
         let connected = self.has_connected_provider();
-        v.push(cmd("provider.connect", "Connect an integration", "Integration").slash("connect").aliases(&["login", "auth"]).suggested(!connected));
-        v.push(cmd("opencode.settings", "Open settings", "System").slash("settings").suggested(true));
-        v.push(cmd("opencode.status", "View status", "System").slash("status"));
+        v.push(cmd("provider.connect", "Conectar integração", "Integração").slash("connect").aliases(&["login", "auth"]).suggested(!connected));
+        v.push(cmd("opencode.settings", "Abrir configurações", "Sistema").slash("settings").suggested(true));
+        v.push(cmd("opencode.status", "Ver status", "Sistema").slash("status"));
         if self.opts.updater.is_some() {
-            v.push(cmd("opencode.update", "Update ocd", "System").slash("update"));
+            v.push(cmd("opencode.update", "Atualizar o rodin", "Sistema").slash("update"));
         }
-        v.push(cmd("server.pair", "Pair device", "System").slash("pair").aliases(&["web"]));
+        v.push(cmd("server.pair", "Parear dispositivo", "Sistema").slash("pair").aliases(&["web"]));
         if self.opts.service.is_some() {
-            v.push(cmd("service.restart", "Restart service", "System").slash("restart"));
+            v.push(cmd("service.restart", "Reiniciar serviço", "Sistema").slash("restart"));
         }
-        v.push(cmd("location.reload", "Reload configuration", "System").slash("reload"));
-        v.push(cmd("opencode.debug", "View debug info", "System").slash("debug"));
-        v.push(cmd("theme.switch", "Switch theme", "System").slash("themes"));
+        v.push(cmd("location.reload", "Recarregar configuração", "Sistema").slash("reload"));
+        v.push(cmd("opencode.debug", "Ver informações de debug", "Sistema").slash("debug"));
+        v.push(cmd("theme.switch", "Trocar tema", "Sistema").slash("themes"));
         let mode = self.themes.effective_mode();
-        v.push(cmd("theme.switch_mode", if mode == crate::theme::Mode::Dark { "Switch to light mode" } else { "Switch to dark mode" }, "System").hidden());
-        v.push(cmd("theme.mode.lock", if self.themes.lock.is_some() { "Unlock theme mode" } else { "Lock theme mode" }, "System").hidden());
-        v.push(cmd("help.show", "Help", "System").slash("help"));
-        v.push(cmd("docs.open", "Open docs", "System"));
-        v.push(cmd("app.exit", "Exit the app", "System").slash("exit").aliases(&["quit", "q"]));
-        v.push(cmd("app.console", "Toggle console", "System"));
+        v.push(cmd("theme.switch_mode", if mode == crate::theme::Mode::Dark { "Mudar para modo claro" } else { "Mudar para modo escuro" }, "Sistema").hidden());
+        v.push(cmd("theme.mode.lock", if self.themes.lock.is_some() { "Desbloquear modo do tema" } else { "Bloquear modo do tema" }, "Sistema").hidden());
+        v.push(cmd("help.show", "Ajuda", "Sistema").slash("help"));
+        v.push(cmd("docs.open", "Abrir documentação", "Sistema"));
+        v.push(cmd("app.exit", "Sair do app", "Sistema").slash("exit").aliases(&["quit", "q"]));
+        v.push(cmd("app.console", "Alternar console", "Sistema"));
         if !cfg!(windows) {
-            v.push(cmd("terminal.suspend", "Suspend terminal", "System").hidden());
+            v.push(cmd("terminal.suspend", "Suspender terminal", "Sistema").hidden());
         }
-        v.push(cmd("terminal.title.toggle", if self.config.terminal_title() { "Disable terminal title" } else { "Enable terminal title" }, "System").hidden());
-        v.push(cmd("app.toggle.animations", if self.config.animations() { "Disable animations" } else { "Enable animations" }, "System").hidden());
-        v.push(cmd("app.toggle.file_context", if self.config.prompt_editor() { "Disable file context" } else { "Enable file context" }, "System").hidden());
-        v.push(cmd("app.toggle.diffwrap", if self.config.diffs_wrap() != "none" { "Disable diff wrapping" } else { "Enable diff wrapping" }, "System").hidden());
-        v.push(cmd("app.toggle.paste_summary", if self.config.prompt_paste() != "full" { "Disable paste summary" } else { "Enable paste summary" }, "System").hidden());
+        v.push(cmd("terminal.title.toggle", if self.config.terminal_title() { "Desativar título do terminal" } else { "Ativar título do terminal" }, "Sistema").hidden());
+        v.push(cmd("app.toggle.animations", if self.config.animations() { "Desativar animações" } else { "Ativar animações" }, "Sistema").hidden());
+        v.push(cmd("app.toggle.file_context", if self.config.prompt_editor() { "Desativar contexto de arquivo" } else { "Ativar contexto de arquivo" }, "Sistema").hidden());
+        v.push(cmd("app.toggle.diffwrap", if self.config.diffs_wrap() != "none" { "Desativar quebra de linhas do diff" } else { "Ativar quebra de linhas do diff" }, "Sistema").hidden());
+        v.push(cmd("app.toggle.paste_summary", if self.config.prompt_paste() != "full" { "Desativar resumo de colagem" } else { "Ativar resumo de colagem" }, "Sistema").hidden());
         if in_session {
-            v.push(cmd("session.rename", "Rename session", "Session").slash("rename").args());
-            v.push(cmd("session.timeline", "Jump to message", "Session").slash("timeline"));
+            v.push(cmd("session.rename", "Renomear sessão", "Sessão").slash("rename").args());
+            v.push(cmd("session.timeline", "Ir para a mensagem", "Sessão").slash("timeline"));
             if self.find_available() {
-                v.push(cmd("session.find", "Find in session", "Session").slash("find"));
+                v.push(cmd("session.find", "Buscar na sessão", "Sessão").slash("find"));
             }
-            v.push(cmd("session.fork", "Fork session", "Session").slash("fork"));
-            v.push(cmd("session.compact", "Compact session", "Session").slash("compact"));
-            v.push(cmd("session.undo", "Undo previous message", "Session").slash("undo"));
+            v.push(cmd("session.fork", "Bifurcar sessão", "Sessão").slash("fork"));
+            v.push(cmd("session.compact", "Compactar sessão", "Sessão").slash("compact"));
+            v.push(cmd("session.undo", "Desfazer mensagem anterior", "Sessão").slash("undo"));
             if has_revert {
-                v.push(cmd("session.redo", "Redo", "Session").slash("redo"));
+                v.push(cmd("session.redo", "Refazer", "Sessão").slash("redo"));
             }
-            let thinking = if self.config.thinking() == "show" { "Collapse thinking" } else { "Expand thinking" };
-            v.push(cmd("session.toggle.thinking", thinking, "Session").hidden());
-            v.push(cmd("session.toggle.scrollbar", "Toggle session scrollbar", "Session").hidden());
-            let grouping = if self.config.grouping() == "none" { "Group related tool calls" } else { "Show tool calls individually" };
-            v.push(cmd("session.toggle.exploration_grouping", grouping, "Session").hidden());
-            v.push(cmd("session.verbosity.cycle", format!("Verbosity: {}", titlecase(self.config.verbosity())), "Session"));
-            v.push(cmd("session.messages_last_user", "Jump to last user message", "Session").hidden());
-            v.push(cmd("session.message.next", "Next message", "Session").hidden());
-            v.push(cmd("session.message.previous", "Previous message", "Session").hidden());
-            v.push(cmd("session.message.user.next", "Next user message", "Session").hidden());
-            v.push(cmd("session.message.user.previous", "Previous user message", "Session").hidden());
-            v.push(cmd("messages.copy", "Copy last assistant message", "Session").slash("copy"));
-            v.push(cmd("session.copy.id", "Copy session ID", "Session"));
-            v.push(cmd("session.copy", "Copy session transcript", "Session"));
-            v.push(cmd("session.export", "Export session transcript", "Session").slash("export"));
-            v.push(cmd("session.background", "Background blocking tools", "Session").hidden());
-            v.push(cmd("session.child.first", "Toggle subagent picker", "Session"));
+            let thinking = if self.config.thinking() == "show" { "Recolher pensamento" } else { "Expandir pensamento" };
+            v.push(cmd("session.toggle.thinking", thinking, "Sessão").hidden());
+            v.push(cmd("session.toggle.scrollbar", "Alternar barra de rolagem da sessão", "Sessão").hidden());
+            let grouping = if self.config.grouping() == "none" { "Agrupar chamadas de ferramenta relacionadas" } else { "Mostrar chamadas de ferramenta individualmente" };
+            v.push(cmd("session.toggle.exploration_grouping", grouping, "Sessão").hidden());
+            let verbosity = match self.config.verbosity() {
+                "medium" => "Médio",
+                "high" => "Alto",
+                _ => "Baixo",
+            };
+            v.push(cmd("session.verbosity.cycle", format!("Detalhamento: {verbosity}"), "Sessão"));
+            v.push(cmd("session.messages_last_user", "Ir para a última mensagem do usuário", "Sessão").hidden());
+            v.push(cmd("session.message.next", "Próxima mensagem", "Sessão").hidden());
+            v.push(cmd("session.message.previous", "Mensagem anterior", "Sessão").hidden());
+            v.push(cmd("session.message.user.next", "Próxima mensagem do usuário", "Sessão").hidden());
+            v.push(cmd("session.message.user.previous", "Mensagem anterior do usuário", "Sessão").hidden());
+            v.push(cmd("messages.copy", "Copiar última resposta do assistente", "Sessão").slash("copy"));
+            v.push(cmd("session.copy.id", "Copiar ID da sessão", "Sessão"));
+            v.push(cmd("session.copy", "Copiar transcrição da sessão", "Sessão"));
+            v.push(cmd("session.export", "Exportar transcrição da sessão", "Sessão").slash("export"));
+            v.push(cmd("session.background", "Colocar ferramentas em segundo plano", "Sessão").hidden());
+            v.push(cmd("session.child.first", "Alternar seletor de subagente", "Sessão"));
             if self.queued_prompts().len() > 0 {
-                v.push(cmd("session.queued_prompts", "View queued prompts", "Prompt"));
+                v.push(cmd("session.queued_prompts", "Ver prompts na fila", "Prompt"));
             }
             if session.is_some_and(|s| s.parent_id.is_some()) {
-                v.push(cmd("session.parent", "Go to parent session", "Session").hidden());
+                v.push(cmd("session.parent", "Ir para a sessão pai", "Sessão").hidden());
             }
-            v.push(cmd("session.page.up", "Page up", "Session").hidden());
-            v.push(cmd("session.page.down", "Page down", "Session").hidden());
-            v.push(cmd("session.line.up", "Line up", "Session").hidden());
-            v.push(cmd("session.line.down", "Line down", "Session").hidden());
-            v.push(cmd("session.half.page.up", "Half page up", "Session").hidden());
-            v.push(cmd("session.half.page.down", "Half page down", "Session").hidden());
-            v.push(cmd("session.first", "First message", "Session").hidden());
-            v.push(cmd("session.last", "Last message", "Session").hidden());
+            v.push(cmd("session.page.up", "Página acima", "Sessão").hidden());
+            v.push(cmd("session.page.down", "Página abaixo", "Sessão").hidden());
+            v.push(cmd("session.line.up", "Linha acima", "Sessão").hidden());
+            v.push(cmd("session.line.down", "Linha abaixo", "Sessão").hidden());
+            v.push(cmd("session.half.page.up", "Meia página acima", "Sessão").hidden());
+            v.push(cmd("session.half.page.down", "Meia página abaixo", "Sessão").hidden());
+            v.push(cmd("session.first", "Primeira mensagem", "Sessão").hidden());
+            v.push(cmd("session.last", "Última mensagem", "Sessão").hidden());
         }
         // Prompt commands.
-        v.push(cmd("prompt.clear", "Clear prompt", "Prompt").hidden());
-        v.push(cmd("prompt.submit", "Submit prompt", "Prompt").hidden());
-        v.push(cmd("prompt.queue", "Queue prompt", "Prompt"));
-        v.push(cmd("prompt.paste", "Paste", "Prompt").hidden());
+        v.push(cmd("prompt.clear", "Limpar prompt", "Prompt").hidden());
+        v.push(cmd("prompt.submit", "Enviar prompt", "Prompt").hidden());
+        v.push(cmd("prompt.queue", "Colocar prompt na fila", "Prompt"));
+        v.push(cmd("prompt.paste", "Colar", "Prompt").hidden());
         if self.running() {
-            v.push(cmd("session.interrupt", "Interrupt session", "Session").hidden());
+            v.push(cmd("session.interrupt", "Interromper sessão", "Sessão").hidden());
         }
-        v.push(cmd("prompt.editor", "Open editor", "Session").slash("editor"));
+        v.push(cmd("prompt.editor", "Abrir editor", "Sessão").slash("editor"));
         v.push(cmd("prompt.skills", "Skills", "Prompt").slash("skills"));
-        v.push(cmd("session.move", "Manage workspaces", "Session").slash("worktrees"));
+        v.push(cmd("session.move", "Gerenciar workspaces", "Sessão").slash("worktrees"));
         if !self.editor.is_empty() {
-            v.push(cmd("prompt.stash", "Stash prompt", "Prompt"));
+            v.push(cmd("prompt.stash", "Guardar no stash", "Prompt"));
         }
         if !self.stash.entries.is_empty() {
-            v.push(cmd("prompt.stash.pop", "Stash pop", "Prompt"));
-            v.push(cmd("prompt.stash.list", "Stash list", "Prompt"));
+            v.push(cmd("prompt.stash.pop", "Restaurar do stash", "Prompt"));
+            v.push(cmd("prompt.stash.list", "Listar stash", "Prompt"));
         }
-        v.push(Cmd { id: "session.cd".into(), title: "Change working directory".into(), group: "", slash: Some("cd"), args: true, palette: false, ..Default::default() });
+        v.push(Cmd { id: "session.cd".into(), title: "Mudar diretório de trabalho".into(), group: "", slash: Some("cd"), args: true, palette: false, ..Default::default() });
         // Session frame.
         if in_session {
             let open = self.sidebar_visible();
-            v.push(cmd("session.sidebar.toggle", if open { "Hide sidebar" } else { "Show sidebar" }, "Session"));
+            v.push(cmd("session.sidebar.toggle", if open { "Ocultar barra lateral" } else { "Mostrar barra lateral" }, "Sessão"));
             let right = self.terminal_visible().is_some() && self.active_panel().is_none();
             if right || self.active_panel().is_some() {
-                v.push(Cmd { id: "pane.focus.left".into(), title: "Focus session pane".into(), ..Default::default() });
-                v.push(Cmd { id: "pane.focus.right".into(), title: "Focus right pane".into(), ..Default::default() });
+                v.push(Cmd { id: "pane.focus.left".into(), title: "Focar painel da sessão".into(), ..Default::default() });
+                v.push(Cmd { id: "pane.focus.right".into(), title: "Focar painel direito".into(), ..Default::default() });
             }
             if self.terminals_available {
-                v.push(cmd("terminal.toggle", if right { "Hide terminal pane" } else { "Show terminal pane" }, "Session"));
-                v.push(cmd("terminal.select", "Select terminal", "Session"));
+                v.push(cmd("terminal.toggle", if right { "Ocultar painel do terminal" } else { "Mostrar painel do terminal" }, "Sessão"));
+                v.push(cmd("terminal.select", "Selecionar terminal", "Sessão"));
                 if right {
-                    v.push(cmd("terminal.close", "Close terminal pane", "Session"));
+                    v.push(cmd("terminal.close", "Fechar painel do terminal", "Sessão"));
                 }
-                v.push(cmd("session.terminal", "New terminal", "Session").slash("terminal"));
+                v.push(cmd("session.terminal", "Novo terminal", "Sessão").slash("terminal"));
             }
         }
         // Plugins (built-in).
         if self.builtin_active("opencode.btw") {
-            v.push(Cmd { description: Some("One-shot answer from the session's context without adding to the conversation".into()), ..cmd("session.aside", "Ask a side question", "Session").slash("btw").args() });
+            v.push(Cmd { description: Some("Resposta única a partir do contexto da sessão, sem entrar na conversa".into()), ..cmd("session.aside", "Fazer uma pergunta lateral", "Sessão").slash("btw").args() });
         }
-        v.push(cmd("plugins.list", "Plugins", "System").slash("plugins"));
+        v.push(cmd("plugins.list", "Plugins", "Sistema").slash("plugins"));
         if self.builtin_active("opencode.diffs") {
-            v.push(cmd("diff.open", "Open diff viewer", "VCS").slash("diff"));
+            v.push(cmd("diff.open", "Abrir visualizador de diff", "VCS").slash("diff"));
         }
         if self.builtin_active("opencode.stats") {
-            v.push(cmd("stats.open", "Usage statistics", "System").slash("stats"));
+            v.push(cmd("stats.open", "Estatísticas de uso", "Sistema").slash("stats"));
         }
         v
     }
@@ -1227,7 +1232,7 @@ impl App {
         let cmds: Vec<Cmd> = self.commands().into_iter().filter(|c| c.palette && c.id != "command.palette.show").collect();
         let mut opts: Vec<Opt> = Vec::new();
         for c in cmds.iter().filter(|c| c.suggested) {
-            let mut o = Opt::new(c.title.clone(), format!("suggested:{}", c.id)).cat("Suggested");
+            let mut o = Opt::new(c.title.clone(), format!("suggested:{}", c.id)).cat("Sugeridos");
             o.footer = Some(kb.shortcut_all(&c.id)).filter(|f| !f.is_empty());
             o.description = c.description.clone();
             opts.push(o);
@@ -1243,16 +1248,16 @@ impl App {
         }
         for (cat, title, path, _, _, _) in settings() {
             let mut o = Opt::new(title, format!("setting:{path}")).cat(cat);
-            o.search_footer = Some(format!("Settings · {cat}"));
+            o.search_footer = Some(format!("Configurações · {cat}"));
             o.search_text = Some(setting_keywords(path).into());
             o.disabled = true;
             opts.push(o);
         }
-        let mut s = Select::new("Commands", opts);
+        let mut s = Select::new("Comandos", opts);
         s.flat = true;
         s.threshold = 0.7;
         s.search_in_title = true;
-        s.title_placeholder = Some("Search commands".into());
+        s.title_placeholder = Some("Buscar comandos".into());
         self.palette_session = Default::default();
         self.open_dialog(Dialog::select("palette", s, Size::Medium));
     }

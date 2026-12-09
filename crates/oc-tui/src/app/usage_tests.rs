@@ -109,7 +109,7 @@ fn shows_what_the_workspaces_limits_leave_and_why_a_refused_turn_stopped() {
     let t = a.toast.clone().expect("warning toast");
     assert_eq!((t.variant.as_str(), t.title.as_deref()), ("warning", Some("Running low on GPT 5.6 Sol")));
     assert_eq!(t.message, format!("$6 left · resets {reset}"));
-    assert_eq!(t.action, Some(("View usage".into(), "usage.show".into())));
+    assert_eq!(t.action, Some(("Ver uso".into(), "usage.show".into())));
     a.toast = None;
     a.tick();
     assert!(a.toast.is_none(), "warned once per process");

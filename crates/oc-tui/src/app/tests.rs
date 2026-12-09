@@ -273,21 +273,21 @@ fn palette_dialog() {
     assert_eq!(a.dialogs.len(), 1);
     let lines = render(&mut a, 100, 40);
     let joined = lines.join("\n");
-    assert!(contains(&lines, "Commands"), "{joined}");
+    assert!(contains(&lines, "Comandos"), "{joined}");
     assert!(contains(&lines, "esc"));
-    assert!(contains(&lines, "Search"));
-    assert!(contains(&lines, "Suggested"));
-    assert!(contains(&lines, "Switch model"), "{joined}");
+    assert!(contains(&lines, "Buscar"));
+    assert!(contains(&lines, "Sugeridos"));
+    assert!(contains(&lines, "Trocar modelo"), "{joined}");
     assert!(contains(&lines, "ctrl+x m"), "{joined}");
     // Title at x = dialog left + 4.
-    let row = lines.iter().find(|l| l.contains("Commands")).unwrap();
-    assert_eq!(row.find("Commands").unwrap(), (100 - 60) / 2 + 4);
+    let row = lines.iter().find(|l| l.contains("Comandos")).unwrap();
+    assert_eq!(row.find("Comandos").unwrap(), (100 - 60) / 2 + 4);
     // Typing filters.
     for c in "theme".chars() {
         a.on_key(Stroke::key(&c.to_string()));
     }
     let lines = render(&mut a, 100, 40);
-    assert!(contains(&lines, "Switch theme"), "{}", lines.join("\n"));
+    assert!(contains(&lines, "Trocar tema"), "{}", lines.join("\n"));
     a.on_key(Stroke::key("escape"));
     assert!(a.dialogs.is_empty());
 }
@@ -584,7 +584,7 @@ fn vertical_rail_and_tab_menu() {
     a.on_mouse(MouseEvent { kind: MouseEventKind::Down(MouseButton::Right), column: 5, row: 1, modifiers: KeyModifiers::NONE });
     assert!(a.tab_menu.is_some());
     let lines = render(&mut a, 140, 70);
-    assert!(contains(&lines, "Copy session ID"), "{}", lines.join("\n"));
+    assert!(contains(&lines, "Copiar ID da sessão"), "{}", lines.join("\n"));
     assert!(contains(&lines, "Rename"));
     a.on_key(Stroke::key("escape"));
     assert!(a.tab_menu.is_none());
@@ -1156,8 +1156,8 @@ fn service_restart_only_when_managed() {
     let cmds = a.commands();
     let pos = |id: &str| cmds.iter().position(|c| c.id == id).unwrap();
     let c = &cmds[pos("service.restart")];
-    assert_eq!((c.title.as_str(), c.group, c.slash), ("Restart service", "System", Some("restart")));
-    // Between "Pair device" and "Reload configuration", as upstream lists it.
+    assert_eq!((c.title.as_str(), c.group, c.slash), ("Reiniciar serviço", "Sistema", Some("restart")));
+    // Between "Parear dispositivo" and "Recarregar configuração", as upstream lists it.
     assert_eq!(pos("service.restart"), pos("server.pair") + 1);
     assert_eq!(pos("location.reload"), pos("service.restart") + 1);
 }

@@ -95,7 +95,7 @@ method: **[docs/LTS-RODIN.md](docs/LTS-RODIN.md)**.
 | Status | Areas |
 |---|---|
 | ✅ **Same as upstream** | Sessions and history, the agent loop, permissions, built-in tools, Code Mode, agents/commands/skills, config and policies, all chat providers and sign-in methods (API keys, OAuth, ChatGPT, GitHub Copilot, Azure, AWS and Google cloud credentials, the Claude Agent provider), MCP servers, server plugins and AI SDK packages, the editor integration (ACP), the full TUI (Markdown math and Mermaid diagrams included) and `ocd mini`, web UI, HTTP API (205 endpoints), `/goal`, session warming, background compaction, background service, push notifications for the mobile apps, git and worktrees, Mercurial, the desktop browser attachment, `--wizard`, v1 history import, and the opt-in features of 2.4.3 and 2.4.5 (full Code Mode, Code Mode agents, MCP skills, model speeds and others) |
-| 🟡 **Small differences** | Plugins run in a Bun helper that is downloaded on first use; a few error texts; code-block colours in `ocd mini` |
+| 🟡 **Small differences** | Plugins run in a Bun helper that is downloaded on first use; a few error texts; code-block colours in `ocd mini`; slash command titles in the TUI palette are in PT-BR (rodin) |
 | ⛔ **Not yet** | TUI plugins, speech models, machines beyond HTTP and WebSocket (iroh, peer links), resuming a Code Mode script after a restart, a few other experimental features |
 | ✨ **Different on purpose** | A working status line in the TUI, `ocd upgrade` from ocd's own releases, `ocd --version` shows ocd's own version |
 

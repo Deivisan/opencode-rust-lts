@@ -478,7 +478,7 @@ impl App {
             Some(_) => vec![
                 (NEW_SESSION_TAB_TITLE.into(), true),
                 ("Rename".into(), true),
-                ("Copy session ID".into(), true),
+                ("Copiar ID da sessão".into(), true),
                 ("Close".into(), true),
             ],
             None => {

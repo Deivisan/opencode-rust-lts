@@ -126,12 +126,12 @@ impl App {
         }
         let mut toast = if level == Level::Reached {
             let mut t = Toast::new("error", format!("Resets {}", ul::format_reset(usage.resets_at))).title(format!("{} limit reached", model.name));
-            t.action = Some(("Switch model".into(), "model.list".into()));
+            t.action = Some(("Trocar modelo".into(), "model.list".into()));
             t
         } else {
             let mut t = Toast::new("warning", format!("{} left · resets {}", ul::format_dollars(usage.left), ul::format_reset(usage.resets_at)))
                 .title(format!("Running low on {}", model.name));
-            t.action = Some(("View usage".into(), "usage.show".into()));
+            t.action = Some(("Ver uso".into(), "usage.show".into()));
             t
         };
         toast.duration = 5000;
