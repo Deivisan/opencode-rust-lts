@@ -4,6 +4,11 @@
 > (OpenCode Go). Modelo (confirmado via `models` tool, 2026-12-08):
 > `opencode-go/deepseek-v4.1-flash` (DeepSeek V4.1 Flash 1017).
 > Papel: revisar e corrigir o que **já está integrado** — não escrever batch novo.
+>
+> **Status (2026-12-08, noite): sessão concluída.** A revisão foi feita, as correções
+> aplicadas, o push único executado e o release saiu como `v2.4.6` na branch hoje
+> renomeada `lts/2.4.6`. Este prompt fica como registro do processo; os estados datados
+> abaixo descrevem o momento do disparo, não o estado atual (ver `docs/STATE.md`).
 
 ---
 
@@ -24,8 +29,9 @@ caça a erros escondidos e correções cirúrgicas com evidência.
 
 ## Estado atual (2026-12-08, 17:58 UTC — reconfirme antes de agir)
 
-- Branch: `lts/2.4.5`, 17 commits locais à frente do remoto, **sem push**
-  (HEAD `5624137`). Não faça push.
+- Branch: `lts/2.4.6` (na época do disparo ainda `lts/2.4.5`), 17 commits locais à
+  frente do remoto, **sem push** (HEAD `5624137`). Não faça push.
+  *(Superado: push feito em 2026-12-08; branch limpa e sincronizada.)*
 - Já integrado localmente: fundação (207 ops, 74 migrations, flags) + T5, P1, C3,
   P6, T4, F5, P2, F7, C1, C4, P4, F4.
 - Verdes no Actions: fundação, P4, C4, F4, C1, T5, P1.
@@ -56,7 +62,7 @@ caça a erros escondidos e correções cirúrgicas com evidência.
    mesmo tempo; `cargo test` da workspace. Acima de ~55 °C no sensor, pare.
 4. **Não** implementar P3, F6, T3, T6 nem qualquer batch novo. **Não** disparar
    workflow (`gh workflow run` está congelado). **Não** fazer push.
-5. Commitar as correções na `lts/2.4.5` local, um commit atômico por causa-raiz,
+5. Commitar as correções na `lts/2.4.6` local, um commit atômico por causa-raiz,
    mensagem PT-BR com o run-id/arquivo quando houver. Ao final, deixar um resumo
    em `docs/UPGRADE-2.4.6.md` (seção de estado) com: vereditos colhidos, correções
    feitas (hash curto + arquivo), e o que ficou pendente para o orquestrador.

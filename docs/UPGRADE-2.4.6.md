@@ -1,8 +1,9 @@
 # Catching up with opencode 2.4.6 (rodin port)
 
-Status: **feature-complete (2026-12-08)** — batches não-deferidos integrados e verdes no Actions; release `v0.5.9` em curso (ver Estado operacional). The ocd upstream (`sphinxid/ocd@main` = `dbe2549`,
+Status: **feature-complete and released (2026-12-08)** — batches não-deferidos integrados e verdes no Actions; release `v2.4.6` publicada (tag em `8e9dab6`, mesmo commit do antigo nome `v0.5.9`; ver Estado operacional e o addendum de rename no fim dele). The ocd upstream (`sphinxid/ocd@main` = `dbe2549`,
 2026-12-07) has **not** ported 2.4.6 — this fork ports it itself, on the canonical branch
-`lts/2.4.5` (which becomes the 2.4.6 LTS; the branch name stays, the pin moves). Rodin design
+`lts/2.4.6` (renamed from `lts/2.4.5` when the binary/release took the 2.4.6 name — superseding
+the earlier "branch name stays, pin moves" plan). Rodin design
 constraints throughout: single binary, `mimalloc`, Arch-glibc/Cortex-A725 build via Actions,
 upstream-look thinking rows / OpenCode Rodin banner / tab `×` glyph kept, `opencode`-named
 compat surfaces untouched. Baseline before the port: CI `test-rodin` run `48104272464` on
@@ -17,12 +18,12 @@ where a TS twin exists — same rule as the 2.4.5 catch-up. All four area review
 
 ## Estado operacional (2026-12-08, 16:07 horário local — pós-push, gate verde)
 
-- **Push único feito** (orquestrador, pós-revisão): `lts/2.4.5` em `f91074d`,
+- **Push único feito** (orquestrador, pós-revisão): `lts/2.4.6` em `f91074d`,
   **sincronizada com o remoto** (ahead 0). O gate público da branch integrada
   passou **verde**: run `48133431006` (após o fix de compilação de teste
   `f91074d` — helper `media_part` duplicado na fusão P2×P4). A integração abaixo
   descreve o estado **antes** desse push.
-- **Integração completa até C5/P5** na `lts/2.4.5` (27 commits no push único).
+- **Integração completa até C5/P5** na `lts/2.4.6` (27 commits no push único).
   Ordem: fundação (F1+F2+F3) → T5 →
   P1 (+fix) → C3 → P6 → T4 (+fix) → F5 → P2 → F7 → C1 (+2 fixes) → C4 (+fix) →
   P4 → F4 → T1 → F8 → P5 → C5 (+fix) → correções desta revisão → docs. Conflitos
@@ -93,12 +94,19 @@ where a TS twin exists — same rule as the 2.4.5 catch-up. All four area review
   — bundle arm64 byte-idêntico ao rebuild x64 do CI; pinos `9f37636` nos 4 workflows de release)
   e R1/issue #1 (`48154581143` — strings visíveis `OpenCode Rodin Rs`, token `OpenCode-Rodin`;
   goldens de wizard/cli corrigidos pelo output real). Todos os batches não-deferidos do plano
-  estão integrados na `lts/2.4.5`; C6/C7/T7 seguem deferidos documentados.
-- Push da `lts` em `767aafd` (ahead 0) e gate final integrado `48160424699` disparado; este
-  commit faz o bump do workspace p/ **2.4.6** (+ goldens de versão e docs de pin). Pendente:
-  gate do bump, smoke medido no device (serve + CRUD em sandbox, RAM/startup), tag `v0.5.9`,
-  `release-rodin` e instalação com backup. ISO estilo DeiviArch com o binário renomeado é
-  frente separada (lado DeiviArch), pós-release.
+  estão integrados na `lts/2.4.6`; C6/C7/T7 seguem deferidos documentados.
+- Push da `lts` em `767aafd` (ahead 0); bump do workspace p/ **2.4.6** em `f9934a1`/`8e9dab6`
+  (+ goldens de versão e docs de pin), release renomeada p/ **`v2.4.6`** (tag em `8e9dab6`) e
+  binário instalado no device (`OpenCode Rodin Rs v2.4.6+8e9dab6 (opencode 2.4.6)`, com backups
+  `.bak` anteriores). Smoke/gate finais registrados na seção de batches acima. ISO estilo
+  DeiviArch com o binário renomeado é frente separada (lado DeiviArch), pós-release.
+- **Addendum de rename (2026-12-08, noite):** branch `lts/2.4.5` → **`lts/2.4.6`** (local +
+  origin, default do GitHub; commit de docs `5bb3eb8`); todas as worktrees `ocd-*` e branches
+  `rodin/*` de batch removidas/apagadas (local + origin) após auditoria `git cherry`
+  (patch-equivalentes integrados; F4/P4 integrados em substância). O pacote de draft do PR
+  upstream ficou arquivado na tag `archive/upstream-pr-draft` (`e96bcaa`); o PR #8 em
+  `sphinxid/ocd` está aberto. Logs de época neste documento que dizem `lts/2.4.5` referem-se a
+  esta mesma branch com o nome antigo. Estado final consolidado: `docs/STATE.md`.
 
 ## Operating rules (aligned 2026-12-08 after a thermal incident)
 
@@ -118,7 +126,8 @@ target dir). The rules from here, no exceptions:
   (stop starting new work above ~55 °C on `thermal_zone0`; historic hard stop ~80 °C).
   One worktree per batch; per-worktree `target/` dirs — never a shared `CARGO_TARGET_DIR`
   across worktrees (it silently swaps build artifacts).
-- **One canonical branch** at the end (`lts/2.4.5`, renamed by pin to the 2.4.6 LTS), Rodin design
+- **One canonical branch** at the end (`lts/2.4.6`, renamed from `lts/2.4.5` — the actual
+  branch rename superseded the "renamed by pin" wording), Rodin design
   kept (banner, thinking rows, tab glyph, mimalloc, Arch/Cortex-A725), `opencode` compat surfaces
   untouched. Documented deferrals: C7 suspend/resume codec + REPL, C6 external artifact providers,
   T7 rich-media playback.

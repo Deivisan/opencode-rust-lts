@@ -85,8 +85,12 @@ Regras:
 
 ## 5. Integração (o que já foi feito — estado em 2026-12-08 19:15 UTC, pós-revisão)
 
-Branch canônica `lts/2.4.5`, **27 commits locais à frente do remoto, SEM push**
-(último commit de código `41dae37`; o commit deste documento vem em seguida). Integrados nesta ordem (cherry-pick de commits únicos; verificados
+Branch canônica `lts/2.4.6`, **27 commits locais à frente do remoto, SEM push**
+(último commit de código `41dae37`; o commit deste documento vem em seguida).
+> **Estado superado (2026-12-08, noite):** o push único foi feito, o gate final passou e o
+> release saiu como `v2.4.6`; a branch foi renomeada `lts/2.4.5` → `lts/2.4.6` e todas as
+> worktrees de batch foram removidas. O texto abaixo fica como registro da integração;
+> o estado final consolidado está em `docs/STATE.md`. Integrados nesta ordem (cherry-pick de commits únicos; verificados
 verdes ou "verdes de fato" no Actions):
 
 `T5 a8f7366` → `P1 4c2c9ec+fe8bcb6` → `C3 2f8ec86` → `P6 98fa532` →
@@ -116,6 +120,10 @@ corrigidas na revisão ponta a ponta (evidência em `docs/UPGRADE-2.4.6.md`,
 
 ## 6. Sequência de handoff (ordem obrigatória)
 
+> **Concluída em 2026-12-08:** revisão DeepSeek, push único, gate final e release `v2.4.6`
+> feitos; branch renomeada p/ `lts/2.4.6`. Esta seção fica como registro do processo —
+> num próximo catch-up, o passo 4 (push único pós-revisão) continua valendo como regra.
+
 1. **Freeze de dispatch (vale já):** nenhum `gh workflow run` novo até o passo 3.
 2. **Colher as runs atuais:** quando os watchers de F8/T1/P5/C5 voltarem, registrar
    o veredito de cada uma (verde × só-ruído-da-fundação × erro próprio) no
@@ -124,15 +132,15 @@ corrigidas na revisão ponta a ponta (evidência em `docs/UPGRADE-2.4.6.md`,
 3. **Revisão ponta a ponta (DeepSeek) — CONCLUÍDA em 2026-12-08** (correções
    `8ae6b55`/`41dae37` e provas registradas em `docs/UPGRADE-2.4.6.md`). O prompt
    vivo é `docs/prompts/deepseek-reviewer.md`. Escopo: revisar o HEAD integrado
-   (`lts/2.4.5` local) + os erros colhidos das runs; corrigir o que for erro de
+   (`lts/2.4.6` local) + os erros colhidos das runs; corrigir o que for erro de
    código; rodar checkpoints leves; **não** implementar P3/F6/T3/T6 nem batches
-   novos; **não** disparar workflow; commitar as correções na `lts/2.4.5` local.
-4. **Push único:** o orquestrador (ou o dono) faz `git push origin lts/2.4.5` uma
+   novos; **não** disparar workflow; commitar as correções na `lts/2.4.6` local.
+4. **Push único:** o orquestrador (ou o dono) faz `git push origin lts/2.4.6` uma
    vez, com o conjunto corrigido.
 5. **Nova sessão orquestradora:** usar `docs/prompts/next-orchestrator.md`. Ela lê
    este documento, o estado dos watchers (se restar algum) e retoma os dispatches
    com a pirâmide do §2.
-6. **Integração final + prova:** `test-rodin` na `lts/2.4.5` integrada (pública,
+6. **Integração final + prova:** `test-rodin` na `lts/2.4.6` integrada (pública,
    pós-push) como gate; smoke em sandbox (serve, sessão CRUD) com o binário da
    release — medindo RAM/startup antes de afirmar ganho.
 
@@ -146,7 +154,7 @@ corrigidas na revisão ponta a ponta (evidência em `docs/UPGRADE-2.4.6.md`,
 - Corrigir expectativa de teste sem provar no código/diff upstream que a
   expectativa é que está errada (o juiz é o comportamento upstream, não o verde).
 - Big-bang: integrar tudo no fim sem checkpoints intermediários.
-- Push contínuo da `lts/2.4.5` durante a integração local — push é um evento só,
+- Push contínuo da `lts/2.4.6` durante a integração local — push é um evento só,
   no passo 4 do §6.
 
 ## 8. Prompts de handoff
@@ -155,8 +163,8 @@ corrigidas na revisão ponta a ponta (evidência em `docs/UPGRADE-2.4.6.md`,
   revisão completa + correções dos erros colhidos, checkpoints leves, sem batches
   novos, sem workflows.
 - `docs/prompts/next-orchestrator.md` — próximo agente principal: retomar o loop
-  (watchers → diagnóstico → correção → dispatch com pirâmide), integrar F8/T1/P5/C5
-  quando verdes, e conduzir até a tag `v0.5.9`.
+  (watchers → diagnóstico → correção → dispatch com pirâmide) no próximo ciclo de
+  catch-up (o ciclo 2.4.6 terminou na tag `v2.4.6`, branch `lts/2.4.6`).
 
 ## 9. Referências
 

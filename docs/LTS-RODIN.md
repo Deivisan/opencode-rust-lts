@@ -1,8 +1,9 @@
 # LTS rodin — OpenCode 2.4.6 em Rust p/ POCO X7 Pro
 
 Registro do fork `Deivisan/opencode-rust-lts` (fork de `sphinxid/ocd`), pinado no
-opencode **2.4.6** (upstream `9f37636`, tag `v2.4.6`). Branch `lts/2.4.5` (nome histórico da
-LTS) = tag ocd `v0.5.5` (`6271af7`) + commits LTS deste fork; releases rodin são
+opencode **2.4.6** (upstream `9f37636`, tag `v2.4.6`). Branch única `lts/2.4.6` (renomeada de
+`lts/2.4.5` em 2026-12-08, quando o binário/release assumiu o nome 2.4.6 — ver
+"Branch única, upstream e identidade" abaixo) = tag ocd `v0.5.5` (`6271af7`) + commits LTS deste fork; releases rodin são
 nomeadas pela versão do opencode (atual: `v2.4.6`), não pelo esquema 0.5.x do ocd. Objetivo: binário linux-arm64 otimizado para
 este aparelho, com server HTTP completo (app Android oficial) e ACP (editor).
 
@@ -104,12 +105,20 @@ run Arch v0.5.6: 16,3 min. Caches CI ativos: web-ui por commit upstream e regist
 
 ## Branch única, upstream e identidade (2026-12-08)
 
-- `rodin-uifix` foi mergeada na `lts/2.4.5` (merge `71eb21d`, suíte `oc-tui` 674/674) e as branches
-  `rodin-uifix`, `rodin-experiments` e `main` foram apagadas (local + origin). A `lts/2.4.5` é a
-  única branch e a default do fork — a “2.4.5 rodin”.
+- `rodin-uifix` foi mergeada na `lts/2.4.6` (merge `71eb21d`, suíte `oc-tui` 674/674) e as branches
+  `rodin-uifix`, `rodin-experiments` e `main` foram apagadas (local + origin). A `lts/2.4.6` é a
+  única branch e a default do fork — a “2.4.6 rodin”.
 - O `main` do ocd (`sphinxid/ocd`) foi mergeado no mesmo dia (`21f741e`): README v0.5.5 + bump
   `rsa` 0.9→0.10 (GHSA-c38w-74pg-36hr); dry-run via `merge-tree` limpo, `google_adc` 12/12.
 - Mainline `anomalyco/opencode` já tem a **v2.4.6** (186 commits / 300 arquivos além da v2.4.5):
-  decisão pendente entre esperar o release do ocd ou portar batches nós mesmos.
+  decisão tomada e executada — portamos os batches nós mesmos (catch-up completo em
+  [UPGRADE-2.4.6.md](UPGRADE-2.4.6.md)) e oferecemos o delta ao ocd no PR #8 de `sphinxid/ocd`.
+- **Rename p/ 2.4.6 (2026-12-08, noite):** com o binário já em 2.4.6 (`OpenCode Rodin Rs
+  v2.4.6+8e9dab6`), a branch única foi renomeada `lts/2.4.5` → `lts/2.4.6` (local + origin,
+  default do GitHub) e o release renomeado `v0.5.9` → `v2.4.6` (mesmo commit `8e9dab6`).
+  Todas as worktrees `ocd-*` e branches `rodin/*` (batches) foram removidas/apagadas
+  local + origin após auditoria `git cherry` (equivalentes integrados); o rascunho
+  `upstream-pr-draft` ficou arquivado na tag `archive/upstream-pr-draft`. Referências
+  históricas a `lts/2.4.5` nos logs de época descrevem esta mesma branch com o nome antigo.
 - Política completa de remotes, via rápida/completa de update e fases para aposentar o nome
   `ocd` (sem tocar nas superfícies `opencode` de compatibilidade): [UPSTREAM.md](UPSTREAM.md).

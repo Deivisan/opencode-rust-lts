@@ -1,4 +1,30 @@
-# Port state / handoff (last updated 2026-11-11)
+# Port state / handoff (last updated 2026-12-08 — rodin 2.4.6 final)
+
+## Rodin LTS — estado final do ciclo 2.4.6 (2026-12-08, noite)
+
+- **Binário/release:** `OpenCode Rodin Rs v2.4.6+8e9dab6 (opencode 2.4.6)` instalado no
+  device (`~/.local/bin/OpenCode-Rodin`, backups `.bak` anteriores). Tag de release
+  **`v2.4.6`** em `8e9dab6` (naming segue a versão do opencode; era `v0.5.9` no mesmo commit).
+- **Branch única:** `lts/2.4.6` — local, origin e default do fork no GitHub. Renomeada de
+  `lts/2.4.5` em 2026-12-08 (commit de docs `5bb3eb8`); referências históricas ao nome antigo
+  nos logs de época descrevem esta mesma branch.
+- **Worktrees/branches de batch:** zero. Todas as `ocd-*` removidas e todas as `rodin/*`
+  apagadas (local + origin) após auditoria `git cherry` (patch-equivalentes integrados;
+  F4/P4 integrados em substância). O rascunho do PR upstream ficou arquivado na tag
+  **`archive/upstream-pr-draft`** (`e96bcaa`); o PR #8 em `sphinxid/ocd` está aberto.
+- **Port:** feature-complete nos batches não-deferidos do plano `docs/UPGRADE-2.4.6.md`
+  (gate público verde, run `48133431006` e sucessores; ver esse documento). Deferrals
+  documentados e intocados: **C6** (external artifact providers), **C7** (codec de
+  suspend/resume do Code Mode), **T7** (rich-media playback).
+- **Próximo passo: aguardar as próximas atualizações upstream.** O ciclo novo começa
+  quando houver delta novo — nova tag do opencode (`v2.4.x`+) ou commits no `main` do ocd
+  após `dbe2549`. Processo pronto em `docs/prompts/next-orchestrator.md` (triagem → batches
+  → revisão → push único → gate → release `v<versão>`) sob a lei de
+  `docs/MODUS-OPERANDI.md`; política de remotes/pinos em `docs/UPSTREAM.md`.
+- Abaixo segue o log histórico do port upstream (ocd), encerrado no catch-up 2.3.1 —
+  mantido como registro; o estado rodin vigente é o desta seção.
+
+---
 
 **Name:** the Rust port is **ocd** (user: only the app + binary are ocd; everything else must stay backward-compatible with opencode). TUI logo reads "opencode-d" (oc-tui view_helpers LOGO_RIGHT, breakpoints 31/53). `ocd upgrade` installs ocd's own GitHub releases and the TUI shows an update notice (`crates/ocd/src/release.rs`); `uninstall` unchanged. (binary `ocd`, crate `crates/ocd`). Upstream compatibility surfaces (config/data dirs, opencode.json, .opencode/, OPENCODE_* env, HTTP API, x-opencode-* headers, plugin package names) keep the opencode names on purpose.
 
