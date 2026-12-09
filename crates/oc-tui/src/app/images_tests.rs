@@ -190,7 +190,7 @@ fn the_preview_pages_through_prompt_images() {
     let (rows, _) = frame(&mut a, &mut term);
     let joined = rows.join("\n");
     // The broken image says so in its box; the prompt grew by the strip and its blank row.
-    assert!(joined.contains("Sem prévia"), "{joined}");
+    assert!(joined.contains("No preview"), "{joined}");
     assert!(a.run_command("prompt.images.view", None));
     let (rows, _) = frame(&mut a, &mut term);
     let joined = rows.join("\n");

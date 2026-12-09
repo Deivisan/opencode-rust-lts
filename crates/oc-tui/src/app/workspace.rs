@@ -724,7 +724,7 @@ mod tests {
         assert_eq!(time_ago(0, 30_000), "agora");
         assert_eq!(time_ago(0, 5 * 60_000), "5m");
         assert_eq!(time_ago(0, 3 * 3_600_000), "3h");
-        assert_eq!(time_ago(0, 40 * 86_400_000), "1mo");
+        assert_eq!(time_ago(0, 40 * 86_400_000), "1mês");
         assert_eq!(slugify("  My New_Feature!! "), "my-new-feature");
         let q = qr_compact("http://localhost:4096/auth/connect/abc");
         assert!(q.len() > 10);

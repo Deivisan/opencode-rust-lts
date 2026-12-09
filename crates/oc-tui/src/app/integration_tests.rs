@@ -392,7 +392,7 @@ fn choice_fields_number_their_rows() {
     let lines = render(&mut a, 100, 30);
     assert_eq!(inner(&lines[y + 4]), "1. Profile name");
     assert_eq!(inner(&lines[y + 6]), "Resposta obrigatória");
-    assert_eq!(inner(&lines[y + 8]), "submit enter  back esc");
+    assert_eq!(inner(&lines[y + 8]), "enviar enter  voltar esc");
     for c in "dev".chars() {
         a.on_key(Stroke::key(&c.to_string()));
     }
@@ -423,7 +423,7 @@ fn the_sidebar_offers_the_getting_started_card_until_something_connects() {
     let trimmed: Vec<String> = lines[y..y + 10].iter().map(|l| l.split("  ").filter(|p| !p.trim().is_empty()).last().unwrap_or("").trim().to_string()).collect();
     assert!(lines[y].trim_end().ends_with("⬖ Primeiros passos               ✕"), "{joined}");
     assert_eq!(trimmed[2..4], ["O OpenCode inclui modelos", "gratuitos para você começar"], "{joined}");
-    assert_eq!(trimmed[5..8], ["Conecte-se a mais de 75 provedores para", "usar outros modelos, incluindo", "Claude, GPT, Gemini etc"], "{joined}");
+    assert_eq!(trimmed[5..8], ["", "Conecte-se a mais de 75", "provedores para usar outros"], "{joined}");
     assert!(lines[y + 9].trim_end().ends_with("Conectar provedor       /connect"), "{joined}");
     // Under 22 rows, with a provider declared only in config (2.4.1), or once dismissed, it is gone.
     assert!(!render(&mut a, 170, 21).join("\n").contains("Primeiros passos"));

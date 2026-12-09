@@ -467,6 +467,6 @@ mod tests {
         let (text, prompt) = error_details("Server plugin error", "boom", Some("Plugin: x"), Some("ref_1"));
         assert_eq!(text, "Server plugin error\nPlugin: x\nErro: boom\nReferência: ref_1");
         assert!(prompt.starts_with("Investigue por que este componente do OpenCode falhou no projeto atual.\n\nServer plugin error"));
-        assert!(prompt.contains("matching reference ref_1"));
+        assert!(prompt.contains("correspondente à referência ref_1"));
     }
 }

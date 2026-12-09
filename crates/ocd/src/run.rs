@@ -2057,6 +2057,6 @@ mod tests {
         let grep = json!({"name": "grep", "state": {"status": "completed", "input": {"pattern": "x", "path": "/w/src"}, "metadata": {"matches": 1}}});
         assert_eq!(tool_inline_info(&grep, "/w").description.as_deref(), Some("em src · 1 correspondência"));
         let other = json!({"name": "mcp_x", "state": {"status": "completed", "input": {}}});
-        assert_eq!(tool_inline_info(&other, "/w").title, "mcp_x Unknown");
+        assert_eq!(tool_inline_info(&other, "/w").title, "mcp_x Desconhecido");
     }
 }

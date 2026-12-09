@@ -602,7 +602,7 @@ impl App {
         {
             let mut x = area.x as usize;
             for sg in &last.segs {
-                if sg.text.starts_with("◎ goal") {
+                if sg.text.starts_with("◎ meta") {
                     let y = area.y + lines.len() as u16 - 1;
                     self.hits.push((Rect::new(x as u16, y, sg.width() as u16, 1), Click::Custom(super::goal::CLICK.into())));
                     break;

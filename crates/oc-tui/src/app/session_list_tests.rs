@@ -44,7 +44,7 @@ fn scoped_to_the_project_directory_until_ctrl_a() {
     assert!(row(&lines, "Sessões em proj").contains("esc"), "{joined}");
     assert!(joined.contains("Here"), "{joined}");
     assert!(!joined.contains("Other project"), "{joined}");
-    assert!(row(&lines, "delete ctrl+d").trim_end().ends_with("all projects ctrl+a"), "{joined}");
+    assert!(row(&lines, "apagar ctrl+d").trim_end().ends_with("todos os projetos ctrl+a"), "{joined}");
     a.on_key(Stroke::ctrl("a"));
     assert_eq!(a.keyed.get("session-list"), Some(serde_json::json!({ "allProjects": true })));
     a.session_search.loading = false;
@@ -53,7 +53,7 @@ fn scoped_to_the_project_directory_until_ctrl_a() {
     let joined = lines.join("\n");
     assert!(!joined.contains("Sessões em proj"), "{joined}");
     assert!(joined.contains("Other project"), "{joined}");
-    assert!(row(&lines, "delete ctrl+d").trim_end().ends_with("current directory ctrl+a"), "{joined}");
+    assert!(row(&lines, "apagar ctrl+d").trim_end().ends_with("diretório atual ctrl+a"), "{joined}");
 }
 
 #[test]

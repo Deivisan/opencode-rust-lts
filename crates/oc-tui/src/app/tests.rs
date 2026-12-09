@@ -451,7 +451,7 @@ fn permission_prompt() {
     let joined = lines.join("\n");
     assert!(contains(&lines, "△ Permissão necessária"), "{joined}");
     assert!(contains(&lines, "$ rm -rf build"), "{joined}");
-    assert!(contains(&lines, " Permitir uma vez   Permitir sempre   Rejeitar "), "{joined}");
+    assert!(contains(&lines, " Permitir uma vez   Permitir sempre   Rejeitar"), "{joined}");
     assert!(contains(&lines, "ctrl+f tela cheia  ⇆ selecionar  enter confirmar"), "{joined}");
     a.on_key(Stroke::key("right"));
     let lines = render(&mut a, 100, 50);

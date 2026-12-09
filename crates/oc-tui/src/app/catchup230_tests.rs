@@ -234,12 +234,12 @@ fn copying_a_prompt_selection_expands_pastes_by_position() {
         crate::clipboard::TEST_CLIPBOARD.with(|c| c.borrow().clone()).unwrap()
     };
     // Only the second chip: its own text, though both labels are the same.
-    let second = x + 22;
+    let second = x + 23;
     assert_eq!(copy(&mut a, second, second + 16), "second\nsecond\nsecond");
     // Both chips, in place.
     assert_eq!(copy(&mut a, x, second + 16), "first\nfirst\nfirst and second\nsecond\nsecond");
     // Part of a chip stays its label text.
-    assert_eq!(copy(&mut a, x + 5, x + 21), "ed ~3 lines] and ");
+    assert_eq!(copy(&mut a, x + 5, x + 22), "ado ~3 linhas] and ");
     // A selection reaching past the prompt's text falls back to the labels.
     assert_eq!(copy(&mut a, x - 1, second + 16), " first\nfirst\nfirst and second\nsecond\nsecond");
 }

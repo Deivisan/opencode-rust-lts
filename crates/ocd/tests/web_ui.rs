@@ -36,7 +36,7 @@ async fn serve_answers_non_api_paths_with_the_web_ui() {
         }
     });
     let first = rx.recv_timeout(std::time::Duration::from_secs(60)).expect("server did not start");
-    let url = first.strip_prefix("server listening on ").expect(&first).to_string();
+    let url = first.strip_prefix("servidor escutando em ").expect(&first).to_string();
 
     let result = async {
         let client = reqwest::Client::new();

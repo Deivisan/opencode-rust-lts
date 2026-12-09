@@ -87,15 +87,15 @@ async fn same_version_is_already_installed() {
         let o = c.run(build, &["upgrade"]);
         assert_eq!(o.status.code(), Some(0), "{}", out(&o));
         let text = common::text(&o.stdout);
-        assert!(text.starts_with("┌  Upgrade\n"), "{text}");
-        assert!(text.contains("▲  OpenCode-Rodin upgrade skipped: 0.2.0 is already installed\n"), "{text}");
-        assert!(text.ends_with("└  Done\n\n"), "{text}");
+        assert!(text.starts_with("┌  Atualização\n"), "{text}");
+        assert!(text.contains("▲  Atualização do OpenCode-Rodin pulada: 0.2.0 já está instalada\n"), "{text}");
+        assert!(text.ends_with("└  Concluído\n\n"), "{text}");
     }
     // `update` and `-m` too; the method is ignored.
     let o = c.run("0.2.0+abc1234", &["update", "v0.2.0", "-m", "npm"]);
     assert_eq!(o.status.code(), Some(0), "{}", out(&o));
-    assert!(common::text(&o.stdout).contains("▲  OpenCode Rodin Rs installs only from its GitHub releases; ignoring --method npm\n"));
-    assert!(common::text(&o.stdout).contains("0.2.0 is already installed"));
+    assert!(common::text(&o.stdout).contains("▲  O OpenCode Rodin Rs instala apenas das suas releases do GitHub; ignorando --method npm\n"));
+    assert!(common::text(&o.stdout).contains("0.2.0 já está instalada"));
     assert_eq!(c.downloads(), 0);
     assert!(c.untouched());
 }
@@ -108,10 +108,10 @@ async fn a_newer_release_replaces_the_binary() {
     let o = c.run("0.1.0+fedcba9", &["upgrade"]);
     assert_eq!(o.status.code(), Some(0), "{}", out(&o));
     let text = common::text(&o.stdout);
-    assert!(text.contains("●  From 0.1.0+fedcba9 → 0.2.0\n"), "{text}");
-    assert!(text.contains("◇  Upgrade complete\n"), "{text}");
+    assert!(text.contains("●  De 0.1.0+fedcba9 → 0.2.0\n"), "{text}");
+    assert!(text.contains("◇  Atualização concluída\n"), "{text}");
     assert!(!text.contains("background service"), "no service runs: {text}");
-    assert!(text.ends_with("└  Done\n\n"), "{text}");
+    assert!(text.ends_with("└  Concluído\n\n"), "{text}");
     assert_eq!(c.binary(), new);
     use std::os::unix::fs::PermissionsExt;
     assert_eq!(std::fs::metadata(&c.exe).unwrap().permissions().mode() & 0o111, 0o111);
@@ -128,14 +128,14 @@ async fn an_older_latest_is_skipped_but_an_explicit_target_downgrades() {
     let o = c.run("0.3.0+abc1234", &["upgrade"]);
     assert_eq!(o.status.code(), Some(0), "{}", out(&o));
     assert!(
-        common::text(&o.stdout).contains("▲  OpenCode-Rodin upgrade skipped: 0.3.0 is already installed, newer than the latest release (0.2.0)\n"),
+        common::text(&o.stdout).contains("▲  Atualização do OpenCode-Rodin pulada: 0.3.0 já está instalada, mais nova que a última release (0.2.0)\n"),
         "{}",
         out(&o)
     );
     assert!(c.untouched());
     let o = c.run("0.3.0+abc1234", &["upgrade", "0.2.0"]);
     assert_eq!(o.status.code(), Some(0), "{}", out(&o));
-    assert!(common::text(&o.stdout).contains("●  From 0.3.0+abc1234 → 0.2.0\n"), "{}", out(&o));
+    assert!(common::text(&o.stdout).contains("●  De 0.3.0+abc1234 → 0.2.0\n"), "{}", out(&o));
     assert_eq!(c.binary(), old);
 }
 
@@ -147,19 +147,19 @@ async fn a_local_build_asks_first() {
     let o = c.run("20261027.124153+abc1234", &["upgrade"]);
     assert_eq!(o.status.code(), Some(1), "{}", out(&o));
     let text = common::text(&o.stdout);
-    assert!(text.contains("▲  This OpenCode Rodin Rs is a local build (20261027.124153+abc1234), not a release.\n"), "{text}");
-    assert!(text.contains("■  Pass --yes to replace a local build without an interactive terminal.\n"), "{text}");
-    assert!(text.ends_with("└  Failed\n\n"), "{text}");
+    assert!(text.contains("▲  Este OpenCode Rodin Rs é um build local (20261027.124153+abc1234), não uma release.\n"), "{text}");
+    assert!(text.contains("■  Passe --yes para substituir um build local sem terminal interativo.\n"), "{text}");
+    assert!(text.ends_with("└  Falha\n\n"), "{text}");
     assert!(c.untouched());
     // No build version at all.
     let o = c.run("", &["upgrade"]);
     assert_eq!(o.status.code(), Some(1));
-    assert!(common::text(&o.stdout).contains("▲  This OpenCode Rodin Rs is a local build, not a release.\n"), "{}", out(&o));
+    assert!(common::text(&o.stdout).contains("▲  Este OpenCode Rodin Rs é um build local, não uma release.\n"), "{}", out(&o));
     assert_eq!(c.downloads(), 0);
 
     let o = c.run("20261027.124153+abc1234", &["upgrade", "--yes"]);
     assert_eq!(o.status.code(), Some(0), "{}", out(&o));
-    assert!(common::text(&o.stdout).contains("●  From 20261027.124153+abc1234 → 0.2.0\n"), "{}", out(&o));
+    assert!(common::text(&o.stdout).contains("●  De 20261027.124153+abc1234 → 0.2.0\n"), "{}", out(&o));
     assert_eq!(c.binary(), new);
 }
 
@@ -170,18 +170,18 @@ async fn a_bad_checksum_installs_nothing() {
     let o = c.run("0.1.0+abc1234", &["upgrade"]);
     assert_eq!(o.status.code(), Some(1), "{}", out(&o));
     let text = common::text(&o.stdout);
-    assert!(text.contains("■  Upgrade failed\n"), "{text}");
-    assert!(text.contains("■  Checksum mismatch for ocd-v0.2.0-"), "{text}");
-    assert!(text.replace("\n│  ", " ").contains("Nothing was installed."), "{text}");
-    assert!(text.contains("Retry    Run OpenCode-Rodin upgrade again."), "{text}");
-    assert!(text.ends_with("└  Failed\n\n"), "{text}");
+    assert!(text.contains("■  Falha na atualização\n"), "{text}");
+    assert!(text.contains("■  Checksum divergente para ocd-v0.2.0-"), "{text}");
+    assert!(text.replace("\n│  ", " ").contains("Nada foi instalado."), "{text}");
+    assert!(text.contains("Tentar de novo Rode OpenCode-Rodin upgrade de novo."), "{text}");
+    assert!(text.ends_with("└  Falha\n\n"), "{text}");
     assert!(c.untouched());
 
     c.gh.publish("v0.2.0", &fake_binary("0.2.0+abc1234", None), Publish { latest: true, no_checksum_line: true, ..Default::default() });
     let o = c.run("0.1.0+abc1234", &["upgrade"]);
     assert_eq!(o.status.code(), Some(1), "{}", out(&o));
-    assert!(common::text(&o.stdout).contains("■  OpenCode Rodin Rs 0.2.0 cannot be verified\n"), "{}", out(&o));
-    assert!(common::text(&o.stdout).contains("SHA256SUMS has no entry for ocd-v0.2.0-"), "{}", out(&o));
+    assert!(common::text(&o.stdout).contains("■  OpenCode Rodin Rs 0.2.0 não pode ser verificado\n"), "{}", out(&o));
+    assert!(common::text(&o.stdout).contains("SHA256SUMS não tem entrada para ocd-v0.2.0-"), "{}", out(&o));
     assert!(c.untouched());
 }
 
@@ -192,7 +192,7 @@ async fn a_release_without_this_platform() {
     let o = c.run("0.1.0+abc1234", &["upgrade"]);
     assert_eq!(o.status.code(), Some(1), "{}", out(&o));
     let platform = common::releases::PLATFORM.unwrap();
-    assert!(common::text(&o.stdout).contains(&format!("■  OpenCode Rodin Rs 0.2.0 has no download for {platform}\n")), "{}", out(&o));
+    assert!(common::text(&o.stdout).contains(&format!("■  OpenCode Rodin Rs 0.2.0 não tem download para {platform}\n")), "{}", out(&o));
     assert!(c.untouched());
 }
 
@@ -202,7 +202,7 @@ async fn a_binary_that_does_not_run_is_not_installed() {
     c.gh.publish("v0.2.0", &fake_binary("0.1.9+abc1234", None), Publish { latest: true, ..Default::default() });
     let o = c.run("0.1.0+abc1234", &["upgrade"]);
     assert_eq!(o.status.code(), Some(1), "{}", out(&o));
-    assert!(common::text(&o.stdout).contains("■  The downloaded OpenCode Rodin Rs 0.2.0 does not run on this system\n"), "{}", out(&o));
+    assert!(common::text(&o.stdout).contains("■  O OpenCode Rodin Rs 0.2.0 baixado não roda neste sistema\n"), "{}", out(&o));
     assert!(c.untouched());
 }
 
@@ -211,14 +211,14 @@ async fn unknown_versions_and_tags() {
     let c = Case::new().await;
     let o = c.run("0.1.0+abc1234", &["upgrade"]);
     assert_eq!(o.status.code(), Some(1), "{}", out(&o));
-    assert!(common::text(&o.stdout).contains("■  No OpenCode Rodin Rs release found\n"), "{}", out(&o));
+    assert!(common::text(&o.stdout).contains("■  Nenhuma release do OpenCode Rodin Rs encontrada\n"), "{}", out(&o));
     let o = c.run("0.1.0+abc1234", &["upgrade", "9.9.9"]);
     assert_eq!(o.status.code(), Some(1), "{}", out(&o));
     let text = common::text(&o.stdout);
-    assert!(text.contains("■  OpenCode Rodin Rs v9.9.9 was not found\n│  \n│  There is no release tagged v9.9.9.\n"), "{text}");
+    assert!(text.contains("■  OpenCode Rodin Rs v9.9.9 não encontrado\n│  \n│  Não há release com a tag v9.9.9.\n"), "{text}");
     let o = c.run("0.1.0+abc1234", &["upgrade", "latest"]);
     assert_eq!(o.status.code(), Some(1), "{}", out(&o));
-    assert!(common::text(&o.stdout).contains("■  Invalid version: latest\n"), "{}", out(&o));
+    assert!(common::text(&o.stdout).contains("■  Versão inválida: latest\n"), "{}", out(&o));
     assert!(c.untouched());
 }
 
@@ -239,15 +239,15 @@ async fn an_unwritable_directory_fails_before_downloading() {
     // The executable's path as the OS reports it: physical on macOS (`/private/var/...` for a temporary `/var/...`).
     let exe = oc_util::fs::canonicalize(&c.exe).unwrap();
     assert!(
-        text.contains(&format!("■  Cannot replace {}\n", c.exe.display()))
-            || text.contains(&format!("■  Cannot replace {}\n", exe.display())),
+        text.contains(&format!("■  Não é possível substituir {}\n", c.exe.display()))
+            || text.contains(&format!("■  Não é possível substituir {}\n", exe.display())),
         "{text}"
     );
     // The message wraps at the terminal width, so a long temporary path can split it across lines.
     let flat = text.replace('│', " ").split_whitespace().collect::<Vec<_>>().join(" ");
-    assert!(flat.contains("is not writable by this user"), "{text}");
-    assert!(text.contains("Retry    Run sudo OpenCode-Rodin upgrade, or download the release from"), "{text}");
-    assert!(!text.contains("Upgrading"), "fails before the download starts: {text}");
+    assert!(flat.contains("não é gravável por este usuário"), "{text}");
+    assert!(text.contains("Tentar de novo Rode sudo OpenCode-Rodin upgrade, ou baixe a release de"), "{text}");
+    assert!(!text.contains("Atualizando"), "fails before the download starts: {text}");
     assert_eq!(c.downloads(), 0);
     assert!(c.untouched());
 }
@@ -306,8 +306,8 @@ async fn a_running_service_is_restarted_on_the_new_binary() {
     let o = c.run("0.1.0+abc1234", &["upgrade"]);
     assert_eq!(o.status.code(), Some(0), "{}", out(&o));
     let text = common::text(&o.stdout);
-    assert!(text.contains("◇  Upgrade complete\n"), "{text}");
-    assert!(text.contains("◇  Background service restarted\n"), "{text}");
+    assert!(text.contains("◇  Atualização concluída\n"), "{text}");
+    assert!(text.contains("◇  Serviço em segundo plano reiniciado\n"), "{text}");
     let after = registration(&c.env).expect("registered again")["pid"].as_i64().unwrap();
     assert_ne!(before, after);
     assert!(alive(after));
@@ -367,7 +367,7 @@ async fn the_real_v0_1_1_release() {
     c.gh.set(&c.gh.latest_path(), common::releases::Reply::json(release));
     let o = c.run("0.1.0+abc1234", &["upgrade"]);
     assert_eq!(o.status.code(), Some(0), "{}", out(&o));
-    assert!(common::text(&o.stdout).contains("●  From 0.1.0+abc1234 → 0.1.1\n"), "{}", out(&o));
+    assert!(common::text(&o.stdout).contains("●  De 0.1.0+abc1234 → 0.1.1\n"), "{}", out(&o));
     assert_eq!(c.gh.hits(&c.gh.download_path("v0.1.1", name)), 1);
     let installed = std::fs::read(&c.exe).unwrap();
     assert_eq!(&installed[..4], b"\x7fELF");

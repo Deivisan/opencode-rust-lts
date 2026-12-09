@@ -159,7 +159,7 @@ fn sends_directory_as_an_absolute_path_and_warns_only_when_the_server_ignores_it
         [&current, &old].map(|o| (o.status.code(), common::text(&o.stderr).trim().to_string())),
         [
             (Some(0), String::new()),
-            (Some(0), "The server ignored --directory. Update and restart it to choose where snapshots go.".to_string())
+            (Some(0), "O servidor ignorou --directory. Atualize-o e reinicie para escolher onde os snapshots vão.".to_string())
         ]
     );
     assert_eq!(
@@ -175,7 +175,7 @@ fn fails_without_starting_a_server_when_none_is_registered() {
     let out = env.run(&["debug", "heap-dump"]);
 
     assert!(
-        common::text(&out.stderr).contains("No background server is running"),
+        common::text(&out.stderr).contains("Nenhum servidor em segundo plano está rodando"),
         "{}",
         common::text(&out.stderr)
     );
@@ -198,7 +198,7 @@ fn explains_when_the_server_predates_heap_dumps() {
 
     assert_eq!(
         common::text(&out.stderr).trim(),
-        format!("The server at {url} does not support heap dumps. Update and restart it first.")
+        format!("O servidor em {url} não suporta heap dumps. Atualize-o e reinicie primeiro.")
     );
     assert_eq!(out.status.code(), Some(1));
 }

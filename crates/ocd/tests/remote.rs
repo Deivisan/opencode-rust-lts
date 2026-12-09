@@ -9,7 +9,7 @@ use std::time::{Duration, Instant};
 use oc_tunnel::fake::{FakeRelay, Options};
 use serde_json::{Value, json};
 
-const WARNING: &str = "This will expose your OpenCode server to the internet.\nTraffic is end-to-end encrypted, and access requires your server password.\nTo pair locally instead, run `OpenCode-Rodin pair` without the --remote flag.";
+const WARNING: &str = "Isso vai expor seu servidor OpenCode à internet.\nO tráfego é criptografado de ponta a ponta e o acesso exige a senha do seu servidor.\nPara parear localmente, rode `OpenCode-Rodin pair` sem a flag --remote.";
 
 fn free_port() -> u16 {
     loop {
@@ -74,7 +74,7 @@ fn pair_remote_without_a_terminal_fails_before_enabling_anything() {
     let pair = env.run(&["pair", "--remote"]);
     assert_eq!(pair.status.code(), Some(1));
     assert_eq!(common::text(&pair.stdout), "");
-    assert_eq!(common::text(&pair.stderr), format!("{WARNING}\nRun interactively or pass --yes to continue.\n"));
+    assert_eq!(common::text(&pair.stderr), format!("{WARNING}\nRode interativamente ou passe --yes para continuar.\n"));
     assert!(files_under(&env.path("config")).iter().all(|p| !p.to_string_lossy().contains("service")));
     assert!(files_under(&env.path("state")).iter().all(|p| !p.to_string_lossy().contains("service")));
     let help = env.run(&["pair", "--help"]);
@@ -114,7 +114,7 @@ async fn pair_remote_creates_the_tunnel_and_serves_the_route_through_the_relay()
     let stdout = common::text(&pair.stdout);
     let stderr = common::text(&pair.stderr);
     assert_eq!(pair.status.code(), Some(0), "{stdout}\n{stderr}");
-    assert_eq!(stderr, "Setting up remote access; this can take a minute...\n");
+    assert_eq!(stderr, "Configurando o acesso remoto; isso pode levar um minuto...\n");
     let warning: String = WARNING
         .lines()
         .enumerate()
@@ -122,7 +122,7 @@ async fn pair_remote_creates_the_tunnel_and_serves_the_route_through_the_relay()
         .collect();
     assert!(
         stdout.starts_with(&format!(
-            "│\n{warning}\n  Open a link to connect. Links work once and expire in 5 minutes.\n\n"
+            "│\n{warning}\n  Abra um link para conectar. Os links funcionam uma vez e expiram em 5 minutos.\n\n"
         )),
         "{stdout}"
     );
@@ -200,7 +200,7 @@ async fn pair_remote_creates_the_tunnel_and_serves_the_route_through_the_relay()
         without_password(read_json(&env.path("config/opencode/service.json"))),
         json!({"remoteAccepted": true, "port": port})
     );
-    assert_eq!(common::text(&service.run(&["service", "status"]).stdout), "stopped\n");
+    assert_eq!(common::text(&service.run(&["service", "status"]).stdout), "parado\n");
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
@@ -214,7 +214,7 @@ async fn service_set_remote_true_fails_when_the_tunnel_cannot_be_created() {
     assert_eq!(set.status.code(), Some(1));
     assert_eq!(
         common::text(&set.stderr),
-        "Setting up remote access; this can take a minute...\nOpenTunnelClientError: Failed to create tunnel: ServiceUnavailableError: Fake failure {\n  [cause]: ServiceUnavailableError: Fake failure\n}\n"
+        "Configurando o acesso remoto; isso pode levar um minuto...\nOpenTunnelClientError: Failed to create tunnel: ServiceUnavailableError: Fake failure {\n  [cause]: ServiceUnavailableError: Fake failure\n}\n"
     );
     // Remote access stays off.
     assert!(!env.path("config/opencode/service.json").exists());

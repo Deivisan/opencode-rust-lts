@@ -18,7 +18,7 @@ use serde_json::{Value, json};
 /// `(method, path, body)` of each machine request the stand-in received.
 type Requests = Arc<Mutex<Vec<(String, String, Value)>>>;
 
-const DISABLED: &str = "Machines are experimental and disabled on this server. Turn them on with OPENCODE_FLAGS=machines or experimental.machines: true in your config.\n";
+const DISABLED: &str = "Máquinas são experimentais e estão desativadas neste servidor. Ative com OPENCODE_FLAGS=machines ou experimental.machines: true na sua configuração.\n";
 
 fn error(status: StatusCode, body: Value) -> Response {
     (status, axum::Json(body)).into_response()
@@ -118,7 +118,7 @@ fn the_commands_manage_machines_on_a_server_that_has_them() {
         run(&env, &["machine", "add", "gpu", "--url", "https://override.example.com:8443/", "--replace", "--server", &url]),
         ok("ocjoin_example\n")
     );
-    assert_eq!(run(&env, &["--server", &url, "machine", "remove", "gpu"]), ok("Removed machine gpu.\n"));
+    assert_eq!(run(&env, &["--server", &url, "machine", "remove", "gpu"]), ok("Máquina gpu removida.\n"));
     assert_eq!(
         *requests.lock().unwrap(),
         vec![
@@ -165,7 +165,7 @@ fn the_commands_say_when_machines_are_disabled_on_the_server() {
 #[test]
 fn the_commands_refuse_a_server_that_does_not_keep_running() {
     let env = common::Env::new();
-    let standalone = "--standalone starts a server for this command only; a machine needs one that keeps running.\n";
+    let standalone = "--standalone inicia um servidor só para este comando; uma máquina precisa de um que continue rodando.\n";
     assert_eq!(run(&env, &["machine", "list", "--standalone"]), failed(standalone));
     assert_eq!(run(&env, &["machine", "--standalone", "add", "gpu"]), failed(standalone));
     // Before `--server` is looked at.
@@ -173,7 +173,7 @@ fn the_commands_refuse_a_server_that_does_not_keep_running() {
 
     std::fs::create_dir_all(env.path("config/opencode")).unwrap();
     std::fs::write(env.path("config/opencode/service.json"), r#"{"disabled": true}"#).unwrap();
-    let disabled = "Managing machines requires the background service; run `OpenCode-Rodin service unset disabled` first.\n";
+    let disabled = "Gerenciar máquinas exige o serviço em segundo plano; rode `OpenCode-Rodin service unset disabled` primeiro.\n";
     for args in [vec!["machine", "list"], vec!["machine", "add", "gpu"], vec!["machine", "remove", "gpu"]] {
         assert_eq!(run(&env, &args), failed(disabled), "{args:?}");
     }
@@ -207,7 +207,7 @@ fn ocd_servers_have_machines_only_with_the_flag_on() {
             }
         });
         let first = rx.recv_timeout(std::time::Duration::from_secs(120)).expect("server did not start");
-        let url = first.strip_prefix("server listening on ").expect(&first).to_string();
+        let url = first.strip_prefix("servidor escutando em ").expect(&first).to_string();
         let outputs: Vec<_> = [vec!["machine", "list"], vec!["machine", "add", "gpu"], vec!["machine", "remove", "gpu"]]
             .into_iter()
             .map(|args| {
@@ -224,7 +224,7 @@ fn ocd_servers_have_machines_only_with_the_flag_on() {
             }
             continue;
         }
-        assert_eq!(outputs[0], (Some(0), "No machines added.\n".to_string(), String::new()), "{flags:?}");
+        assert_eq!(outputs[0], (Some(0), "Nenhuma máquina adicionada.\n".to_string(), String::new()), "{flags:?}");
         assert_eq!(outputs[1].0, Some(0), "{flags:?} {outputs:?}");
         assert!(outputs[1].1.contains("ocjoin_"), "{flags:?} {outputs:?}");
         assert_eq!(outputs[2].0, Some(0), "{flags:?} {outputs:?}");

@@ -306,7 +306,7 @@ mod tests {
         let p = tool_commit(tc("patch", json!({"status": "completed", "input": {}, "content": [{"type": "text", "text": ""}], "metadata": {"files": [{"status": "modified", "file": "src/a.ts", "patch": "@@ -1 +1 @@\n-old\n+new\n"}]}})));
         assert_eq!(
             structured(&p),
-            ToolSnapshot::Diff { items: vec![DiffItem { title: "# Patched src/a.ts".into(), diff: "@@ -1 +1 @@\n-old\n+new\n".into(), file: Some("src/a.ts".into()), deletions: Some(0) }] }
+            ToolSnapshot::Diff { items: vec![DiffItem { title: "# Alterado src/a.ts".into(), diff: "@@ -1 +1 @@\n-old\n+new\n".into(), file: Some("src/a.ts".into()), deletions: Some(0) }] }
         );
     }
 
