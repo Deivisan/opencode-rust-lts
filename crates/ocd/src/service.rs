@@ -66,51 +66,51 @@ fn issue_at(message: &str, path: &[Value]) -> String {
 /// `Schema.decodeUnknownResult(Info, { errors: "all" })`: every issue in the schema's field order, each with its
 /// path, the way Effect Schema formats them (`<message>\n  at ["key"]`, one after another).
 fn info_issues(v: &Value) -> Vec<String> {
-    let Some(o) = v.as_object() else { return vec!["Expected object".into()] };
+    let Some(o) = v.as_object() else { return vec!["Esperado um objeto".into()] };
     let key = |k: &str| Value::String(k.into());
     let mut issues = Vec::new();
     for name in ["disabled", "remote", "remoteAccepted", "hostname", "port", "password", "cors", "env"] {
         let Some(x) = o.get(name) else { continue };
         let at = [key(name)];
         let expected = match name {
-            "disabled" if !x.is_boolean() => "boolean",
-            "remote" | "env" if !x.is_object() => "object",
+            "disabled" if !x.is_boolean() => "booleano",
+            "remote" | "env" if !x.is_object() => "objeto",
             "remoteAccepted" if *x != Value::Bool(true) => "true",
-            "hostname" | "password" if !x.is_string() => "string",
-            "port" if !x.is_number() => "number",
+            "hostname" | "password" if !x.is_string() => "texto",
+            "port" if !x.is_number() => "número",
             "cors" if !x.is_array() => "array",
             _ => "",
         };
         if !expected.is_empty() {
-            issues.push(issue_at(&format!("Expected {expected} | undefined"), &at));
+            issues.push(issue_at(&format!("Esperado {expected} | undefined"), &at));
             continue;
         }
         match name {
             "remote" => match x.get("route") {
-                None => issues.push(issue_at("Missing key", &[key("remote"), key("route")])),
-                Some(route) if !route.is_string() => issues.push(issue_at("Expected string", &[key("remote"), key("route")])),
+                None => issues.push(issue_at("Chave ausente", &[key("remote"), key("route")])),
+                Some(route) if !route.is_string() => issues.push(issue_at("Esperado texto", &[key("remote"), key("route")])),
                 _ => {}
             },
             "port" => {
                 let p = x.as_f64().unwrap_or_default();
                 if p.fract() != 0.0 {
-                    issues.push(issue_at("Expected an integer", &at));
+                    issues.push(issue_at("Esperado um número inteiro", &at));
                 }
                 if p < 1.0 {
-                    issues.push(issue_at("Expected a value greater than or equal to 1", &at));
+                    issues.push(issue_at("Esperado um valor maior ou igual a 1", &at));
                 }
                 if p > 65_535.0 {
-                    issues.push(issue_at("Expected a value less than or equal to 65535", &at));
+                    issues.push(issue_at("Esperado um valor menor ou igual a 65535", &at));
                 }
             }
             "cors" => {
                 for (i, _) in x.as_array().into_iter().flatten().enumerate().filter(|(_, item)| !item.is_string()) {
-                    issues.push(issue_at("Expected string", &[key("cors"), Value::from(i)]));
+                    issues.push(issue_at("Esperado texto", &[key("cors"), Value::from(i)]));
                 }
             }
             "env" => {
                 for (k, _) in x.as_object().into_iter().flatten().filter(|(_, value)| !value.is_string()) {
-                    issues.push(issue_at("Expected string", &[key("env"), key(k)]));
+                    issues.push(issue_at("Esperado texto", &[key("env"), key(k)]));
                 }
             }
             _ => {}
@@ -121,7 +121,7 @@ fn info_issues(v: &Value) -> Vec<String> {
 
 /// Decode `ServiceConfig.Info` from the file's text, or say what is wrong with it.
 fn decode_info(text: &str) -> Result<ServiceInfo, String> {
-    let mut v: Value = serde_json::from_str(text).map_err(|_| "Expected a valid JSON string".to_string())?;
+    let mut v: Value = serde_json::from_str(text).map_err(|_| "Esperada uma string JSON válida".to_string())?;
     let issues = info_issues(&v);
     if !issues.is_empty() {
         return Err(issues.join("\n"));
@@ -1048,42 +1048,42 @@ mod tests {
     #[test]
     fn invalid_config_issues_read_like_effect_schema() {
         let issue = |text: &str| decode_info(text).unwrap_err();
-        assert_eq!(issue(r#"{"port": 4096,"#), "Expected a valid JSON string");
-        assert_eq!(issue(""), "Expected a valid JSON string");
+        assert_eq!(issue(r#"{"port": 4096,"#), "Esperada uma string JSON válida");
+        assert_eq!(issue(""), "Esperada uma string JSON válida");
         for text in ["[]", "null", "5", r#""str""#] {
-            assert_eq!(issue(text), "Expected object", "{text}");
+            assert_eq!(issue(text), "Esperado um objeto", "{text}");
         }
-        assert_eq!(issue(r#"{"port":"4096"}"#), "Expected number | undefined\n  at [\"port\"]");
-        assert_eq!(issue(r#"{"port":99999}"#), "Expected a value less than or equal to 65535\n  at [\"port\"]");
-        assert_eq!(issue(r#"{"port":0}"#), "Expected a value greater than or equal to 1\n  at [\"port\"]");
+        assert_eq!(issue(r#"{"port":"4096"}"#), "Esperado número | undefined\n  at [\"port\"]");
+        assert_eq!(issue(r#"{"port":99999}"#), "Esperado um valor menor ou igual a 65535\n  at [\"port\"]");
+        assert_eq!(issue(r#"{"port":0}"#), "Esperado um valor maior ou igual a 1\n  at [\"port\"]");
         assert_eq!(
             issue(r#"{"port":0.5}"#),
-            "Expected an integer\n  at [\"port\"]\nExpected a value greater than or equal to 1\n  at [\"port\"]"
+            "Esperado um número inteiro\n  at [\"port\"]\nEsperado um valor maior ou igual a 1\n  at [\"port\"]"
         );
-        assert_eq!(issue(r#"{"remoteAccepted":false}"#), "Expected true | undefined\n  at [\"remoteAccepted\"]");
-        assert_eq!(issue(r#"{"remote":{}}"#), "Missing key\n  at [\"remote\"][\"route\"]");
-        assert_eq!(issue(r#"{"remote":{"route":5}}"#), "Expected string\n  at [\"remote\"][\"route\"]");
-        assert_eq!(issue(r#"{"remote":null}"#), "Expected object | undefined\n  at [\"remote\"]");
-        assert_eq!(issue(r#"{"cors":[1,"a",2]}"#), "Expected string\n  at [\"cors\"][0]\nExpected string\n  at [\"cors\"][2]");
-        assert_eq!(issue(r#"{"env":{"A":"1","B":null}}"#), "Expected string\n  at [\"env\"][\"B\"]");
+        assert_eq!(issue(r#"{"remoteAccepted":false}"#), "Esperado true | undefined\n  at [\"remoteAccepted\"]");
+        assert_eq!(issue(r#"{"remote":{}}"#), "Chave ausente\n  at [\"remote\"][\"route\"]");
+        assert_eq!(issue(r#"{"remote":{"route":5}}"#), "Esperado texto\n  at [\"remote\"][\"route\"]");
+        assert_eq!(issue(r#"{"remote":null}"#), "Esperado objeto | undefined\n  at [\"remote\"]");
+        assert_eq!(issue(r#"{"cors":[1,"a",2]}"#), "Esperado texto\n  at [\"cors\"][0]\nEsperado texto\n  at [\"cors\"][2]");
+        assert_eq!(issue(r#"{"env":{"A":"1","B":null}}"#), "Esperado texto\n  at [\"env\"][\"B\"]");
         // Every issue, in the schema's field order whatever the file's order.
         assert_eq!(
             issue(r#"{"port":"x","hostname":5}"#),
-            "Expected string | undefined\n  at [\"hostname\"]\nExpected number | undefined\n  at [\"port\"]"
+            "Esperado texto | undefined\n  at [\"hostname\"]\nEsperado número | undefined\n  at [\"port\"]"
         );
         let all = r#"{"disabled":1,"remote":5,"remoteAccepted":1,"hostname":1,"port":"1","password":1,"cors":1,"env":1}"#;
         let expected: Vec<String> = [
-            ("boolean", "disabled"),
-            ("object", "remote"),
+            ("booleano", "disabled"),
+            ("objeto", "remote"),
             ("true", "remoteAccepted"),
-            ("string", "hostname"),
-            ("number", "port"),
-            ("string", "password"),
+            ("texto", "hostname"),
+            ("número", "port"),
+            ("texto", "password"),
             ("array", "cors"),
-            ("object", "env"),
+            ("objeto", "env"),
         ]
         .iter()
-        .map(|(t, k)| format!("Expected {t} | undefined\n  at [\"{k}\"]"))
+        .map(|(t, k)| format!("Esperado {t} | undefined\n  at [\"{k}\"]"))
         .collect();
         assert_eq!(issue(all), expected.join("\n"));
         // Unknown keys are ignored, and a whole number with an exponent is an integer.

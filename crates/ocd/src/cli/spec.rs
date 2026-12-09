@@ -177,13 +177,13 @@ fn group(name: &'static str, description: &'static str, subcommands: Vec<Cmd>) -
 
 /// `Standalone` (`GlobalFlag.Setting("standalone")`).
 pub fn standalone_flag() -> FlagDef {
-    boolean("standalone", "standalone").desc("Run with a private server instead of the background service")
+    boolean("standalone", "standalone").desc("Rodar com um servidor privado em vez do serviço em segundo plano")
 }
 
 /// `Server` (`GlobalFlag.Setting("server")`).
 pub fn server_flag() -> FlagDef {
     flag("server", "server", Prim::InferServerUrl, Arity::Optional)
-        .desc("Connect to a server URL instead of the background service")
+        .desc("Conectar a uma URL de servidor em vez do serviço em segundo plano")
 }
 
 /// `ServerFlags`: the server settings, accepted anywhere in the commands that declare them (2.2).
@@ -203,7 +203,7 @@ fn server_url_flag(description: &'static str) -> Param {
 
 fn permission_params() -> Vec<Param> {
     vec![
-        boolean("auto", "auto").desc("Auto-approve permissions that are not explicitly denied").p(),
+        boolean("auto", "auto").desc("Aprovar automaticamente permissões não negadas explicitamente").p(),
         boolean("yolo", "yolo").hidden().p(),
         boolean("dangerouslySkipPermissions", "dangerously-skip-permissions").hidden().p(),
     ]
@@ -212,10 +212,10 @@ fn permission_params() -> Vec<Param> {
 /// `LoginParams`: `auth login` and the hidden top-level `login` shortcut.
 fn login_params() -> Vec<Param> {
     vec![
-        arg("target", "target", "Integration ID, name, or well-known provider URL", ArgMode::Optional),
-        string("method", "method").desc("Authentication method ID").p(),
+        arg("target", "target", "ID, nome da integração ou URL de provedor well-known", ArgMode::Optional),
+        string("method", "method").desc("ID do método de autenticação").p(),
         flag("answer", "answer", Prim::Str, Arity::Many { max: Some(100) })
-            .desc("Provider form answer (key=value; repeat for multiple fields)")
+            .desc("Resposta do formulário do provedor (chave=valor; repetir para vários campos)")
             .p(),
     ]
 }
@@ -233,9 +233,9 @@ pub const DISPLAY_NAME: &str = "OpenCode Rodin Rs";
 pub const CLI_NAME: &str = "OpenCode-Rodin";
 
 /// OpenCode Rodin Rs's own `upgrade` texts (upstream upgrades through an install method; it installs its GitHub releases).
-pub const UPGRADE_DESCRIPTION: &str = "Upgrade OpenCode Rodin Rs to the latest GitHub release, or to the given version";
-pub const METHOD_DESCRIPTION: &str = "Ignored: OpenCode Rodin Rs installs only from its GitHub releases";
-pub const YES_DESCRIPTION: &str = "Replace a local build without asking (required without an interactive terminal)";
+pub const UPGRADE_DESCRIPTION: &str = "Atualizar o OpenCode Rodin Rs para a última release do GitHub, ou para a versão indicada";
+pub const METHOD_DESCRIPTION: &str = "Ignorado: o OpenCode Rodin Rs instala apenas das suas releases do GitHub";
+pub const YES_DESCRIPTION: &str = "Substituir um build local sem perguntar (obrigatório sem terminal interativo)";
 
 pub const UPDATER_METHODS: &[&str] = &["curl", "npm", "pnpm", "bun", "yarn", "vp", "brew", "winget"];
 pub const PATH_NAMES: &[&str] = &["db", "home", "data", "config", "cache", "state", "tmp", "bin", "log", "repos"];
@@ -243,39 +243,39 @@ pub const PATH_NAMES: &[&str] = &["db", "home", "data", "config", "cache", "stat
 /// Global flags (`GlobalFlag.BuiltIns` + the app's `--print-logs`), in help order.
 pub fn global_flags() -> Vec<FlagDef> {
     vec![
-        boolean("help", "help").alias("h").desc("Show help information"),
-        boolean("version", "version").alias("v").desc("Show version information"),
-        boolean("wizard", "wizard").desc("Start wizard mode for a command"),
+        boolean("help", "help").alias("h").desc("Mostrar informações de ajuda"),
+        boolean("version", "version").alias("v").desc("Mostrar informações de versão"),
+        boolean("wizard", "wizard").desc("Iniciar o modo wizard para um comando"),
         flag("completions", "completions", Prim::Choice(&["bash", "zsh", "fish", "powershell", "sh", "pwsh"]), Arity::Optional)
             .metavar("<bash|zsh|fish|powershell|sh|pwsh>")
-            .desc("Print shell completion script"),
+            .desc("Imprimir script de completions do shell"),
         flag(
             "logLevel",
             "log-level",
             Prim::Choice(&["all", "trace", "debug", "info", "warn", "warning", "error", "fatal", "none"]),
             Arity::Optional,
         )
-        .desc("Sets the minimum log level")
+        .desc("Define o nível mínimo de log")
         .metavar("<all|trace|debug|info|warn|warning|error|fatal|none>"),
-        boolean("printLogs", "print-logs").desc("Print logs to stderr (server logs require --standalone)"),
+        boolean("printLogs", "print-logs").desc("Imprimir logs em stderr (logs do servidor exigem --standalone)"),
     ]
 }
 
 /// The full command tree.
 pub fn root() -> Cmd {
-    let continue_flag = || boolean("continue", "continue").alias("c").desc("Continue the last session").p();
+    let continue_flag = || boolean("continue", "continue").alias("c").desc("Continuar a última sessão").p();
     let session_flag =
-        || string("session", "session").alias("s").desc("Session ID to continue, or to create if it does not exist").p();
+        || string("session", "session").alias("s").desc("ID da sessão para continuar, ou criar se não existir").p();
     let mut root = cmd(
         CLI_NAME,
-        "OpenCode Rodin Rs command line interface",
+        "Interface de linha de comando do OpenCode Rodin Rs",
         with(
             with(server_params(), permission_params()),
             vec![
-                arg("directory", "directory", "Directory to start OpenCode in", ArgMode::Optional),
+                arg("directory", "directory", "Diretório onde iniciar o OpenCode", ArgMode::Optional),
                 continue_flag(),
                 session_flag(),
-                string("prompt", "prompt").alias("p").desc("Prompt to use").p(),
+                string("prompt", "prompt").alias("p").desc("Prompt a usar").p(),
             ],
         ),
     );
@@ -283,7 +283,7 @@ pub fn root() -> Cmd {
         "upgrade",
         UPGRADE_DESCRIPTION,
         vec![
-            arg("target", "target", "Version to upgrade to (with or without a leading v)", ArgMode::Optional),
+            arg("target", "target", "Versão para atualizar (com ou sem o v inicial)", ArgMode::Optional),
             flag("method", "method", Prim::Choice(UPDATER_METHODS), Arity::Optional)
                 .alias("m")
                 .desc(METHOD_DESCRIPTION)
@@ -295,78 +295,78 @@ pub fn root() -> Cmd {
     let paths_arg = Param::Arg(ArgDef {
         key: "name",
         name: "name",
-        description: "Print only one path: db, home, data, config, cache, state, tmp, bin, log, repos",
+        description: "Imprimir apenas um caminho: db, home, data, config, cache, state, tmp, bin, log, repos",
         prim: Prim::Choice(PATH_NAMES),
         mode: ArgMode::Optional,
     });
     let format = |choices: &'static [&'static str], default: &'static str| {
-        flag("format", "format", Prim::Choice(choices), Arity::Default(default)).desc("Output format").p()
+        flag("format", "format", Prim::Choice(choices), Arity::Default(default)).desc("Formato de saída").p()
     };
     root.subcommands = vec![
         upgrade,
         cmd(
             "uninstall",
-            "Uninstall OpenCode, keeping session data, configuration, and state",
+            "Desinstalar o OpenCode, mantendo dados de sessão, configuração e estado",
             vec![
-                boolean("dryRun", "dry-run").desc("Show what would be removed without removing").p(),
-                boolean("force", "force").alias("f").desc("Skip confirmation prompts").p(),
+                boolean("dryRun", "dry-run").desc("Mostrar o que seria removido sem remover").p(),
+                boolean("force", "force").alias("f").desc("Pular prompts de confirmação").p(),
             ],
         ),
-        cmd("acp", "Start an Agent Client Protocol server", vec![
-            boolean("login", "login").desc("Run auth login instead of starting the server").p(),
+        cmd("acp", "Iniciar um servidor Agent Client Protocol", vec![
+            boolean("login", "login").desc("Executar o login em vez de iniciar o servidor").p(),
         ]),
         cmd(
             "api",
-            "Make a request to the running server",
+            "Fazer uma requisição ao servidor em execução",
             vec![
                 arg(
                     "request",
                     "operation | method path",
-                    "OpenAPI operation ID, or an HTTP method followed by a path",
+                    "ID da operação OpenAPI, ou um método HTTP seguido de um caminho",
                     ArgMode::Variadic { min: 1, max: Some(2) },
                 ),
-                string("data", "data").alias("d").desc("Request body").p(),
-                flag("header", "header", Prim::Str, Arity::Many { max: Some(100) }).alias("H").desc("Request header in name:value form").p(),
-                flag("param", "param", Prim::KeyValue, Arity::Optional).desc("OpenAPI path or query parameter").p(),
+                string("data", "data").alias("d").desc("Corpo da requisição").p(),
+                flag("header", "header", Prim::Str, Arity::Many { max: Some(100) }).alias("H").desc("Header da requisição no formato nome:valor").p(),
+                flag("param", "param", Prim::KeyValue, Arity::Optional).desc("Parâmetro de caminho ou consulta da OpenAPI").p(),
             ],
         )
         .globals(server_flags()),
         group(
             "debug",
-            "Debugging and troubleshooting tools",
+            "Ferramentas de depuração e solução de problemas",
             vec![
-                cmd("agents", "List all agents", vec![]).globals(server_flags()),
-                cmd("config", "List configuration sources", vec![]).globals(server_flags()),
+                cmd("agents", "Listar todos os agentes", vec![]).globals(server_flags()),
+                cmd("config", "Listar fontes de configuração", vec![]).globals(server_flags()),
                 cmd(
                     "heap-dump",
-                    "Write a heap snapshot of the running server and print its path",
+                    "Escrever um snapshot de heap do servidor em execução e imprimir seu caminho",
                     vec![
                         string("directory", "directory")
-                            .desc("Directory to write the snapshot into instead of the server's log directory")
+                            .desc("Diretório onde escrever o snapshot em vez do diretório de log do servidor")
                             .p(),
                     ],
                 )
                 .globals(vec![server_flag()]),
-                cmd("paths", "Show global paths (data, config, cache, state)", vec![paths_arg]),
+                cmd("paths", "Mostrar caminhos globais (dados, configuração, cache, estado)", vec![paths_arg]),
             ],
         ),
         group(
             "auth",
-            "manage integrations and credentials",
+            "gerenciar integrações e credenciais",
             vec![
-                cmd("list", "list integrations and credentials", vec![format(&["default", "json"], "default")]),
-                cmd("login", "connect an integration", login_params()),
+                cmd("list", "listar integrações e credenciais", vec![format(&["default", "json"], "default")]),
+                cmd("login", "conectar uma integração", login_params()),
                 cmd(
                     "logout",
-                    "log out of a saved account",
+                    "sair de uma conta salva",
                     with(
                         vec![],
                         vec![
-                            arg("target", "target", "Integration ID or name", ArgMode::Optional),
+                            arg("target", "target", "ID ou nome da integração", ArgMode::Optional),
                             arg(
                                 "credential",
                                 "credential",
-                                "Credential ID or label (opens an account picker when omitted)",
+                                "ID ou rótulo da credencial (abre um seletor de contas quando omitido)",
                                 ArgMode::Optional,
                             ),
                         ],
@@ -374,36 +374,36 @@ pub fn root() -> Cmd {
                 ),
                 cmd(
                     "export",
-                    "print stored credentials, including secrets, as JSON",
+                    "imprimir credenciais salvas, incluindo segredos, como JSON",
                     with(
                         vec![],
                         vec![arg(
                             "target",
                             "target",
-                            "Integration ID or name (exports every integration when omitted)",
+                            "ID ou nome da integração (exporta todas quando omitido)",
                             ArgMode::Optional,
                         )],
                     ),
                 ),
                 cmd(
                     "import",
-                    "import credentials exported by auth export",
+                    "importar credenciais exportadas pelo auth export",
                     with(
                         vec![],
-                        vec![arg("file", "file", "JSON file to import (reads stdin when omitted)", ArgMode::Optional)],
+                        vec![arg("file", "file", "Arquivo JSON para importar (lê de stdin quando omitido)", ArgMode::Optional)],
                     ),
                 ),
                 cmd(
                     "switch",
-                    "switch the active account for an integration",
+                    "trocar a conta ativa de uma integração",
                     with(
                         vec![],
                         vec![
-                            arg("target", "target", "Integration ID or name", ArgMode::Optional),
+                            arg("target", "target", "ID ou nome da integração", ArgMode::Optional),
                             arg(
                                 "credential",
                                 "credential",
-                                "Credential ID or label (opens an account picker when omitted)",
+                                "ID ou rótulo da credencial (abre um seletor de contas quando omitido)",
                                 ArgMode::Optional,
                             ),
                         ],
@@ -412,120 +412,120 @@ pub fn root() -> Cmd {
             ],
         )
         .globals(server_flags()),
-        cmd("login", "Connect an integration (alias for auth login)", login_params()).hidden().globals(server_flags()),
+        cmd("login", "Conectar uma integração (alias de auth login)", login_params()).hidden().globals(server_flags()),
         group(
             "mcp",
-            "Manage MCP (Model Context Protocol) servers",
+            "Gerenciar servidores MCP (Model Context Protocol)",
             vec![
-                cmd("list", "List configured MCP servers and their status", vec![]).globals(server_flags()),
+                cmd("list", "Listar servidores MCP configurados e seu status", vec![]).globals(server_flags()),
                 cmd(
                     "add",
-                    "Add an MCP server to your configuration",
+                    "Adicionar um servidor MCP à sua configuração",
                     vec![
-                        arg("name", "name", "Name of the MCP server", ArgMode::Required),
+                        arg("name", "name", "Nome do servidor MCP", ArgMode::Required),
                         arg(
                             "command",
                             "command",
-                            "Command and arguments for a local server, passed after --",
+                            "Comando e argumentos de um servidor local, passados após --",
                             ArgMode::Variadic { min: 0, max: None },
                         ),
-                        string("url", "url").desc("URL for a remote MCP server").p(),
+                        string("url", "url").desc("URL de um servidor MCP remoto").p(),
                         flag("header", "header", Prim::KeyValue, Arity::Optional)
-                            .desc("HTTP header for a remote server, as name=value")
+                            .desc("Header HTTP de um servidor remoto, como nome=valor")
                             .p(),
                         flag("env", "env", Prim::KeyValue, Arity::Optional)
-                            .desc("Environment variable for a local server, as name=value")
+                            .desc("Variável de ambiente de um servidor local, como nome=valor")
                             .p(),
-                        boolean("global", "global").desc("Write to the global config instead of the project config").p(),
+                        boolean("global", "global").desc("Escrever na configuração global em vez da do projeto").p(),
                     ],
                 ),
-                cmd("auth", "Authenticate with an OAuth-capable remote MCP server", vec![arg(
+                cmd("auth", "Autenticar em um servidor MCP remoto com OAuth", vec![arg(
                     "name",
                     "name",
-                    "Name of the MCP server",
+                    "Nome do servidor MCP",
                     ArgMode::Optional,
                 )]).globals(server_flags()),
-                cmd("logout", "Remove stored OAuth credentials for an MCP server", vec![arg(
+                cmd("logout", "Remover credenciais OAuth salvas de um servidor MCP", vec![arg(
                     "name",
                     "name",
-                    "Name of the MCP server",
+                    "Nome do servidor MCP",
                     ArgMode::Required,
                 )]).globals(server_flags()),
             ],
         ),
         group(
             "plugin",
-            "Manage plugins",
+            "Gerenciar plugins",
             vec![
-                cmd("list", "List plugins", vec![boolean("builtin", "builtin").desc("Include built-in server plugins").p()])
+                cmd("list", "Listar plugins", vec![boolean("builtin", "builtin").desc("Incluir plugins internos do servidor").p()])
                     .globals(server_flags()),
-                cmd("add", "Install a plugin and add it to the global configuration", vec![arg(
+                cmd("add", "Instalar um plugin e adicioná-lo à configuração global", vec![arg(
                     "package",
                     "package",
-                    "npm registry or Git package specifier",
+                    "Especificador de pacote npm ou Git",
                     ArgMode::Required,
                 )]),
-                cmd("check", "Check package plugins for updates", vec![arg(
+                cmd("check", "Verificar atualizações dos plugins de pacote", vec![arg(
                     "target",
                     "target",
-                    "Configured package target",
+                    "Alvo de pacote configurado",
                     ArgMode::Optional,
                 )]).globals(server_flags()),
-                cmd("update", "Update package plugins", vec![arg(
+                cmd("update", "Atualizar plugins de pacote", vec![arg(
                     "target",
                     "target",
-                    "Configured package target; omit to update all outdated plugins",
+                    "Alvo de pacote configurado; omita para atualizar todos os desatualizados",
                     ArgMode::Optional,
                 )]).globals(server_flags()),
-                cmd("remove", "Remove a plugin from global configuration", vec![arg(
+                cmd("remove", "Remover um plugin da configuração global", vec![arg(
                     "package",
                     "package",
-                    "configured package specifier",
+                    "especificador do pacote configurado",
                     ArgMode::Required,
                 )]),
             ],
         ),
-        cmd("models", "List all available models", vec![]).globals(server_flags()),
+        cmd("models", "Listar todos os modelos disponíveis", vec![]).globals(server_flags()),
         cmd(
             "stats",
-            "Show shareable usage statistics",
+            "Mostrar estatísticas de uso compartilháveis",
             with(
                 vec![],
                 vec![
-                    flag("days", "days", Prim::Int(IntCheck::Min(0)), Arity::Optional).desc("Show the last N days; 0 means today").p(),
-                    flag("year", "year", Prim::Int(IntCheck::Between(1970, 9999)), Arity::Optional).desc("Show a calendar year").p(),
-                    boolean("all", "all").desc("Show lifetime statistics").p(),
-                    string("project", "project").desc("Filter by project ID, or use \".\" for the current project").p(),
-                    boolean("models", "models").desc("Show model usage").p(),
-                    boolean("tools", "tools").desc("Show tool reliability").p(),
-                    boolean("cost", "cost").desc("Show cost and token details").p(),
-                    boolean("full", "full").desc("Show every detailed section").p(),
+                    flag("days", "days", Prim::Int(IntCheck::Min(0)), Arity::Optional).desc("Mostrar os últimos N dias; 0 significa hoje").p(),
+                    flag("year", "year", Prim::Int(IntCheck::Between(1970, 9999)), Arity::Optional).desc("Mostrar um ano civil").p(),
+                    boolean("all", "all").desc("Mostrar estatísticas de toda a vida").p(),
+                    string("project", "project").desc("Filtrar por ID de projeto, ou usar \".\" para o projeto atual").p(),
+                    boolean("models", "models").desc("Mostrar uso de modelos").p(),
+                    boolean("tools", "tools").desc("Mostrar confiabilidade das ferramentas").p(),
+                    boolean("cost", "cost").desc("Mostrar detalhes de custo e tokens").p(),
+                    boolean("full", "full").desc("Mostrar todas as seções detalhadas").p(),
                     flag("limit", "limit", Prim::Int(IntCheck::Min(1)), Arity::Default("5"))
-                        .desc("Number of rows in detailed sections")
+                        .desc("Número de linhas nas seções detalhadas")
                         .p(),
-                    boolean("json", "json").desc("Output statistics as JSON").p(),
+                    boolean("json", "json").desc("Imprimir estatísticas como JSON").p(),
                 ],
             ),
         )
         .globals(server_flags()),
         cmd(
             "mini",
-            "Start the minimal interactive interface",
+            "Iniciar a interface interativa mínima",
             with(
                 vec![],
                 vec![
                     continue_flag(),
                     session_flag(),
-                    boolean("fork", "fork").desc("Fork the session when continuing").p(),
+                    boolean("fork", "fork").desc("Bifurcar a sessão ao continuar").p(),
                     flag("replay", "replay", Prim::Bool, Arity::Optional)
-                        .desc("Restore session history on resume and resize (disable with --no-replay)")
+                        .desc("Restaurar o histórico da sessão na retomada e no redimensionamento (desative com --no-replay)")
                         .p(),
                     flag("replayLimit", "replay-limit", Prim::Int(IntCheck::None), Arity::Optional)
-                        .desc("Limit replay to the newest N messages (default: 200)")
+                        .desc("Limitar o replay às N mensagens mais recentes (padrão: 200)")
                         .p(),
-                    string("model", "model").alias("m").desc("Model to use in the format provider/model").p(),
-                    string("agent", "agent").desc("Agent to use").p(),
-                    string("prompt", "prompt").alias("p").desc("Prompt to use").p(),
+                    string("model", "model").alias("m").desc("Modelo a usar, no formato provedor/modelo").p(),
+                    string("agent", "agent").desc("Agente a usar").p(),
+                    string("prompt", "prompt").alias("p").desc("Prompt a usar").p(),
                     boolean("demo", "demo").hidden().p(),
                 ],
             ),
@@ -533,28 +533,28 @@ pub fn root() -> Cmd {
         .globals(server_flags()),
         cmd(
             "run",
-            "Run OpenCode with a message",
+            "Executar o OpenCode com uma mensagem",
             with(
                 with(
                     vec![],
                     vec![
-                        arg("message", "message", "Message to send", ArgMode::Variadic { min: 0, max: None }),
+                        arg("message", "message", "Mensagem a enviar", ArgMode::Variadic { min: 0, max: None }),
                         continue_flag(),
                         session_flag(),
-                        boolean("fork", "fork").desc("Fork the session before continuing").p(),
+                        boolean("fork", "fork").desc("Bifurcar a sessão antes de continuar").p(),
                         optional_value("worktree", "worktree", "name")
                             .alias("w")
-                            .desc("Start a new session in a new git worktree, optionally with this name")
+                            .desc("Iniciar uma nova sessão em um novo worktree git, opcionalmente com este nome")
                             .p(),
-                        string("model", "model").alias("m").desc("Model to use in the format provider/model#variant").p(),
-                        string("agent", "agent").desc("Agent to use").p(),
+                        string("model", "model").alias("m").desc("Modelo a usar, no formato provedor/modelo#variante").p(),
+                        string("agent", "agent").desc("Agente a usar").p(),
                         format(&["default", "json"], "default"),
-                        flag("file", "file", Prim::Str, Arity::Many { max: Some(100) }).alias("f").desc("File to attach to the message").p(),
-                        string("title", "title").desc("Session title").p(),
+                        flag("file", "file", Prim::Str, Arity::Many { max: Some(100) }).alias("f").desc("Arquivo para anexar à mensagem").p(),
+                        string("title", "title").desc("Título da sessão").p(),
                         boolean("archived", "archived")
-                            .desc("Create the session archived so it stays out of session lists (useful for scripted or CI runs)")
+                            .desc("Criar a sessão arquivada para que ela não apareça nas listas (útil para scripts ou CI)")
                             .p(),
-                        boolean("thinking", "thinking").desc("Show thinking blocks").p(),
+                        boolean("thinking", "thinking").desc("Mostrar blocos de pensamento").p(),
                     ],
                 ),
                 permission_params(),
@@ -563,17 +563,17 @@ pub fn root() -> Cmd {
         .globals(server_flags()),
         group(
             "session",
-            "Manage sessions",
+            "Gerenciar sessões",
             vec![
                 cmd(
                     "list",
-                    "List top-level sessions in the current project, newest first",
+                    "Listar sessões de nível superior do projeto atual, mais recentes primeiro",
                     with(
                         vec![],
                         vec![
                             flag("maxCount", "max-count", Prim::Int(IntCheck::Min(1)), Arity::Optional)
                                 .alias("n")
-                                .desc("Limit to N most recent sessions (default: 100)")
+                                .desc("Limitar às N sessões mais recentes (padrão: 100)")
                                 .p(),
                             format(&["table", "json"], "table"),
                         ],
@@ -581,28 +581,28 @@ pub fn root() -> Cmd {
                 ),
                 cmd(
                     "delete",
-                    "Delete a session and its child sessions",
-                    with(vec![], vec![arg("sessionID", "sessionID", "Session ID to delete", ArgMode::Required)]),
+                    "Apagar uma sessão e suas sessões filhas",
+                    with(vec![], vec![arg("sessionID", "sessionID", "ID da sessão a apagar", ArgMode::Required)]),
                 ),
                 cmd(
                     "export",
-                    "Export session data as JSON",
+                    "Exportar dados da sessão como JSON",
                     with(
                         vec![],
                         vec![
-                            arg("session", "session", "Session ID to export", ArgMode::Optional),
-                            boolean("sanitize", "sanitize").desc("Redact sensitive transcript and file data").p(),
+                            arg("session", "session", "ID da sessão a exportar", ArgMode::Optional),
+                            boolean("sanitize", "sanitize").desc("Ocultar dados sensíveis da transcrição e dos arquivos").p(),
                         ],
                     ),
                 ),
                 cmd(
                     "import",
-                    "Import session data from a JSON file or URL",
+                    "Importar dados de sessão de um arquivo JSON ou URL",
                     with(
                         vec![],
                         vec![
-                            arg("file", "file", "JSON file or URL to import", ArgMode::Required),
-                            string("directory", "directory").desc("Directory in which to import the session").p(),
+                            arg("file", "file", "Arquivo JSON ou URL a importar", ArgMode::Required),
+                            string("directory", "directory").desc("Diretório onde importar a sessão").p(),
                         ],
                     ),
                 ),
@@ -611,64 +611,64 @@ pub fn root() -> Cmd {
         .globals(server_flags()),
         group(
             "service",
-            "Manage the background server",
+            "Gerenciar o servidor em segundo plano",
             vec![
-                cmd("start", "Start the background server", vec![]),
-                cmd("restart", "Restart the background server", vec![]),
-                cmd("status", "Show background server status", vec![]),
-                cmd("stop", "Stop the background server", vec![]),
-                cmd("get", "Get service configuration", vec![
-                    arg("key", "key", "Service setting or env", ArgMode::Optional),
-                    arg("name", "name", "Environment variable name", ArgMode::Optional),
+                cmd("start", "Iniciar o servidor em segundo plano", vec![]),
+                cmd("restart", "Reiniciar o servidor em segundo plano", vec![]),
+                cmd("status", "Mostrar o status do servidor em segundo plano", vec![]),
+                cmd("stop", "Parar o servidor em segundo plano", vec![]),
+                cmd("get", "Obter a configuração do serviço", vec![
+                    arg("key", "key", "Configuração do serviço ou ambiente", ArgMode::Optional),
+                    arg("name", "name", "Nome da variável de ambiente", ArgMode::Optional),
                 ]),
-                cmd("set", "Set service configuration", vec![
-                    arg("key", "key", "Service setting or env", ArgMode::Required),
-                    arg("value", "value", "Setting value or environment variable name", ArgMode::Required),
-                    arg("nestedValue", "env-value", "Environment variable value", ArgMode::Optional),
+                cmd("set", "Definir a configuração do serviço", vec![
+                    arg("key", "key", "Configuração do serviço ou ambiente", ArgMode::Required),
+                    arg("value", "value", "Valor da configuração ou nome da variável de ambiente", ArgMode::Required),
+                    arg("nestedValue", "env-value", "Valor da variável de ambiente", ArgMode::Optional),
                 ]),
-                cmd("unset", "Unset service configuration", vec![
-                    arg("key", "key", "Service setting or env", ArgMode::Required),
-                    arg("name", "name", "Environment variable name", ArgMode::Optional),
+                cmd("unset", "Limpar a configuração do serviço", vec![
+                    arg("key", "key", "Configuração do serviço ou ambiente", ArgMode::Required),
+                    arg("name", "name", "Nome da variável de ambiente", ArgMode::Optional),
                 ]),
             ],
         ),
-        cmd("reload", "Reload configuration", vec![]).globals(server_flags()),
+        cmd("reload", "Recarregar configuração", vec![]).globals(server_flags()),
         group(
             "machine",
-            "Manage remote machines",
+            "Gerenciar máquinas remotas",
             vec![
-                cmd("add", "Add a machine and print a one-time join string", vec![
-                    arg("name", "name", "Name of the machine", ArgMode::Required),
-                    server_url_flag("Use an external HTTP(S) server URL in the join string"),
-                    boolean("replace", "replace").desc("Replace the key of an already-paired machine").p(),
+                cmd("add", "Adicionar uma máquina e imprimir uma string de entrada única", vec![
+                    arg("name", "name", "Nome da máquina", ArgMode::Required),
+                    server_url_flag("Usar uma URL HTTP(S) externa na string de entrada"),
+                    boolean("replace", "replace").desc("Substituir a chave de uma máquina já pareada").p(),
                 ]),
-                cmd("list", "List machines", vec![]),
-                cmd("remove", "Remove a machine", vec![arg("name", "name", "Name of the machine", ArgMode::Required)]),
-                cmd("update", "Update a machine's worker", vec![
-                    arg("name", "name", "Name of the machine", ArgMode::Optional),
-                    boolean("all", "all").desc("Update every online machine").p(),
-                    string("to", "to").desc("Worker version to update to, such as 0.2.0 (default: the one this server recommends)").p(),
-                    boolean("force", "force").desc("Stop running commands and port forwards instead of waiting for them").p(),
-                    boolean("wait", "wait").desc("Wait until each machine reconnects on the new version").p(),
+                cmd("list", "Listar máquinas", vec![]),
+                cmd("remove", "Remover uma máquina", vec![arg("name", "name", "Nome da máquina", ArgMode::Required)]),
+                cmd("update", "Atualizar o worker de uma máquina", vec![
+                    arg("name", "name", "Nome da máquina", ArgMode::Optional),
+                    boolean("all", "all").desc("Atualizar todas as máquinas online").p(),
+                    string("to", "to").desc("Versão do worker para atualizar, como 0.2.0 (padrão: a recomendada por este servidor)").p(),
+                    boolean("force", "force").desc("Parar comandos em execução e encaminhamentos em vez de esperar por eles").p(),
+                    boolean("wait", "wait").desc("Esperar cada máquina reconectar na nova versão").p(),
                 ]),
             ],
         )
         .globals(server_flags()),
-        cmd("pair", "Print one-time links to connect a browser or app", vec![
-            server_url_flag("Use an external HTTP(S) server URL in pairing links"),
+        cmd("pair", "Imprimir links únicos para conectar um navegador ou aplicativo", vec![
+            server_url_flag("Usar uma URL HTTP(S) externa nos links de pareamento"),
             boolean("remote", "remote")
-                .desc("Pair through the OpenTunnel remote address, enabling remote access if needed (exposes the server to the internet)")
+                .desc("Parear pelo endereço remoto OpenTunnel, ativando o acesso remoto se necessário (expõe o servidor à internet)")
                 .p(),
             boolean("yes", "yes")
                 .alias("y")
-                .desc("Accept exposing the server to the internet when --remote enables remote access for the first time (required without an interactive terminal)")
+                .desc("Aceitar expor o servidor à internet quando --remote ativar o acesso remoto pela primeira vez (obrigatório sem terminal interativo)")
                 .p(),
         ]),
-        cmd("serve", "Start the v2 API and web server", vec![
+        cmd("serve", "Iniciar a API v2 e o servidor web", vec![
             string("hostname", "hostname").p(),
             flag("port", "port", Prim::Int(IntCheck::Between(0, 65_535)), Arity::Optional).p(),
             flag("cors", "cors", Prim::NonEmpty, Arity::Many { max: None })
-                .desc("Additional allowed CORS origin (repeat for multiple origins)")
+                .desc("Origem CORS adicional permitida (repita para várias origens)")
                 .p(),
             boolean("service", "service").p(),
             boolean("stdio", "stdio").p(),

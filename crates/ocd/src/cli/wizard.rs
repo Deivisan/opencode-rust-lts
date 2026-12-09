@@ -91,12 +91,12 @@ impl Wizard<'_> {
     fn steps(&mut self, root: &Cmd, path: &[String]) -> Result<bool, Stop> {
         let selected = command_at_path(root, path);
         self.log_current();
-        let section = if std::ptr::eq(selected, root) { "ROOT" } else { selected.name };
+        let section = if std::ptr::eq(selected, root) { "RAIZ" } else { selected.name };
         self.command(selected, section)?;
         let display: Vec<String> = self.line.iter().map(|a| a.display.clone()).collect();
         self.term.log(&render_completion(&display, self.theme.colors));
         let toggle = Toggle {
-            message: "Run this command?".into(),
+            message: "Executar este comando?".into(),
             initial: true,
             active: "yes".into(),
             inactive: "no".into(),
@@ -111,7 +111,7 @@ impl Wizard<'_> {
 
     fn log_current(&mut self) {
         let display: Vec<String> = self.line.iter().map(|a| a.display.clone()).collect();
-        self.term.log(&render_command_block("Current command", &display, self.theme.colors, ansi::MAGENTA, ansi::WHITE));
+        self.term.log(&render_command_block("Comando atual", &display, self.theme.colors, ansi::MAGENTA, ansi::WHITE));
     }
 
     /// `promptCommand`: a command with subcommands has no parameters of its own here (its `contextConfig`
@@ -133,7 +133,7 @@ impl Wizard<'_> {
             }
         }
         if !args.is_empty() {
-            self.term.log(&render_section(section, "ARGUMENTS", self.theme.colors));
+            self.term.log(&render_section(section, "ARGUMENTOS", self.theme.colors));
             for a in &args {
                 let words = self.param(Single::Arg(a))?;
                 self.line.extend(words);
@@ -149,7 +149,7 @@ impl Wizard<'_> {
             .iter()
             .map(|c| Choice { title: c.name.into(), description: Some(c.description.into()), disabled: false })
             .collect();
-        let index = prompt::run(&Select::new(Some("Command"), choices, &self.theme), self.term)?;
+        let index = prompt::run(&Select::new(Some("Comando"), choices, &self.theme), self.term)?;
         let child = visible[index];
         self.term.log("");
         self.line.push(word(child.name));
@@ -164,7 +164,7 @@ impl Wizard<'_> {
         let meta = single.metadata();
         let label = single.label();
         if meta.optional {
-            let include = prompt::run(&Confirm::new(&format!("Set {label}?"), false, &self.theme), self.term)?;
+            let include = prompt::run(&Confirm::new(&format!("Definir {label}?"), false, &self.theme), self.term)?;
             if !include {
                 self.term.log("");
                 return Ok(vec![]);
@@ -313,25 +313,25 @@ pub fn render_introduction(name: &str, version: &str, summary: Option<&str>, col
         "{} {} {}",
         ansi::annotate(colors, name, &[ansi::BOLD, ansi::CYAN_BRIGHT]),
         ansi::annotate(colors, &format!("v{version}"), &[ansi::WHITE]),
-        ansi::annotate(colors, "· Command wizard", &[ansi::BOLD, ansi::WHITE])
+        ansi::annotate(colors, "· Wizard de comandos", &[ansi::BOLD, ansi::WHITE])
     );
     let mut lines = vec![title];
     if let Some(summary) = summary.filter(|s| !s.is_empty()) {
         lines.push(summary.to_string());
     }
-    lines.push(ansi::annotate(colors, "Build a command interactively. Press Ctrl+C to cancel.", &[ansi::BLACK_BRIGHT]));
+    lines.push(ansi::annotate(colors, "Monte um comando interativamente. Pressione Ctrl+C para cancelar.", &[ansi::BLACK_BRIGHT]));
     lines.push(String::new());
     lines.join("\n")
 }
 
 /// `renderCompletion`.
 pub fn render_completion(line: &[String], colors: bool) -> String {
-    render_command_block("Command ready", line, colors, ansi::CYAN_BRIGHT, ansi::GREEN)
+    render_command_block("Comando pronto", line, colors, ansi::CYAN_BRIGHT, ansi::GREEN)
 }
 
 /// `renderQuit`.
 pub fn render_quit(colors: bool) -> String {
-    format!("\n{}", ansi::annotate(colors, "Wizard cancelled.", &[ansi::RED]))
+    format!("\n{}", ansi::annotate(colors, "Wizard cancelado.", &[ansi::RED]))
 }
 
 fn render_command_block(label: &str, line: &[String], colors: bool, command_color: &str, label_color: &str) -> String {
@@ -399,17 +399,17 @@ mod tests {
             labels,
             [
                 "Message",
-                "Continue the last session (--continue)",
+                "Continuar a última sessão (--continue)",
                 "Session (--session)",
                 "Fork (--fork)",
                 "Worktree (--worktree)",
                 "Model (--model)",
-                "Agent to use (--agent)",
-                "Output format (--format)",
-                "File to attach to the message (--file)",
-                "Session title (--title)",
+                "Agente a usar (--agent)",
+                "Formato de saída (--format)",
+                "Arquivo para anexar à mensagem (--file)",
+                "Título da sessão (--title)",
                 "Archived (--archived)",
-                "Show thinking blocks (--thinking)",
+                "Mostrar blocos de pensamento (--thinking)",
                 "Auto (--auto)",
                 "Yolo (--yolo)",
                 "Dangerously skip permissions (--dangerously-skip-permissions)",
@@ -433,12 +433,12 @@ mod tests {
     #[test]
     fn introduction_completion_quit_without_colors() {
         assert_eq!(
-            render_introduction("OpenCode Rodin Rs", "2.2.2", Some("OpenCode Rodin Rs command line interface"), false),
-            "OpenCode Rodin Rs v2.2.2 · Command wizard\nOpenCode Rodin Rs command line interface\nBuild a command interactively. Press Ctrl+C to cancel.\n"
+            render_introduction("OpenCode Rodin Rs", "2.2.2", Some("Interface de linha de comando do OpenCode Rodin Rs"), false),
+            "OpenCode Rodin Rs v2.2.2 · Wizard de comandos\nInterface de linha de comando do OpenCode Rodin Rs\nMonte um comando interativamente. Pressione Ctrl+C para cancelar.\n"
         );
-        assert_eq!(render_completion(&s(&["OpenCode-Rodin", "models"]), false), "Command ready\n  $ OpenCode-Rodin models\n");
-        assert_eq!(render_quit(false), "\nWizard cancelled.");
-        assert_eq!(render_quit(true), "\n\x1b[31mWizard cancelled.\x1b[0m");
+        assert_eq!(render_completion(&s(&["OpenCode-Rodin", "models"]), false), "Comando pronto\n  $ OpenCode-Rodin models\n");
+        assert_eq!(render_quit(false), "\nWizard cancelado.");
+        assert_eq!(render_quit(true), "\n\x1b[31mWizard cancelado.\x1b[0m");
     }
 
     #[test]
@@ -449,7 +449,7 @@ mod tests {
         match end {
             End::Failed(e) => assert_eq!(
                 e.message(),
-                "Invalid value for flag --days: \"-1\". Expected: Schema validation failed: Expected a value greater than or equal to 0"
+                "Valor inválido para a flag --days: \"-1\". Esperado: A validação do esquema falhou: esperado um valor maior ou igual a 0"
             ),
             other => panic!("{other:?}"),
         }

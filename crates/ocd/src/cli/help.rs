@@ -60,10 +60,10 @@ fn flag_row(f: &FlagDef, c: Colors) -> (String, String) {
     let ty = f.metavar.unwrap_or(type_name(f.prim));
     // `toFlagDoc`: an optional value reads `[=<type>]`.
     let ty = if f.optional_value.is_some() { format!("[={ty}]") } else { ty.to_string() };
-    let type_part = if ty != "boolean" { format!(" {}", c.dim(&ty)) } else { String::new() };
+    let type_part = if ty != "booleano" { format!(" {}", c.dim(&ty)) } else { String::new() };
     let description = match (f.description, choice_keys(f.prim)) {
         (d, Some(keys)) if !keys.is_empty() => {
-            let suffix = format!("(choices: {})", keys.join(", "));
+            let suffix = format!("(opções: {})", keys.join(", "));
             match d {
                 Some(d) => format!("{d} {suffix}"),
                 None => suffix,
@@ -85,14 +85,14 @@ pub fn render(root: &Cmd, path: &[String], globals: &[FlagDef], c: Colors) -> St
     }
     let mut out: Vec<String> = vec![];
     if !cmd.description.is_empty() {
-        out.push(c.bold("DESCRIPTION"));
+        out.push(c.bold("DESCRIÇÃO"));
         out.push(format!("  {}", cmd.description));
         out.push(String::new());
     }
     let mut usage = if path.is_empty() { cmd.name.to_string() } else { path.join(" ") };
     // Unlisted subcommands still parse but stay out of help: an all-unlisted tree looks like a leaf.
     if cmd.listed().next().is_some() {
-        usage.push_str(" <subcommand>");
+        usage.push_str(" <subcomando>");
     }
     usage.push_str(" [flags]");
     let args: Vec<_> = cmd.args().collect();
@@ -105,11 +105,11 @@ pub fn render(root: &Cmd, path: &[String], globals: &[FlagDef], c: Colors) -> St
             usage.push_str(&format!(" [{name}]"));
         }
     }
-    out.push(c.bold("USAGE"));
+    out.push(c.bold("USO"));
     out.push(format!("  {}", c.cyan(&usage)));
     out.push(String::new());
     if !args.is_empty() {
-        out.push(c.bold("ARGUMENTS"));
+        out.push(c.bold("ARGUMENTOS"));
         let rows: Vec<(String, String)> = args
             .iter()
             .map(|a| {
@@ -118,7 +118,7 @@ pub fn render(root: &Cmd, path: &[String], globals: &[FlagDef], c: Colors) -> St
                     name.push_str("...");
                 }
                 let left = format!("{} {}", c.green(&name), c.dim(type_name(a.prim)));
-                let suffix = if required(a.mode) { String::new() } else { c.dim(" (optional)") };
+                let suffix = if required(a.mode) { String::new() } else { c.dim(" (opcional)") };
                 (left, format!("{}{suffix}", a.description))
             })
             .collect();
@@ -133,12 +133,12 @@ pub fn render(root: &Cmd, path: &[String], globals: &[FlagDef], c: Colors) -> St
     }
     let globals: Vec<_> = globals.iter().filter(|f| !f.hidden).collect();
     if !globals.is_empty() {
-        out.push(c.bold("GLOBAL FLAGS"));
+        out.push(c.bold("FLAGS GLOBAIS"));
         out.push(table(&globals.iter().map(|f| flag_row(f, c)).collect::<Vec<_>>(), None));
         out.push(String::new());
     }
     if cmd.listed().next().is_some() {
-        out.push(c.bold("SUBCOMMANDS"));
+        out.push(c.bold("SUBCOMANDOS"));
         let rows: Vec<(String, String)> = cmd
             .listed()
             .map(|s| {

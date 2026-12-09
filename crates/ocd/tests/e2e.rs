@@ -178,15 +178,15 @@ fn wizard_builds_runs_cancels_and_validates() {
     let out = wizard(&env, &["debug", "paths", "--wizard"], &["y", "\x1b[B", "\r", "\r"]);
     assert_eq!(out.status.code(), Some(0), "{}", common::text(&out.stderr));
     let stdout = common::text(&out.stdout);
-    assert!(stdout.contains(" · Command wizard\nOpenCode Rodin Rs command line interface\nBuild a command interactively. Press Ctrl+C to cancel.\n\n"));
-    assert!(stdout.contains(&figures("Current command\n  $ OpenCode-Rodin debug paths\n\nPATHS · ARGUMENTS\n\x1b[?25l? Set Name? › (y/N)\x1b[2K\x1b[1G")), "{stdout}");
-    assert!(stdout.contains(&figures("✔ Name …  home\n\x1b[?25h\nCommand ready\n  $ OpenCode-Rodin debug paths home\n\n")), "{stdout}");
-    assert!(stdout.ends_with(&figures(&format!("✔ Run this command? … yes / no\n\x1b[?25h\n{}\n", env.path("home").display()))), "{stdout}");
+    assert!(stdout.contains(" · Wizard de comandos\nInterface de linha de comando do OpenCode Rodin Rs\nMonte um comando interativamente. Pressione Ctrl+C para cancelar.\n\n"));
+    assert!(stdout.contains(&figures("Comando atual\n  $ OpenCode-Rodin debug paths\n\nPATHS · ARGUMENTOS\n\x1b[?25l? Definir Name? › (s/N)\x1b[2K\x1b[1G")), "{stdout}");
+    assert!(stdout.contains(&figures("✔ Name …  home\n\x1b[?25h\nComando pronto\n  $ OpenCode-Rodin debug paths home\n\n")), "{stdout}");
+    assert!(stdout.ends_with(&figures(&format!("✔ Executar este comando? … sim / não\n\x1b[?25h\n{}\n", env.path("home").display()))), "{stdout}");
 
     // escape quits: exit 0
     let out = wizard(&env, &["session", "--wizard"], &["\x1b"]);
     assert_eq!(out.status.code(), Some(0));
-    assert!(common::text(&out.stdout).ends_with("\x1b[?25h\nWizard cancelled.\n"));
+    assert!(common::text(&out.stdout).ends_with("\x1b[?25h\nWizard cancelado.\n"));
 
     // a value the flag's own parser rejects
     let out = wizard(&env, &["stats", "--wizard"], &["y", "-1", "\r"]);
@@ -209,7 +209,7 @@ fn version_and_parse_errors() {
     assert_eq!(common::text(&out.stdout), common::version_line());
     let out = env.run(&["run", "--format", "xml"]);
     assert_eq!(out.status.code(), Some(1));
-    assert!(common::text(&out.stdout).starts_with("DESCRIPTION\n  Run OpenCode with a message\n"));
+    assert!(common::text(&out.stdout).starts_with("DESCRIÇÃO\n  Executar o OpenCode com uma mensagem\n"));
     assert_eq!(common::text(&out.stderr), "\nERROR\n  Invalid value for flag --format: \"xml\". Expected: \"default\" | \"json\"\n");
 }
 

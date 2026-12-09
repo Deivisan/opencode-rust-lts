@@ -200,7 +200,7 @@ fn colours_off_and_wrapping() {
     let enter = Key::named("return", Some("\r"), "\r");
     assert_eq!(
         p.press(&enter),
-        "\x1b[999D\x1b[5A\x1b[1B\x1b[J▲  Pick\n│  ◻ Alpha (first)\n│  ◻ Beta\n└  Please select at least one option.\nPress  space  to select,  enter  to submit\n"
+        "\x1b[999D\x1b[5A\x1b[1B\x1b[J▲  Pick\n│  ◻ Alpha (first)\n│  ◻ Beta\n└  Selecione pelo menos uma opção.\nPressione  space  para selecionar,  enter  para enviar\n"
     );
     assert_eq!(wrap("one two three four", Some(8)), "one two\nthree\nfour");
     assert_eq!(wrap("  lead and trail  \n   ", None), "lead and trail\n");

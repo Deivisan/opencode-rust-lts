@@ -340,10 +340,10 @@ impl Confirm {
         Confirm {
             message: message.into(),
             initial,
-            label_confirm: "yes".into(),
-            label_deny: "no".into(),
-            placeholder_confirm: "(Y/n)".into(),
-            placeholder_deny: "(y/N)".into(),
+            label_confirm: "sim".into(),
+            label_deny: "não".into(),
+            placeholder_confirm: "(S/n)".into(),
+            placeholder_deny: "(s/N)".into(),
             theme: theme.clone(),
         }
     }
@@ -386,7 +386,7 @@ impl Handlers for Confirm {
         }
         // `/^y|t$/` and `/^n|f$/`: starts with y / ends with t, starts with n / ends with f.
         let value = input.text().to_lowercase();
-        if value.starts_with('y') || value.ends_with('t') {
+        if value.starts_with('y') || value.starts_with('s') || value.ends_with('t') {
             return Action::Submit(true);
         }
         if value.starts_with('n') || value.ends_with('f') {
@@ -875,10 +875,10 @@ impl Number {
             return v(n);
         }
         if n < self.min {
-            return Err(format!("{} must be greater than or equal to {}", js_number(n), js_number(self.min)));
+            return Err(format!("{} deve ser maior ou igual a {}", js_number(n), js_number(self.min)));
         }
         if n > self.max {
-            return Err(format!("{} must be less than or equal to {}", js_number(n), js_number(self.max)));
+            return Err(format!("{} deve ser menor ou igual a {}", js_number(n), js_number(self.max)));
         }
         Ok(n)
     }
@@ -983,7 +983,7 @@ impl Handlers for Number {
                 let parsed = self.parse(&state.value);
                 if parsed.is_nan() {
                     let error =
-                        if self.precision.is_some() { "Must provide a floating point value" } else { "Must provide an integer value" };
+                        if self.precision.is_some() { "Informe um número de ponto flutuante" } else { "Informe um número inteiro" };
                     return Action::NextFrame(NumberState { error: Some(error.into()), ..state.clone() });
                 }
                 let value = match self.precision {
@@ -1716,8 +1716,8 @@ mod tests {
         assert!(value);
         assert_eq!(
             term.out,
-            w("\x1b[?25l\x1b[96m?\x1b[0m \x1b[1mContinue?\x1b[0m \x1b[90m›\x1b[0m \x1b[90m(y/N)\x1b[0m\x07\
-             \x1b[2K\x1b[G\x1b[2K\x1b[G\x1b[32m✔\x1b[0m \x1b[1mContinue?\x1b[0m \x1b[90m…\x1b[0m yes\n\x1b[?25h")
+            w("\x1b[?25l\x1b[96m?\x1b[0m \x1b[1mContinue?\x1b[0m \x1b[90m›\x1b[0m \x1b[90m(s/N)\x1b[0m\x07\
+             \x1b[2K\x1b[G\x1b[2K\x1b[G\x1b[32m✔\x1b[0m \x1b[1mContinue?\x1b[0m \x1b[90m…\x1b[0m sim\n\x1b[?25h")
         );
     }
 
@@ -1729,7 +1729,7 @@ mod tests {
         }
         let mut term = ScriptTerminal::new(&["\x03"], 80);
         assert_eq!(run(&Confirm::new("Q", true, &plain()), &mut term), Err(Quit));
-        assert_eq!(term.out, w("\x1b[?25l? Q › (Y/n)\x07\x1b[?25h"));
+        assert_eq!(term.out, w("\x1b[?25l? Q › (S/n)\x07\x1b[?25h"));
     }
 
     #[test]
@@ -1774,9 +1774,9 @@ mod tests {
         prompt.max = 2.0;
         let mut term = ScriptTerminal::new(&["k", "k", "\r", "\x7f", "a", "-", "\r", "\x15", "2", "\r"], 80);
         assert_eq!(run(&prompt, &mut term), Ok(2.0));
-        assert!(term.out.contains(&w("? Count › 3\x1b[s\n› 3 must be less than or equal to 2\x1b[u")));
+        assert!(term.out.contains(&w("? Count › 3\x1b[s\n› 3 deve ser menor ou igual a 2\x1b[u")));
         // "a" beeps (NaN), "-" starts a negative number, which alone is no integer
-        assert!(term.out.contains(&w("? Count › -\x1b[s\n› Must provide an integer value\x1b[u")));
+        assert!(term.out.contains(&w("? Count › -\x1b[s\n› Informe um número inteiro\x1b[u")));
         assert!(term.out.contains(&w("? Count › -\x1b[2K")));
     }
 

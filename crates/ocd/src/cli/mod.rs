@@ -440,7 +440,7 @@ mod tests {
         assert!(!top.lines().any(|l| l.trim_start().starts_with("login ")), "{top}");
         let (login, auth) = (render(&["OpenCode-Rodin", "login"]), render(&["OpenCode-Rodin", "auth", "login"]));
         assert!(login.contains("OpenCode-Rodin login [flags] [<target>]"), "{login}");
-        let sections = |h: &str| h[h.find("ARGUMENTS").unwrap()..].to_string();
+        let sections = |h: &str| h[h.find("ARGUMENTOS").unwrap()..].to_string();
         assert_eq!(sections(&login), sections(&auth));
 
         let url = "http://127.0.0.1:4096";

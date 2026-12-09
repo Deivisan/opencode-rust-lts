@@ -955,7 +955,7 @@ impl Kind for MultiSelect {
         let pc = self.pc;
         let key = |k: &str| pc.gray(&pc.bg_white(&pc.inverse(k)));
         (self.required && self.value.is_empty())
-            .then(|| format!("Please select at least one option.\n{}", pc.reset(&pc.dim(&format!("Press {} to select, {} to submit", key(" space "), key(" enter "))))))
+            .then(|| format!("Selecione pelo menos uma opção.\n{}", pc.reset(&pc.dim(&format!("Pressione {} para selecionar, {} para enviar", key(" space "), key(" enter "))))))
     }
     fn render(&self, p: &Ctx) -> String {
         let pc = p.pc;
@@ -1026,13 +1026,13 @@ impl Kind for Confirm {
     fn render(&self, p: &Ctx) -> String {
         let pc = p.pc;
         let title = format!("{}\n{}  {}\n", pc.gray(S_BAR), symbol(pc, p.state), self.message);
-        let value = if self.value { "Yes" } else { "No" };
+        let value = if self.value { "Sim" } else { "Não" };
         match p.state {
             State::Submit => format!("{title}{}  {}", pc.gray(S_BAR), pc.dim(value)),
             State::Cancel => format!("{title}{}  {}\n{}", pc.gray(S_BAR), pc.strikethrough(&pc.dim(value)), pc.gray(S_BAR)),
             _ => {
                 let option = |on: bool, label: &str| if on { format!("{} {label}", pc.green(S_RADIO_ACTIVE)) } else { format!("{} {}", pc.dim(S_RADIO_INACTIVE), pc.dim(label)) };
-                format!("{title}{}  {} {} {}\n{}\n", pc.cyan(S_BAR), option(self.value, "Yes"), pc.dim("/"), option(!self.value, "No"), pc.cyan(S_BAR_END))
+                format!("{title}{}  {} {} {}\n{}\n", pc.cyan(S_BAR), option(self.value, "Sim"), pc.dim("/"), option(!self.value, "Não"), pc.cyan(S_BAR_END))
             }
         }
     }
@@ -1328,10 +1328,10 @@ impl Kind for Autocomplete {
                     if active { format!("{} {}{hint}", pc.green(S_RADIO_ACTIVE), o.label) } else { format!("{} {}{hint}", pc.dim(S_RADIO_INACTIVE), pc.dim(&o.label)) }
                 };
                 let options = if filtered.is_empty() { vec![] } else { limit_options(p, &filtered, st.cursor, self.max_items, &style) };
-                let instructions = [format!("{} to select", pc.dim("↑/↓")), format!("{} confirm", pc.dim("Enter:")), format!("{} to search", pc.dim("Type:"))];
-                let mut lines = vec![title, format!("{}  {} {search}{matches}", pc.cyan(S_BAR), pc.dim("Search:"))];
+                let instructions = [format!("{} para selecionar", pc.dim("↑/↓")), format!("{} confirmar", pc.dim("Enter:")), format!("{} para buscar", pc.dim("Type:"))];
+                let mut lines = vec![title, format!("{}  {} {search}{matches}", pc.cyan(S_BAR), pc.dim("Buscar:"))];
                 if filtered.is_empty() && !p.user_input.is_empty() {
-                    lines.push(format!("{}  {}", pc.cyan(S_BAR), pc.yellow("No matches found")));
+                    lines.push(format!("{}  {}", pc.cyan(S_BAR), pc.yellow("Nenhuma correspondência encontrada")));
                 }
                 if p.state == State::Error {
                     lines.push(format!("{}  {}", pc.yellow(S_BAR), pc.yellow(&p.error)));
@@ -1372,6 +1372,15 @@ impl IntegrationPicker {
     }
 }
 
+fn kind_pt(kind: &str) -> (&'static str, &'static str, &'static str) {
+    match kind {
+
+            "integration" => ("Selecionar integração", "Selecione uma integração", "Nenhuma integração encontrada"),
+            "MCP server" => ("Selecionar servidor MCP", "Selecione um servidor MCP", "Nenhum servidor MCP encontrado"),
+            _ => ("Selecionar", "Selecione uma opção", "Nenhum resultado encontrado"),
+    }
+}
+
 impl Kind for IntegrationPicker {
     fn track(&self) -> bool {
         true
@@ -1389,12 +1398,12 @@ impl Kind for IntegrationPicker {
         self.state.key(key);
     }
     fn validate(&self) -> Option<String> {
-        self.state.value.as_deref().filter(|v| !v.is_empty()).is_none().then(|| format!("Select an {}", self.kind))
+        self.state.value.as_deref().filter(|v| !v.is_empty()).is_none().then(|| kind_pt(&self.kind).1.to_string())
     }
     fn render(&self, p: &Ctx) -> String {
         let pc = p.pc;
         let st = &self.state;
-        let title = format!("{}\n{}  Select {}", pc.gray(S_BAR), symbol(pc, p.state), self.kind);
+        let title = format!("{}\n{}  {}", pc.gray(S_BAR), symbol(pc, p.state), kind_pt(&self.kind).0);
         match p.state {
             State::Submit => {
                 let label = self.choices.iter().find(|c| Some(c.value.as_str()) == st.value.as_deref()).map(|c| c.label.as_str()).unwrap_or("");
@@ -1428,9 +1437,9 @@ impl Kind for IntegrationPicker {
                 c.hint.as_deref().filter(|h| !h.is_empty()).map(|h| format!(" {}", pc.dim(&format!("({h})")))).unwrap_or_default(),
             ));
         }
-        let mut lines = vec![title, format!("{bar}  {} {}", pc.dim("Search:"), if st.navigating { pc.dim(&p.user_input) } else { search_with_cursor(p) })];
+        let mut lines = vec![title, format!("{bar}  {} {}", pc.dim("Buscar:"), if st.navigating { pc.dim(&p.user_input) } else { search_with_cursor(p) })];
         if visible.is_empty() && !p.user_input.is_empty() {
-            lines.push(format!("{bar}  {}", pc.yellow(&format!("No {}s found", self.kind))));
+            lines.push(format!("{bar}  {}", pc.yellow(kind_pt(&self.kind).2)));
         }
         if p.state == State::Error && !visible.is_empty() {
             lines.push(format!("{}  {}", pc.yellow(S_BAR), pc.yellow(&p.error)));

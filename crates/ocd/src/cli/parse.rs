@@ -119,43 +119,43 @@ impl CliError {
 
     pub fn message(&self) -> String {
         fn suggestion_text(s: &[String]) -> String {
-            if s.is_empty() { String::new() } else { format!("\n\n  Did you mean this?\n    {}", s.join("\n    ")) }
+            if s.is_empty() { String::new() } else { format!("\n\n  Quis dizer isto?\n    {}", s.join("\n    ")) }
         }
         match self {
             CliError::UnrecognizedOption { option, command, suggestions } => {
                 let base = if command.is_empty() {
-                    format!("Unrecognized flag: {option}")
+                    format!("Flag não reconhecida: {option}")
                 } else {
-                    format!("Unrecognized flag: {option} in command {}", command.join(" "))
+                    format!("Flag não reconhecida: {option} no comando {}", command.join(" "))
                 };
                 base + &suggestion_text(suggestions)
             }
-            CliError::MissingArgument { argument } => format!("Missing required argument: {argument}"),
+            CliError::MissingArgument { argument } => format!("Argumento obrigatório ausente: {argument}"),
             CliError::Validation { message } => message.clone(),
             CliError::UnexpectedArgument { arguments } => {
                 let label = if arguments.len() == 1 { "argument" } else { "arguments" };
                 let list: Vec<String> = arguments.iter().map(|a| serde_json::to_string(a).unwrap()).collect();
-                format!("Unexpected positional {label}: {}", list.join(", "))
+                format!("Posicional inesperado {label}: {}", list.join(", "))
             }
             CliError::InvalidValue { option, value, expected, argument } => {
                 let expectation = if expected.starts_with("Expected ") || expected.starts_with("Expected:") {
                     expected.clone()
                 } else {
-                    format!("Expected: {expected}")
+                    format!("Esperado: {expected}")
                 };
                 if *argument {
-                    format!("Invalid value for argument <{option}>: \"{value}\". {expectation}")
+                    format!("Valor inválido para o argumento <{option}>: \"{value}\". {expectation}")
                 } else if value.is_empty() {
-                    format!("Missing value for flag --{option}. {expectation}")
+                    format!("Valor ausente para a flag --{option}. {expectation}")
                 } else {
-                    format!("Invalid value for flag --{option}: \"{value}\". {expectation}")
+                    format!("Valor inválido para a flag --{option}: \"{value}\". {expectation}")
                 }
             }
             CliError::UnknownSubcommand { subcommand, parent, suggestions } => {
                 if parent.is_empty() {
-                    format!("Unknown subcommand \"{subcommand}\"{}", suggestion_text(suggestions))
+                    format!("Subcomando desconhecido \"{subcommand}\"{}", suggestion_text(suggestions))
                 } else {
-                    format!("Unknown subcommand \"{subcommand}\" for \"{}\"{}", parent.join(" "), suggestion_text(suggestions))
+                    format!("Subcomando desconhecido \"{subcommand}\" para \"{}\"{}", parent.join(" "), suggestion_text(suggestions))
                 }
             }
         }
@@ -174,10 +174,10 @@ fn is_bool_literal(v: &str) -> bool {
 
 pub fn type_name(prim: Prim) -> &'static str {
     match prim {
-        Prim::Bool => "boolean",
-        Prim::Str | Prim::NonEmpty | Prim::ServerUrl | Prim::InferServerUrl => "string",
-        Prim::Int(_) => "integer",
-        Prim::Choice(_) => "choice",
+        Prim::Bool => "booleano",
+        Prim::Str | Prim::NonEmpty | Prim::ServerUrl | Prim::InferServerUrl => "texto",
+        Prim::Int(_) => "inteiro",
+        Prim::Choice(_) => "escolha",
         Prim::KeyValue => "key=value",
     }
 }
@@ -213,33 +213,33 @@ pub fn parse_prim(prim: Prim, value: &str) -> Result<PVal, String> {
             } else if FALSE_LITERALS.contains(&value) {
                 Ok(PVal::Bool(false))
             } else {
-                Err(r#"Expected "true" | "yes" | "on" | "1" | "y" | "false" | "no" | "off" | "0" | "n""#.into())
+                Err(r#"Esperado "true" | "yes" | "on" | "1" | "y" | "false" | "no" | "off" | "0" | "n""#.into())
             }
         }
         Prim::Str => Ok(PVal::Str(value.into())),
         Prim::NonEmpty => {
             if value.is_empty() {
-                Err("Schema validation failed: Expected a value with a length of at least 1".into())
+                Err("A validação do esquema falhou: esperado um valor com comprimento de pelo menos 1".into())
             } else {
                 Ok(PVal::Str(value.into()))
             }
         }
         Prim::Int(check) => {
             if !finite_number(value) {
-                return Err("Expected a string representing a finite number".into());
+                return Err("Esperada uma string representando um número finito".into());
             }
-            let n: f64 = value.parse().map_err(|_| "Expected a string representing a finite number".to_string())?;
+            let n: f64 = value.parse().map_err(|_| "Esperada uma string representando um número finito".to_string())?;
             if !n.is_finite() || n.fract() != 0.0 || n.abs() > 9_007_199_254_740_991.0 {
-                return Err("Expected an integer".into());
+                return Err("Esperado um número inteiro".into());
             }
             let n = n as i64;
             match check {
                 IntCheck::None => {}
                 IntCheck::Min(min) if n < min => {
-                    return Err(format!("Schema validation failed: Expected a value greater than or equal to {min}"));
+                    return Err(format!("A validação do esquema falhou: esperado um valor maior ou igual a {min}"));
                 }
                 IntCheck::Between(a, b) if n < a || n > b => {
-                    return Err(format!("Schema validation failed: Expected a value between {a} and {b}"));
+                    return Err(format!("A validação do esquema falhou: esperado um valor entre {a} e {b}"));
                 }
                 _ => {}
             }
@@ -254,11 +254,11 @@ pub fn parse_prim(prim: Prim, value: &str) -> Result<PVal, String> {
         }
         Prim::KeyValue => {
             let Some(sep) = value.find('=') else {
-                return Err(format!("Invalid key=value format. Expected format: key=value, got: {value}"));
+                return Err(format!("Formato chave=valor inválido. Formato esperado: chave=valor, recebido: {value}"));
             };
             let (k, v) = (&value[..sep], &value[sep + 1..]);
             if k.is_empty() || v.is_empty() {
-                return Err(format!("Invalid key=value format. Both key and value must be non-empty. Got: {value}"));
+                return Err(format!("Formato chave=valor inválido. Chave e valor não podem ser vazios. Recebido: {value}"));
             }
             let mut m = IndexMap::new();
             m.insert(k.to_string(), v.to_string());
@@ -266,17 +266,17 @@ pub fn parse_prim(prim: Prim, value: &str) -> Result<PVal, String> {
         }
         Prim::ServerUrl => parse_server_url(value)
             .map(PVal::Str)
-            .map_err(|_| "Expected an HTTP(S) server URL without credentials, query parameters, or a fragment".to_string()),
+            .map_err(|_| "Esperada uma URL HTTP(S) de servidor sem credenciais, parâmetros de consulta ou fragmento".to_string()),
         Prim::InferServerUrl => infer_server_url(value)
             .map(PVal::Str)
-            .map_err(|_| "Expected an http(s) server URL or a host such as example.com".to_string()),
+            .map_err(|_| "Esperada uma URL http(s) de servidor ou um host como example.com".to_string()),
     }
 }
 
 /// `parseServerURL` (`services/service-urls.ts`): an HTTP(S) URL without credentials, query or fragment, with its
 /// trailing slashes removed.
 pub fn parse_server_url(value: &str) -> Result<String, &'static str> {
-    const INVALID: &str = "Invalid server URL";
+    const INVALID: &str = "URL de servidor inválida";
     let url = url::Url::parse(value).map_err(|_| INVALID)?;
     let bad = !matches!(url.scheme(), "http" | "https")
         || !url.username().is_empty()
@@ -294,7 +294,7 @@ pub fn parse_server_url(value: &str) -> Result<String, &'static str> {
 /// otherwise — guessing `http://` for a remote host would send the server password in cleartext. Checking
 /// for `://` matters because a URL parser reads `localhost:4096` as the scheme `localhost:`.
 pub fn infer_server_url(value: &str) -> Result<String, &'static str> {
-    const INVALID: &str = "Invalid server URL";
+    const INVALID: &str = "URL de servidor inválida";
     if value.contains("://") {
         let url = url::Url::parse(value).map_err(|_| INVALID)?;
         if !matches!(url.scheme(), "http" | "https") {
@@ -941,7 +941,7 @@ mod tests {
         for (v, ok) in [("1e3", true), ("+5", true), ("5.", false), (".5", false), (" 5", false), ("9007199254740992", false)] {
             assert_eq!(parse_prim(Prim::Int(IntCheck::None), v).is_ok(), ok, "{v}");
         }
-        assert_eq!(parse_prim(Prim::Int(IntCheck::None), ".5").unwrap_err(), "Expected an integer");
+        assert_eq!(parse_prim(Prim::Int(IntCheck::None), ".5").unwrap_err(), "Esperado um número inteiro");
         assert_eq!(parse_prim(Prim::Int(IntCheck::None), "1e3").unwrap(), PVal::Int(1000));
     }
 
@@ -960,16 +960,16 @@ mod tests {
             assert_eq!(parse_prim(Prim::InferServerUrl, value).unwrap(), PVal::Str(expected.into()), "{value}");
         }
         for value in ["ftp://example.com", "exa mple.com"] {
-            assert_eq!(infer_server_url(value).unwrap_err(), "Invalid server URL", "{value}");
+            assert_eq!(infer_server_url(value).unwrap_err(), "URL de servidor inválida", "{value}");
             assert_eq!(
                 parse_prim(Prim::InferServerUrl, value).unwrap_err(),
-                "Expected an http(s) server URL or a host such as example.com",
+                "Esperada uma URL http(s) de servidor ou um host como example.com",
                 "{value}"
             );
         }
         // The strict primitive behind `--url` flags is unchanged.
-        assert_eq!(parse_server_url("example.com").unwrap_err(), "Invalid server URL");
-        assert_eq!(parse_server_url("ftp://example.com").unwrap_err(), "Invalid server URL");
+        assert_eq!(parse_server_url("example.com").unwrap_err(), "URL de servidor inválida");
+        assert_eq!(parse_server_url("ftp://example.com").unwrap_err(), "URL de servidor inválida");
         assert_eq!(parse_server_url("https://example.com/").unwrap(), "https://example.com");
     }
 

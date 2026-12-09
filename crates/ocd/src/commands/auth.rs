@@ -229,12 +229,12 @@ pub async fn import(global: &Global, input: &Input) -> anyhow::Result<i32> {
         let mut entries: Vec<Value> = serde_json::from_str(&text)?;
         for e in entries.iter_mut() {
             if !(e.get("id").is_some_and(Value::is_string) && e.get("integrationID").is_some_and(Value::is_string) && e.get("value").is_some_and(Value::is_object)) {
-                anyhow::bail!("Expected an array of credential entries");
+                anyhow::bail!("Esperado um array de credenciais");
             }
             // `CredentialLegacy.Entry`: files exported before v2.1 keep key form answers in `configuration`.
             match serde_json::from_value::<oc_ai::credentials::CredentialValue>(e["value"].clone()) {
                 Ok(value) => e["value"] = serde_json::to_value(value)?,
-                Err(_) => anyhow::bail!("Expected an array of credential entries"),
+                Err(_) => anyhow::bail!("Esperado um array de credenciais"),
             }
         }
         let server = connection::resolve(global, server_args(input)).await?;
@@ -454,22 +454,22 @@ fn validate_text(field: &Value, value: &str) -> Option<String> {
     }
     let ty = s(field, "type");
     if ty == "number" || ty == "integer" {
-        let Ok(n) = value.trim().parse::<f64>() else { return Some("Expected a number".into()) };
+        let Ok(n) = value.trim().parse::<f64>() else { return Some("Esperado um número".into()) };
         if !n.is_finite() {
-            return Some("Expected a number".into());
+            return Some("Esperado um número".into());
         }
         if ty == "integer" && n.fract() != 0.0 {
-            return Some("Expected an integer".into());
+            return Some("Esperado um número inteiro".into());
         }
         if let Some(min) = field.get("minimum").and_then(Value::as_f64)
             && n < min
         {
-            return Some(format!("Must be at least {}", field["minimum"]));
+            return Some(format!("Deve ser pelo menos {}", field["minimum"]));
         }
         if let Some(max) = field.get("maximum").and_then(Value::as_f64)
             && n > max
         {
-            return Some(format!("Must be at most {}", field["maximum"]));
+            return Some(format!("Deve ser no máximo {}", field["maximum"]));
         }
         return None;
     }
@@ -477,24 +477,24 @@ fn validate_text(field: &Value, value: &str) -> Option<String> {
     if let Some(min) = field.get("minLength").and_then(Value::as_u64)
         && len < min
     {
-        return Some(format!("Must be at least {min} characters"));
+        return Some(format!("Deve ter pelo menos {min} caracteres"));
     }
     if let Some(max) = field.get("maxLength").and_then(Value::as_u64)
         && len > max
     {
-        return Some(format!("Must be at most {max} characters"));
+        return Some(format!("Deve ter no máximo {max} caracteres"));
     }
     if let Some(p) = field.get("pattern").and_then(Value::as_str) {
         match regex::Regex::new(p) {
             Ok(re) if re.is_match(value) => {}
-            _ => return Some("Invalid format".into()),
+            _ => return Some("Formato inválido".into()),
         }
     }
     match s(field, "format") {
-        "uri" if url::Url::parse(value).is_err() => Some("Expected a URL".into()),
-        "email" if !regex::Regex::new(r"^[^\s@]+@[^\s@]+\.[^\s@]+$").unwrap().is_match(value) => Some("Expected an email address".into()),
-        "date" if chrono::NaiveDate::parse_from_str(value, "%Y-%m-%d").is_err() || value.len() != 10 => Some("Expected a date".into()),
-        "date-time" if chrono::DateTime::parse_from_rfc3339(value).is_err() => Some("Expected a date and time".into()),
+        "uri" if url::Url::parse(value).is_err() => Some("Esperado uma URL".into()),
+        "email" if !regex::Regex::new(r"^[^\s@]+@[^\s@]+\.[^\s@]+$").unwrap().is_match(value) => Some("Esperado um endereço de e-mail".into()),
+        "date" if chrono::NaiveDate::parse_from_str(value, "%Y-%m-%d").is_err() || value.len() != 10 => Some("Esperada uma data".into()),
+        "date-time" if chrono::DateTime::parse_from_rfc3339(value).is_err() => Some("Esperados uma data e uma hora".into()),
         _ => None,
     }
 }
@@ -503,7 +503,7 @@ fn validate_text(field: &Value, value: &str) -> Option<String> {
 fn validate_value(field: &Value, value: Option<&Value>) -> Option<String> {
     let required = field.get("required").and_then(Value::as_bool).unwrap_or(false);
     match value {
-        None => required.then(|| "Required".into()),
+        None => required.then(|| "Obrigatório".into()),
         Some(Value::String(v)) => validate_text(field, v),
         Some(Value::Number(n)) => validate_text(field, &n.to_string()),
         _ => None,
@@ -630,7 +630,7 @@ pub fn answer_form(fields: Option<&Value>, input: &[String]) -> Result<Option<Va
     let fields = fields.and_then(Value::as_array);
     let mut supplied = indexmap::IndexMap::new();
     for item in input {
-        let sep = item.find('=').filter(|i| *i >= 1).ok_or_else(|| anyhow::anyhow!("Expected --answer key=value"))?;
+        let sep = item.find('=').filter(|i| *i >= 1).ok_or_else(|| anyhow::anyhow!("Esperado --answer no formato chave=valor"))?;
         let key = &item[..sep];
         if !fields.is_some_and(|f| f.iter().any(|x| s(x, "key") == key)) {
             return Err(Flow::Error(anyhow::anyhow!("Unknown form field: {key}")));
@@ -656,7 +656,7 @@ pub fn answer_form(fields: Option<&Value>, input: &[String]) -> Result<Option<Va
                 if ty == "string" {
                     Some(Value::String(raw.clone()))
                 } else {
-                    Some(serde_json::from_str::<Value>(raw).map_err(|_| anyhow::anyhow!("Expected a JSON value for form field: {key}"))?)
+                    Some(serde_json::from_str::<Value>(raw).map_err(|_| anyhow::anyhow!("Esperado um valor JSON para o campo: {key}"))?)
                 }
             }
             None if ty != "external" && field.get("hidden").and_then(Value::as_bool).unwrap_or(false) => field.get("default").cloned(),
@@ -1089,7 +1089,7 @@ mod tests {
         let Err(Flow::Error(e)) = answer_form(Some(&fields), &["region=y".into(), "n=3".into()]) else { panic!() };
         assert_eq!(e.to_string(), "Form field is not active: n");
         let Err(Flow::Error(e)) = answer_form(Some(&fields), &["=3".into()]) else { panic!() };
-        assert_eq!(e.to_string(), "Expected --answer key=value");
+        assert_eq!(e.to_string(), "Esperado --answer no formato chave=valor");
         let Err(Flow::Error(e)) = answer_form(Some(&fields), &["q=3".into()]) else { panic!() };
         assert_eq!(e.to_string(), "Unknown form field: q");
     }
