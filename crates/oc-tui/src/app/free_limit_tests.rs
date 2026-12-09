@@ -131,7 +131,7 @@ fn free_limit_failures_skip_the_failed_toast() {
     a.on_event(ev("provider.go-access"));
     assert!(a.toast.is_none());
     a.on_event(ev("unknown"));
-    assert_eq!(a.toast.as_ref().and_then(|t| t.title.as_deref()), Some("Session failed"));
+    assert_eq!(a.toast.as_ref().and_then(|t| t.title.as_deref()), Some("Sessão falhou"));
 }
 
 /// 2.4.6 (#68522): a Go-access refusal recalls the prompt like the limit failures, but never offers Go.

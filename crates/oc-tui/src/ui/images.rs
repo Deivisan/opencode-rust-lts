@@ -67,7 +67,7 @@ pub fn strip(uris: Vec<String>, height: u16, avail: u16, more_opens: bool) -> St
     let mut boxes = row_layout(&basis, 1.0, avail as f64);
     let more = more.then(|| {
         let (x, w) = boxes.pop().unwrap_or((0, 0));
-        (x, w, format!("+{} more", uris.len() - visible))
+        (x, w, format!("+{} mais", uris.len() - visible))
     });
     Strip { uris, boxes, more, height, more_opens, mentions: vec![] }
 }
@@ -133,9 +133,9 @@ impl ImagePreview {
     /// The footer label: the mention, `Image N`, or `No preview`.
     pub fn label(&self) -> String {
         if self.failed {
-            return "No preview".into();
+            return "Sem prévia".into();
         }
-        self.mentions.get(self.index).cloned().flatten().unwrap_or_else(|| format!("Image {}", self.index + 1))
+        self.mentions.get(self.index).cloned().flatten().unwrap_or_else(|| format!("Imagem {}", self.index + 1))
     }
 }
 

@@ -101,18 +101,18 @@ pub fn error_details(title: &str, error: &str, context: Option<&str>, reference:
     if let Some(c) = context {
         parts.push(c.to_string());
     }
-    parts.push(format!("Error: {error}"));
+    parts.push(format!("Erro: {error}"));
     if let Some(r) = reference {
-        parts.push(format!("Reference: {r}"));
+        parts.push(format!("Referência: {r}"));
     }
     let text = parts.join("\n");
-    let mut prompt = vec!["Investigate why this OpenCode component failed in the current project.".to_string(), text.clone()];
+    let mut prompt = vec!["Investigue por que este componente do OpenCode falhou no projeto atual.".to_string(), text.clone()];
     if let Some(r) = reference {
         prompt.push(format!(
-            "Find the server log entry matching reference {r} and inspect its original cause. If the server logs are not accessible from this session, say so and ask for the matching log entry; do not infer the cause from the reference alone."
+            "Encontre a entrada no log do servidor correspondente à referência {r} e inspecione a causa original. Se os logs do servidor não estiverem acessíveis a partir desta sessão, diga isso e peça a entrada correspondente; não infira a causa apenas pela referência."
         ));
     }
-    prompt.push("Inspect the relevant project and global OpenCode configuration, startup or loading behavior, required environment variables or credentials, dependencies, and logs. Identify the root cause and recommend a fix. Do not expose credentials.".to_string());
+    prompt.push("Inspecione a configuração relevante do projeto e global do OpenCode, o comportamento de inicialização ou carregamento, as variáveis de ambiente ou credenciais necessárias, as dependências e os logs. Identifique a causa raiz e recomende uma correção. Não exponha credenciais.".to_string());
     (text, prompt.join("\n\n"))
 }
 
@@ -172,7 +172,7 @@ impl App {
     pub fn open_plugins(&mut self) {
         self.plugins = Default::default();
         let mut sel = Select::new("Plugins", vec![]);
-        sel.empty = Some("No items available".into());
+        sel.empty = Some("Nenhum item disponível".into());
         sel.actions = vec![Action::key("ctrl+a")];
         self.open_dialog(Dialog::select("plugins", sel, Size::Large));
         self.refresh_plugins_dialog();
@@ -205,7 +205,7 @@ impl App {
         let opts: Vec<Opt> = visible
             .iter()
             .map(|e| {
-                let mut o = Opt::new(self.entry_label(e), e.key().to_string()).cat(if matches!(e, Entry::Tui { .. }) { "TUI" } else { "Server" });
+                let mut o = Opt::new(self.entry_label(e), e.key().to_string()).cat(if matches!(e, Entry::Tui { .. }) { "TUI" } else { "Servidor" });
                 o.search_text = Some(match e {
                     Entry::Tui { id, .. } => id.clone(),
                     Entry::Server { plugin, .. } => self.plugin_source(plugin),
@@ -213,7 +213,7 @@ impl App {
                 let status = e.status();
                 let mut details: Vec<String> = Vec::new();
                 if status != "active" {
-                    details.push(status.clone());
+                    details.push(match status.as_str() { "failed" => "falhou".into(), "inactive" => "inativo".into(), other => other.to_string() });
                 }
                 if matches!(e, Entry::Server { plugin, .. } if plugin.pointer("/source/type").and_then(|t| t.as_str()) == Some("local")) {
                     details.push("local".into());
@@ -222,10 +222,10 @@ impl App {
                     details.push(display_version(v));
                 }
                 if e.outdated() {
-                    details.push("update available".into());
+                    details.push("atualização disponível".into());
                 }
                 let updating = self.plugin_updating(e);
-                o.footer = if updating { Some("updating".into()) } else { (!details.is_empty()).then(|| details.join(", ")) };
+                o.footer = if updating { Some("atualizando".into()) } else { (!details.is_empty()).then(|| details.join(", ")) };
                 o.footer_color = Some(if status == "failed" {
                     t.text.feedback.error.base
                 } else if e.outdated() {
@@ -246,9 +246,9 @@ impl App {
         let focused = self.plugin_entries().into_iter().find(|e| Some(e.key()) == self.plugins.focused.as_deref());
         let focused_tui = focused.as_ref().filter(|e| matches!(e, Entry::Tui { .. }));
         let toggle_title = match focused_tui {
-            Some(Entry::Tui { active: true, .. }) => "disable",
-            Some(_) => "enable",
-            None => "toggle",
+            Some(Entry::Tui { active: true, .. }) => "desativar",
+            Some(_) => "ativar",
+            None => "alternar",
         };
         let has_package = self.plugin_entries().iter().any(|e| e.package().is_some());
         let updatable = focused.as_ref().is_some_and(|e| e.outdated() && !self.plugin_updating(e));
@@ -258,16 +258,16 @@ impl App {
         let focus_key = self.plugins.focused.clone();
         let Some(sel) = self.dialogs.iter_mut().rev().find(|d| d.purpose == "plugins").and_then(|d| d.sel()) else { return };
         sel.options = opts;
-        sel.hints = vec![((if show { "hide internal" } else { "show internal" }).into(), "ctrl+a".into())];
-        sel.hints_right = if error_hint { vec![("view error".into(), "enter".into())] } else { vec![] };
+        sel.hints = vec![((if show { "ocultar internos" } else { "mostrar internos" }).into(), "ctrl+a".into())];
+        sel.hints_right = if error_hint { vec![("ver erro".into(), "enter".into())] } else { vec![] };
         sel.hints_right_primary = true;
-        let mut check = Action::new("dialog.plugins.check", if checking { "checking for updates" } else { "check for updates" }).dialog_level().hidden(!has_package);
+        let mut check = Action::new("dialog.plugins.check", if checking { "verificando atualizações" } else { "verificar atualizações" }).dialog_level().hidden(!has_package);
         check.disabled = checking;
         sel.actions = vec![
             check,
-            Action::new("dialog.plugins.error", "view error").hidden(true),
+            Action::new("dialog.plugins.error", "ver erro").hidden(true),
             Action::new("plugins.toggle", toggle_title).right().hidden(focused_tui.is_none()),
-            Action::new("dialog.plugins.update", "update").right().hidden(!updatable),
+            Action::new("dialog.plugins.update", "atualizar").right().hidden(!updatable),
             Action::key("ctrl+a"),
         ];
         if let Some(k) = focus_key
@@ -375,14 +375,14 @@ impl App {
     }
 
     fn open_plugin_error(&mut self, e: &Entry) {
-        let runtime = if matches!(e, Entry::Tui { .. }) { "tui" } else { "server" };
-        let title = format!("{} plugin error", if runtime == "tui" { "TUI" } else { "Server" });
+        let runtime = if matches!(e, Entry::Tui { .. }) { "tui" } else { "servidor" };
+        let title = format!("Erro no plugin {}", if runtime == "tui" { "TUI" } else { "Servidor" });
         let source = match e {
             Entry::Tui { id, .. } => id.clone(),
             Entry::Server { plugin, .. } => self.plugin_source(plugin),
         };
-        let error = e.error().filter(|x| !x.is_empty()).unwrap_or_else(|| "Unknown plugin error".into());
-        let context = format!("Plugin: {}\nStatus: failed\nRuntime: {runtime}\nSource: {source}", self.entry_label(e));
+        let error = e.error().filter(|x| !x.is_empty()).unwrap_or_else(|| "Erro de plugin desconhecido".into());
+        let context = format!("Plugin: {}\nStatus: falhou\nRuntime: {runtime}\nOrigem: {source}", self.entry_label(e));
         let mut d = Dialog::text("plugin-error", TextDialog::new(title.clone(), vec![]));
         d.size = Size::Large;
         d.data = json!({ "title": title, "source": source, "error": error, "context": context, "ref": e.error_ref(), "copied": false });
@@ -407,7 +407,7 @@ impl App {
         let body_rows = lines.len().min(20);
         if let Some(r) = data.get("ref").and_then(|r| r.as_str()) {
             lines.push(SLine::blank());
-            lines.push(SLine::new(vec![seg(format!("Reference: {r}"), fg(t.text.muted))]));
+            lines.push(SLine::new(vec![seg(format!("Referência: {r}"), fg(t.text.muted))]));
         }
         let copied = data.get("copied") == Some(&Value::Bool(true));
         let mut td = TextDialog::new(get("title"), lines);
@@ -416,13 +416,13 @@ impl App {
         td.height = Some(body_rows + if data.get("ref").is_some_and(|r| r.is_string()) { 2 } else { 0 });
         td.scroll = scroll;
         let actions = vec![
-            FooterItem::new("investigate", "i"),
-            if copied { FooterItem::new("✓ copied", "").color(t.text.feedback.success.base) } else { FooterItem::new("copy details", "c") },
+            FooterItem::new("investigar", "i"),
+            if copied { FooterItem::new("✓ copiado", "").color(t.text.feedback.success.base) } else { FooterItem::new("copiar detalhes", "c") },
         ];
         td.footer = Some(if self.new_designs() {
             Footer { primary: actions, ..Default::default() }
         } else {
-            Footer { secondary: actions, primary: vec![FooterItem::new("scroll", "↑/↓")], ..Default::default() }
+            Footer { secondary: actions, primary: vec![FooterItem::new("rolar", "↑/↓")], ..Default::default() }
         });
         if let Some(d) = self.dialogs.last_mut() {
             d.body = Body::Text(Box::new(td));
@@ -465,7 +465,7 @@ mod tests {
         assert_eq!(display_version("1.2.3"), "1.2.3");
         assert_eq!(display_version(&"a".repeat(40)), "aaaaaaa");
         let (text, prompt) = error_details("Server plugin error", "boom", Some("Plugin: x"), Some("ref_1"));
-        assert_eq!(text, "Server plugin error\nPlugin: x\nError: boom\nReference: ref_1");
+        assert_eq!(text, "Server plugin error\nPlugin: x\nErro: boom\nReferência: ref_1");
         assert!(prompt.starts_with("Investigate why this OpenCode component failed in the current project.\n\nServer plugin error"));
         assert!(prompt.contains("matching reference ref_1"));
     }

@@ -32,7 +32,7 @@ pub fn custom(f: &Value) -> bool {
 /// Choice rows: (value, label, description).
 pub fn rows(f: &Value) -> Vec<(Value, String, Option<String>)> {
     if kind(f) == "boolean" {
-        return vec![(Value::Bool(true), "Yes".into(), None), (Value::Bool(false), "No".into(), None)];
+        return vec![(Value::Bool(true), "Sim".into(), None), (Value::Bool(false), "Não".into(), None)];
     }
     match kind(f) {
         "multiselect" | "string" => options(f)
@@ -94,80 +94,80 @@ fn valid_date(v: &str) -> bool {
 /// `formValidateValue` (messages verbatim).
 pub fn validate(f: &Value, value: Option<&Value>) -> Option<String> {
     let required = f.get("required").and_then(|r| r.as_bool()) == Some(true);
-    let Some(value) = value else { return if required { Some("Answer required".into()) } else { None } };
+    let Some(value) = value else { return if required { Some("Resposta obrigatória".into()) } else { None } };
     let empty = value.as_str() == Some("") || value.as_array().is_some_and(|a| a.is_empty());
     if required && empty {
-        return Some(if kind(f) == "multiselect" { "Select at least one option" } else { "Answer required" }.into());
+        return Some(if kind(f) == "multiselect" { "Selecione pelo menos uma opção" } else { "Resposta obrigatória" }.into());
     }
     let num = |k: &str| f.get(k).and_then(|v| v.as_f64());
     match kind(f) {
         "string" => {
-            let Some(s) = value.as_str() else { return Some("Expected text".into()) };
+            let Some(s) = value.as_str() else { return Some("Esperado um texto".into()) };
             let len = s.chars().count() as f64;
             if let Some(n) = num("minLength")
                 && len < n
             {
-                return Some(format!("Must be at least {} characters", n as i64));
+                return Some(format!("Deve ter pelo menos {} caracteres", n as i64));
             }
             if let Some(n) = num("maxLength")
                 && len > n
             {
-                return Some(format!("Must be at most {} characters", n as i64));
+                return Some(format!("Deve ter no máximo {} caracteres", n as i64));
             }
             if let Some(p) = f.get("pattern").and_then(|p| p.as_str()) {
                 match regex::Regex::new(p) {
-                    Ok(re) if !re.is_match(s) => return Some(format!("Must match pattern: {p}")),
-                    Err(_) => return Some(format!("Invalid pattern: {p}")),
+                    Ok(re) if !re.is_match(s) => return Some(format!("Deve corresponder ao padrão: {p}")),
+                    Err(_) => return Some(format!("Padrão inválido: {p}")),
                     _ => {}
                 }
             }
             match f.get("format").and_then(|v| v.as_str()) {
-                Some("email") if !regex::Regex::new(r"^[^\s@]+@[^\s@]+\.[^\s@]+$").unwrap().is_match(s) => return Some("Expected an email address".into()),
-                Some("uri") if !valid_url(s) => return Some("Expected a URL".into()),
-                Some("date") if !valid_date(s) => return Some("Expected a date (YYYY-MM-DD)".into()),
-                Some("date-time") if chrono::DateTime::parse_from_rfc3339(s).is_err() => return Some("Expected a date and time".into()),
+                Some("email") if !regex::Regex::new(r"^[^\s@]+@[^\s@]+\.[^\s@]+$").unwrap().is_match(s) => return Some("Esperado um endereço de e-mail".into()),
+                Some("uri") if !valid_url(s) => return Some("Esperada uma URL".into()),
+                Some("date") if !valid_date(s) => return Some("Esperada uma data (AAAA-MM-DD)".into()),
+                Some("date-time") if chrono::DateTime::parse_from_rfc3339(s).is_err() => return Some("Esperada uma data e uma hora".into()),
                 _ => {}
             }
             if let Some(opts) = options(f)
                 && !custom(f)
                 && !opts.iter().any(|o| o.get("value").and_then(|v| v.as_str()) == Some(s))
             {
-                return Some("Select an available option".into());
+                return Some("Selecione uma opção disponível".into());
             }
             None
         }
         "number" | "integer" => {
-            let Some(n) = value.as_f64().filter(|n| n.is_finite()) else { return Some("Expected a number".into()) };
+            let Some(n) = value.as_f64().filter(|n| n.is_finite()) else { return Some("Esperado um número".into()) };
             if kind(f) == "integer" && n.fract() != 0.0 {
-                return Some("Expected an integer".into());
+                return Some("Esperado um número inteiro".into());
             }
             if let Some(m) = num("minimum")
                 && n < m
             {
-                return Some(format!("Must be at least {}", crate::util::locale::js_number(m)));
+                return Some(format!("Deve ser pelo menos {}", crate::util::locale::js_number(m)));
             }
             if let Some(m) = num("maximum")
                 && n > m
             {
-                return Some(format!("Must be at most {}", crate::util::locale::js_number(m)));
+                return Some(format!("Deve ser no máximo {}", crate::util::locale::js_number(m)));
             }
             None
         }
-        "boolean" => if value.is_boolean() { None } else { Some("Expected yes or no".into()) },
+        "boolean" => if value.is_boolean() { None } else { Some("Esperado sim ou não".into()) },
         "multiselect" => {
-            let Some(arr) = value.as_array() else { return Some("Expected selections".into()) };
+            let Some(arr) = value.as_array() else { return Some("Esperadas seleções".into()) };
             if let Some(n) = num("minItems")
                 && (arr.len() as f64) < n
             {
-                return Some(format!("Select at least {}", n as i64));
+                return Some(format!("Selecione pelo menos {}", n as i64));
             }
             if let Some(n) = num("maxItems")
                 && (arr.len() as f64) > n
             {
-                return Some(format!("Select at most {}", n as i64));
+                return Some(format!("Selecione no máximo {}", n as i64));
             }
             if !custom(f) && arr.iter().any(|i| !rows(f).iter().any(|(v, _, _)| v == i)) {
-                return Some("Select only available options".into());
+                return Some("Selecione apenas opções disponíveis".into());
             }
             None
         }
@@ -204,9 +204,9 @@ pub fn placeholder(f: &Value) -> String {
     let max = f.get("maximum").and_then(|v| v.as_f64());
     match (min, max) {
         (Some(a), Some(b)) => format!("{}-{}", crate::util::locale::js_number(a), crate::util::locale::js_number(b)),
-        (Some(a), None) => format!("at least {}", crate::util::locale::js_number(a)),
-        (None, Some(b)) => format!("at most {}", crate::util::locale::js_number(b)),
-        _ => "Type your answer".into(),
+        (Some(a), None) => format!("pelo menos {}", crate::util::locale::js_number(a)),
+        (None, Some(b)) => format!("no máximo {}", crate::util::locale::js_number(b)),
+        _ => "Digite sua resposta".into(),
     }
 }
 
@@ -225,30 +225,30 @@ pub fn permission_presentation(action: &str, resources: &[String], metadata: Opt
         "edit" => {
             let file = text("path").or(text("filepath")).unwrap_or(first);
             let diff = meta.pointer("/files/0/patch").and_then(|v| v.as_str()).map(|s| s.to_string()).or_else(|| text("diff"));
-            ("→".into(), format!("Edit {}", fmt(&file)), vec![], diff)
+            ("→".into(), format!("Editar {}", fmt(&file)), vec![], diff)
         }
         "read" | "list" => {
             let v = text("path").unwrap_or(first);
-            let t = if canonical == "read" { "Read" } else { "List" };
-            let lines = if v.is_empty() { vec![] } else { vec![format!("Path: {}", fmt(&v))] };
+            let t = if canonical == "read" { "Ler" } else { "Listar" };
+            let lines = if v.is_empty() { vec![] } else { vec![format!("Caminho: {}", fmt(&v))] };
             ("→".into(), format!("{t} {}", fmt(&v)), lines, None)
         }
         "glob" | "grep" => {
             let p = text("pattern").unwrap_or(first);
             let t = if canonical == "glob" { "Glob" } else { "Grep" };
-            ("✱".into(), format!("{t} \"{p}\""), vec![format!("Pattern: {p}")], None)
+            ("✱".into(), format!("{t} \"{p}\""), vec![format!("Padrão: {p}")], None)
         }
         "shell" => {
             let lines = match text("command") {
                 Some(c) => vec![format!("$ {c}")],
                 None => resources.iter().map(|r| format!("- {r}")).collect(),
             };
-            ("#".into(), "Shell command".into(), lines, None)
+            ("#".into(), "Comando do shell".into(), lines, None)
         }
         "subagent" => {
             let agent = crate::util::locale::titlecase(&text("subagent_type").or(text("agent")).unwrap_or_else(|| "general".into()));
             let desc = text("description").unwrap_or_default();
-            ("#".into(), format!("{agent} Subagent"), vec![format!("◉ {desc}")], None)
+            ("#".into(), format!("{agent} Subagente"), vec![format!("◉ {desc}")], None)
         }
         "webfetch" => {
             let url = text("url").unwrap_or(first);
@@ -257,10 +257,10 @@ pub fn permission_presentation(action: &str, resources: &[String], metadata: Opt
         "websearch" => {
             let q = text("query").unwrap_or(first);
             let title = match text("provider") {
-                Some(p) => format!("Web Search via {} \"{q}\"", if p == "opencode" { "OpenCode".to_string() } else { crate::util::locale::titlecase(&p) }),
-                None => "Web Search".into(),
+                Some(p) => format!("Busca na web via {} \"{q}\"", if p == "opencode" { "OpenCode".to_string() } else { crate::util::locale::titlecase(&p) }),
+                None => "Busca na web".into(),
             };
-            ("◈".into(), title, vec![format!("Query: {q}")], None)
+            ("◈".into(), title, vec![format!("Consulta: {q}")], None)
         }
         "external_directory" => {
             let raw = text("parentDir").or(text("filepath")).unwrap_or(first);
@@ -268,18 +268,18 @@ pub fn permission_presentation(action: &str, resources: &[String], metadata: Opt
                 Some(i) => raw[..i].trim_end_matches(['/', '\\']).to_string(),
                 None => raw,
             };
-            ("←".into(), format!("Access external directory {}", fmt(&dir)), resources.iter().map(|r| format!("- {r}")).collect(), None)
+            ("←".into(), format!("Acessar diretório externo {}", fmt(&dir)), resources.iter().map(|r| format!("- {r}")).collect(), None)
         }
-        "doom_loop" => ("⟳".into(), "Continue after repeated failures".into(), vec!["This keeps the session running despite repeated failures.".into()], None),
-        _ => ("⚙".into(), format!("Call tool {action}"), vec![format!("Tool: {action}")], None),
+        "doom_loop" => ("⟳".into(), "Continuar após falhas repetidas".into(), vec!["Isso mantém a sessão rodando apesar das falhas repetidas.".into()], None),
+        _ => ("⚙".into(), format!("Chamar ferramenta {action}"), vec![format!("Ferramenta: {action}")], None),
     }
 }
 
 pub fn always_lines(action: &str, save: &[String]) -> Vec<String> {
     if save.len() == 1 && save[0] == "*" {
-        return vec![format!("This will always allow {action} for this project.")];
+        return vec![format!("Isso sempre permitirá {action} para este projeto.")];
     }
-    let mut v = vec!["This will always allow the following patterns for this project.".to_string()];
+    let mut v = vec!["Isso sempre permitirá os seguintes padrões para este projeto.".to_string()];
     v.extend(save.iter().map(|s| format!("- {s}")));
     v
 }
@@ -292,7 +292,7 @@ mod tests {
     #[test]
     fn validation_messages() {
         let f = json!({"key":"a","type":"string","required":true,"minLength":3});
-        assert_eq!(validate(&f, None).as_deref(), Some("Answer required"));
+        assert_eq!(validate(&f, None).as_deref(), Some("Resposta obrigatória"));
         assert_eq!(validate(&f, Some(&json!("ab"))).as_deref(), Some("Must be at least 3 characters"));
         let f = json!({"key":"a","type":"integer","minimum":1,"maximum":5});
         assert_eq!(validate(&f, Some(&json!(1.5))).as_deref(), Some("Expected an integer"));
@@ -317,7 +317,7 @@ mod tests {
     #[test]
     fn permission_text() {
         let (icon, title, lines, _) = permission_presentation("bash", &["ls".into()], Some(&json!({"command":"ls -la"})), &|s| s.to_string());
-        assert_eq!((icon.as_str(), title.as_str()), ("#", "Shell command"));
+        assert_eq!((icon.as_str(), title.as_str()), ("#", "Comando do shell"));
         assert_eq!(lines, vec!["$ ls -la"]);
         assert_eq!(always_lines("edit", &["*".into()]), vec!["This will always allow edit for this project."]);
     }

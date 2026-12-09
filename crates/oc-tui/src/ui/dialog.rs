@@ -618,7 +618,7 @@ impl PromptDialog {
     pub fn new(title: &str, placeholder: &str, value: &str) -> PromptDialog {
         PromptDialog {
             title: title.into(),
-            placeholder: if placeholder.is_empty() { "Enter text".into() } else { placeholder.into() },
+            placeholder: if placeholder.is_empty() { "Digite o texto".into() } else { placeholder.into() },
             value: value.into(),
             cursor: value.len(),
             ..Default::default()
@@ -1208,9 +1208,9 @@ pub fn render(buf: &mut Buffer, area: Rect, d: &mut Dialog, base: &Theme, kb: &K
             v
         }
         Body::Help if nd => {
-            let mut v = header_lines("Help", None, "esc/enter", t, wu, DIALOG_INSET, nd);
+            let mut v = header_lines("Ajuda", None, "esc/enter", t, wu, DIALOG_INSET, nd);
             v.push(SLine::blank());
-            let text = format!("Press {} to see all available actions and commands in any context.", kb.shortcut("command.palette.show"));
+            let text = format!("Pressione {} para ver todas as ações e comandos disponíveis em qualquer contexto.", kb.shortcut("command.palette.show"));
             for l in wrap(&[seg(text, fg(t.text.muted))], inner, Wrap::Word) {
                 v.push(ins(SLine::new(l)));
             }
@@ -1229,9 +1229,9 @@ pub fn render(buf: &mut Buffer, area: Rect, d: &mut Dialog, base: &Theme, kb: &K
             v
         }
         Body::Help => {
-            let mut v = vec![header("Help", "esc/enter", t, wu)];
+            let mut v = vec![header("Ajuda", "esc/enter", t, wu)];
             v.push(SLine::blank());
-            let text = format!("Press {} to see all available actions and commands in any context.", kb.shortcut("command.palette.show"));
+            let text = format!("Pressione {} para ver todas as ações e comandos disponíveis em qualquer contexto.", kb.shortcut("command.palette.show"));
             for l in wrap(&[seg(text, fg(t.text.muted))], inner, Wrap::Word) {
                 v.push(ins(SLine::new(l)));
             }
@@ -1247,8 +1247,8 @@ pub fn render(buf: &mut Buffer, area: Rect, d: &mut Dialog, base: &Theme, kb: &K
                 v.push(ins(SLine::new(l)));
             }
             v.push(SLine::blank());
-            let confirm_label = label.clone().unwrap_or_else(|| "Confirm".into());
-            v.push(button_row(&["Cancel".to_string(), confirm_label], usize::from(*confirm), DIALOG_INSET, inner, t));
+            let confirm_label = label.clone().unwrap_or_else(|| "Confirmar".into());
+            v.push(button_row(&["Cancelar".to_string(), confirm_label], usize::from(*confirm), DIALOG_INSET, inner, t));
             v.push(SLine::blank());
             v
         }
@@ -1283,7 +1283,7 @@ pub fn render(buf: &mut Buffer, area: Rect, d: &mut Dialog, base: &Theme, kb: &K
             v.push(SLine::blank());
             if nd {
                 // `DialogButtons`: the extra actions as hints, then `Submit`, also while busy.
-                let mut b = Buttons::new(vec!["Submit".into()]);
+                let mut b = Buttons::new(vec!["Enviar".into()]);
                 for (title, id) in &p.actions {
                     let key = kb.shortcut(id);
                     if !key.is_empty() {
@@ -1293,12 +1293,12 @@ pub fn render(buf: &mut Buffer, area: Rect, d: &mut Dialog, base: &Theme, kb: &K
                 v.push(buttons_line(&b, DIALOG_INSET, inner, t));
             } else {
                 match &p.busy {
-                Some(_) => v.push(ins(SLine::new(vec![seg("processing…", fg(t.text.muted))]))),
+                Some(_) => v.push(ins(SLine::new(vec![seg("processando…", fg(t.text.muted))]))),
                 None => {
                     let mut f = Footer::default();
                     let submit = kb.shortcut("dialog.prompt.submit");
                     if !submit.is_empty() {
-                        f.secondary.push(FooterItem::new("submit", submit));
+                        f.secondary.push(FooterItem::new("enviar", submit));
                     }
                     for (title, id) in &p.actions {
                         let key = kb.shortcut(id);
@@ -1410,7 +1410,7 @@ fn finish(
 /// and `next →` spread across the row (`justifyContent: space-between`).
 fn image_lines(p: &super::images::ImagePreview, w: usize, area: Rect, t: &Theme, nd: bool) -> Vec<SLine> {
     let inner = w.saturating_sub(DIALOG_INSET * 2);
-    let mut v = vec![header_row(&format!("Image {} of {}", p.index + 1, p.uris.len()), "esc", t, w, DIALOG_INSET, nd), SLine::blank()];
+    let mut v = vec![header_row(&format!("Imagem {} de {}", p.index + 1, p.uris.len()), "esc", t, w, DIALOG_INSET, nd), SLine::blank()];
     for _ in 0..super::images::preview_image_rows(area.height) {
         v.push(SLine::blank());
     }
@@ -1419,15 +1419,15 @@ fn image_lines(p: &super::images::ImagePreview, w: usize, area: Rect, t: &Theme,
         let label_c = if p.failed { t.text.feedback.error.base } else { t.text.muted };
         let mut f = Footer { children: vec![seg(p.label(), fg(label_c))], ..Default::default() };
         if p.uris.len() > 1 {
-            f.primary = vec![FooterItem::new("previous", "←"), FooterItem::new("next", "→")];
+            f.primary = vec![FooterItem::new("anterior", "←"), FooterItem::new("próxima", "→")];
         }
         footer_tail(&mut v, Some(&f), 1, w, 0, area.width < 60, t);
         return v;
     }
     v.push(SLine::blank());
     let many = p.uris.len() > 1;
-    let prev = if many { "← previous" } else { "" };
-    let next = if many { "next →" } else { "" };
+    let prev = if many { "← anterior" } else { "" };
+    let next = if many { "próxima →" } else { "" };
     let label_c = if p.failed { t.text.feedback.error.base } else { t.text.muted };
     let label = locale::take_width(&p.label(), inner.saturating_sub(sw(prev) + sw(next)));
     let free = inner.saturating_sub(sw(prev) + sw(&label) + sw(next));
@@ -1625,7 +1625,7 @@ fn select_lines(sel: &mut Select, w: usize, term_h: usize, term_w: usize, size: 
     out.push(SLine::blank());
     let items = sel.items();
     if items.is_empty() {
-        let text = if !sel.filter.is_empty() && sel.render_filter { sel.no_match.clone().unwrap_or_else(|| "No results found".into()) } else { sel.empty.clone().unwrap_or_else(|| "No items available".into()) };
+        let text = if !sel.filter.is_empty() && sel.render_filter { sel.no_match.clone().unwrap_or_else(|| "Nenhum resultado encontrado".into()) } else { sel.empty.clone().unwrap_or_else(|| "Nenhum item disponível".into()) };
         let c = sel.empty_color.unwrap_or(t.text.muted);
         for l in wrap(&[seg(text, fg(c))], w.saturating_sub(li * 2).max(1), Wrap::Word) {
             out.push(SLine::new(l).prefixed(&[pad(li)]));
@@ -1820,7 +1820,7 @@ fn select_lines_nd(sel: &mut Select, w: usize, term_h: usize, term_w: usize, siz
     let items = sel.items();
     let mut detail: Vec<SLine> = Vec::new();
     if items.is_empty() {
-        let text = if !sel.filter.is_empty() && sel.render_filter { sel.no_match.clone().unwrap_or_else(|| "No results found".into()) } else { sel.empty.clone().unwrap_or_else(|| "No items available".into()) };
+        let text = if !sel.filter.is_empty() && sel.render_filter { sel.no_match.clone().unwrap_or_else(|| "Nenhum resultado encontrado".into()) } else { sel.empty.clone().unwrap_or_else(|| "Nenhum item disponível".into()) };
         let c = sel.empty_color.unwrap_or(t.text.muted);
         for l in wrap(&[seg(text, fg(c))], w.saturating_sub(li * 2).max(1), Wrap::Word) {
             out.push(SLine::new(l).prefixed(&[pad(li)]));

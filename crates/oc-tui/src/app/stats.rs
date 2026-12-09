@@ -103,7 +103,7 @@ pub fn activity_calendar(activity: &[(String, i64)], from_ms: i64, to_ms: i64, m
         .collect();
     let mut months: Vec<(usize, String)> = Vec::new();
     for w in 0..count {
-        let label = date_of((start + w * 7 + 3).clamp(from, to)).format("%b").to_string();
+        let label = ["Jan", "Fev", "Mar", "Abr", "Mai", "Jun", "Jul", "Ago", "Set", "Out", "Nov", "Dez"][(date_of((start + w * 7 + 3).clamp(from, to)).month() - 1) as usize].to_string();
         if months.last().is_none_or(|(_, l)| *l != label) {
             months.push((w as usize, label));
         }
@@ -117,15 +117,18 @@ pub fn activity_calendar(activity: &[(String, i64)], from_ms: i64, to_ms: i64, m
 }
 
 fn date_range(from: i64, to: i64) -> String {
+    const MESES: [&str; 12] = ["Jan", "Fev", "Mar", "Abr", "Mai", "Jun", "Jul", "Ago", "Set", "Out", "Nov", "Dez"];
     let a = Local.timestamp_millis_opt(from).single().unwrap_or_default();
     let b = Local.timestamp_millis_opt(from.max(to - 1)).single().unwrap_or_default();
+    let ma = MESES[(a.month() - 1) as usize];
+    let mb = MESES[(b.month() - 1) as usize];
     if a.year() == b.year() && a.month() == b.month() {
-        return a.format("%b %Y").to_string();
+        return format!("{ma} {}", a.year());
     }
     if a.year() == b.year() {
-        return format!("{}\u{2009}–\u{2009}{}", a.format("%b"), b.format("%b %Y"));
+        return format!("{ma}\u{2009}–\u{2009}{mb} {}", b.year());
     }
-    format!("{}\u{2009}–\u{2009}{}", a.format("%b %Y"), b.format("%b %Y"))
+    format!("{ma} {}\u{2009}–\u{2009}{mb} {}", a.year(), b.year())
 }
 
 impl App {
@@ -244,7 +247,7 @@ impl App {
         let pad_cal = width.saturating_sub(cal_w) / 2;
         let header: String = cal.months.iter().map(|(l, span)| format!("{:<w$}", if l.len() <= span * 2 { l.as_str() } else { "" }, w = span * 2)).collect();
         out.push(SLine::new(vec![seg(" ".repeat(pad_cal), fg(t.text.base)), seg(format!("    {header}"), fg(t.text.muted))]));
-        for (di, day) in ["M", "T", "W", "T", "F", "S", "S"].iter().enumerate() {
+        for (di, day) in ["S", "T", "Q", "Q", "S", "S", "D"].iter().enumerate() {
             let mut segs = vec![seg(" ".repeat(pad_cal), fg(t.text.base)), seg(format!("{day}   "), fg(t.text.muted))];
             for w in &cal.weeks {
                 let level = w[di];
@@ -254,15 +257,15 @@ impl App {
             out.push(SLine::new(segs));
         }
         if cal.clipped {
-            out.push(center(vec![seg(format!("Your last {} weeks", cal.weeks.len()), fg(t.text.muted))]));
+            out.push(center(vec![seg(format!("Suas últimas {} semanas", cal.weeks.len()), fg(t.text.muted))]));
         }
         push_gap(&mut out);
-        let metrics = [("best streak", num("streak")), ("active days", num("activeDays")), ("sessions", num("sessions"))];
+        let metrics = [("melhor sequência", num("streak")), ("dias ativos", num("activeDays")), ("sessões", num("sessions"))];
         let col = width / metrics.len();
         let mut values: Vec<Seg> = Vec::new();
         let mut labels: Vec<Seg> = Vec::new();
         for (label, v) in metrics {
-            let value = format!("{}{}", stats_number(v), if label == "best streak" { " days" } else { "" });
+            let value = format!("{}{}", stats_number(v), if label == "melhor sequência" { " dias" } else { "" });
             let vw = sw(&value);
             let lw = sw(label);
             values.push(seg(" ".repeat(col.saturating_sub(vw) / 2), fg(t.text.base)));

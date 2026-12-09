@@ -35,10 +35,10 @@ impl App {
         if collapsible {
             head.push(Seg::new(if open { "▼ " } else { "▶ " }, fg(t.text.base)));
         }
-        head.push(Seg::new("Todo", bold(fg(t.text.base))));
+        head.push(Seg::new("Tarefas", bold(fg(t.text.base))));
         if !open {
             let remaining = list.iter().filter(|item| item.status == "pending" || item.status == "in_progress").count();
-            head.push(Seg::new(format!(" ({remaining} remaining)"), fg(t.text.muted)));
+            head.push(Seg::new(format!(" ({remaining} restantes)"), fg(t.text.muted)));
         }
         lines.push(SLine::new(head).on_click(collapsible.then(|| Click::Custom(TOGGLE.into()))));
         if open {

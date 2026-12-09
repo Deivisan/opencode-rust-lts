@@ -117,7 +117,7 @@ impl Client {
             .and_then(|v| v.as_str())
             .map(|s| s.to_string())
             .or_else(|| body.pointer("/data/message").and_then(|v| v.as_str()).map(|s| s.to_string()))
-            .unwrap_or_else(|| if text.is_empty() { format!("Request failed with status {}", status.as_u16()) } else { text.clone() });
+            .unwrap_or_else(|| if text.is_empty() { format!("A requisição falhou com status {}", status.as_u16()) } else { text.clone() });
         Err(ApiError { status: status.as_u16(), tag, message, body }.into())
     }
 

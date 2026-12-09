@@ -929,7 +929,7 @@ impl Store {
                     id: ev.message_id(),
                     kind: "system".into(),
                     text: Some(text.to_string()),
-                    description: Some(format!("Instructions updated: {}", keys.join(", "))),
+                    description: Some(format!("Instruções atualizadas: {}", keys.join(", "))),
                     metadata: ev.metadata.clone(),
                     time: MessageTime { created: ev.created, ..Default::default() },
                     ..Default::default()
@@ -1361,7 +1361,7 @@ impl Store {
                 }
                 let error: SessionError = d.get("error").and_then(|e| serde_json::from_value(e.clone()).ok()).unwrap_or(SessionError {
                     kind: "compaction.failed".into(),
-                    message: "Compaction failed before recording an error".into(),
+                    message: "A compactação falhou antes de registrar um erro".into(),
                     ..Default::default()
                 });
                 let reason = d.get("reason").and_then(|v| v.as_str()).unwrap_or("manual").to_string();

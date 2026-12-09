@@ -83,16 +83,16 @@ impl App {
     }
 
     pub fn open_session_list(&mut self) {
-        let mut sel = Select::new("Sessions", vec![]);
+        let mut sel = Select::new("Sessões", vec![]);
         sel.current = self.session_id().map(|s| s.to_string());
         sel.skip_filter = true;
         // 2.3.0 (`focusCurrent={false}`): the list opens at the top, not on the current session.
         sel.focus_current = false;
         let tabs = self.config.tabs_enabled();
         sel.actions = vec![
-            Action::new("session.pin.toggle", "pin/unpin").hidden(tabs),
-            Action::new("session.delete", "delete"),
-            Action::new("session.rename", "rename"),
+            Action::new("session.pin.toggle", "fixar/desafixar").hidden(tabs),
+            Action::new("session.delete", "apagar"),
+            Action::new("session.rename", "renomear"),
             Action::key("ctrl+a"),
         ];
         self.session_search = SessionSearch { seq: self.session_search.seq, ..Default::default() };
@@ -159,11 +159,11 @@ impl App {
             }
         };
         let (message, error) = if filter != search.query || search.loading {
-            (if filter.is_empty() { "Loading sessions…" } else { "Searching sessions…" }, false)
+            (if filter.is_empty() { "Carregando sessões…" } else { "Buscando sessões…" }, false)
         } else if search.latest.as_ref().is_some_and(|r| r.query == filter && r.error) {
-            (if filter.is_empty() { "Could not load sessions." } else { "Could not search sessions. Change the search to try again." }, true)
+            (if filter.is_empty() { "Não foi possível carregar as sessões." } else { "Não foi possível buscar sessões. Altere a busca para tentar de novo." }, true)
         } else {
-            (if filter.is_empty() { "No sessions available" } else { "No sessions found" }, false)
+            (if filter.is_empty() { "Nenhuma sessão disponível" } else { "Nenhuma sessão encontrada" }, false)
         };
         let opts = self.session_options(&sessions, armed.as_deref(), exact_id.as_deref());
         let t = self.theme().dialog().clone();
@@ -176,9 +176,9 @@ impl App {
         let Some(sel) = self.dialogs.iter_mut().rev().find(|d| d.purpose == "session").and_then(|d| d.sel()) else { return };
         let selected = sel.selected_value();
         sel.options = opts;
-        sel.title_suffix = (!all && !name.is_empty()).then(|| format!(" for {name}"));
+        sel.title_suffix = (!all && !name.is_empty()).then(|| format!(" em {name}"));
         sel.search_in_title = true;
-        sel.title_placeholder = Some(if !all && !name.is_empty() { format!("Search sessions in {name}") } else { "Search sessions".into() });
+        sel.title_placeholder = Some(if !all && !name.is_empty() { format!("Buscar sessões em {name}") } else { "Buscar sessões".into() });
         sel.empty = Some(message.into());
         sel.no_match = Some(message.into());
         sel.empty_color = error.then_some(t.text.feedback.error.base);
@@ -186,10 +186,10 @@ impl App {
         // The new designs leave out the quick switch hint.
         if !self.config.new_designs() && !tabs && !slots.is_empty() && !first.is_empty() && !last.is_empty() {
             let prefix = &first[..first.len() - 1];
-            let range = if first.ends_with('1') && last == format!("{prefix}9") { format!("{prefix}1-9") } else { format!("{first} through {last}") };
-            sel.hints.push(("switch".into(), range));
+            let range = if first.ends_with('1') && last == format!("{prefix}9") { format!("{prefix}1-9") } else { format!("{first} a {last}") };
+            sel.hints.push(("trocar".into(), range));
         }
-        sel.hints_right = vec![((if all { "current directory" } else { "all projects" }).into(), "ctrl+a".into())];
+        sel.hints_right = vec![((if all { "diretório atual" } else { "todos os projetos" }).into(), "ctrl+a".into())];
         let keep = if reset && !sel.filter.is_empty() { None } else { selected };
         match keep.and_then(|v| sel.visible().iter().position(|i| sel.options[*i].value == v)) {
             Some(i) => sel.selected = i,
@@ -219,7 +219,7 @@ impl App {
         let key = self.keybinds.shortcut("session.delete");
         let option = |s: &SessionInfo, category: String| -> Opt {
             let deleting = armed == Some(s.id.as_str());
-            let title = if deleting { format!("Press {key} again to confirm") } else { s.display_title() };
+            let title = if deleting { format!("Pressione {key} de novo para confirmar") } else { s.display_title() };
             let mut o = Opt::new(title, s.id.clone()).cat(category);
             // A session rooted outside its project (a worktree) shows the folder's name.
             let dir = &s.location.directory;
@@ -253,10 +253,10 @@ impl App {
             };
             o
         };
-        let mut out: Vec<Opt> = pinned.iter().filter_map(|id| roots.iter().find(|s| &s.id == id)).map(|s| option(s, "Pinned".into())).collect();
+        let mut out: Vec<Opt> = pinned.iter().filter_map(|id| roots.iter().find(|s| &s.id == id)).map(|s| option(s, "Fixadas".into())).collect();
         for s in roots.iter().filter(|s| !pinned.contains(&s.id)) {
             let date = locale::date_string(s.time.updated);
-            out.push(option(s, if date == today { "Today".into() } else { date }));
+            out.push(option(s, if date == today { "Hoje".into() } else { date }));
         }
         out
     }

@@ -190,7 +190,7 @@ async fn undo_goes_ahead_without_an_image_the_server_no_longer_has() {
     let toast = a.toast.clone().unwrap();
     assert_eq!(
         (toast.variant.as_str(), toast.message.as_str()),
-        ("warning", "An image in this message is no longer stored, so it can't be restored")
+        ("warning", "Uma imagem desta mensagem não está mais armazenada, então ela não pode ser restaurada")
     );
     assert!(a.editor.info().files.is_empty());
     assert_eq!(log.calls().last().map(String::as_str), Some("POST /api/session/ses_test/revert/stage 200"));
@@ -202,7 +202,7 @@ async fn several_missing_images_are_counted() {
     with_shot(&mut a, 2);
     a.run_command("session.undo", None);
     drive_until(&mut a, &mut rx, 3000, |a| a.editor.text.contains("What is in")).await;
-    assert_eq!(a.toast.clone().unwrap().message, "2 images in this message are no longer stored, so they can't be restored");
+    assert_eq!(a.toast.clone().unwrap().message, "2 imagens desta mensagem não estão mais armazenadas, então elas não podem ser restauradas");
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -260,7 +260,7 @@ async fn a_queued_undo_whose_read_fails_cancels_nothing() {
     settle(&mut a, &mut rx).await;
     assert_eq!(log.calls(), [format!("GET /api/experimental/media/{HASH} 503")]);
     let toast = a.toast.clone().unwrap();
-    assert_eq!((toast.title.as_deref(), toast.message.as_str()), (Some("Failed to undo pending prompt"), "unavailable"));
+    assert_eq!((toast.title.as_deref(), toast.message.as_str()), (Some("Falha ao desfazer o prompt pendente"), "unavailable"));
     assert!(a.pending_actions.is_empty());
 }
 
@@ -272,7 +272,7 @@ async fn revert_reads_media_first() {
     a.revert_message(&sid, "msg_shot");
     drive_until(&mut a, &mut rx, 3000, |a| a.editor.text.contains("What is in")).await;
     assert_eq!(log.calls(), [format!("GET /api/experimental/media/{HASH} 404"), "POST /api/session/ses_test/revert/stage 200".into()]);
-    assert!(a.toast.clone().unwrap().message.contains("no longer stored"));
+    assert!(a.toast.clone().unwrap().message.contains("não está mais armazenada"));
     // Unavailable: nothing is reverted.
     let (mut a, mut rx, log) = flow(routes(unavailable)).await;
     let sid = with_shot(&mut a, 1);

@@ -80,7 +80,7 @@ pub fn credential_connections(i: &Value) -> Vec<Value> {
 pub fn connection_summary(i: &Value) -> String {
     let connections = arr(i, "connections");
     if connections.len() > 1 {
-        return format!("{} connections", connections.len());
+        return format!("{} conexões", connections.len());
     }
     match connections.first() {
         None => String::new(),
@@ -426,8 +426,8 @@ impl App {
             })
             .collect();
         let mut sel = Select::new("Conectar integração", options);
-        sel.empty = Some("No integrations available".into());
-        sel.no_match = Some("No integrations found".into());
+        sel.empty = Some("Nenhuma integração disponível".into());
+        sel.no_match = Some("Nenhuma integração encontrada".into());
         sel
     }
 
@@ -456,7 +456,7 @@ impl App {
         for c in &credentials {
             let id = s(c, "id");
             let confirming = deleting == Some(id);
-            let title = if confirming { format!("Press {} again to confirm", self.keybinds.shortcut("dialog.integration.delete")) } else { s(c, "label").to_string() };
+            let title = if confirming { format!("Pressione {} de novo para confirmar", self.keybinds.shortcut("dialog.integration.delete")) } else { s(c, "label").to_string() };
             let mut o = Opt::new(title, id).cat("Contas conectadas");
             if status_of(c).is_some() {
                 o.footer = Some("Sign in required →".into());
@@ -705,9 +705,9 @@ impl App {
                 } else {
                     let rows: Vec<(Value, String, Option<String>)> = if form::kind(&f) == "boolean" {
                         if f.get("default") == Some(&Value::Bool(false)) {
-                            vec![(json!(false), "No".into(), None), (json!(true), "Yes".into(), None)]
+                            vec![(json!(false), "Não".into(), None), (json!(true), "Sim".into(), None)]
                         } else {
-                            vec![(json!(true), "Yes".into(), None), (json!(false), "No".into(), None)]
+                            vec![(json!(true), "Sim".into(), None), (json!(false), "Não".into(), None)]
                         }
                     } else {
                         form::rows(&f)
@@ -949,9 +949,9 @@ impl App {
     fn oauth_auto(&mut self, ctx: Ctx, integration: Value, title: String, attempt: Value) {
         let d = if attempt.get("paste").and_then(|p| p.as_bool()) == Some(true) {
             // 2.2.7 (#61706): an attempt that accepts a pasted redirect URL is a prompt; the poll keeps running.
-            let mut p = PromptDialog::new(&title, "Redirect URL", "");
+            let mut p = PromptDialog::new(&title, "URL de redirecionamento", "");
             p.description = self.paste_description(&attempt, None);
-            p.actions = vec![("copy link".into(), "dialog.integration.copy".into())];
+            p.actions = vec![("copiar link".into(), "dialog.integration.copy".into())];
             Dialog::new(PURPOSE, Body::Prompt(p))
         } else {
             Dialog::text(PURPOSE, self.oauth_view(&title, Some(&attempt), "Aguardando autorização…"))
@@ -1056,7 +1056,7 @@ impl App {
         match key {
             k if k == open => {
                 if open_url(url).is_err() {
-                    self.toast(Toast::new("error", "Could not open the browser. Copy the URL and continue manually."));
+                    self.toast(Toast::new("error", "Não foi possível abrir o navegador. Copie a URL e continue manualmente."));
                 }
             }
             "c" => {
@@ -1086,7 +1086,7 @@ impl App {
     }
 
     fn oauth_code(&mut self, ctx: Ctx, integration: Value, title: String, attempt: Value) {
-        let mut p = PromptDialog::new(&title, "Authorization code", "");
+        let mut p = PromptDialog::new(&title, "Código de autorização", "");
         p.description = self.code_description(&attempt, None);
         self.integration_show(ctx, Step::OAuthCode { integration, attempt, settled: false }, Dialog::new(PURPOSE, Body::Prompt(p)));
     }
@@ -1123,7 +1123,7 @@ impl App {
 
     fn command_start(&mut self, ctx: Ctx, integration: Value, method: Value) {
         let title = s(&method, "label").to_string();
-        let mut d = Dialog::text(PURPOSE, self.command_view(&title, "", "Starting command…"));
+        let mut d = Dialog::text(PURPOSE, self.command_view(&title, "", "Iniciando comando…"));
         d.size = Size::Large;
         let token = self.integration_show(ctx.clone(), Step::CommandStarting, d);
         let c = self.client.clone();
@@ -1138,7 +1138,7 @@ impl App {
                         app.spawn(async move { c.integration_command_cancel(&id, &aid, Some(&dir)).await }, |_, _| {});
                         return;
                     }
-                    let mut d = Dialog::text(PURPOSE, app.command_view(&title, "", "Waiting for command to finish…"));
+                    let mut d = Dialog::text(PURPOSE, app.command_view(&title, "", "Aguardando o comando terminar…"));
                     d.size = Size::Large;
                     let next = app.integration_show(ctx, Step::CommandPending { integration, attempt, settled: false }, d);
                     if let Some(d) = app.top_dialog(next) {
@@ -1183,7 +1183,7 @@ impl App {
                 match s(&status, "status") {
                     "pending" => {
                         let title = app.top_dialog(token).map(|d| s(&d.data, "title").to_string()).unwrap_or_default();
-                        let view = app.command_view(&title, s(&status, "message"), "Waiting for command to finish…");
+                        let view = app.command_view(&title, s(&status, "message"), "Aguardando o comando terminar…");
                         if let Some(td) = app.top_dialog(token).and_then(|d| d.text_body()) {
                             td.lines = view.lines;
                         }
@@ -1326,17 +1326,17 @@ impl App {
             SLine::new(v).with_bg(Some(bg))
         };
         let mut out = vec![SLine::blank().with_bg(Some(bg))];
-        let title = "Getting started";
+        let title = "Primeiros passos";
         let gap = text_w.saturating_sub(title.len() + 1);
         out.push(row(vec![Seg::new(title, bold(fg(t.text.base))), pad(gap), seg("✕", fg(t.text.muted))], true).on_click(Some(crate::ui::text::Click::Custom("onboarding:dismiss".into()))));
         out.push(row(vec![], false));
-        for note in ["OpenCode includes free models so you can start immediately.", "Connect from 75+ providers to use other models, including Claude, GPT, Gemini etc"] {
+        for note in ["O OpenCode inclui modelos gratuitos para você começar imediatamente.", "Conecte-se a mais de 75 provedores para usar outros modelos, incluindo Claude, GPT, Gemini etc"] {
             for l in wrap(&[seg(note, fg(t.text.muted))], text_w, Wrap::Word) {
                 out.push(row(l, false));
             }
             out.push(row(vec![], false));
         }
-        let label = "Connect provider";
+        let label = "Conectar provedor";
         let gap = text_w.saturating_sub(label.len() + "/connect".len());
         out.push(row(vec![seg(label, fg(t.text.base)), pad(gap), seg("/connect", fg(t.text.muted))], false).on_click(Some(crate::ui::text::Click::Custom("onboarding:connect".into()))));
         out.push(SLine::blank().with_bg(Some(bg)));
@@ -1431,7 +1431,7 @@ fn dialog_inner(cols: u16, size: Size) -> usize {
 /// `openUrl` (`@opencode/util/open`): only http(s) links, through the platform opener.
 pub fn open_url(input: &str) -> Result<(), String> {
     let url = reqwest::Url::parse(input).ok().filter(|u| u.scheme() == "http" || u.scheme() == "https");
-    let Some(url) = url else { return Err(format!("Only http and https links can be opened in the browser: {input}")) };
+    let Some(url) = url else { return Err(format!("Apenas links http e https podem ser abertos no navegador: {input}")) };
     if cfg!(test) {
         return Ok(());
     }

@@ -129,11 +129,11 @@ impl App {
             "diff" => self.draw_diff(buf, area, t),
             "stats" => self.draw_stats(buf, area, t),
             _ => {
-                let msg = format!("Unknown plugin route: {name}");
+                let msg = format!("Rota de plugin desconhecida: {name}");
                 let y = area.y + area.height / 2;
                 let x = area.x + area.width.saturating_sub(sw(&msg) as u16) / 2;
                 put(buf, x, y.saturating_sub(1), &msg, fg(t.text.feedback.warning.base), sw(&msg));
-                let go = " go home ";
+                let go = " ir para o início ";
                 let gx = area.x + area.width.saturating_sub(9) / 2;
                 put(buf, gx, y + 1, go, fg(t.text.action.primary.hovered).bg(t.background.action.primary.hovered.tui()), 9);
                 self.hits.push((Rect::new(gx, y + 1, 9, 1), Click::Custom("session.new".into())));
@@ -191,7 +191,7 @@ impl App {
                 let connected = servers.iter().filter(|s| s.status.status == "connected").count();
                 if failed > 0 {
                     left.push(s("⊙ ", t.text.feedback.error.base));
-                    left.push(s(format!("{failed} MCP failed"), t.text.base));
+                    left.push(s(format!("{failed} MCP falhou"), t.text.base));
                 } else {
                     left.push(s("⊙ ", if connected > 0 { t.text.feedback.success.base } else { t.text.muted }));
                     left.push(s(format!("{} MCP", servers.len()), t.text.base));
@@ -322,12 +322,12 @@ impl App {
             return String::new();
         }
         let w = self.size.0 as usize;
-        let normal = ["Fix a TODO in the codebase", "What is the tech stack of this project?", "Fix broken tests"];
+        let normal = ["Corrija um TODO no código", "Qual é a stack deste projeto?", "Corrija os testes quebrados"];
         let shell = ["ls -la", "git status", "pwd"];
         let text = if self.editor.shell {
-            format!("Run a command… \"{}\"", shell[self.placeholder % shell.len()])
+            format!("Rode um comando… \"{}\"", shell[self.placeholder % shell.len()])
         } else {
-            format!("Ask anything… \"{}\"", normal[self.placeholder % normal.len()])
+            format!("Pergunte qualquer coisa… \"{}\"", normal[self.placeholder % normal.len()])
         };
         let tw = if w < 44 { w.saturating_sub(5) } else { 75.min(w.saturating_sub(4)).saturating_sub(5) }.max(1);
         let _ = width;
@@ -344,9 +344,9 @@ impl App {
         let model = self.current_model();
         let info = model.as_ref().and_then(|m| self.models_ref().iter().find(|x| x.provider_id == m.provider_id && x.id == m.id).cloned());
         let (model_name, provider) = match &model {
-            None => ("No provider selected".to_string(), "Connect a provider".to_string()),
+            None => ("Nenhum provedor selecionado".to_string(), "Conecte um provedor".to_string()),
             Some(m) => {
-                let name = info.as_ref().map(|i| i.name.clone()).unwrap_or_else(|| format!("{} (unavailable)", m.id));
+                let name = info.as_ref().map(|i| i.name.clone()).unwrap_or_else(|| format!("{} (indisponível)", m.id));
                 let p = self.providers().iter().find(|p| p.id == m.provider_id).map(|p| p.name.clone()).filter(|n| !n.is_empty()).unwrap_or(m.provider_id.clone());
                 (name, p)
             }
@@ -476,10 +476,10 @@ impl App {
             }
             left.push(pad(1));
             if self.interrupt > 0 {
-                left.push(s("esc again to interrupt", t.text.feedback.warning.base));
+                left.push(s("esc de novo para interromper", t.text.feedback.warning.base));
             } else {
                 left.push(s("esc", t.text.base));
-                left.push(s(" interrupt", t.text.muted));
+                left.push(s(" interromper", t.text.muted));
             }
         } else {
             let dir = self.location_dir();
@@ -496,7 +496,7 @@ impl App {
         let mut right: Vec<Seg> = Vec::new();
         if self.editor.shell {
             right.push(s("esc", t.text.base));
-            right.push(s(if term_w < 44 { " shell" } else { " exit shell mode" }, t.text.muted));
+            right.push(s(if term_w < 44 { " shell" } else { " sair do modo shell" }, t.text.muted));
         } else if self.builtin_active("opencode.prompt.footer") {
             let status = self.usage_status();
             let sid = self.session_id().map(|x| x.to_string());
@@ -636,23 +636,23 @@ impl App {
         let mut lines: Vec<SLine> = Vec::new();
         if count == 0 {
             let text = match ac.mode.as_str() {
-                "command" => "No matching commands",
+                "command" => "Nenhum comando correspondente",
                 "directory" => {
                     if ac.loading {
-                        "Searching…"
+                        "Buscando…"
                     } else if ac.error {
-                        "Could not search directories. Keep typing to try again."
+                        "Não foi possível buscar diretórios. Continue digitando para tentar de novo."
                     } else {
-                        "No matching directories"
+                        "Nenhum diretório correspondente"
                     }
                 }
                 _ => {
                     if ac.loading {
-                        "Searching…"
+                        "Buscando…"
                     } else if ac.error {
-                        "Could not search files. Keep typing to try again."
+                        "Não foi possível buscar arquivos. Continue digitando para tentar de novo."
                     } else {
-                        "No matching files, agents, or references"
+                        "Nenhum arquivo, agente ou referência correspondente"
                     }
                 }
             };
@@ -759,7 +759,7 @@ impl App {
             let bg = t.background.raised.base.tui();
             let first = queued[0].payload.get("text").and_then(|v| v.as_str()).unwrap_or("").replace('\n', " ");
             let bar = Seg::new("┃", Style::default().fg(t.border.tui()).bg(bg));
-            let text = vec![s(format!("{} queued", queued.len()), t.text.base), s(format!(" · {first}"), t.text.muted)];
+            let text = vec![s(format!("{} na fila", queued.len()), t.text.base), s(format!(" · {first}"), t.text.muted)];
             dock.push(SLine::new(vec![bar.clone()]).with_bg(Some(bg)).on_click(Some(Click::QueuedDialog)));
             let mut l = vec![bar.clone(), pad(2)];
             // `paddingLeft` 2, `paddingRight` 2 (2.2.7; was 1).
@@ -905,7 +905,7 @@ impl App {
                 && tp.time.ran.is_some_and(|r| self.now() - r >= 3000)));
             if long {
                 out.push(SLine::blank());
-                out.push(SLine::new(vec![pad(3), s("Press ", t.text.muted), s(self.keybinds.shortcut("session.background"), t.text.base), s(" to move running work to the background", t.text.muted)]));
+                out.push(SLine::new(vec![pad(3), s("Press ", t.text.muted), s(self.keybinds.shortcut("session.background"), t.text.base), s(" para mover o trabalho em execução para o segundo plano", t.text.muted)]));
             }
         }
         if let Some(b) = boundary {
@@ -984,18 +984,18 @@ impl App {
             && (!status.is_empty() || s0.cost > 0.0)
             && self.builtin_active("opencode.sidebar.context")
         {
-            lines.push(SLine::new(vec![Seg::new("Context", bold(fg(t.text.base)))]));
+            lines.push(SLine::new(vec![Seg::new("Contexto", bold(fg(t.text.base)))]));
             let last = self.store.messages(sid).iter().rev().find(|m| m.kind == "assistant" && m.tokens.as_ref().is_some_and(|t| t.total() > 0.0));
             if let Some(m) = last {
                 let tokens = m.tokens.as_ref().unwrap().total();
                 lines.push(SLine::new(vec![s(format!("{} tokens", locale::grouped(tokens as i64)), t.text.muted)]));
                 let mr = m.model.clone().unwrap_or_default();
                 if let Some(c) = self.models_ref().iter().find(|x| x.provider_id == mr.provider_id && x.id == mr.id).map(|x| x.limit.context).filter(|c| *c > 0.0) {
-                    lines.push(SLine::new(vec![s(format!("{}% used", ((tokens / c) * 100.0).round() as i64), t.text.muted)]));
+                    lines.push(SLine::new(vec![s(format!("{}% usado", ((tokens / c) * 100.0).round() as i64), t.text.muted)]));
                 }
             }
             if s0.cost > 0.0 {
-                lines.push(SLine::new(vec![s(format!("{} spent", locale::usd(s0.cost)), t.text.muted)]));
+                lines.push(SLine::new(vec![s(format!("{} gasto", locale::usd(s0.cost)), t.text.muted)]));
             }
             lines.push(SLine::blank());
         }
@@ -1007,11 +1007,11 @@ impl App {
             lines.push(SLine::new(vec![Seg::new("MCP", bold(fg(t.text.base)))]));
             for sv in &servers {
                 let (c, label) = match sv.status.status.as_str() {
-                    "connected" => (t.text.feedback.success.base, "Connected"),
-                    "pending" => (t.text.muted, "Connecting"),
-                    "failed" => (t.text.feedback.error.base, "Error"),
-                    "disabled" => (t.text.muted, "Disabled"),
-                    "needs_auth" => (t.text.feedback.warning.base, "Sign in"),
+                    "connected" => (t.text.feedback.success.base, "Conectado"),
+                    "pending" => (t.text.muted, "Conectando"),
+                    "failed" => (t.text.feedback.error.base, "Erro"),
+                    "disabled" => (t.text.muted, "Desativado"),
+                    "needs_auth" => (t.text.feedback.warning.base, "Entrar"),
                     _ => (t.text.muted, sv.status.status.as_str()),
                 };
                 let lc = if sv.status.status == "failed" { t.text.feedback.error.base } else { t.text.muted };
@@ -1063,7 +1063,7 @@ impl App {
         };
         // The toast shrinks to its content (up to the max width): the message, or the title row, with
         // the affordance two cells after the text.
-        let more = (!self.toast_queue.is_empty()).then(|| format!("+{} more", self.toast_queue.len()));
+        let more = (!self.toast_queue.is_empty()).then(|| format!("+{} mais", self.toast_queue.len()));
         let more_w = more.as_deref().map(sw).unwrap_or(0);
         let aw = sw(&affordance);
         let mut body: Vec<SLine> = Vec::new();
@@ -1127,9 +1127,9 @@ impl App {
         let w = 48.min((area.width as f64 * 0.9) as u16);
         // `<Reconnecting managed={client.restart !== undefined} />`
         let (title, detail) = if self.opts.service.is_some() {
-            ("Restarting service…", "Your session will resume automatically.")
+            ("Reiniciando o serviço…", "Sua sessão voltará automaticamente.")
         } else {
-            ("Connection lost…", "Reconnecting to the server automatically.")
+            ("Conexão perdida…", "Reconectando ao servidor automaticamente.")
         };
         let lines = vec![
             SLine::new(vec![s(format!("{SPINNER_GLYPH} {title}"), t.text.base)]),
@@ -1176,11 +1176,11 @@ impl App {
         let (icon, title, lines, diff) = F::permission_presentation(&req.action, &req.resources, metadata.as_ref(), &fmt);
         // The header sits in a box with its own 1-cell padding, one column right of the bar's padding.
         if ui.rejecting {
-            body.push(SLine::new(vec![pad(1), s("△", t.text.feedback.error.base), s(" Reject permission", t.text.base)]));
+            body.push(SLine::new(vec![pad(1), s("△", t.text.feedback.error.base), s(" Rejeitar permissão", t.text.base)]));
             body.push(SLine::blank());
-            body.push(SLine::new(vec![pad(1), s("Tell OpenCode what to do differently", t.text.muted)]));
+            body.push(SLine::new(vec![pad(1), s("Diga ao OpenCode o que fazer diferente", t.text.muted)]));
         } else {
-            body.push(SLine::new(vec![pad(1), s("△", t.text.feedback.warning.base), s(" Permission required", t.text.base)]));
+            body.push(SLine::new(vec![pad(1), s("△", t.text.feedback.warning.base), s(" Permissão necessária", t.text.base)]));
             if req.action != "shell" {
                 body.push(SLine::new(vec![pad(3), s(format!("{icon} "), t.text.muted), s(title, t.text.base)]));
             }
@@ -1207,8 +1207,8 @@ impl App {
                 };
                 let max = if ui.expanded { 200 } else { 8 };
                 body.extend(crate::ui::diff::render(&crate::ui::diff::parse(&d), inner, &o).into_iter().take(max));
-            } else if req.action == "edit" {
-                body.push(SLine::new(vec![pad(1), s("No diff provided", t.text.muted)]));
+            } else if req.action == "editar" {
+                body.push(SLine::new(vec![pad(1), s("Nenhum diff fornecido", t.text.muted)]));
             } else {
                 let base_lines = matches!(req.action.as_str(), "bash" | "shell" | "task" | "subagent");
                 for l in lines {
@@ -1230,16 +1230,16 @@ impl App {
             let text = if ui.reject_text.is_empty() { String::new() } else { ui.reject_text.clone() };
             left.push(s(text, t.text.base));
             right.push(s("enter", t.text.base));
-            right.push(s(" confirm", t.text.muted));
+            right.push(s(" confirmar", t.text.muted));
             right.push(pad(2));
             right.push(s("esc", t.text.base));
-            right.push(s(" cancel", t.text.muted));
+            right.push(s(" cancelar", t.text.muted));
         } else {
             for (i, o) in options.iter().enumerate() {
                 let label = match *o {
-                    "once" => "Allow once",
-                    "always" => "Always allow",
-                    _ => "Reject",
+                    "once" => "Permitir uma vez",
+                    "always" => "Permitir sempre",
+                    _ => "Rejeitar",
                 };
                 // The choices sit one cell apart (`gap={1}`).
                 if i > 0 {
@@ -1253,15 +1253,15 @@ impl App {
             }
             let fk = self.keybinds.shortcut("permission.prompt.fullscreen");
             right.push(s(fk, t.text.base));
-            right.push(s(if ui.expanded { " minimize" } else { " fullscreen" }, t.text.muted));
+            right.push(s(if ui.expanded { " minimizar" } else { " tela cheia" }, t.text.muted));
             if options.len() > 1 {
                 right.push(pad(2));
                 right.push(s("⇆", t.text.base));
-                right.push(s(" select", t.text.muted));
+                right.push(s(" selecionar", t.text.muted));
             }
             right.push(pad(2));
             right.push(s("enter", t.text.base));
-            right.push(s(" confirm", t.text.muted));
+            right.push(s(" confirmar", t.text.muted));
         }
         let lw: usize = left.iter().map(|x| x.width()).sum();
         let rw: usize = right.iter().map(|x| x.width()).sum();
@@ -1307,12 +1307,12 @@ impl App {
                     segs.push(Seg::new(l, st));
                     segs.push(pad(2));
                 }
-                segs.push(Seg::new("Submit", if tab == fields.len() { bold(fg(t.text.base)) } else { fg(t.text.muted) }));
+                segs.push(Seg::new("Enviar", if tab == fields.len() { bold(fg(t.text.base)) } else { fg(t.text.muted) }));
                 body.push(SLine::new(segs));
             } else {
                 let answered = fields.iter().filter(|f| ui.answers.contains_key(&F::key(f))).count();
-                let label = if tab == fields.len() { "Review".to_string() } else { format!("Field {} of {}", tab + 1, fields.len()) };
-                body.push(SLine::new(vec![s(format!("{label} · {answered}/{} completed", fields.len()), t.text.muted)]));
+                let label = if tab == fields.len() { "Revisão".to_string() } else { format!("Campo {} de {}", tab + 1, fields.len()) };
+                body.push(SLine::new(vec![s(format!("{label} · {answered}/{} concluídas", fields.len()), t.text.muted)]));
             }
         }
         body.push(SLine::blank());
@@ -1323,14 +1323,14 @@ impl App {
                 for f in &fields {
                     let k = F::key(f);
                     let (text, c) = if F::kind(f) == "external" {
-                        if ui.acknowledged.contains(&k) { ("Acknowledged".to_string(), t.text.base) } else { ("(acknowledgement required)".to_string(), t.text.feedback.error.base) }
+                        if ui.acknowledged.contains(&k) { ("Reconhecido".to_string(), t.text.base) } else { ("(reconhecimento necessário)".to_string(), t.text.feedback.error.base) }
                     } else {
                         let v = ui.answers.get(&k);
                         match F::validate(f, v) {
-                            Some(e) => (if v.is_none() { "(required)".into() } else { e }, t.text.feedback.error.base),
+                            Some(e) => (if v.is_none() { "(obrigatório)".into() } else { e }, t.text.feedback.error.base),
                             None => match v {
-                                Some(v) => (F::display(f, Some(v), "(none)"), t.text.base),
-                                None => ("(not answered)".to_string(), t.text.muted),
+                                Some(v) => (F::display(f, Some(v), "(nenhum)"), t.text.base),
+                                None => ("(não respondido)".to_string(), t.text.muted),
                             },
                         }
                     };
@@ -1344,8 +1344,8 @@ impl App {
                     let url = f.get("url").and_then(|u| u.as_str()).unwrap_or("");
                     body.push(SLine::new(vec![s(url, t.text.action.primary.base)]));
                     let ack = ui.acknowledged.contains(&F::key(f));
-                    body.push(SLine::new(vec![if ack { s("✓ Acknowledged", t.text.feedback.success.base) } else { s("Open or copy the URL, complete the external action, then confirm.", t.text.muted) }]));
-                    action = if ack { "continue" } else { "open link" };
+                    body.push(SLine::new(vec![if ack { s("✓ Reconhecido", t.text.feedback.success.base) } else { s("Abra ou copie a URL, conclua a ação externa e confirme.", t.text.muted) }]));
+                    action = if ack { "continuar" } else { "abrir link" };
                 } else if F::textual(f) {
                     let text = if ui.text.is_empty() { s(F::placeholder(f), t.text.muted) } else { s(ui.text.clone(), t.text.formfield.focused) };
                     body.push(SLine::new(vec![pad(1), text]));
@@ -1375,7 +1375,7 @@ impl App {
                         let active = i == ui.row;
                         body.push(SLine::new(vec![s(format!("{}. ", i + 1), if active { t.text.formfield.focused } else { t.text.muted }), s(text, if ui.editing { t.text.formfield.focused } else { t.text.muted })]));
                     }
-                    action = if multi { if ui.row >= rows.len() { "edit" } else { "toggle" } } else { "confirm" };
+                    action = if multi { if ui.row >= rows.len() { "editar" } else { "alternar" } } else { "confirm" };
                 }
             }
         }
@@ -1399,13 +1399,13 @@ impl App {
             hint("⇆", "tab");
         }
         if fields.get(tab).is_some_and(|f| !F::textual(f) && F::kind(f) != "external") && !ui.editing {
-            hint("↑↓", "select");
+            hint("↑↓", "selecionar");
         }
         hint("enter", action);
         if fields.get(tab).is_some_and(|f| F::kind(f) == "external") {
-            hint("c", "copy");
+            hint("c", "copiar");
         }
-        hint("esc", if ui.editing { "close" } else { "dismiss" });
+        hint("esc", if ui.editing { "fechar" } else { "dispensar" });
         let mut segs = hints;
         if let Some(e) = &ui.error {
             let used: usize = segs.iter().map(|x| x.width()).sum();

@@ -118,13 +118,13 @@ fn root(sessions: &[Pending]) -> Record {
         };
         let first = kind(blocked[0]);
         let same = blocked.iter().all(|b| kind(b) == first);
-        return Record { state: "blocked", kind: same.then_some(first), app: true, message: Some(format!("{} sessions need input", blocked.len())), ..Default::default() };
+        return Record { state: "blocked", kind: same.then_some(first), app: true, message: Some(format!("{} sessões precisam de entrada", blocked.len())), ..Default::default() };
     }
     if working.len() == 1 {
         return record(working[0], None);
     }
     if working.len() > 1 {
-        return Record { state: "working", app: true, message: Some(format!("{} sessions working", working.len())), ..Default::default() };
+        return Record { state: "working", app: true, message: Some(format!("{} sessões trabalhando", working.len())), ..Default::default() };
     }
     Record { state: "idle", app: true, ..Default::default() }
 }
@@ -233,11 +233,11 @@ mod tests {
     #[test]
     fn summaries_ids_and_clipping() {
         let r = reports(&[working("a", "A"), working("b", "B")]);
-        assert_eq!(encode(&r[""]), format!("\x1b]7501;state=working:app=opencode:msg={}\x1b\\", base64::engine::general_purpose::STANDARD.encode("2 sessions working")));
+        assert_eq!(encode(&r[""]), format!("\x1b]7501;state=working:app=opencode:msg={}\x1b\\", base64::engine::general_purpose::STANDARD.encode("MiBzZXNzw7VlcyB0cmFiYWxoYW5kbw==")));
         let blocked = |id: &str, kind: &str| Pending::Blocked { id: id.into(), title: None, kind: kind.into(), message: "m".into() };
         let r = reports(&[blocked("a", "question"), blocked("b", "permission")]);
         assert_eq!(r[""].kind, None);
-        assert_eq!(r[""].message.as_deref(), Some("2 sessions need input"));
+        assert_eq!(r[""].message.as_deref(), Some("2 sessões precisam de entrada"));
         assert_eq!(record_id("ses_ok"), "ses_ok");
         let long = "x".repeat(40);
         assert_eq!(record_id(&long), format!("ses_{}", &oc_util::hash::sha256(&long)[..16]));

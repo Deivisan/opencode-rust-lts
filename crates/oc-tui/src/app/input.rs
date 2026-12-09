@@ -1050,7 +1050,7 @@ impl App {
             items.push(AcItem {
                 display: format!("@{}", r.name),
                 description: Some(r.description.clone().unwrap_or(r.path.clone())),
-                label: Some("reference".into()),
+                label: Some("referência".into()),
                 value: r.name.clone(),
                 kind: "reference".into(),
                 data: json!({ "uri": format!("file://{}", r.path), "name": r.name }),
@@ -1058,7 +1058,7 @@ impl App {
             });
         }
         for a in self.all_agents().into_iter().filter(|a| !a.hidden && a.mode != "primary") {
-            items.push(AcItem { display: format!("@{}", a.id), label: Some("agent".into()), value: a.id.clone(), kind: "agent".into(), data: json!({ "name": a.id }), ..Default::default() });
+            items.push(AcItem { display: format!("@{}", a.id), label: Some("agente".into()), value: a.id.clone(), kind: "agent".into(), data: json!({ "name": a.id }), ..Default::default() });
         }
         if query.is_empty() {
             return items;
@@ -1218,7 +1218,7 @@ impl App {
         }
         if matches!(trimmed.as_str(), "exit" | "quit" | ":q") {
             if delivery == "queue" {
-                self.toast(Toast::new("warning", "This prompt cannot be queued"));
+                self.toast(Toast::new("warning", "Este prompt não pode ir para a fila"));
                 return;
             }
             self.quit = true;
@@ -1230,7 +1230,7 @@ impl App {
             let (name, args) = rest.split_once(' ').map(|(a, b)| (a.to_string(), Some(b.to_string()))).unwrap_or((rest.to_string(), None));
             if let Some(c) = self.commands().into_iter().find(|c| c.args && (c.slash == Some(name.as_str()) || c.aliases.contains(&name.as_str()))) {
                 if delivery == "queue" {
-                    self.toast(Toast::new("warning", "This prompt cannot be queued"));
+                    self.toast(Toast::new("warning", "Este prompt não pode ir para a fila"));
                     return;
                 }
                 self.history.reset();
@@ -1241,7 +1241,7 @@ impl App {
             }
         }
         if shell && delivery == "queue" {
-            self.toast(Toast::new("warning", "This prompt cannot be queued"));
+            self.toast(Toast::new("warning", "Este prompt não pode ir para a fila"));
             return;
         }
         let Some(agent) = self.current_agent() else {
@@ -1261,7 +1261,7 @@ impl App {
             && !shell
             && !self.model_valid(m)
         {
-            self.toast(Toast::new("warning", format!("{}/{} is not available in this session's location", m.provider_id, m.id)).title("Model unavailable"));
+            self.toast(Toast::new("warning", format!("{}/{} não está disponível no local desta sessão", m.provider_id, m.id)).title("Modelo indisponível"));
             return;
         }
         let mut entry = self.editor.info();
@@ -1318,32 +1318,32 @@ impl App {
         let revert = self.store.session(&sid).and_then(|s| s.revert.clone()).is_some();
         let model2 = model_ref.clone();
         // The failure toast's title follows the step that failed (`newSession.recover`, `fail`, `attempt`).
-        let phase = std::sync::Arc::new(std::sync::Mutex::new("Failed to send prompt"));
+        let phase = std::sync::Arc::new(std::sync::Mutex::new("Falha ao enviar o prompt"));
         let phase2 = phase.clone();
         let set = move |title: &'static str| *phase2.lock().unwrap() = title;
         self.spawn(
             async move {
                 if created {
-                    set("Creating a session failed");
+                    set("Falha ao criar a sessão");
                     let mut body = json!({ "id": sid2, "agent": agent_id, "location": { "directory": dir } });
                     if let Some(m) = &model2 {
                         body["model"] = serde_json::to_value(m)?;
                     }
                     c.session_create(body).await?;
-                    set("Failed to set up session");
+                    set("Falha ao configurar a sessão");
                     if !env.is_empty() {
                         c.environment(&sid2, serde_json::to_value(&env)?).await?;
                     }
                 }
                 if shell {
                     if !created {
-                        set("Failed to run shell command");
+                        set("Falha ao executar o comando do shell");
                     }
                     c.shell(&sid2, &input_text).await?;
                     return Ok(());
                 }
                 if !created {
-                    set(if server_cmd.is_some() { "Failed to run command" } else { "Failed to prepare session" });
+                    set(if server_cmd.is_some() { "Falha ao executar o comando" } else { "Falha ao preparar a sessão" });
                 }
                 if session_agent.as_deref() != Some(agent_id.as_str()) && !created {
                     c.switch_agent(&sid2, &agent_id).await?;
@@ -1352,7 +1352,7 @@ impl App {
                     && session_model.as_ref() != Some(m)
                     && !created
                 {
-                    c.switch_model(&sid2, m).await.map_err(|e| anyhow::anyhow!("Failed to switch model: {}", crate::api::error_message(&e)))?;
+                    c.switch_model(&sid2, m).await.map_err(|e| anyhow::anyhow!("Falha ao trocar de modelo: {}", crate::api::error_message(&e)))?;
                 }
                 if let Some((name, args)) = server_cmd {
                     let mut body = json!({ "name": name, "text": args, "delivery": delivery });
@@ -1370,12 +1370,12 @@ impl App {
                 }
                 if revert {
                     if !created {
-                        set("Failed to commit revert");
+                        set("Falha ao confirmar a reversão");
                     }
                     c.revert_commit(&sid2).await?;
                 }
                 if !created {
-                    set("Failed to send prompt");
+                    set("Falha ao enviar o prompt");
                 }
                 let mut body = json!({ "id": mid2, "text": input_text, "delivery": delivery });
                 if !files.is_empty() {
@@ -1572,7 +1572,7 @@ impl App {
                                 app.worktree_action("dialog.move_session.refresh", None);
                             }
                         }
-                        Err(e) => app.toast(Toast::new("error", crate::api::error_message(&e)).title("Failed to delete worktree")),
+                        Err(e) => app.toast(Toast::new("error", crate::api::error_message(&e)).title("Falha ao apagar o worktree")),
                     });
                 }
             }
@@ -1730,7 +1730,7 @@ impl App {
                 for (t, val, desc) in [("Ir para", "jump", "ver mensagem na sessão"), ("Reverter", "revert", "desfazer mensagens e mudanças de arquivo"), ("Copiar", "copy", "texto da mensagem para a área de transferência"), ("Bifurcar", "fork", "criar uma nova sessão")] {
                     opts.push(dialog::Opt::new(t, val).desc(desc));
                 }
-                let mut sel = dialog::Select::new("Message Actions", opts);
+                let mut sel = dialog::Select::new("Ações da mensagem", opts);
                 // Searched in the title row under the new designs (2.4.3).
                 sel.search_in_title = true;
                 sel.title_placeholder = Some("Buscar ações".into());
@@ -1932,7 +1932,7 @@ impl App {
                         if let Some(sel) = d.sel()
                             && let Some(o) = sel.options.iter_mut().find(|o| o.value == v)
                         {
-                            o.title = format!("Press {key} again to confirm");
+                            o.title = format!("Pressione {key} de novo para confirmar");
                             o.bg = Some(t.dialog().background.action.destructive.focused);
                             o.fg = Some(t.dialog().text.action.destructive.focused);
                         }
@@ -1960,7 +1960,7 @@ impl App {
                             d.data = Value::Null;
                         }
                         app.refresh_session_list();
-                        app.toast(Toast::new("error", format!("Failed to delete session: {}", crate::api::error_message(&e))).duration(5000));
+                        app.toast(Toast::new("error", format!("Falha ao apagar a sessão: {}", crate::api::error_message(&e))).duration(5000));
                     }
                 });
             }
@@ -2316,7 +2316,7 @@ impl App {
             if F::kind(f) == "external" {
                 if !ui.acknowledged.contains(&F::key(f)) {
                     if let Some(u) = self.form_ui.as_mut() {
-                        u.error = Some(format!("External action must be acknowledged: {}", F::label(f)));
+                        u.error = Some(format!("A ação externa precisa ser reconhecida: {}", F::label(f)));
                     }
                     return;
                 }
@@ -2662,7 +2662,7 @@ impl App {
                     .iter()
                     .map(|(t, v, d)| dialog::Opt::new(*t, *v).desc(*d))
                     .collect();
-                let mut sel = dialog::Select::new("Message Actions", opts);
+                let mut sel = dialog::Select::new("Ações da mensagem", opts);
                 // Searched in the title row under the new designs (2.4.3).
                 sel.search_in_title = true;
                 sel.title_placeholder = Some("Buscar ações".into());
@@ -2671,8 +2671,8 @@ impl App {
                 self.open_dialog(d);
             }
             Click::PendingSteer(id) => {
-                let opts = vec![dialog::Opt::new("Move to queue", "queue"), dialog::Opt::new("Delete", "cancel")];
-                let mut sel = dialog::Select::new("Pending steer", opts);
+                let opts = vec![dialog::Opt::new("Mover para a fila", "queue"), dialog::Opt::new("Apagar", "cancel")];
+                let mut sel = dialog::Select::new("Guia pendente", opts);
                 sel.render_filter = !self.new_designs();
                 let mut d = dialog::Dialog::select("pending", sel, dialog::Size::Medium);
                 d.data = json!(id);

@@ -229,9 +229,9 @@ impl App {
     pub fn update_buttons(&self) -> Vec<&'static str> {
         match self.update_display() {
             UpdateState::Installing(_) => vec![],
-            UpdateState::Available(_) => vec!["Skip", "Update"],
-            UpdateState::Installed(_) => vec!["Skip", "Restart"],
-            _ => vec!["Skip"],
+            UpdateState::Available(_) => vec!["Pular", "Atualizar"],
+            UpdateState::Installed(_) => vec!["Pular", "Reiniciar"],
+            _ => vec!["Pular"],
         }
     }
 
@@ -240,20 +240,20 @@ impl App {
         let t = self.theme().clone();
         let state = self.update_display();
         let title = match state {
-            UpdateState::Installing(_) => "Updating ocd",
-            UpdateState::Available(_) | UpdateState::Failed(_) => "Update available",
-            _ => "Update",
+            UpdateState::Installing(_) => "Atualizando o OpenCode Rodin Rs",
+            UpdateState::Available(_) | UpdateState::Failed(_) => "Atualização disponível",
+            _ => "Atualização",
         };
         let (text, color) = match &state {
-            UpdateState::Checking => ("Checking for updates…".to_string(), t.text.base),
+            UpdateState::Checking => ("Verificando atualizações…".to_string(), t.text.base),
             UpdateState::Available(_) => {
-                ("An update is available. After installing, you'll be prompted to restart ocd.".to_string(), t.text.muted)
+                ("Uma atualização está disponível. Após instalar, você será solicitado a reiniciar o OpenCode Rodin Rs.".to_string(), t.text.muted)
             }
-            UpdateState::Installing(v) => (format!("Installing ocd {v}…"), t.text.base),
+            UpdateState::Installing(v) => (format!("Instalando o OpenCode Rodin Rs {v}…"), t.text.base),
             UpdateState::Installed(_) => {
-                ("Update successful! Restart closes ocd, then run ocd to use the new version.".to_string(), t.text.muted)
+                ("Atualização concluída! Reiniciar fecha o OpenCode Rodin Rs; rode-o de novo para usar a nova versão.".to_string(), t.text.muted)
             }
-            UpdateState::Current => ("ocd is already up to date.".to_string(), t.text.muted),
+            UpdateState::Current => ("O OpenCode Rodin Rs já está atualizado.".to_string(), t.text.muted),
             UpdateState::Unavailable(m) => (m.clone(), t.text.muted),
             UpdateState::Failed(m) | UpdateState::CheckFailed(m) => (m.clone(), t.text.feedback.error.base),
         };
@@ -293,13 +293,13 @@ impl App {
     /// Run a button of the dialog (Enter on the active one, or a click).
     pub fn update_button(&mut self, index: usize) {
         match self.update_buttons().get(index).copied() {
-            Some("Update") => self.update_install(),
-            Some("Restart") => {
+            Some("Atualizar") => self.update_install(),
+            Some("Reiniciar") => {
                 if matches!(self.update.state, Some(UpdateState::Installed(_))) {
                     self.quit = true;
                 }
             }
-            Some("Skip") => {
+            Some("Pular") => {
                 self.update_dismiss();
                 self.close_update_dialog();
             }
@@ -337,8 +337,8 @@ impl App {
         let n = self.update.notification.as_ref()?;
         let t = self.theme();
         let (cmd, rest) = match n {
-            UpdateNotice::Installed(v) => ("/exit", format!(" restart to use v{v}")),
-            UpdateNotice::Available(v) => ("/update", format!(" to install v{v}")),
+            UpdateNotice::Installed(v) => ("/exit", format!(" reiniciar para usar a v{v}")),
+            UpdateNotice::Available(v) => ("/update", format!(" para instalar a v{v}")),
         };
         Some(vec![seg(cmd, fg(t.text.action.primary.selected)), seg(rest, fg(t.text.muted))])
     }

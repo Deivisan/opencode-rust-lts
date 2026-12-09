@@ -72,28 +72,28 @@ impl Phase {
     /// The status phrase, ending with an ellipsis.
     pub fn phrase(&self, now: i64) -> String {
         match self {
-            Phase::Sending => "Sending…".into(),
-            Phase::SettingUp => "Setting up…".into(),
-            Phase::ConnectingMcp => "Connecting to MCP servers…".into(),
-            Phase::Waiting(model) if model.is_empty() => "Waiting for the model…".into(),
-            Phase::Waiting(model) => format!("Waiting for {model}…"),
-            Phase::Thinking(None) => "Thinking…".into(),
-            Phase::Thinking(Some(title)) => format!("Thinking: {title}…"),
-            Phase::Writing => "Writing…".into(),
-            Phase::Preparing(tool) => format!("Preparing {tool}…"),
+            Phase::Sending => "Enviando…".into(),
+            Phase::SettingUp => "Configurando…".into(),
+            Phase::ConnectingMcp => "Conectando aos servidores MCP…".into(),
+            Phase::Waiting(model) if model.is_empty() => "Aguardando o modelo…".into(),
+            Phase::Waiting(model) => format!("Aguardando {model}…"),
+            Phase::Thinking(None) => "Pensando…".into(),
+            Phase::Thinking(Some(title)) => format!("Pensando: {title}…"),
+            Phase::Writing => "Escrevendo…".into(),
+            Phase::Preparing(tool) => format!("Preparando {tool}…"),
             Phase::Running(label, 0) => format!("{label}…"),
-            Phase::Running(label, more) => format!("{label}… (+{more} more)"),
-            Phase::Shell(_, 0) => "Running shell…".into(),
-            Phase::Shell(_, more) => format!("Running shell… (+{more} more)"),
+            Phase::Running(label, more) => format!("{label}… (+{more} mais)"),
+            Phase::Shell(_, 0) => "Executando shell…".into(),
+            Phase::Shell(_, more) => format!("Executando shell… (+{more} mais)"),
             Phase::Retrying { at, attempt } => {
                 // Same countdown as the transcript's retry row, which refreshes once per wall-clock second.
                 let now = now - now.rem_euclid(1000);
                 let secs = ((at - now).max(0) + 999) / 1000;
-                if secs > 0 { format!("Retrying in {secs}s (attempt {attempt})…") } else { format!("Retrying (attempt {attempt})…") }
+                if secs > 0 { format!("Tentando de novo em {secs}s (tentativa {attempt})…") } else { format!("Tentando de novo (tentativa {attempt})…") }
             }
-            Phase::Compacting => "Compacting…".into(),
-            Phase::Permission => "Waiting for permission…".into(),
-            Phase::Question => "Waiting for your answer…".into(),
+            Phase::Compacting => "Compactando…".into(),
+            Phase::Permission => "Aguardando permissão…".into(),
+            Phase::Question => "Aguardando sua resposta…".into(),
         }
     }
 
@@ -250,8 +250,8 @@ fn first_line(s: &str) -> String {
 /// Display name of a tool whose input is still streaming.
 fn tool_name(name: &str) -> String {
     match canonical_tool(name) {
-        "shell" => "shell command".into(),
-        "execute" => "code".into(),
+        "shell" => "comando do shell".into(),
+        "execute" => "código".into(),
         n => n.to_string(),
     }
 }
@@ -268,44 +268,44 @@ pub fn tool_label(t: &ToolPart, cwd: Option<&str>) -> String {
     };
     match canonical_tool(&t.name) {
         "shell" => match get("command").map(first_line) {
-            Some(c) => format!("Running shell: {c}"),
-            None => "Running shell".into(),
+            Some(c) => format!("Executando shell: {c}"),
+            None => "Executando shell".into(),
         },
-        "read" => with("Reading", path("path")),
-        "write" => with("Writing", path("path")),
-        "edit" => with("Editing", path("path")),
+        "read" => with("Lendo", path("path")),
+        "write" => with("Escrevendo", path("path")),
+        "edit" => with("Editando", path("path")),
         "patch" => {
             let re = regex::Regex::new(r"\*\*\* (?:Add|Update|Delete) File: ([^\r\n]+)").unwrap();
             let targets: Vec<String> = get("patchText").map(|p| re.captures_iter(p).map(|c| format_path(c[1].trim(), cwd)).collect()).unwrap_or_default();
             match targets.len() {
-                0 => "Applying patch".into(),
-                1 => format!("Patching {}", targets[0]),
-                n => format!("Patching {n} files"),
+                0 => "Aplicando patch".into(),
+                1 => format!("Aplicando patch em {}", targets[0]),
+                n => format!("Aplicando patch em {n} arquivos"),
             }
         }
-        "glob" => with("Finding files", get("pattern").map(|p| format!("\"{p}\""))),
-        "grep" => with("Searching for", get("pattern").map(|p| format!("\"{p}\""))),
-        "webfetch" => with("Fetching", get("url").map(str::to_string)),
+        "glob" => with("Buscando arquivos", get("pattern").map(|p| format!("\"{p}\""))),
+        "grep" => with("Buscando por", get("pattern").map(|p| format!("\"{p}\""))),
+        "webfetch" => with("Buscando", get("url").map(str::to_string)),
         "websearch" => match get("query") {
-            Some(q) => format!("Searching the web: {q}"),
-            None => "Searching the web".into(),
+            Some(q) => format!("Buscando na web: {q}"),
+            None => "Buscando na web".into(),
         },
         "subagent" => {
             let agent = locale::titlecase(get("agent").or(get("subagent_type")).unwrap_or("general"));
             match get("description") {
-                Some(d) => format!("Running {agent} subagent: {d}"),
-                None => format!("Running {agent} subagent"),
+                Some(d) => format!("Executando o subagente {agent}: {d}"),
+                None => format!("Executando o subagente {agent}"),
             }
         }
         "execute" => {
             let call = t.state.metadata.as_ref().and_then(|m| m.get("toolCalls")).and_then(|c| c.as_array()).and_then(|calls| {
                 calls.iter().rev().find(|c| c.get("status").and_then(|s| s.as_str()) == Some("running")).and_then(|c| c.get("tool")).and_then(|t| t.as_str())
             });
-            with("Running code", call.map(|c| format!("› {c}")))
+            with("Executando código", call.map(|c| format!("› {c}")))
         }
-        "skill" => with("Loading skill", get("id").or(get("name")).map(str::to_string)),
-        "question" => "Asking questions".into(),
-        _ => format!("Running {}", t.name),
+        "skill" => with("Carregando skill", get("id").or(get("name")).map(str::to_string)),
+        "question" => "Fazendo perguntas".into(),
+        _ => format!("Executando {}", t.name),
     }
 }
 
@@ -403,9 +403,9 @@ pub fn line(st: &Status, o: &LineOpts) -> SLine {
     let tokens = st.tokens.map(|(n, est)| format!("↓ {}{} tokens", if est { "~" } else { "" }, format_tokens(n)));
     let hint: Option<Vec<Seg>> = (!o.interrupt_key.is_empty()).then(|| {
         if o.armed {
-            vec![seg(format!("{} again to interrupt", o.interrupt_key), fg(t.text.feedback.warning.base))]
+            vec![seg(format!("{} de novo para interromper", o.interrupt_key), fg(t.text.feedback.warning.base))]
         } else {
-            vec![seg(o.interrupt_key, fg(t.text.base)), seg(" to interrupt", fg(t.text.muted))]
+            vec![seg(o.interrupt_key, fg(t.text.base)), seg(" para interromper", fg(t.text.muted))]
         }
     });
     let details = |with_tokens: bool, with_hint: bool| -> Vec<Seg> {
@@ -599,7 +599,7 @@ mod tests {
         // Enter: optimistic admission, request in flight.
         s.admit_prompt(SID, "msg_u", "hi", json!([]), "steer");
         let mut turn = Turn { started: 0, acked: None };
-        assert_eq!(phrase(&s, Some(&turn)), "Sending…");
+        assert_eq!(phrase(&s, Some(&turn)), "Enviando…");
         // Accepted and enqueued; the execution starts but the input is not taken yet (setup).
         turn.acked = Some(1);
         s.apply(&ev("session.inbox.enqueued", json!({"inboxID":"msg_u","item":{"type":"user","payload":{"text":"hi"},"delivery":"steer"}})));
@@ -624,11 +624,11 @@ mod tests {
         s.apply(&ev("session.tool.input.started", json!({"assistantMessageID":A,"id":"t1","name":"bash"})));
         assert_eq!(phrase(&s, Some(&turn)), "Preparing shell command…");
         s.apply(&ev("session.tool.called", json!({"assistantMessageID":A,"id":"t1","input":{"command":"npm test\necho done"},"executed":true})));
-        assert_eq!(phrase(&s, Some(&turn)), "Running shell…");
+        assert_eq!(phrase(&s, Some(&turn)), "Executando shell…");
         assert_eq!(detail(&s, Some(&turn)).as_deref(), Some("npm test"));
         // Stream ends while the tool still runs.
         s.apply(&ev("session.step.streamed", json!({"assistantMessageID":A})));
-        assert_eq!(phrase(&s, Some(&turn)), "Running shell…");
+        assert_eq!(phrase(&s, Some(&turn)), "Executando shell…");
         assert_eq!(detail(&s, Some(&turn)).as_deref(), Some("npm test"));
         s.apply(&ev("session.tool.success", json!({"assistantMessageID":A,"id":"t1","content":[]})));
         assert_eq!(phrase(&s, Some(&turn)), "Waiting for Mock Model…");
@@ -646,7 +646,7 @@ mod tests {
         step(&mut s);
         s.apply(&ev("session.retry.scheduled", json!({"assistantMessageID":A,"attempt":2,"at":5_000,"error":{"type":"x","message":"overloaded"}})));
         let st = status(&s, None).unwrap();
-        assert_eq!(st.phase.phrase(0), "Retrying in 5s (attempt 2)…");
+        assert_eq!(st.phase.phrase(0), "Tentando de novo em 5s (tentativa 2)…");
         assert_eq!(st.phase.phrase(4_200), "Retrying in 1s (attempt 2)…");
         assert_eq!(st.phase.phrase(6_000), "Retrying (attempt 2)…");
         assert!(st.phase.warning());
@@ -674,7 +674,7 @@ mod tests {
         s.apply(&ev("session.execution.started", json!({})));
         let models = models();
         let i = Inputs { store: &s, sid: SID, turn: None, models: &models, fallback_model: None, cwd: None, mcp_connecting: true, permission: false, question: false };
-        assert_eq!(derive(&i).unwrap().phase.phrase(0), "Connecting to MCP servers…");
+        assert_eq!(derive(&i).unwrap().phase.phrase(0), "Conectando aos servidores MCP…");
         s.apply(&ev("session.inbox.delivered", json!({"inboxID":"msg_u"})));
         step(&mut s);
         s.apply(&ev("session.tool.input.started", json!({"assistantMessageID":A,"id":"t1","name":"task"})));
@@ -696,7 +696,7 @@ mod tests {
         let mut s = Store::new("/work");
         let turn = Turn { started: 0, acked: Some(1) };
         s.apply(&ev("session.shell.started", json!({"shell":{"id":"sh_1","command":"sleep 5","status":"running"}})));
-        assert_eq!(phrase(&s, Some(&turn)), "Running shell…");
+        assert_eq!(phrase(&s, Some(&turn)), "Executando shell…");
         assert_eq!(detail(&s, Some(&turn)).as_deref(), Some("sleep 5"));
         s.apply(&ev("session.execution.started", json!({})));
         step(&mut s);
@@ -729,9 +729,9 @@ mod tests {
         let theme = crate::theme::ThemeManager::new(None, crate::theme::Mode::Dark, None).current;
         let st = Status { phase: Phase::Waiting("Claude Sonnet 4.5".into()), started: Some(0), tokens: Some((1234.0, false)) };
         let o = |width: usize, armed: bool| LineOpts { theme: &theme, spinner: "⠋", spinner_color: theme.text.base, interrupt_key: "esc", armed, now: 65_000, width };
-        assert_eq!(text(&line(&st, &o(100, false))), "⠋ Waiting for Claude Sonnet 4.5… (1m 05s · ↓ 1.2k tokens · esc to interrupt)");
-        assert_eq!(text(&line(&st, &o(100, true))), "⠋ Waiting for Claude Sonnet 4.5… (1m 05s · ↓ 1.2k tokens · esc again to interrupt)");
-        assert_eq!(text(&line(&st, &o(60, false))), "⠋ Waiting for Claude Sonnet 4.5… (1m 05s · esc to interrupt)");
+        assert_eq!(text(&line(&st, &o(100, false))), "⠋ Aguardando Claude Sonnet 4.5… (1m 05s · ↓ 1.2k tokens · esc para interromper)");
+        assert_eq!(text(&line(&st, &o(100, true))), "⠋ Aguardando Claude Sonnet 4.5… (1m 05s · ↓ 1.2k tokens · esc de novo para interromper)");
+        assert_eq!(text(&line(&st, &o(60, false))), "⠋ Aguardando Claude Sonnet 4.5… (1m 05s · esc para interromper)");
         assert_eq!(text(&line(&st, &o(41, false))), "⠋ Waiting for Claude Sonnet 4.5… (1m 05s)");
         assert_eq!(text(&line(&st, &o(40, false))), "⠋ Waiting for Claude Sonnet 4.… (1m 05s)");
         assert_eq!(text(&line(&st, &o(30, false))), "⠋ Waiting for Claude… (1m 05s)");

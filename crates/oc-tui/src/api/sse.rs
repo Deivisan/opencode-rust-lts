@@ -68,14 +68,14 @@ async fn connect(client: &Client, tx: &UnboundedSender<SseMsg>) -> Outcome {
         // Wait for the first event.
         loop {
             match stream.next().await {
-                None => anyhow::bail!("Event stream disconnected"),
+                None => anyhow::bail!("O fluxo de eventos desconectou"),
                 Some(Err(e)) => return Err(e.into()),
                 Some(Ok(bytes)) => {
                     let frames = parser.feed(&String::from_utf8_lossy(&bytes));
                     if let Some(first) = frames.first() {
                         let ev: Event = serde_json::from_str(first)?;
                         if ev.kind != "server.connected" {
-                            anyhow::bail!("Event stream did not start with server.connected");
+                            anyhow::bail!("O fluxo de eventos não começou com server.connected");
                         }
                         let rest: Vec<Event> =
                             frames[1..].iter().filter_map(|f| serde_json::from_str(f).ok()).collect();
@@ -87,7 +87,7 @@ async fn connect(client: &Client, tx: &UnboundedSender<SseMsg>) -> Outcome {
     })
     .await;
     let (mut stream, mut parser, first, rest) = match start {
-        Err(_) => return Outcome::Ended { error: "Timed out connecting to server".into(), connected_at: None },
+        Err(_) => return Outcome::Ended { error: "Tempo esgotado ao conectar ao servidor".into(), connected_at: None },
         Ok(Err(e)) => return Outcome::Ended { error: super::error_message(&e), connected_at: None },
         Ok(Ok(v)) => v,
     };
@@ -101,9 +101,9 @@ async fn connect(client: &Client, tx: &UnboundedSender<SseMsg>) -> Outcome {
     }
     loop {
         match tokio::time::timeout(IDLE_TIMEOUT, stream.next()).await {
-            Err(_) => return Outcome::Ended { error: "Event stream stalled".into(), connected_at: Some(connected_at) },
+            Err(_) => return Outcome::Ended { error: "O fluxo de eventos travou".into(), connected_at: Some(connected_at) },
             Ok(None) => {
-                return Outcome::Ended { error: "Event stream disconnected".into(), connected_at: Some(connected_at) };
+                return Outcome::Ended { error: "O fluxo de eventos desconectou".into(), connected_at: Some(connected_at) };
             }
             Ok(Some(Err(e))) => return Outcome::Ended { error: e.to_string(), connected_at: Some(connected_at) },
             Ok(Some(Ok(bytes))) => {

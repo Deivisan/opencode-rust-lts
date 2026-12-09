@@ -667,7 +667,7 @@ fn diagnostics(ctx: &RCtx, meta: &Value, path: &str) -> Vec<SLine> {
             let line = d.pointer("/range/start/line")?.as_i64()?;
             let ch = d.pointer("/range/start/character")?.as_i64()?;
             let msg = d.get("message")?.as_str()?;
-            Some(format!("Error [{}:{}] {msg}", line + 1, ch + 1))
+            Some(format!("Erro [{}:{}] {msg}", line + 1, ch + 1))
         })
         .take(3)
         .flat_map(|t| wrap(&[s(t, ctx.t().text.feedback.error.base)], block_inner(ctx), Wrap::Word).into_iter().map(SLine::new).collect::<Vec<_>>())
@@ -718,7 +718,7 @@ fn change_counts(file: &PatchFile) -> Option<(String, String, &'static str)> {
     }
     let added = if additions > 0 { format!("+{additions}") } else { String::new() };
     let removed = if deletions > 0 { format!("-{deletions}") } else { String::new() };
-    Some((added, removed, if additions + deletions == 1 { " line" } else { " lines" }))
+    Some((added, removed, if additions + deletions == 1 { " linha" } else { " linhas" }))
 }
 
 /// `PatchedFiles`: one block per changed file with its diff, or its counts when the diff is missing (a deleted file,
@@ -731,9 +731,9 @@ fn patched_files(ctx: &RCtx, files: &[PatchFile], err: Option<(String, Rgba)>) -
             out.push(SLine::blank());
         }
         let label = match f.kind.as_str() {
-            "add" => "# Created",
-            "delete" => "# Deleted",
-            _ => "← Patched",
+            "add" => "# Criado",
+            "delete" => "# Apagado",
+            _ => "← Alterado",
         };
         let body = if f.kind != "delete" && f.patch.contains("@@") {
             diff_body(ctx, &f.patch, &f.path)
@@ -820,7 +820,7 @@ fn collapse_tail(output: &str, max_lines: usize, max_chars: usize) -> String {
         return output.to_string();
     }
     let count = (lines.len() as isize - (max_lines as isize - 1).max(0)).max(1);
-    let label = format!("({count} earlier {})", if count == 1 { "line" } else { "lines" });
+    let label = format!("({count} {} anterior{})", if count == 1 { "linha" } else { "linhas" }, if count == 1 { "" } else { "s" });
     if max_lines <= 1 {
         return label;
     }
@@ -926,7 +926,7 @@ fn shell_display(ctx: &RCtx, key: &str, part: Option<&ToolPart>, shell_id: Optio
     let mut body: Vec<SLine> = Vec::new();
     match command {
         None => {
-            let txt = if running || status == "streaming" { format!("{} Writing command…", ctx.spinner()) } else { "Writing command…".into() };
+            let txt = if running || status == "streaming" { format!("{} Escrevendo comando…", ctx.spinner()) } else { "Escrevendo comando…".into() };
             body.push(SLine::new(vec![s(txt, if running { color } else { t.text.muted })]));
         }
         Some(_) => {
@@ -955,7 +955,7 @@ fn shell_display(ctx: &RCtx, key: &str, part: Option<&ToolPart>, shell_id: Optio
     }
     if background {
         body.push(SLine::blank());
-        body.push(SLine::new(vec![Seg::new(" Background ", Style::default().bg(t.dec(t.background.raised.base).tui()).fg(t.text.muted.tui()))]));
+        body.push(SLine::new(vec![Seg::new(" Em segundo plano ", Style::default().bg(t.dec(t.background.raised.base).tui()).fg(t.text.muted.tui()))]));
     }
     let expandable = shell_id.is_some() || overflow;
     let click = if expandable { Some(Click::ToggleTool(format!("shell:{key}"))) } else { None };
@@ -987,18 +987,18 @@ fn render_tool(ctx: &RCtx, msg: &Message, t: &ToolPart) -> Vec<SLine> {
             let pattern = str_of(&input, "pattern");
             let mut label = format!("{} \"{}\" ", if name == "glob" { "Glob" } else { "Grep" }, pattern.unwrap_or(""));
             if let Some(p) = str_of(&input, "path") {
-                label.push_str(&format!("in {} ", ctx.path(p)));
+                label.push_str(&format!("em {} ", ctx.path(p)));
             }
             let count = num_of(&meta, if name == "glob" { "count" } else { "matches" }).filter(|n| *n != 0.0);
             if let Some(n) = count {
-                label.push_str(&format!("({} {})", n as i64, if n == 1.0 { "match" } else { "matches" }));
+                label.push_str(&format!("({} {})", n as i64, if n == 1.0 { "correspondência" } else { "correspondências" }));
             }
-            let pending = if name == "glob" { "Finding files…" } else { "Searching content…" };
+            let pending = if name == "glob" { "Buscando arquivos…" } else { "Buscando conteúdo…" };
             inline_tool(ctx, t, "✱", pending, pattern.is_some(), false, vec![s(label.trim_end(), th.text.muted)], None, None, None)
         }
         "read" => {
             let path = str_of(&input, "path");
-            let mut label = format!("Read {}", path.map(|p| ctx.path(p)).unwrap_or_default());
+            let mut label = format!("Ler {}", path.map(|p| ctx.path(p)).unwrap_or_default());
             if input.get("offset").is_some() || input.get("limit").is_some() {
                 let off = num_of(&input, "offset").filter(|n| *n != 0.0).unwrap_or(1.0) as i64;
                 let end = if input.get("limit").is_some_and(|l| !l.is_null() && l.as_f64() != Some(0.0)) {
@@ -1008,19 +1008,19 @@ fn render_tool(ctx: &RCtx, msg: &Message, t: &ToolPart) -> Vec<SLine> {
                 };
                 label.push_str(&format!(":{off}-{end}"));
             }
-            let mut out = inline_tool(ctx, t, "→", "Reading file…", path.is_some(), status == "running", vec![s(label, th.text.muted)], None, None, None);
+            let mut out = inline_tool(ctx, t, "→", "Lendo o arquivo…", path.is_some(), status == "running", vec![s(label, th.text.muted)], None, None, None);
             if status == "completed"
                 && let Some(loaded) = meta.get("loaded").and_then(|l| l.as_array())
             {
                 for p in loaded.iter().filter_map(|p| p.as_str()) {
-                    out.push(SLine::new(vec![pad(6), s(format!("↳ Loaded {}", ctx.path(p)), th.text.muted)]));
+                    out.push(SLine::new(vec![pad(6), s(format!("↳ Carregou {}", ctx.path(p)), th.text.muted)]));
                 }
             }
             out
         }
         "webfetch" => {
             let url = str_of(&input, "url");
-            inline_tool(ctx, t, "%", "Fetching from the web…", url.is_some(), false, vec![s(format!("WebFetch {}", url.unwrap_or("")), th.text.muted)], None, None, None)
+            inline_tool(ctx, t, "%", "Buscando na web…", url.is_some(), false, vec![s(format!("WebFetch {}", url.unwrap_or("")), th.text.muted)], None, None, None)
         }
         "websearch" => {
             let query = str_of(&input, "query");
@@ -1028,11 +1028,11 @@ fn render_tool(ctx: &RCtx, msg: &Message, t: &ToolPart) -> Vec<SLine> {
             let label = match provider {
                 Some(p) => {
                     let name = if p == "opencode" { "OpenCode".to_string() } else { titlecase_first(p) };
-                    format!("Web Search via {name} \"{}\"", query.unwrap_or(""))
+                    format!("Busca na web via {name} \"{}\"", query.unwrap_or(""))
                 }
-                None => format!("Web Search \"{}\"", query.unwrap_or("")),
+                None => format!("Busca na web \"{}\"", query.unwrap_or("")),
             };
-            inline_tool(ctx, t, "◈", "Searching web…", query.is_some(), false, vec![s(label, th.text.muted)], None, None, None)
+            inline_tool(ctx, t, "◈", "Buscando na web…", query.is_some(), false, vec![s(label, th.text.muted)], None, None, None)
         }
         "write" => {
             let path = str_of(&input, "path");
@@ -1050,10 +1050,10 @@ fn render_tool(ctx: &RCtx, msg: &Message, t: &ToolPart) -> Vec<SLine> {
                     }
                 }
                 body.extend(diagnostics(ctx, &meta, path.unwrap_or("")));
-                let header = path_header(ctx, "# Wrote", &ctx.path(path.unwrap_or("")), th.text.muted, false);
+                let header = path_header(ctx, "# Escreveu", &ctx.path(path.unwrap_or("")), th.text.muted, false);
                 block(ctx, header, body, tool_error(t).map(|e| (e, th.text.feedback.error.base)), None)
             } else {
-                inline_tool(ctx, t, "←", "Preparing write…", path.is_some(), false, vec![s(format!("Write {}", ctx.path(path.unwrap_or(""))), th.text.muted)], None, None, None)
+                inline_tool(ctx, t, "←", "Preparando a escrita…", path.is_some(), false, vec![s(format!("Escrever {}", ctx.path(path.unwrap_or(""))), th.text.muted)], None, None, None)
             }
         }
         "edit" => {
@@ -1065,12 +1065,12 @@ fn render_tool(ctx: &RCtx, msg: &Message, t: &ToolPart) -> Vec<SLine> {
             if let Some(f) = files.first() {
                 let mut body = diff_body(ctx, &f.patch, &f.path);
                 body.extend(diagnostics(ctx, &meta, str_of(&input, "path").unwrap_or("")));
-                block(ctx, path_header(ctx, "← Edit", &ctx.path(path.as_deref().unwrap_or("")), hc, false), body, err, None)
+                block(ctx, path_header(ctx, "← Editar", &ctx.path(path.as_deref().unwrap_or("")), hc, false), body, err, None)
             } else {
                 let spinner = status == "streaming";
                 let header = match str_of(&input, "path") {
-                    Some(p) => path_header(ctx, "← Edit", &ctx.path(p), hc, spinner),
-                    None => vec![s(if spinner { format!("{} Preparing edit…", ctx.spinner()) } else { "# Preparing edit…".into() }, hc)],
+                    Some(p) => path_header(ctx, "← Editar", &ctx.path(p), hc, spinner),
+                    None => vec![s(if spinner { format!("{} Preparando a edição…", ctx.spinner()) } else { "# Preparando a edição…".into() }, hc)],
                 };
                 block(ctx, header, vec![], err, None)
             }
@@ -1093,9 +1093,9 @@ fn render_tool(ctx: &RCtx, msg: &Message, t: &ToolPart) -> Vec<SLine> {
                         out.push(SLine::blank());
                     }
                     let label = match kind.as_str() {
-                        "add" => "# Created",
-                        "delete" => "# Deleted",
-                        _ => "← Patched",
+                        "add" => "# Criado",
+                        "delete" => "# Apagado",
+                        _ => "← Alterado",
                     };
                     let c = if kind == "delete" { th.diff.text_removed } else { th.text.muted };
                     let body = vec![SLine::new(vec![s(locale::truncate_file_path(res, ctx.width.saturating_sub(5).max(2)), c)])];
@@ -1106,7 +1106,7 @@ fn render_tool(ctx: &RCtx, msg: &Message, t: &ToolPart) -> Vec<SLine> {
             let re = regex::Regex::new(r"\*\*\* (?:Add|Update|Delete) File: ([^\r\n]+)").unwrap();
             let targets: Vec<String> = str_of(&input, "patchText").map(|p| re.captures_iter(p).map(|c| c[1].trim().to_string()).collect()).unwrap_or_default();
             let failed = status == "error";
-            let label = if failed { "# Patch failed" } else { "Patching" };
+            let label = if failed { "# Falha no patch" } else { "Aplicando patch" };
             let hc = if failed { th.text.feedback.error.base } else { th.text.muted };
             let spinner = status == "streaming" || status == "running";
             let header = if targets.len() == 1 {
@@ -1129,11 +1129,11 @@ fn render_tool(ctx: &RCtx, msg: &Message, t: &ToolPart) -> Vec<SLine> {
             let running = status == "running" || session.as_ref().is_some_and(|id| ctx.running_sessions.contains(id));
             let model = str_of(&input, "model").map(|m| subagent_model_label(m, ctx.models));
             let agent = titlecase(str_of(&input, "agent").or(str_of(&input, "subagent_type")).unwrap_or("General"));
-            let head = if continuation { "Continue subagent".to_string() } else { format!("{agent} Subagent") };
-            let label = format!("{head} — {}{}", description.unwrap_or("Subagent"), model.map(|m| format!(" · {m}")).unwrap_or_default());
+            let head = if continuation { "Continuar subagente".to_string() } else { format!("{agent} Subagente") };
+            let label = format!("{head} — {}{}", description.unwrap_or("Subagente"), model.map(|m| format!(" · {m}")).unwrap_or_default());
             let icon = if running { "│" } else if continuation { "↳" } else if status == "completed" { "✓" } else { "│" };
             let click = session.map(Click::Navigate);
-            inline_tool(ctx, t, icon, "Delegating…", description.is_some(), running, vec![s(label, th.text.muted)], None, click, None)
+            inline_tool(ctx, t, icon, "Delegando…", description.is_some(), running, vec![s(label, th.text.muted)], None, click, None)
         }
         "execute" => {
             let loading = status == "streaming" || status == "running";
@@ -1186,13 +1186,13 @@ fn render_tool(ctx: &RCtx, msg: &Message, t: &ToolPart) -> Vec<SLine> {
                         body.push(SLine::blank());
                     }
                     body.extend(wrap(&[s(q, th.text.muted)], inner, Wrap::Word).into_iter().map(SLine::new));
-                    let a = ans.get(i).filter(|a| !a.is_empty()).map(|a| a.join(", ")).unwrap_or_else(|| "(no answer)".into());
+                    let a = ans.get(i).filter(|a| !a.is_empty()).map(|a| a.join(", ")).unwrap_or_else(|| "(sem resposta)".into());
                     body.extend(wrap(&[s(a, th.text.base)], inner, Wrap::Word).into_iter().map(SLine::new));
                 }
-                block(ctx, vec![s("# Questions", th.text.muted)], body, tool_error(t).map(|e| (e, th.text.feedback.error.base)), None)
+                block(ctx, vec![s("# Perguntas", th.text.muted)], body, tool_error(t).map(|e| (e, th.text.feedback.error.base)), None)
             } else {
                 let n = questions.len();
-                inline_tool(ctx, t, "→", "Asking questions…", n > 0, false, vec![s(format!("Asked {n} question{}", if n != 1 { "s" } else { "" }), th.text.muted)], None, None, None)
+                inline_tool(ctx, t, "→", "Fazendo perguntas…", n > 0, false, vec![s(format!("Fez {n} pergunta{}", if n != 1 { "s" } else { "" }), th.text.muted)], None, None, None)
             }
         }
         "todowrite" => {
@@ -1202,15 +1202,15 @@ fn render_tool(ctx: &RCtx, msg: &Message, t: &ToolPart) -> Vec<SLine> {
                 let header = if ctx.permission_tool == Some(t.id.as_str()) { th.text.feedback.warning.base } else { th.text.muted };
                 let inner = block_inner(ctx);
                 let body = todos.iter().flat_map(|todo| crate::util::todo::todo_item(th, todo, inner)).collect();
-                block(ctx, vec![s("# Todos", header)], body, None, None)
+                block(ctx, vec![s("# Tarefas", header)], body, None, None)
             } else {
-                let label = if status == "error" { "Todo update failed" } else { "Cleared todos" };
-                inline_tool(ctx, t, "⚙", "Updating todos…", status == "completed" || status == "error", false, vec![s(label, th.text.muted)], None, None, None)
+                let label = if status == "error" { "Falha ao atualizar as tarefas" } else { "Tarefas limpas" };
+                inline_tool(ctx, t, "⚙", "Atualizando as tarefas…", status == "completed" || status == "error", false, vec![s(label, th.text.muted)], None, None, None)
             }
         }
         "skill" => {
             let name = str_of(&meta, "name").or(str_of(&input, "id"));
-            inline_tool(ctx, t, "→", "Loading skill…", name.is_some(), false, vec![s(format!("Skill \"{}\"", name.unwrap_or("")), th.text.muted)], None, None, None)
+            inline_tool(ctx, t, "→", "Carregando skill…", name.is_some(), false, vec![s(format!("Skill \"{}\"", name.unwrap_or("")), th.text.muted)], None, None, None)
         }
         _ => {
             let loading = status == "streaming" || status == "running";
@@ -1274,17 +1274,17 @@ pub fn switch_label(model: &ModelRef, models: &[ModelInfo], previous: Option<&Mo
         && p.provider_id == model.provider_id
         && p.id == model.id
     {
-        return format!("Switched variant to {}", model.variant.as_deref().unwrap_or("default"));
+        return format!("Variante trocada para {}", model.variant.as_deref().unwrap_or("default"));
     }
     let display = models.iter().find(|m| m.provider_id == model.provider_id && m.id == model.id).map(|m| m.name.clone());
     match display {
         None => {
             let parts: Vec<&str> = [Some(model.provider_id.as_str()), Some(model.id.as_str()), model.variant.as_deref()].into_iter().flatten().collect();
-            format!("Switched model to {}", parts.join("/"))
+            format!("Modelo trocado para {}", parts.join("/"))
         }
         Some(d) => {
             let v = model.variant.as_deref().filter(|v| *v != "default").map(|v| format!(" ({v})")).unwrap_or_default();
-            format!("Switched model to {d}{v}")
+            format!("Modelo trocado para {d}{v}")
         }
     }
 }
@@ -1367,10 +1367,10 @@ fn render_part(ctx: &RCtx, r: &PartRef) -> Vec<SLine> {
             let start = time.as_ref().map(|t| t.created).unwrap_or(m.time.created);
             let end = time.as_ref().and_then(|t| t.completed).or(m.time.completed);
             let header = if !done {
-                vec![s(format!("{} Thinking", ctx.spinner()), warn60(ctx))]
+                vec![s(format!("{} Pensando", ctx.spinner()), warn60(ctx))]
             } else {
                 let d = end.map(|e| locale::duration((e - start).max(0))).unwrap_or_default();
-                vec![s(format!("Thought{}", if d.is_empty() { String::new() } else { format!(": {d}") }), warn60(ctx))]
+                vec![s(format!("Pensou{}", if d.is_empty() { String::new() } else { format!(": {d}") }), warn60(ctx))]
             };
             let mut out = vec![SLine::new(header).prefixed(&bar), SLine::blank()];
             for l in md_lines(ctx, &content, ctx.width.saturating_sub(5), true, !done) {
@@ -1510,34 +1510,34 @@ pub struct LimitNotice {
 pub fn limit_notice(ctx: &RCtx, m: &Message, error: &SessionError) -> Option<LimitNotice> {
     use crate::util::usage_limits as ul;
     let reset = ul::refusal_reset(Some(error)).or_else(|| ul::retry_reset(Some(error), m.time.completed.unwrap_or(m.time.created)));
-    let resets = reset.map(|r| format!("Resets {}. ", ul::format_reset_at(r, ctx.now))).unwrap_or_default();
+    let resets = reset.map(|r| format!("Redefine em {}. ", ul::format_reset_at(r, ctx.now))).unwrap_or_default();
     let model = m.model.clone().unwrap_or_default();
     let name = ctx.models.iter().find(|x| x.provider_id == model.provider_id && x.id == model.id).map(|x| x.name.clone()).unwrap_or_else(|| model.id.clone());
     let key = Some(ctx.models_key.clone());
     match error.kind.as_str() {
         "provider.go-limit" => {
-            let title = ["OpenCode Go".to_string(), ul::go_limit_name(Some(error)).unwrap_or_default(), "usage limit reached".into()]
+            let title = ["OpenCode Go".to_string(), ul::go_limit_name(Some(error)).unwrap_or_default(), "limite de uso atingido".into()]
                 .into_iter()
                 .filter(|p| !p.is_empty())
                 .collect::<Vec<_>>()
                 .join(" ");
             Some(LimitNotice {
                 title,
-                body: format!("{resets}Switch to a free model with"),
+                body: format!("{resets}Troque para um modelo gratuito com"),
                 key,
-                link: Some(("Or turn on Extra Usage on your Go page to keep going now:".into(), ul::go_limit_link(Some(error)))),
+                link: Some(("Ou ative o Extra Usage na sua página do Go para continuar agora:".into(), ul::go_limit_link(Some(error)))),
             })
         }
-        "provider.model-budget-limit" => Some(LimitNotice { title: format!("{name} usage limit reached"), body: format!("{resets}Switch model with"), key, link: None }),
+        "provider.model-budget-limit" => Some(LimitNotice { title: format!("{name}: limite de uso atingido"), body: format!("{resets}Troque de modelo com"), key, link: None }),
         "provider.budget-limit" => Some(LimitNotice {
-            title: "Usage limit reached".into(),
-            body: format!("{resets}Paid models are paused. Switch to a free model with"),
+            title: "Limite de uso atingido".into(),
+            body: format!("{resets}Modelos pagos estão pausados. Troque para um modelo gratuito com"),
             key,
             link: None,
         }),
         _ if error.status == Some(402) && ul::served_by_console(ctx.providers.iter().find(|p| p.id == model.provider_id)) => Some(LimitNotice {
-            title: format!("{} is out of credits", ctx.usage.and_then(|u| u.workspace.name.clone()).unwrap_or_else(|| "Your workspace".into())),
-            body: "Paid models are paused until an admin adds credits in OpenCode Console.".into(),
+            title: format!("{} está sem créditos", ctx.usage.and_then(|u| u.workspace.name.clone()).unwrap_or_else(|| "Seu workspace".into())),
+            body: "Modelos pagos ficam pausados até um administrador adicionar créditos no OpenCode Console.".into(),
             key: None,
             link: None,
         }),
@@ -1558,7 +1558,7 @@ pub fn limit_notice_lines(ctx: &RCtx, n: &LimitNotice) -> Vec<SLine> {
     if let Some(k) = &n.key {
         body.push(s(" ", th.text.muted));
         body.push(s(k.clone(), th.text.base));
-        body.push(s(" to continue.", th.text.muted));
+        body.push(s(" para continuar.", th.text.muted));
     }
     for l in wrap(&body, w, Wrap::Word) {
         out.push(SLine::new(l).prefixed(&bar()));
@@ -1600,15 +1600,15 @@ fn render_footer(ctx: &RCtx, id: &str) -> Vec<SLine> {
         } else if let Some(notice) = limit_notice(ctx, m, e) {
             out.extend(limit_notice_lines(ctx, &notice));
         } else {
-            for l in wrap(&[s(format!("Error: {}", e.message), th.text.feedback.error.base)], ctx.width.saturating_sub(3), Wrap::Word) {
+            for l in wrap(&[s(format!("Erro: {}", e.message), th.text.feedback.error.base)], ctx.width.saturating_sub(3), Wrap::Word) {
                 out.push(SLine::new(l).prefixed(&[pad(3)]));
             }
         }
     }
     if let Some(r) = &m.retry {
         let secs = retry_secs(r.at, ctx.now);
-        let head = if secs > 0 { format!("Retrying in {secs}s") } else { "Retry due".into() };
-        let text = format!("⚠ {head} · attempt {} · {}", r.attempt, r.error.message);
+        let head = if secs > 0 { format!("Tentando de novo em {secs}s") } else { "Nova tentativa devida".into() };
+        let text = format!("⚠ {head} · tentativa {} · {}", r.attempt, r.error.message);
         for l in wrap(&[s(text, th.text.feedback.warning.base)], ctx.width.saturating_sub(3), Wrap::Word) {
             out.push(SLine::new(l).prefixed(&[pad(3)]));
         }
@@ -1638,7 +1638,7 @@ fn render_footer(ctx: &RCtx, id: &str) -> Vec<SLine> {
     }
     // 2.3.1 (#63759) dropped the `· 500ms ttft` segment that 2.3.0 showed here.
     if interrupted {
-        segs.push(s(" · interrupted", th.text.muted));
+        segs.push(s(" · interrompido", th.text.muted));
     }
     for l in wrap(&segs, ctx.width.saturating_sub(3), Wrap::Word) {
         out.push(SLine::new(l).prefixed(&[pad(3)]));
@@ -1705,8 +1705,8 @@ fn render_message(ctx: &RCtx, id: &str, light: bool) -> Vec<SLine> {
             let file_chips: Vec<Vec<Seg>> = files
                 .iter()
                 .map(|f| {
-                    let label = if f.mime.as_deref() == Some("application/x-directory") { "dir" } else { "file" };
-                    let name = f.name.clone().or_else(|| f.source_uri()).unwrap_or_else(|| "attachment".into());
+                    let label = if f.mime.as_deref() == Some("application/x-directory") { "pasta" } else { "arquivo" };
+                    let name = f.name.clone().or_else(|| f.source_uri()).unwrap_or_else(|| "anexo".into());
                     chip(label, &name, ctx, light)
                 })
                 .collect();
@@ -1744,9 +1744,9 @@ fn render_message(ctx: &RCtx, id: &str, light: bool) -> Vec<SLine> {
         }
         "shell" => {
             let error = match m.status.as_deref() {
-                Some("killed") => Some("Command cancelled".to_string()),
-                Some("timeout") => Some("Command timed out".to_string()),
-                _ => m.exit.filter(|e| *e != 0).map(|e| format!("Command exited with code {e}")),
+                Some("killed") => Some("Comando cancelado".to_string()),
+                Some("timeout") => Some("Comando expirou".to_string()),
+                _ => m.exit.filter(|e| *e != 0).map(|e| format!("Comando saiu com código {e}")),
             };
             let status = if m.status.as_deref() == Some("running") { "running" } else { "completed" };
             let output = m.output.as_ref().map(|o| o.output.clone());
@@ -1754,14 +1754,14 @@ fn render_message(ctx: &RCtx, id: &str, light: bool) -> Vec<SLine> {
         }
         "location-switched" => {
             let dir = m.location.as_ref().map(|l| l.directory.clone()).unwrap_or_default();
-            vec![SLine::new(clip(&[pad(3), s("↳ Moved to ", th.text.muted), s(dir, th.text.feedback.info.base)], w))]
+            vec![SLine::new(clip(&[pad(3), s("↳ Movido para ", th.text.muted), s(dir, th.text.feedback.info.base)], w))]
         }
         "agent-switched" => {
             let agent = titlecase(m.agent.as_deref().unwrap_or(""));
             let prev = m.previous.as_ref().and_then(|p| p.as_str());
             let text = match prev {
-                Some(p) if Some(p) != m.agent.as_deref() => format!("Switched agent from {} to {agent}", titlecase(p)),
-                _ => format!("Switched agent to {agent}"),
+                Some(p) if Some(p) != m.agent.as_deref() => format!("Agente trocado de {} para {agent}", titlecase(p)),
+                _ => format!("Agente trocado para {agent}"),
             };
             wrap(&[s(text, th.text.muted)], w.saturating_sub(3), Wrap::Word).into_iter().map(|l| SLine::new(l).prefixed(&[pad(3)])).collect()
         }
@@ -1773,16 +1773,16 @@ fn render_message(ctx: &RCtx, id: &str, light: bool) -> Vec<SLine> {
         "system" | "synthetic" => {
             let meta = if m.kind == "synthetic" { m.metadata.clone() } else { None };
             let source = meta.as_ref().and_then(|md| str_of(md, "source")).map(|s| s.to_string());
-            let text = if m.kind == "system" { m.description.clone().unwrap_or_else(|| "Instructions updated".into()) } else { m.description.clone().unwrap_or_default() };
+            let text = if m.kind == "system" { m.description.clone().unwrap_or_else(|| "Instruções atualizadas".into()) } else { m.description.clone().unwrap_or_default() };
             if matches!(source.as_deref(), Some("subagent") | Some("shell")) {
                 let md = meta.unwrap_or(Value::Null);
                 let state = str_of(&md, "state").map(|s| s.to_string());
-                let actor = if source.as_deref() == Some("shell") { "Shell".to_string() } else { titlecase(str_of(&md, "agent").unwrap_or("Subagent")) };
+                let actor = if source.as_deref() == Some("shell") { "Shell".to_string() } else { titlecase(str_of(&md, "agent").unwrap_or("Subagente")) };
                 let status = match state.as_deref() {
-                    Some("completed") => "finished".to_string(),
-                    Some("error") => "failed".to_string(),
+                    Some("completed") => "concluído".to_string(),
+                    Some("error") => "falhou".to_string(),
                     Some(o) => o.to_string(),
-                    None => "finished".to_string(),
+                    None => "concluído".to_string(),
                 };
                 let heading = format!("{} {actor} {status}", if state.as_deref() == Some("completed") { "↳" } else { "!" });
                 let desc = if source.as_deref() == Some("shell") { locale::collapse_ws(&text) } else { text };
@@ -1795,7 +1795,7 @@ fn render_message(ctx: &RCtx, id: &str, light: bool) -> Vec<SLine> {
                 let child = if source.as_deref() == Some("subagent") { str_of(&md, "childID").map(|s| Click::Navigate(s.to_string())) } else { None };
                 return vec![SLine::new(clip(&[pad(3), s(heading, color), s(suffix, th.text.muted)], w)).on_click(child)];
             }
-            inline_row(ctx, if source.as_deref() == Some("goal") { "◎" } else { "◈" }, th.text.muted, true, false, false, false, "Notice", vec![s(text, th.text.muted)], None, None, None)
+            inline_row(ctx, if source.as_deref() == Some("goal") { "◎" } else { "◈" }, th.text.muted, true, false, false, false, "Aviso", vec![s(text, th.text.muted)], None, None, None)
         }
         "skill" => inline_row(ctx, "→", th.text.muted, true, false, false, false, "Skill", vec![s(format!("Skill {}", m.name.as_deref().unwrap_or("")), th.text.muted)], None, None, None),
         "compaction" => {
@@ -1808,9 +1808,9 @@ fn render_message(ctx: &RCtx, id: &str, light: bool) -> Vec<SLine> {
             } else if status == "failed" && !cancelled {
                 center.push(s("✗ ", color));
             }
-            center.push(s(if status == "completed" && m.native.as_ref().is_some_and(|n| n.get("messages").is_some_and(|w| !w.is_null())) { "Provider compaction" } else { "Compaction" }, color));
+            center.push(s(if status == "completed" && m.native.as_ref().is_some_and(|n| n.get("messages").is_some_and(|w| !w.is_null())) { "Compactação do provedor" } else { "Compactação" }, color));
             if cancelled {
-                center.push(s(" · cancelled", color));
+                center.push(s(" · cancelada", color));
             }
             if status != "running"
                 && let Some(t) = &m.tokens
@@ -1818,7 +1818,7 @@ fn render_message(ctx: &RCtx, id: &str, light: bool) -> Vec<SLine> {
                 let input = t.input + t.cache.read + t.cache.write;
                 let output = t.output + t.reasoning;
                 if input + output > 0.0 {
-                    center.push(s(format!(" · {} in · {} out", locale::number(input), locale::number(output)), color));
+                    center.push(s(format!(" · {} entrada · {} saída", locale::number(input), locale::number(output)), color));
                 }
             }
             let mut out = vec![rule_line(ctx, center, color)];
@@ -1831,7 +1831,7 @@ fn render_message(ctx: &RCtx, id: &str, light: bool) -> Vec<SLine> {
             out
         }
         "idle" => match &m.error {
-            Some(e) => wrap(&[s(format!("Error: {}", e.message), th.text.feedback.error.base)], w.saturating_sub(3), Wrap::Word).into_iter().map(|l| SLine::new(l).prefixed(&[pad(3)])).collect(),
+            Some(e) => wrap(&[s(format!("Erro: {}", e.message), th.text.feedback.error.base)], w.saturating_sub(3), Wrap::Word).into_iter().map(|l| SLine::new(l).prefixed(&[pad(3)])).collect(),
             None => vec![],
         },
         _ => vec![],
@@ -1955,15 +1955,15 @@ fn group_lines(ctx: &RCtx, kind: GroupKind, children: &[Node], completed: bool, 
             } else {
                 warn60(ctx)
             };
-            let pending_label = latest.as_ref().map(|l| format!("Thinking: {l}")).unwrap_or_else(|| "Thinking".into());
-            let mut label = if completed { "Thought".to_string() } else { pending_label.clone() };
+            let pending_label = latest.as_ref().map(|l| format!("Pensando: {l}")).unwrap_or_else(|| "Pensando".into());
+            let mut label = if completed { "Pensou".to_string() } else { pending_label.clone() };
             if completed && !expanded
                 && let Some(l) = &latest
             {
                 label.push_str(&format!(": {l}"));
             }
             if completed && thoughts.len() > 1 {
-                label.push_str(&format!(" · {} steps", thoughts.len()));
+                label.push_str(&format!(" · {} etapas", thoughts.len()));
             }
             if completed && duration > 0 {
                 label.push_str(&format!(" · {}", locale::duration(duration)));
@@ -2007,8 +2007,7 @@ fn group_lines(ctx: &RCtx, kind: GroupKind, children: &[Node], completed: bool, 
                 for t in &tools {
                     let n = canonical_tool(&t.name);
                     let name = match n {
-                        "grep" | "glob" | "websearch" => "search",
-                        "webfetch" => "fetch",
+                        "grep" | "glob" | "websearch" | "webfetch" => "busca",
                         o => o,
                     }
                     .to_string();
@@ -2020,11 +2019,11 @@ fn group_lines(ctx: &RCtx, kind: GroupKind, children: &[Node], completed: bool, 
                 let names: Vec<String> = counts
                     .iter()
                     .map(|(n, c)| {
-                        let plural = if *c == 1 { n.clone() } else if n == "search" || n == "fetch" { format!("{n}es") } else { format!("{n}s") };
+                        let plural = if *c == 1 { n.clone() } else { format!("{n}s") };
                         format!("{c} {plural}")
                     })
                     .collect();
-                let label = format!("{}: {}", if done { "Explored" } else { "Exploring" }, names.join(", "));
+                let label = format!("{}: {}", if done { "Explorado" } else { "Explorando" }, names.join(", "));
                 out.extend(inline_row(ctx, if done { "→" } else { "✱" }, th.text.muted, done, false, false, !done, &label, vec![s(label.clone(), th.text.muted)], None, None, click));
                 if expanded {
                     out.extend(render_children("tool"));
@@ -2044,7 +2043,7 @@ fn group_lines(ctx: &RCtx, kind: GroupKind, children: &[Node], completed: bool, 
                 }
             }
             let n = files.len();
-            out.extend(inline_row(ctx, "◈", th.text.muted, true, false, false, false, "", vec![s(format!("Instructions: {n} {}", if n == 1 { "file" } else { "files" }), th.text.muted)], None, None, click));
+            out.extend(inline_row(ctx, "◈", th.text.muted, true, false, false, false, "", vec![s(format!("Instruções: {n} {}", if n == 1 { "arquivo" } else { "arquivos" }), th.text.muted)], None, None, click));
             if expanded {
                 out.extend(render_children("normal"));
             }
@@ -2124,11 +2123,11 @@ fn activity_summary(ctx: &RCtx, entries: &[&Entry], pending: &[PartRef], closed:
                         if is_active {
                             active = true;
                             let noun = match name {
-                                "shell" => "command",
-                                "execute" => "code",
+                                "shell" => "comando",
+                                "execute" => "código",
                                 o => o,
                             };
-                            active_label.get_or_insert(format!("{} {noun}…", if st == "streaming" { "Preparing" } else { "Running" }));
+                            active_label.get_or_insert(format!("{} {noun}…", if st == "streaming" { "Preparando" } else { "Executando" }));
                         }
                         if name == "execute" {
                             let calls: Vec<&Value> = if st == "streaming" {
@@ -2165,8 +2164,8 @@ fn activity_summary(ctx: &RCtx, entries: &[&Entry], pending: &[PartRef], closed:
         }
     }
     counts[5] = files.len();
-    let names = ["command", "edit", "thought", "read", "tool", "instruction"];
-    let label: Vec<String> = counts.iter().zip(names).filter(|(c, _)| **c > 0).map(|(c, n)| format!("{c} {n}{}", if *c == 1 { "" } else { "s" })).collect();
+    let names = [("comando", "comandos"), ("edição", "edições"), ("pensamento", "pensamentos"), ("leitura", "leituras"), ("ferramenta", "ferramentas"), ("instrução", "instruções")];
+    let label: Vec<String> = counts.iter().zip(names).filter(|(c, _)| **c > 0).map(|(c, (sg, pl))| format!("{c} {}", if *c == 1 { sg } else { pl })).collect();
     let label = label.join(", ");
     (if label.is_empty() { active_label.unwrap_or_default() } else { label }, active)
 }
@@ -2179,7 +2178,7 @@ fn render_turn_usage(ctx: &RCtx, ids: &[String]) -> Vec<SLine> {
     let new = t.input + t.cache.write;
     let total = t.total();
     let text = format!(
-        "{} step{} · latest: {} new · {} cached · {} total",
+        "{} etapa{} · mais recente: {} novo · {} em cache · {} total",
         steps.len(),
         if steps.len() == 1 { "" } else { "s" },
         locale::grouped(new as i64),
@@ -2196,7 +2195,7 @@ pub fn render_entry(ctx: &RCtx, e: &Entry, light: bool) -> Vec<SLine> {
         Entry::Footer(id) => render_footer(ctx, id),
         Entry::CompactionQueued(_) => {
             let th = ctx.t();
-            vec![rule_line(ctx, vec![s("◇ Compaction queued", th.text.muted)], th.border)]
+            vec![rule_line(ctx, vec![s("◇ Compactação na fila", th.text.muted)], th.border)]
         }
         Entry::TurnUsage(ids) => render_turn_usage(ctx, ids),
     }
@@ -2216,7 +2215,7 @@ pub fn revert_banner(ctx: &RCtx, count: usize, files: &[FileDiff]) -> Vec<SLine>
     // The border sits on the outer box, which has no background: the page shows behind the bar.
     let bar = vec![Seg::new("┃", Style::default().fg(th.background.raised.base.tui()).bg(th.background.base.tui_or_reset())), pad(2)];
     let mut out = vec![SLine::new(vec![bar[0].clone()])];
-    out.push(SLine::new(vec![s(format!("{count} message{} reverted", if count == 1 { "" } else { "s" }), th.text.muted)]).prefixed(&bar));
+    out.push(SLine::new(vec![s(format!("{count} mensagem{} revertida{}", if count == 1 { "" } else { "s" }, if count == 1 { "" } else { "s" }), th.text.muted)]).prefixed(&bar));
     if !files.is_empty() {
         out.push(SLine::new(vec![bar[0].clone()]));
         for f in files {
@@ -2237,7 +2236,7 @@ pub fn revert_banner(ctx: &RCtx, count: usize, files: &[FileDiff]) -> Vec<SLine>
         }
         out.push(SLine::new(vec![bar[0].clone()]));
     }
-    out.push(SLine::new(vec![s(&ctx.redo_key, th.text.base), s(" or /redo to restore", th.text.muted)]).prefixed(&bar));
+    out.push(SLine::new(vec![s(&ctx.redo_key, th.text.base), s(" ou /redo para restaurar", th.text.muted)]).prefixed(&bar));
     out.push(SLine::new(vec![bar[0].clone()]));
     out.into_iter().map(|l| l.with_bg(Some(bg)).on_click(Some(Click::RevertClear))).collect()
 }
@@ -2278,7 +2277,7 @@ mod tests {
             let file = PatchFile { kind: "update".into(), path: "a".into(), patch: String::new(), additions, deletions };
             change_counts(&file).map(|(a, d, unit)| [a, d].into_iter().filter(|p| !p.is_empty()).collect::<Vec<_>>().join(" ") + unit)
         };
-        assert_eq!(text(Some(2), Some(0)).as_deref(), Some("+2 lines"));
+        assert_eq!(text(Some(2), Some(0)).as_deref(), Some("+2 linhas"));
         assert_eq!(text(None, Some(40)).as_deref(), Some("-40 lines"));
         assert_eq!(text(None, Some(1)).as_deref(), Some("-1 line"));
         assert_eq!(text(Some(5), Some(1)).as_deref(), Some("+5 -1 lines"));
@@ -2447,7 +2446,7 @@ mod tests {
     #[test]
     fn labels() {
         let m = ModelRef { id: "x".into(), provider_id: "p".into(), variant: Some("high".into()) };
-        assert_eq!(switch_label(&m, &[], None), "Switched model to p/x/high");
+        assert_eq!(switch_label(&m, &[], None), "Modelo trocado para p/x/high");
         assert_eq!(switch_label(&m, &[], Some(&ModelRef { id: "x".into(), provider_id: "p".into(), variant: None })), "Switched variant to high");
         assert_eq!(subagent_model_label("anthropic/claude#high", &[]), "anthropic/claude (high)");
         assert_eq!(reasoning_title("**Inspecting PR**\n\nbody"), Some("Inspecting PR".into()));

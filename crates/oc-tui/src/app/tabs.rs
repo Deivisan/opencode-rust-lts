@@ -387,7 +387,7 @@ impl App {
             let (label, num_c) = self.tab_indicator(t, Some(id), i, effective_bg, selected);
             if compact {
                 let label = if label.is_empty() {
-                    locale::graphemes(&self.tab_title(id)).first().map(|g| g.to_string()).unwrap_or_else(|| "U".into())
+                    locale::graphemes(&self.tab_title(id)).first().map(|g| g.to_string()).unwrap_or_else(|| "S".into())
                 } else {
                     label
                 };

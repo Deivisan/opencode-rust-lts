@@ -645,7 +645,7 @@ impl Editor {
                 self.replace_range(c.start, c.end, &text);
                 return;
             }
-            let label = format!("[Pasted ~{lines} lines]");
+            let label = format!("[Colado ~{lines} linhas]");
             self.insert_chip(&label, ChipKind::Paste, json!({ "text": text }), true);
             return;
         }
@@ -708,7 +708,7 @@ mod tests {
     fn paste_collapse_and_roundtrip() {
         let mut e = Editor::new();
         e.paste("a\nb\nc", true);
-        assert_eq!(e.text, "[Pasted ~3 lines] ");
+        assert_eq!(e.text, "[Colado ~3 linhas] ");
         assert_eq!(e.input_text(), "a\nb\nc ");
         let info = e.info();
         assert_eq!(info.pasted.len(), 1);

@@ -407,7 +407,7 @@ impl App {
                         app.select_terminal(&sid, Some(&id));
                     }
                 }
-                Err(_) => app.toast(Toast::new("error", "Unable to load terminal")),
+                Err(_) => app.toast(Toast::new("error", "Não foi possível carregar o terminal")),
             },
         );
     }
@@ -444,7 +444,7 @@ impl App {
             };
             let snapshot = match c.terminal_snapshot(&id).await {
                 Ok(s) => s,
-                Err(_) => return fail("Terminal connection failed"),
+                Err(_) => return fail("Falha na conexão com o terminal"),
             };
             let cols = snapshot.pointer("/info/size/cols").and_then(|v| v.as_u64()).unwrap_or(80) as u16;
             let rows = snapshot.pointer("/info/size/rows").and_then(|v| v.as_u64()).unwrap_or(24) as u16;
@@ -460,17 +460,17 @@ impl App {
             );
             let ticket = match c.terminal_ticket(&id).await {
                 Ok(t) => t,
-                Err(_) => return fail("Terminal connection failed"),
+                Err(_) => return fail("Falha na conexão com o terminal"),
             };
             let url = c.terminal_url(&id, &ticket, tail, &attachment);
-            let Ok((ws, _)) = tokio_tungstenite::connect_async(url).await else { return fail("Terminal connection failed") };
+            let Ok((ws, _)) = tokio_tungstenite::connect_async(url).await else { return fail("Falha na conexão com o terminal") };
             let (mut sink, mut stream) = ws.split();
             loop {
                 tokio::select! {
                     out = in_rx.recv() => match out {
                         Some(frame) => {
                             if sink.send(WsMessage::Binary(frame.into())).await.is_err() {
-                                return fail("Terminal connection failed");
+                                return fail("Falha na conexão com o terminal");
                             }
                         }
                         None => return,
@@ -488,13 +488,13 @@ impl App {
                         Some(Ok(WsMessage::Close(_))) | None => {
                             apply(id.clone(), Box::new(|st| {
                                 if !st.exited {
-                                    st.failure = Some("Terminal disconnected".into());
+                                    st.failure = Some("Terminal desconectado".into());
                                 }
                                 st.attached = false;
                             }));
                             return;
                         }
-                        Some(Err(_)) => return fail("Terminal connection failed"),
+                        Some(Err(_)) => return fail("Falha na conexão com o terminal"),
                         _ => {}
                     }
                 }
@@ -594,7 +594,7 @@ fn handle_message(st: &mut TermState, v: &Value, attachment: &str) {
     match v.get("type").and_then(|t| t.as_str()) {
         Some("attached") => {
             if v.get("inputProtocol").and_then(|p| p.as_i64()) != Some(1) {
-                st.failure = Some("Persistent terminal server is out of date; restart OpenCode".into());
+                st.failure = Some("O servidor de terminais persistentes está desatualizado; reinicie o OpenCode".into());
                 return;
             }
             st.set_size(size(v.pointer("/info/size/rows")), size(v.pointer("/info/size/cols")));

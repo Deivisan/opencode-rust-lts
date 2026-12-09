@@ -30,17 +30,17 @@ fn help_and_alert_use_the_dialog_inset() {
     a.run_command("help.show", None);
     let lines = render(&mut a, 100, 30);
     // Medium dialog at x=20: title and body at the inset of 3, `esc/enter` and `ok` end 3 cells in.
-    let title = row(&lines, "Help");
-    assert_eq!(col(title, "Help"), 23);
+    let title = row(&lines, "Ajuda");
+    assert_eq!(col(title, "Ajuda"), 23);
     assert_eq!(col(title, "esc/enter") + 9, 77);
-    assert_eq!(col(row(&lines, "Press ctrl+p"), "Press"), 23);
+    assert_eq!(col(row(&lines, "Pressione ctrl+p"), "Pressione"), 23);
     let ok = row(&lines, " ok");
     assert_eq!(col(ok, "ok") + 2 + 3, 77, "{ok:?}");
     // Header, blank, two text rows, blank, button.
     let y = lines.iter().position(|l| l.contains("esc/enter")).unwrap();
     assert!(lines[y + 1].trim().is_empty());
-    assert!(lines[y + 2].contains("Press ctrl+p"));
-    assert!(lines[y + 3].contains("in any context."));
+    assert!(lines[y + 2].contains("Pressione ctrl+p"));
+    assert!(lines[y + 3].contains("qualquer contexto."));
     assert!(lines[y + 4].trim().is_empty());
     assert!(lines[y + 5].contains("ok"));
 }
@@ -109,7 +109,7 @@ fn tab_no_longer_focuses_dialog_actions() {
         _ => panic!("not a select"),
     }
     let lines = render(&mut a, 100, 30);
-    assert!(contains(&lines, "delete ctrl+d  rename ctrl+r"), "{}", lines.join("\n"));
+    assert!(contains(&lines, "apagar ctrl+d  renomear ctrl+r"), "{}", lines.join("\n"));
 }
 
 fn model(provider: &str, id: &str, name: &str, free: bool) -> ModelInfo {
@@ -285,7 +285,7 @@ fn fork_pending_view_uses_the_list_inset() {
     let y = lines.iter().position(|l| l.contains("Bifurcar sessão")).unwrap();
     assert!(lines[y + 1].chars().skip(6).take(88).all(|c| c == ' '));
     // Animations are off in tests, so the spinner is `⋯`.
-    assert_eq!(col(&lines[y + 2], "\u{22ef} Forking session\u{2026}"), 10, "{}", lines[y + 2]);
+    assert_eq!(col(&lines[y + 2], "\u{22ef} Bifurcando sessão\u{2026}"), 10, "{}", lines[y + 2]);
     assert_eq!(a.dialogs.len(), 1);
 }
 
@@ -306,10 +306,10 @@ fn execute_detail_dialog() {
     let lines = render(&mut a, 140, 40);
     let joined = lines.join("\n");
     // XLarge dialog at x=12: header at the inset of 3, status before `esc` (gap 2).
-    let header = row(&lines, "execute");
-    assert_eq!(col(header, "execute"), 15, "{joined}");
-    assert!(header.contains("Completed · 1.2s  esc"), "{joined}");
-    assert_eq!(col(row(&lines, "Code"), "Code"), 15);
+    let header = row(&lines, "execução");
+    assert_eq!(col(header, "execução"), 15, "{joined}");
+    assert!(header.contains("Concluído · 1.2s  esc"), "{joined}");
+    assert_eq!(col(row(&lines, "Código"), "Código"), 15);
     assert!(contains(&lines, "1 const a = 1"), "{joined}");
     assert!(contains(&lines, "2 return a"), "{joined}");
     // The compact JSON result is shown indented (`formatExecuteOutput`).
@@ -317,7 +317,7 @@ fn execute_detail_dialog() {
     assert!(contains(&lines, "2   \"a\": 1"), "{joined}");
     assert!(contains(&lines, "3 }"), "{joined}");
     assert_eq!(col(row(&lines, "Logs:"), "Logs:"), 17, "{joined}");
-    assert!(contains(&lines, "scroll ↑/↓  copy code c  copy output o  back esc"), "{joined}");
+    assert!(contains(&lines, "rolar ↑/↓  copiar código c  copiar saída o  voltar esc"), "{joined}");
     a.on_key(Stroke::key("c"));
     assert_eq!(clipboard().as_deref(), Some("const a = 1\nreturn a"));
     let lines = render(&mut a, 140, 40);
@@ -332,14 +332,14 @@ fn plugins_dialog() {
     a.run_command("plugins.list", None);
     let lines = render(&mut a, 100, 30);
     let joined = lines.join("\n");
-    assert!(contains(&lines, "No items available"), "{joined}");
-    assert!(row(&lines, "show internal").contains("show internal ctrl+a"), "{joined}");
+    assert!(contains(&lines, "Nenhum item disponível"), "{joined}");
+    assert!(row(&lines, "mostrar internos").contains("show internal ctrl+a"), "{joined}");
     // ctrl+a shows the built-in (internal) TUI entries.
     a.on_key(Stroke::ctrl("a"));
     let lines = render(&mut a, 100, 30);
     let joined = lines.join("\n");
     assert!(contains(&lines, "TUI") && contains(&lines, "opencode.btw") && contains(&lines, "opencode.latex") && contains(&lines, "opencode.merman"), "{joined}");
-    assert!(row(&lines, "hide internal ctrl+a").trim_end().ends_with("disable enter"), "{joined}");
+    assert!(row(&lines, "ocultar internos ctrl+a").trim_end().ends_with("desativar enter"), "{joined}");
     // Enter disables the focused built-in for this run.
     a.on_key(Stroke::key("return"));
     assert!(!a.builtin_active("opencode.btw"));

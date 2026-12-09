@@ -100,7 +100,7 @@ fn counts_several_connections() {
         "Example",
         json!({ "connections": [{ "type": "credential", "method": "key", "id": "cred_1", "label": "Work" }, { "type": "env", "name": "EXAMPLE_KEY" }] }),
     );
-    assert_eq!(connection_summary(&i), "2 connections");
+    assert_eq!(connection_summary(&i), "2 conexões");
     let env = integration("example", "Example", json!({ "connections": [{ "type": "env", "name": "EXAMPLE_KEY" }] }));
     assert_eq!(connection_summary(&env), "$EXAMPLE_KEY");
     assert_eq!(connection_summary(&integration("x", "X", json!({}))), "");
@@ -228,12 +228,12 @@ fn the_list_groups_popular_and_services_with_connection_markers() {
         a.on_key(Stroke::key(&c.to_string()));
     }
     let lines = render(&mut a, 100, 30);
-    assert!(lines.iter().any(|l| l.trim() == "No integrations found"), "{}", lines.join("\n"));
+    assert!(lines.iter().any(|l| l.trim() == "Nenhuma integração encontrada"), "{}", lines.join("\n"));
     a.dialogs.clear();
     a.store.location_mut("/work/proj").integrations = Some(vec![]);
     a.run_command("provider.connect", None);
     let lines = render(&mut a, 100, 30);
-    assert!(lines.iter().any(|l| l.trim() == "No integrations available"), "{}", lines.join("\n"));
+    assert!(lines.iter().any(|l| l.trim() == "Nenhuma integração disponível"), "{}", lines.join("\n"));
 }
 
 #[test]
@@ -290,16 +290,16 @@ fn delete_asks_for_a_second_press_and_moving_cancels_it() {
     a.on_key(Stroke::key("down"));
     a.on_key(Stroke::ctrl("d"));
     let lines = render(&mut a, 100, 30);
-    let r = row(&lines, "again to confirm");
+    let r = row(&lines, "de novo para confirmar");
     assert_eq!(inner(r), "Press ctrl+d again to confirm");
     let t = a.theme().dialog().clone();
     let buf = frame(&mut a, 100, 30);
-    let y = lines.iter().position(|l| l.contains("again to confirm")).unwrap() as u16;
+    let y = lines.iter().position(|l| l.contains("de novo para confirmar")).unwrap() as u16;
     assert_eq!(buf[(30, y)].bg, t.background.action.destructive.focused.tui());
     assert_eq!(buf[(30, y)].fg, t.text.action.destructive.focused.tui());
     a.on_key(Stroke::key("up"));
     let frame = render(&mut a, 100, 30).join("\n");
-    assert!(!frame.contains("again to confirm") && frame.contains("Work"), "{frame}");
+    assert!(!frame.contains("de novo para confirmar") && frame.contains("Work"), "{frame}");
 }
 
 #[test]
@@ -325,7 +325,7 @@ fn methods_list_api_keys_last_and_a_single_method_opens_directly() {
     // `Connect Anthropic`, then the input right under the blank row (no description box).
     let y = lines.iter().position(|l| l.contains("Conectar Anthropic")).unwrap();
     assert_eq!(inner(&lines[y + 2]), "Chave de API", "{}", lines.join("\n"));
-    assert_eq!(inner(&lines[y + 4]), "submit enter");
+    assert_eq!(inner(&lines[y + 4]), "enviar enter");
 }
 
 #[test]
@@ -339,7 +339,7 @@ fn text_fields_without_a_description_have_no_empty_row_and_validate() {
     // 2.4.1 (#64944): without a description or an error there is no description box, so no extra row.
     assert!(inner(&lines[y + 1]).is_empty(), "{}", lines.join("\n"));
     assert_eq!(inner(&lines[y + 2]), "e.g. my-models");
-    assert_eq!(inner(&lines[y + 4]), "submit enter");
+    assert_eq!(inner(&lines[y + 4]), "enviar enter");
     a.on_key(Stroke::key("return"));
     let lines = render(&mut a, 100, 30);
     assert_eq!(inner(&lines[y + 2]), "Answer required");
@@ -413,28 +413,28 @@ fn the_sidebar_offers_the_getting_started_card_until_something_connects() {
     a.store.location_mut("/work/proj").integrations = Some(catalog().into_iter().take(1).collect());
     // 2.4.1: it waits for the providers and models too.
     a.store.location_mut("/work/proj").providers = None;
-    assert!(!render(&mut a, 170, 40).join("\n").contains("Getting started"));
+    assert!(!render(&mut a, 170, 40).join("\n").contains("Primeiros passos"));
     a.store.location_mut("/work/proj").providers = Some(vec![]);
     a.store.location_mut("/work/proj").models = Some(vec![]);
     let lines = render(&mut a, 170, 40);
     let joined = lines.join("\n");
     // Upstream 2.1.4: the card ends two rows above the location, with its notes wrapped in the sidebar.
-    let y = lines.iter().position(|l| l.contains("Getting started")).unwrap_or_else(|| panic!("{joined}"));
+    let y = lines.iter().position(|l| l.contains("Primeiros passos")).unwrap_or_else(|| panic!("{joined}"));
     let trimmed: Vec<String> = lines[y..y + 10].iter().map(|l| l.split("  ").filter(|p| !p.trim().is_empty()).last().unwrap_or("").trim().to_string()).collect();
-    assert!(lines[y].trim_end().ends_with("⬖ Getting started                ✕"), "{joined}");
-    assert_eq!(trimmed[2..4], ["OpenCode includes free models so", "you can start immediately."], "{joined}");
-    assert_eq!(trimmed[5..8], ["Connect from 75+ providers to", "use other models, including", "Claude, GPT, Gemini etc"], "{joined}");
-    assert!(lines[y + 9].trim_end().ends_with("Connect provider        /connect"), "{joined}");
+    assert!(lines[y].trim_end().ends_with("⬖ Primeiros passos               ✕"), "{joined}");
+    assert_eq!(trimmed[2..4], ["O OpenCode inclui modelos gratuitos", "para você começar imediatamente."], "{joined}");
+    assert_eq!(trimmed[5..8], ["Conecte-se a mais de 75 provedores para", "usar outros modelos, incluindo", "Claude, GPT, Gemini etc"], "{joined}");
+    assert!(lines[y + 9].trim_end().ends_with("Conectar provedor       /connect"), "{joined}");
     // Under 22 rows, with a provider declared only in config (2.4.1), or once dismissed, it is gone.
-    assert!(!render(&mut a, 170, 21).join("\n").contains("Getting started"));
+    assert!(!render(&mut a, 170, 21).join("\n").contains("Primeiros passos"));
     use crate::api::types::{ModelInfo, ProviderInfo};
     a.store.location_mut("/work/proj").providers = Some(vec![ProviderInfo { id: "ollama".into(), ..Default::default() }]);
     a.store.location_mut("/work/proj").models =
         Some(vec![ModelInfo { id: "llama".into(), provider_id: "ollama".into(), status: "active".into(), ..Default::default() }]);
-    assert!(!render(&mut a, 170, 40).join("\n").contains("Getting started"));
+    assert!(!render(&mut a, 170, 40).join("\n").contains("Primeiros passos"));
     a.store.location_mut("/work/proj").providers = Some(vec![]);
     a.onboarding_click("dismiss");
-    assert!(!render(&mut a, 170, 40).join("\n").contains("Getting started"));
+    assert!(!render(&mut a, 170, 40).join("\n").contains("Primeiros passos"));
     let _ = std::fs::remove_dir_all(&a.keyed.dir);
 }
 
@@ -862,7 +862,7 @@ async fn a_code_attempt_asks_for_the_code_and_shows_errors() {
     let y = lines.iter().position(|l| l.contains("Paste a code")).unwrap();
     assert_eq!(inner(&lines[y + 2]), "Enter code: ABCD-12345");
     assert_eq!(inner(&lines[y + 4]), "https://example.test/paste");
-    assert_eq!(inner(&lines[y + 6]), "Authorization code");
+    assert_eq!(inner(&lines[y + 6]), "Código de autorização");
     for c in "bad".chars() {
         a.on_key(Stroke::key(&c.to_string()));
     }
@@ -893,7 +893,7 @@ async fn a_login_command_shows_its_output_until_it_finishes() {
     let y = lines.iter().position(|l| l.contains("Log in")).unwrap();
     assert_eq!(col(&lines[y], "Log in"), 9);
     assert_eq!(col(&lines[y], "esc fechar") + "esc fechar".len(), 91);
-    assert_eq!(lines[y + 6].trim(), "Starting command…");
+    assert_eq!(lines[y + 6].trim(), "Iniciando comando…");
     drive_until(&mut a, &mut rx, 3000, |a| texts(a).contains("Open the page")).await;
     let lines = render(&mut a, 100, 30);
     assert_eq!(lines[y + 3].trim(), "Open the page to continue.");
@@ -923,7 +923,7 @@ async fn a_paste_attempt_takes_the_redirect_url() {
     assert_eq!(inner(&lines[y + 6]), "Aguardando autorização… Pressione enter para abrir o");
     assert_eq!(inner(&lines[y + 7]), "link. Se o navegador não conseguir alcançar esta");
     assert_eq!(inner(&lines[y + 8]), "máquina, cole a URL para a qual ele foi redirecionado.");
-    assert_eq!(inner(&lines[y + 10]), "Redirect URL");
+    assert_eq!(inner(&lines[y + 10]), "URL de redirecionamento");
     assert_eq!(inner(&lines[y + 12]), "submit enter  copy link tab");
     // `o` and `c` type into the prompt; tab copies the link's code (or the link).
     crate::clipboard::TEST_CLIPBOARD.with(|c| *c.borrow_mut() = None);

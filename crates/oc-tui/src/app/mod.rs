@@ -871,7 +871,7 @@ impl App {
 
     pub fn set_agent(&mut self, id: &str) {
         if !self.agents().iter().any(|a| a.id == id) {
-            self.toast(Toast::new("warning", format!("Agent not found: {id}")).duration(3000));
+            self.toast(Toast::new("warning", format!("Agente não encontrado: {id}")).duration(3000));
             return;
         }
         let model = self.current_model();
@@ -1444,8 +1444,8 @@ impl App {
             "session.deleted" if current_deleted => {
                 self.navigate(Route::Home);
                 let msg = match deleted_title {
-                    Some(t) => format!("Session \"{t}\" was deleted"),
-                    None => "The current session was deleted".to_string(),
+                    Some(t) => format!("A sessão \"{t}\" foi apagada"),
+                    None => "A sessão atual foi apagada".to_string(),
                 };
                 self.info(&msg);
             }
@@ -1463,12 +1463,12 @@ impl App {
                     let c = self.client.clone();
                     self.spawn(async move { c.permission_reply(&sid, &rid, "once", None).await }, |_, _| {});
                 } else {
-                    crate::attention::notify(self, "permission", "Permission needs input", None);
+                    crate::attention::notify(self, "permission", "Permissão precisa de entrada", None);
                 }
             }
             "form.created" => {
                 let title = ev.data.pointer("/form/title").and_then(|t| t.as_str()).map(|s| s.to_string());
-                crate::attention::notify(self, "question", "Input needs response", title.as_deref());
+                crate::attention::notify(self, "question", "Entrada precisa de resposta", title.as_deref());
             }
             "session.execution.succeeded" | "session.execution.interrupted" => {
                 if ev.kind == "session.execution.succeeded"
@@ -1489,17 +1489,17 @@ impl App {
                 {
                     return;
                 }
-                crate::attention::notify(self, if child { "subagent_done" } else { "done" }, "Session done", None);
+                crate::attention::notify(self, if child { "subagent_done" } else { "done" }, "Sessão concluída", None);
             }
             "session.execution.failed" => {
-                let msg = ev.data.pointer("/error/message").and_then(|m| m.as_str()).unwrap_or("Session failed").to_string();
+                let msg = ev.data.pointer("/error/message").and_then(|m| m.as_str()).unwrap_or("Sessão falhou").to_string();
                 // The free-limit and Go-limit notices in the transcript replace the toast and the notification; a
                 // Go-access refusal (Go's standing, 2.4.6) stays quiet too, with no transcript notice of its own.
                 let quiet = matches!(ev.data.pointer("/error/type").and_then(|t| t.as_str()), Some("provider.free-limit" | "provider.go-limit" | "provider.go-access"));
                 if !quiet {
                     crate::attention::notify(self, "error", &msg, None);
                     if ev.session_id().and_then(|s| self.store.session(s)).is_none_or(|s| s.parent_id.is_none()) {
-                        self.toast(Toast::new("error", msg).title("Session failed"));
+                        self.toast(Toast::new("error", msg).title("Sessão falhou"));
                     }
                 }
             }
@@ -1596,7 +1596,7 @@ impl App {
             && !m.contains('/')
         {
             let m = m.clone();
-            self.toast(Toast::new("warning", format!("Invalid model format: {m}")).duration(3000));
+            self.toast(Toast::new("warning", format!("Formato de modelo inválido: {m}")).duration(3000));
         }
         if self.opts.continue_last {
             let c = self.client.clone();
@@ -1762,7 +1762,7 @@ impl App {
         self.thinking_syntax = SyntaxStyle::muted(&self.themes.current);
         let errors = std::mem::take(&mut self.themes.errors);
         for (name, msg) in errors {
-            self.toast(Toast::new("error", msg).title(format!("Failed to load theme: {name}")));
+            self.toast(Toast::new("error", msg).title(format!("Falha ao carregar o tema: {name}")));
         }
         self.dirty = true;
     }

@@ -137,13 +137,13 @@ fn a_subagent_with_a_running_job_is_active() {
     // A grandchild whose info is not loaded: the subagent job that runs it places it under the child.
     update(&mut a, &JobInfo { child_session_id: Some("ses_grandchild".into()), ..job("subagent", "job_sub", "ses_child") });
     let lines = render(&mut a, 100, 40);
-    assert!(lines.iter().any(|l| l.contains("↓ 1 subagent")), "{}", joined(&lines));
+    assert!(lines.iter().any(|l| l.contains("↓ 1 subagente")), "{}", joined(&lines));
     a.subagents_active = true;
     a.run_command("session.child.first", Some("subagents".into()));
     let entries = a.subagent_entries();
     assert_eq!(entries.iter().map(|e| (e.id.as_str(), e.jobs.clone())).collect::<Vec<_>>(), [("ses_child", vec!["job_sub".to_string()])]);
     let lines = render(&mut a, 100, 40);
-    assert!(lines.iter().any(|l| l.contains("interrupt")), "{}", joined(&lines));
+    assert!(lines.iter().any(|l| l.contains("interromper")), "{}", joined(&lines));
 
     update(&mut a, &JobInfo { status: "completed".into(), child_session_id: Some("ses_grandchild".into()), ..job("subagent", "job_sub", "ses_child") });
     assert!(a.subagent_entries().is_empty());

@@ -43,7 +43,7 @@ fn verbosity_defaults_to_low() {
     session(&mut a);
     let lines = render(&mut a, 80, 60);
     // Tools and thoughts fold into one activity summary; the answer stays.
-    assert!(lines.iter().any(|l| l.contains("+ 1 command, 1 edit, 1 thought, 1 read, 2 tools")), "{}", joined(&lines));
+    assert!(lines.iter().any(|l| l.contains("+ 1 comando, 1 edição, 1 pensamento, 1 leitura, 2 ferramentas")), "{}", joined(&lines));
     assert!(lines.iter().any(|l| l.contains("I fixed the bug.")), "{}", joined(&lines));
     assert!(!lines.iter().any(|l| l.contains("$ bun test")), "{}", joined(&lines));
     // The settings dialog lists low as the default (`config-v2.test.tsx`).
@@ -108,9 +108,9 @@ fn composer_tabs_switch_by_mouse_and_keyboard() {
     live_work(&mut a, true);
     a.run_command("session.child.first", Some("subagents".into()));
     let lines = render(&mut a, 100, 40);
-    let row = lines.iter().position(|l| l.contains("Subagents") && l.contains("Shell")).unwrap_or_else(|| panic!("{}", joined(&lines)));
+    let row = lines.iter().position(|l| l.contains("Subagentes") && l.contains("Shell")).unwrap_or_else(|| panic!("{}", joined(&lines)));
     let col = |label: &str| crate::util::locale::width(&lines[row][..lines[row].find(label).unwrap()]) as u16;
-    let (shell, subagents) = (col("Shell"), col("Subagents"));
+    let (shell, subagents) = (col("Shell"), col("Subagentes"));
     click(&mut a, shell, row as u16);
     assert_eq!(a.composer.as_ref().unwrap().tab, "shell");
     assert!(joined(&render(&mut a, 100, 40)).contains("bun test"));
@@ -199,11 +199,11 @@ fn undo_restores_a_paste_chip() {
     undo.super_ = true;
     let mut a = app();
     a.paste(pasted);
-    assert_eq!(a.editor.text, "[Pasted ~4 lines] ");
+    assert_eq!(a.editor.text, "[Colado ~4 linhas] ");
     a.on_key(Stroke::ctrl("u"));
     assert_eq!(a.editor.text, "");
     a.on_key(undo.clone());
-    assert_eq!(a.editor.text, "[Pasted ~4 lines] ");
+    assert_eq!(a.editor.text, "[Colado ~4 linhas] ");
     assert_eq!(a.editor.input_text(), format!("{pasted} "));
 
     let mut a = app();
@@ -224,7 +224,7 @@ fn copying_a_prompt_selection_expands_pastes_by_position() {
     a.paste("first\nfirst\nfirst");
     typed(&mut a, "and ");
     a.paste("second\nsecond\nsecond");
-    assert_eq!(a.editor.text, "[Pasted ~3 lines] and [Pasted ~3 lines] ");
+    assert_eq!(a.editor.text, "[Colado ~3 linhas] and [Colado ~3 linhas] ");
     let lines = render(&mut a, 100, 30);
     let (x, y) = at(&lines, "[Pasted ~3 lines] and");
     let copy = |a: &mut App, from: u16, to: u16| {

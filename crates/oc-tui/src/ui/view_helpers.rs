@@ -106,12 +106,12 @@ pub fn epilogue(session: Option<(&str, &str)>, updated_version: Option<&str>) ->
     }
     lines.push(String::new());
     if let Some(v) = updated_version {
-        lines.push(format!("  {dim}Run {reset}{bold}OpenCode-Rodin{reset}{dim} to use {reset}{bold}{v}{reset}"));
+        lines.push(format!("  {dim}Rode {reset}{bold}OpenCode-Rodin{reset}{dim} para usar a {reset}{bold}{v}{reset}"));
         lines.push(String::new());
     }
     if let Some((title, session_id)) = session {
-        lines.push(format!("  {dim}{:<10}{reset}{bold}{title}{reset}", "Session"));
-        lines.push(format!("  {dim}{:<10}{reset}{bold}OpenCode-Rodin -s {session_id}{reset}", "Continue"));
+        lines.push(format!("  {dim}{:<10}{reset}{bold}{title}{reset}", "Sessão"));
+        lines.push(format!("  {dim}{:<10}{reset}{bold}OpenCode-Rodin -s {session_id}{reset}", "Continuar"));
         lines.push(String::new());
     }
     lines.join("\n")
@@ -122,8 +122,8 @@ mod tests {
     #[test]
     fn epilogue_format() {
         let e = super::session_epilogue("Fix bug", "ses_1");
-        assert!(e.contains("\x1b[90mSession   \x1b[0m\x1b[1mFix bug\x1b[0m"));
-        assert!(e.contains("Continue  \x1b[0m\x1b[1mOpenCode-Rodin -s ses_1"));
+        assert!(e.contains("\x1b[90mSessão    \x1b[0m\x1b[1mFix bug\x1b[0m"));
+        assert!(e.contains("Continuar \x1b[0m\x1b[1mOpenCode-Rodin -s ses_1"));
         assert_eq!(e.lines().count(), 7);
     }
 }

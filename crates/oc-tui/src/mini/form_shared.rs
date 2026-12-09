@@ -395,7 +395,7 @@ mod tests {
     #[test]
     fn rejects_invalid_and_unsupported() {
         let invalid = request(json!([{"key": "required", "type": "string", "required": true}, {"key": "external", "type": "external", "url": "https://example.com"}]));
-        assert!(form_validate(&invalid, &create_form_body_state(&invalid)).unwrap().contains("Answer required"));
+        assert!(form_validate(&invalid, &create_form_body_state(&invalid)).unwrap().contains("Resposta obrigatória"));
         assert!(form_unsupported(&request(json!([{"key": "value", "type": "string", "pattern": "^a"}]))).unwrap().contains("Pattern"));
         assert!(form_unsupported(&request(json!([{"key": "toggle", "type": "boolean"}, {"key": "value", "type": "string", "when": [{"key": "toggle", "op": "eq", "value": true}]}]))).unwrap().contains("Conditional"));
     }

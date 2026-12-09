@@ -36,7 +36,7 @@ fn scoped_to_the_project_directory_until_ctrl_a() {
     a.open_session_list();
     // Upstream shows "Loading sessions…" until the first search lands; then (no server here) the
     // local list.
-    assert!(render(&mut a, 100, 30).join("\n").contains("Loading sessions…"));
+    assert!(render(&mut a, 100, 30).join("\n").contains("Carregando sessões…"));
     a.session_search.loading = false;
     a.refresh_session_list();
     let lines = render(&mut a, 100, 30);

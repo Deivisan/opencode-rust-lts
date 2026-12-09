@@ -123,9 +123,9 @@ impl App {
                 }
                 if missing > 0 {
                     let message = if missing == 1 {
-                        "An image in this message is no longer stored, so it can't be restored".to_string()
+                        "Uma imagem desta mensagem não está mais armazenada, então ela não pode ser restaurada".to_string()
                     } else {
-                        format!("{missing} images in this message are no longer stored, so they can't be restored")
+                        format!("{missing} imagens desta mensagem não estão mais armazenadas, então elas não podem ser restauradas")
                     };
                     app.toast(Toast::new("warning", message));
                 }

@@ -86,15 +86,15 @@ fn missing_folder_replaces_the_prompt() {
     a.location.missing = Some("/work/proj".into());
     let lines = render(&mut a, 100, 30);
     let joined = lines.join("\n");
-    let y = lines.iter().position(|l| l.contains("Session location unavailable")).unwrap_or_else(|| panic!("{joined}"));
+    let y = lines.iter().position(|l| l.contains("Local da sessão indisponível")).unwrap_or_else(|| panic!("{joined}"));
     // The bar at column 2, the header and body one cell further in than the bar's padding.
-    assert!(lines[y].starts_with("  ┃  △ Session location unavailable"), "{joined}");
+    assert!(lines[y].starts_with("  ┃  △ Local da sessão indisponível"), "{joined}");
     assert!(lines[y + 1].trim_end().ends_with('┃'));
     assert!(lines[y + 2].starts_with("  ┃  /work/proj"), "{joined}");
-    assert!(lines[y + 4].starts_with("  ┃  Choose another directory to continue this session."), "{joined}");
-    let band = lines.iter().find(|l| l.contains("Choose directory")).unwrap();
-    assert!(band.starts_with("  ┃   Choose directory "), "{band}");
-    assert!(band.trim_end().ends_with("enter confirm"), "{band}");
+    assert!(lines[y + 4].starts_with("  ┃  Escolha outro diretório para continuar esta sessão."), "{joined}");
+    let band = lines.iter().find(|l| l.contains("Escolher diretório")).unwrap();
+    assert!(band.starts_with("  ┃   Escolher diretório "), "{band}");
+    assert!(band.trim_end().ends_with("enter confirmar"), "{band}");
     assert!(!a.prompt_active());
     // Typing does nothing; Enter opens the Worktrees dialog to move the session.
     a.on_key(Stroke::key("x"));

@@ -46,16 +46,16 @@ async fn an_escape_armed_during_one_run_does_not_interrupt_the_next_run() {
     a.store.active.insert(sid.clone(), true);
     // One escape arms the interrupt, then the run ends on its own and the next one starts.
     a.on_key(Stroke::key("escape"));
-    assert!(render(&mut a, 100, 30).join("\n").contains("again to interrupt"));
+    assert!(render(&mut a, 100, 30).join("\n").contains("de novo para interromper"));
     a.on_event(event("session.execution.succeeded", json!({ "sessionID": sid })));
     assert_eq!(a.interrupt, 0);
-    assert!(!render(&mut a, 100, 30).join("\n").contains("again to interrupt"));
+    assert!(!render(&mut a, 100, 30).join("\n").contains("de novo para interromper"));
     a.on_event(event("session.execution.started", json!({ "sessionID": sid })));
     assert!(a.running());
     // The new run starts unarmed: one escape only arms it, and a second one interrupts.
-    assert!(!render(&mut a, 100, 30).join("\n").contains("again to interrupt"));
+    assert!(!render(&mut a, 100, 30).join("\n").contains("de novo para interromper"));
     a.on_key(Stroke::key("escape"));
-    assert!(render(&mut a, 100, 30).join("\n").contains("again to interrupt"));
+    assert!(render(&mut a, 100, 30).join("\n").contains("de novo para interromper"));
     assert_eq!(posts(&log, "/interrupt"), 0);
     a.on_key(Stroke::key("escape"));
     drive_until(&mut a, &mut rx, 5000, |_| posts(&log, "/interrupt") == 1).await;
@@ -241,7 +241,7 @@ fn palette_rows(a: &App) -> Vec<(String, Option<String>)> {
     sel.options.iter().filter(|o| o.value.starts_with("session:")).map(|o| (o.title.clone(), o.search_footer.clone())).collect()
 }
 
-/// `command-palette.test.tsx`: a session ID typed in the palette offers that session ("Searching session…" while it
+/// `command-palette.test.tsx`: a session ID typed in the palette offers that session ("Buscando sessão…" while it
 /// is fetched), archived ones marked; selecting it routes there.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn the_palette_finds_a_session_by_id() {
@@ -255,7 +255,7 @@ async fn the_palette_finds_a_session_by_id() {
     typ(&mut a, REMOTE);
     assert!(a.palette_session.loading);
     let lines = render(&mut a, 100, 30).join("\n");
-    assert!(lines.contains("Searching session…"), "{lines}");
+    assert!(lines.contains("Buscando sessão…"), "{lines}");
     drive_until(&mut a, &mut rx, 5000, |a| !a.palette_session.loading).await;
     assert_eq!(palette_rows(&a), [("Found by ID".to_string(), Some("Archived session · sub".to_string()))]);
     let lines = render(&mut a, 100, 30).join("\n");
@@ -288,7 +288,7 @@ fn the_palette_offers_a_loaded_session_by_its_id() {
     assert!(!a.palette_session.loading);
     assert_eq!(palette_rows(&a).len(), 1);
     assert_eq!(palette_rows(&a)[0].0, "Fix parser bug");
-    assert!(palette_rows(&a)[0].1.as_deref().unwrap().starts_with("Session · "));
+    assert!(palette_rows(&a)[0].1.as_deref().unwrap().starts_with("Sessão · "));
 }
 
 /// `dialog-session-list.test.tsx`: an exact ID the store holds is listed alone, a child too; the local filter also

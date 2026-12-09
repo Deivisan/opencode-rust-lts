@@ -807,7 +807,7 @@ impl TranscriptCache {
                     Seg::new("   ", ratatui::style::Style::default()),
                     Seg::new("Press ", fg(t.text.muted)),
                     Seg::new(app.keybinds.shortcut("session.background"), fg(t.text.base)),
-                    Seg::new(" to move running work to the background", fg(t.text.muted)),
+                    Seg::new(" para mover o trabalho em execução para o segundo plano", fg(t.text.muted)),
                 ]));
             }
         }

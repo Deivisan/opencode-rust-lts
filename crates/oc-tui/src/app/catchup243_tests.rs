@@ -200,7 +200,7 @@ async fn the_migration_badge_retries_transient_failures_while_the_server_boots()
     a.start_migration_poll_every(interval);
     drive_until(&mut a, &mut rx, 5000, |a| a.toast.is_some()).await;
     let toast = a.toast.clone().unwrap();
-    assert_eq!((toast.title.as_deref(), toast.message.as_str()), (Some("Data migration failed"), "disk full"));
+    assert_eq!((toast.title.as_deref(), toast.message.as_str()), (Some("Falha na migração de dados"), "disk full"));
     assert_eq!(polls.load(Ordering::SeqCst), 2);
     // A server that never finishes starting: 31 polls, then the failure.
     let polls = Arc::new(AtomicUsize::new(0));
@@ -260,15 +260,15 @@ fn a_long_goal_scrolls_while_the_header_and_actions_stay() {
         a.size = (w, h);
         a.goal_click();
         let top = joined(&render(&mut a, w, h));
-        for want in ["Goal", "Step 1:", "pause p", "clear x"] {
+        for want in ["Meta", "Step 1:", "pausar p", "limpar x"] {
             assert!(top.contains(want), "{want} ({w}x{h}):\n{top}");
         }
-        assert!(!top.contains("ENDMARKER") && !top.contains("◎ Active"), "{top}");
+        assert!(!top.contains("ENDMARKER") && !top.contains("◎ Ativa"), "{top}");
         a.on_key(Stroke::key("down"));
         assert!(!joined(&render(&mut a, w, h)).contains("Step 1:"));
         a.on_key(Stroke::key("end"));
         let bottom = joined(&render(&mut a, w, h));
-        for want in ["Goal", "ENDMARKER", "◎ Active", "Waiting on test run", "pause p", "clear x"] {
+        for want in ["Meta", "ENDMARKER", "◎ Ativa", "Waiting on test run", "pausar p", "limpar x"] {
             assert!(bottom.contains(want), "{want} ({w}x{h}):\n{bottom}");
         }
         assert!(!bottom.contains("Step 1:"));
@@ -335,7 +335,7 @@ fn a_wrapped_url_in_a_user_message_opens_in_full_without_the_message_dialog() {
     assert!(a.dialogs.is_empty());
     let (rx, ry) = at(&lines, "Then reply");
     click(&mut a, rx + 2, ry);
-    assert!(joined(&render(&mut a, 64, 30)).contains("Message Actions"));
+    assert!(joined(&render(&mut a, 64, 30)).contains("Ações da mensagem"));
     assert_eq!(super::commands::TEST_OPENED.with(|o| o.borrow().len()), 2);
 }
 

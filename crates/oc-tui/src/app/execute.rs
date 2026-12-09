@@ -64,7 +64,7 @@ impl App {
 
     /// Open the detail dialog for an `execute` tool row.
     pub fn open_execute(&mut self, message: &str, tool: &str) {
-        let mut d = Dialog::text(PURPOSE, TextDialog::new("execute", vec![]));
+        let mut d = Dialog::text(PURPOSE, TextDialog::new("execução", vec![]));
         d.size = Size::XLarge;
         d.centered = true;
         d.data = json!({ "message": message, "tool": tool, "copied": Value::Null });
@@ -119,13 +119,13 @@ impl App {
             out
         };
         let title = |s: &str| SLine::new(vec![seg(s, bold(fg(muted)))]);
-        let mut lines = vec![SLine::blank(), title("Code")];
+        let mut lines = vec![SLine::blank(), title("Código")];
         match &code {
             Some(c) => lines.extend(guttered(c, "typescript")),
-            None => lines.push(SLine::new(vec![seg("Waiting for code…", fg(muted))])),
+            None => lines.push(SLine::new(vec![seg("Aguardando o código…", fg(muted))])),
         }
         lines.push(SLine::blank());
-        lines.push(title("Output"));
+        lines.push(title("Saída"));
         let out_color = if failed { base.text.feedback.error.base } else { base.text.base };
         match (&json_out, &text) {
             (Some((json, rest)), _) => {
@@ -142,21 +142,21 @@ impl App {
                 }
             }
             (None, None) => {
-                let msg = if part.state.status == "completed" { "No output" } else { "Waiting for output…" };
+                let msg = if part.state.status == "completed" { "Sem saída" } else { "Aguardando a saída…" };
                 lines.push(SLine::new(vec![seg(msg, fg(muted))]));
             }
         }
         lines.push(SLine::blank());
         let status = match part.state.status.as_str() {
-            "streaming" => "Receiving code…".to_string(),
-            "running" => "Running".to_string(),
+            "streaming" => "Recebendo o código…".to_string(),
+            "running" => "Executando".to_string(),
             _ => {
                 let duration = part.time.completed.map(|c| format!(" · {}", locale::duration(c - part.time.ran.unwrap_or(part.time.created)))).unwrap_or_default();
-                if failed { format!("Failed{duration}") } else { format!("Completed{duration}") }
+                if failed { format!("Falhou{duration}") } else { format!("Concluído{duration}") }
             }
         };
         let copy = |kind: &str, label: &str, key: &str| {
-            if copied == Some(kind) { FooterItem::new("✓ copied", "").color(t.text.feedback.success.base) } else { FooterItem::new(label, key) }
+            if copied == Some(kind) { FooterItem::new("✓ copiado", "").color(t.text.feedback.success.base) } else { FooterItem::new(label, key) }
         };
         let mut td = TextDialog::new("execute", vec![]);
         td.title_extra = Some((status, false));
@@ -170,10 +170,10 @@ impl App {
         td.footer = Some(if self.new_designs() {
             // The raised body meets the footer band.
             td.footer_gap = Some(0);
-            Footer { primary: vec![copy("code", "copy code", "c"), copy("output", "copy output", "o")], ..Default::default() }
+            Footer { primary: vec![copy("code", "copiar código", "c"), copy("output", "copiar saída", "o")], ..Default::default() }
         } else {
             Footer {
-                secondary: vec![FooterItem::new("scroll", "↑/↓"), copy("code", "copy code", "c"), copy("output", "copy output", "o"), FooterItem::new("back", "esc")],
+                secondary: vec![FooterItem::new("rolar", "↑/↓"), copy("code", "copiar código", "c"), copy("output", "copiar saída", "o"), FooterItem::new("voltar", "esc")],
                 ..Default::default()
             }
         });

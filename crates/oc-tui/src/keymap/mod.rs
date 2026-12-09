@@ -122,7 +122,7 @@ fn expand_aliases(s: &str) -> String {
 pub fn parse_sequence(input: &str) -> Result<Sequence, String> {
     let s = expand_aliases(input.trim());
     if s.is_empty() {
-        return Err(format!("Invalid key sequence \"{input}\""));
+        return Err(format!("Sequência de teclas inválida \"{input}\""));
     }
     if s == "+" {
         return Ok(vec![Stroke::key("+")]);
@@ -139,7 +139,7 @@ pub fn parse_sequence(input: &str) -> Result<Sequence, String> {
                     i += end + 1;
                     continue;
                 }
-                return Err(format!("Unknown token <{token}>"));
+                return Err(format!("Token desconhecido <{token}>"));
             }
         }
         if chars[i] == ' ' {
@@ -222,7 +222,7 @@ pub fn parse_bindings(s: &str) -> Result<Vec<Sequence>, String> {
         let p = part.trim();
         if p.is_empty() {
             return Err(format!(
-                "Invalid key sequence \"{s}\": comma-separated bindings cannot contain empty entries"
+                "Sequência de teclas inválida \"{s}\": atalhos separados por vírgula não podem conter entradas vazias"
             ));
         }
         out.push(parse_sequence(p)?);

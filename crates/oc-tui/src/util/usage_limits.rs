@@ -195,13 +195,13 @@ pub fn format_reset(at: f64) -> String {
 }
 
 pub fn format_reset_at(at: f64, now: i64) -> String {
-    use chrono::{Local, TimeZone, Timelike};
-    let Some(date) = Local.timestamp_millis_opt(at as i64).single() else { return "Invalid Date".into() };
+    use chrono::{Datelike, Local, TimeZone, Timelike};
+    let Some(date) = Local.timestamp_millis_opt(at as i64).single() else { return "Data inválida".into() };
     let time = date.format("%-I:%M %p").to_string();
     if locale::date_string(at as i64) == locale::date_string(now) {
-        return format!("{time} today");
+        return format!("{time} hoje");
     }
-    let day = date.format("%b %-d").to_string();
+    let day = format!("{} {}", date.day(), ["Jan", "Fev", "Mar", "Abr", "Mai", "Jun", "Jul", "Ago", "Set", "Out", "Nov", "Dez"][(date.month() - 1) as usize]);
     if date.hour() == 0 && date.minute() == 0 { day } else { format!("{day}, {time}") }
 }
 
@@ -243,11 +243,11 @@ pub fn go_limit_link(error: Option<&SessionError>) -> String {
 /// Who spends from a limit and, when it pools spend across models, which ones.
 pub fn limit_scope(budget: &Budget, workspace: Option<&str>) -> String {
     let who = if budget.scope == "each" {
-        "Only you".to_string()
+        "Só você".to_string()
     } else if budget.shared {
-        format!("Everyone in {}", workspace.unwrap_or("the workspace"))
+        format!("Todos em {}", workspace.unwrap_or("o workspace"))
     } else {
-        "You and others".to_string()
+        "Você e outros".to_string()
     };
     if budget.per == "model" {
         return who;
@@ -257,17 +257,17 @@ pub fn limit_scope(budget: &Budget, workspace: Option<&str>) -> String {
 
 fn limit_models(budget: &Budget) -> String {
     if budget.coverage == "all" {
-        return "All models".into();
+        return "Todos os modelos".into();
     }
     let vendors = (!budget.vendors.is_empty()).then(|| list(&budget.vendors));
-    let price = budget.input_price_at_least.map(|p| format!("{} per 1M", format_dollars(p)));
+    let price = budget.input_price_at_least.map(|p| format!("{} por 1M", format_dollars(p)));
     match (vendors, price) {
-        (Some(v), Some(p)) => format!("{v} models over {p}"),
-        (Some(v), None) => format!("All {v} models"),
-        (None, Some(p)) => format!("Models over {p}"),
+        (Some(v), Some(p)) => format!("{v} modelos acima de {p}"),
+        (Some(v), None) => format!("Todos os modelos {v}"),
+        (None, Some(p)) => format!("Modelos acima de {p}"),
         (None, None) => {
             let names: Vec<&str> = budget.models.iter().map(|m| m.name.as_str()).collect();
-            if names.len() > 3 { format!("{} +{} more", names[..3].join(", "), names.len() - 3) } else { names.join(", ") }
+            if names.len() > 3 { format!("{} +{} mais", names[..3].join(", "), names.len() - 3) } else { names.join(", ") }
         }
     }
 }
@@ -277,8 +277,8 @@ fn list(items: &[String]) -> String {
     match items {
         [] => String::new(),
         [a] => a.clone(),
-        [a, b] => format!("{a} and {b}"),
-        [rest @ .., last] => format!("{}, and {last}", rest.join(", ")),
+        [a, b] => format!("{a} e {b}"),
+        [rest @ .., last] => format!("{}, e {last}", rest.join(", ")),
     }
 }
 
@@ -390,18 +390,18 @@ mod tests {
         assert_eq!(v, ["$6", "$1.20", "<$0.01", "$0", "$1,240"]);
         let local = |y, mo, d, h| Local.with_ymd_and_hms(y, mo, d, h, 0, 0).unwrap().timestamp_millis();
         let now = local(2026, 10, 24, 9);
-        assert_eq!(format_reset_at(local(2026, 10, 24, 17) as f64, now), "5:00 PM today");
-        assert_eq!(format_reset_at(local(2026, 11, 1, 0) as f64, now), "Nov 1");
-        assert_eq!(format_reset_at(local(2026, 10, 31, 19) as f64, now), "Oct 31, 7:00 PM");
+        assert_eq!(format_reset_at(local(2026, 10, 24, 17) as f64, now), "5:00 PM hoje");
+        assert_eq!(format_reset_at(local(2026, 11, 1, 0) as f64, now), "1 Nov");
+        assert_eq!(format_reset_at(local(2026, 10, 31, 19) as f64, now), "31 Out, 7:00 PM");
     }
 
     #[test]
     fn says_who_spends_from_a_limit_and_which_models_it_pools() {
-        assert_eq!(limit_scope(&Budget { coverage: "models".into(), vendors: vec!["OpenAI".into()], ..budget("a") }, Some("Acme")), "Only you · All OpenAI models");
-        assert_eq!(limit_scope(&Budget { scope: "combined".into(), shared: true, ..budget("b") }, Some("Acme")), "Everyone in Acme · All models");
+        assert_eq!(limit_scope(&Budget { coverage: "models".into(), vendors: vec!["OpenAI".into()], ..budget("a") }, Some("Acme")), "Só você · Todos os modelos OpenAI");
+        assert_eq!(limit_scope(&Budget { scope: "combined".into(), shared: true, ..budget("b") }, Some("Acme")), "Todos em Acme · Todos os modelos");
         assert_eq!(
             limit_scope(&Budget { scope: "combined".into(), coverage: "models".into(), input_price_at_least: Some(3.0), ..budget("c") }, Some("Acme")),
-            "You and others · Models over $3 per 1M"
+            "Você e outros · Modelos acima de $3 por 1M"
         );
         let picked = Budget {
             coverage: "models".into(),
@@ -409,9 +409,9 @@ mod tests {
             models: ["A", "B", "C", "D"].iter().map(|n| bm("opencode", n, n, None)).collect(),
             ..budget("d")
         };
-        assert_eq!(limit_scope(&picked, Some("Acme")), "Only you · A, B, C +1 more");
-        assert_eq!(limit_scope(&Budget { coverage: "models".into(), per: "model".into(), vendors: vec!["OpenAI".into()], ..budget("e") }, Some("Acme")), "Only you");
-        assert_eq!(limit_scope(&Budget { coverage: "models".into(), vendors: vec!["A".into(), "B".into(), "C".into()], input_price_at_least: Some(1.5), ..budget("f") }, None), "Only you · A, B, and C models over $1.50 per 1M");
+        assert_eq!(limit_scope(&picked, Some("Acme")), "Só você · A, B, C +1 mais");
+        assert_eq!(limit_scope(&Budget { coverage: "models".into(), per: "model".into(), vendors: vec!["OpenAI".into()], ..budget("e") }, Some("Acme")), "Só você");
+        assert_eq!(limit_scope(&Budget { coverage: "models".into(), vendors: vec!["A".into(), "B".into(), "C".into()], input_price_at_least: Some(1.5), ..budget("f") }, None), "Só você · A, B, e C modelos acima de $1.50 por 1M");
     }
 
     #[test]

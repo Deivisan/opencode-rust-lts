@@ -269,9 +269,9 @@ pub fn lines(c: &mut ChoiceField, w: usize, term_h: usize, narrow: bool, t: &The
     }
     out.push(SLine::blank());
     let footer = if c.editing {
-        Footer { secondary: vec![FooterItem::new("submit", "enter"), FooterItem::new("back", "esc")], ..Default::default() }
+        Footer { secondary: vec![FooterItem::new("enviar", "enter"), FooterItem::new("voltar", "esc")], ..Default::default() }
     } else {
-        Footer { secondary: vec![FooterItem::new("select", "↑/↓"), FooterItem::new("confirm", "enter"), FooterItem::new("cancel", "esc")], ..Default::default() }
+        Footer { secondary: vec![FooterItem::new("selecionar", "↑/↓"), FooterItem::new("confirmar", "enter"), FooterItem::new("cancelar", "esc")], ..Default::default() }
     };
     out.extend(footer_lines(&footer, inner, narrow, t).into_iter().map(ins));
     out.push(SLine::blank());
@@ -312,7 +312,7 @@ mod tests {
             c.handle_key(&Stroke::key("backspace"), &kb);
         }
         assert_eq!(c.handle_key(&Stroke::key("return"), &kb), ChoiceKey::None);
-        assert_eq!(c.error.as_deref(), Some("Answer required"));
+        assert_eq!(c.error.as_deref(), Some("Resposta obrigatória"));
         c.handle_key(&Stroke::key("x"), &kb);
         assert_eq!(c.error, None);
         assert_eq!(c.handle_key(&Stroke::key("return"), &kb), ChoiceKey::Submit(Some(json!("x"))));

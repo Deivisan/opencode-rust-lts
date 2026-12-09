@@ -305,7 +305,7 @@ impl App {
                         }
                         Some("failed") => {
                             app.go_settle();
-                            let msg = status.get("message").and_then(|m| m.as_str()).unwrap_or("Authorization failed").to_string();
+                            let msg = status.get("message").and_then(|m| m.as_str()).unwrap_or("Falha na autorização").to_string();
                             app.toast(Toast::new("error", msg));
                             app.dialogs.clear();
                         }

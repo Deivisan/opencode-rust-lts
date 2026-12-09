@@ -22,8 +22,8 @@ pub fn limit_label(usage: Option<&ModelUsage>, model: &ModelInfo) -> Option<(Str
     let usage = usage?;
     match ul::usage_level(usage, model) {
         Level::Plenty => None,
-        Level::Reached => Some(("Limit reached".into(), true)),
-        level => Some((format!("{} left", ul::format_dollars(usage.left)), level == Level::Out)),
+        Level::Reached => Some(("Limite atingido".into(), true)),
+        level => Some((format!("{} restantes", ul::format_dollars(usage.left)), level == Level::Out)),
     }
 }
 
@@ -91,7 +91,7 @@ impl App {
         let Some(usage) = self.model_usage(&model) else { return vec![] };
         let danger = matches!(ul::usage_level(&usage, &model), Level::Out | Level::Reached);
         vec![
-            SLine::new(vec![Seg::new("Limit", bold(fg(t.text.base)))]),
+            SLine::new(vec![Seg::new("Limite", bold(fg(t.text.base)))]),
             SLine::new(vec![seg(format!("{} restantes", ul::format_dollars(usage.left)), fg(if danger { t.text.feedback.error.base } else { t.text.muted }))]),
             SLine::blank(),
         ]
@@ -125,12 +125,12 @@ impl App {
             return;
         }
         let mut toast = if level == Level::Reached {
-            let mut t = Toast::new("error", format!("Resets {}", ul::format_reset(usage.resets_at))).title(format!("{} limit reached", model.name));
+            let mut t = Toast::new("error", format!("Redefine em {}", ul::format_reset(usage.resets_at))).title(format!("Limite de {} atingido", model.name));
             t.action = Some(("Trocar modelo".into(), "model.list".into()));
             t
         } else {
-            let mut t = Toast::new("warning", format!("{} left · resets {}", ul::format_dollars(usage.left), ul::format_reset(usage.resets_at)))
-                .title(format!("Running low on {}", model.name));
+            let mut t = Toast::new("warning", format!("{} restantes · redefine em {}", ul::format_dollars(usage.left), ul::format_reset(usage.resets_at)))
+                .title(format!("{} está acabando", model.name));
             t.action = Some(("Ver uso".into(), "usage.show".into()));
             t
         };
@@ -153,7 +153,7 @@ impl App {
     /// `/usage` (`DialogUsage`): reloads the limits and lists the models they apply to.
     pub fn open_usage(&mut self) {
         self.usage_load(true);
-        let mut d = Dialog::text(PURPOSE, TextDialog::new("Usage", vec![]));
+        let mut d = Dialog::text(PURPOSE, TextDialog::new("Uso", vec![]));
         d.size = Size::Medium;
         self.open_dialog(d);
         self.refresh_usage_dialog();
@@ -255,7 +255,7 @@ impl App {
                         }
                     }
                     None => {
-                        let mut sel = Select::new("Usage", opts);
+                        let mut sel = Select::new("Uso", opts);
                         sel.description = Some(description);
                         sel.placeholder = "Buscar modelos".into();
                         sel.footer_active_only = true;
@@ -266,7 +266,7 @@ impl App {
                 }
             }
             other => {
-                let text = if other == Some(false) { "Sign in to OpenCode Console with /connect to see your workspace's usage limits." } else { "Loading…" };
+                let text = if other == Some(false) { "Entre no OpenCode Console com /connect para ver os limites de uso do seu workspace." } else { "Carregando…" };
                 let w = self.dialog_width();
                 let lines = if other == Some(false) {
                     wrap(&[seg(text, fg(t.text.muted))], w, Wrap::Word).into_iter().map(SLine::new).collect()
@@ -274,7 +274,7 @@ impl App {
                     vec![SLine::new(vec![seg(text, fg(t.text.muted))])]
                 };
                 if let Some(d) = self.dialogs.last_mut() {
-                    d.body = Body::Text(Box::new(TextDialog::new("Usage", lines)));
+                    d.body = Body::Text(Box::new(TextDialog::new("Uso", lines)));
                 }
             }
         }
@@ -311,7 +311,7 @@ impl App {
                     lines.push(SLine::new(l));
                 }
                 lines.push(SLine::blank());
-                lines.push(SLine::new(vec![seg("Limits", fg(t.text.muted))]));
+                lines.push(SLine::new(vec![seg("Limites", fg(t.text.muted))]));
                 for (i, item) in u.limits.iter().enumerate() {
                     let mark = if i > 0 {
                         t.text.muted
@@ -322,7 +322,7 @@ impl App {
                     };
                     let row = [
                         seg(format!("{} ", if i == 0 { "•" } else { "-" }), fg(mark)),
-                        seg(format!("{} used of {}", ul::format_dollars(item.spent), ul::format_dollars(item.budget.limit)), fg(t.text.base)),
+                        seg(format!("{} usados de {}", ul::format_dollars(item.spent), ul::format_dollars(item.budget.limit)), fg(t.text.base)),
                     ];
                     for l in wrap(&row, w, Wrap::Word) {
                         lines.push(SLine::new(l));
@@ -338,8 +338,8 @@ impl App {
                 }
             }
         }
-        let mut td = TextDialog::new(format!("Usage › {name}"), lines);
-        td.title_view = Some(vec![seg("Usage › ", fg(t.text.muted)), seg(name, fg(t.text.base))]);
+        let mut td = TextDialog::new(format!("Uso › {name}"), lines);
+        td.title_view = Some(vec![seg("Uso › ", fg(t.text.muted)), seg(name, fg(t.text.base))]);
         td
     }
 }

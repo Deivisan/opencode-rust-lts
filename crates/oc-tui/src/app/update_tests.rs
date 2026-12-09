@@ -123,7 +123,7 @@ async fn update_checks_installs_and_offers_a_restart() {
     let (mut a, mut rx) = app_with(Some(h));
     a.run_command("opencode.update", None);
     assert_eq!(a.update_display(), UpdateState::Checking);
-    assert_eq!(top_text(&a), "Checking for updates…");
+    assert_eq!(top_text(&a), "Verificando atualizações…");
     settle(&mut a, &mut rx, |a| a.update.check.is_none()).await;
     assert_eq!(top_title(&a), "Update available");
     let screen = render(&mut a, 100, 30);
@@ -190,7 +190,7 @@ async fn an_automatic_install_says_restart() {
     a.start_update_watch();
     fake.tx.send(Some(UpdateNotice::Installed("0.2.0".into()))).unwrap();
     settle(&mut a, &mut rx, |a| a.update.notification.is_some()).await;
-    assert!(render(&mut a, 100, 30).iter().any(|l| l.contains("/exit restart to use v0.2.0")));
+    assert!(render(&mut a, 100, 30).iter().any(|l| l.contains("/exit reiniciar para usar a v0.2.0")));
     assert_eq!(a.update.updated_version.as_deref(), Some("0.2.0"));
     a.on_click(crate::ui::text::Click::Custom(super::update::NOTIFICATION_CLICK.into()));
     assert!(a.quit);

@@ -77,11 +77,11 @@ fn sidebar_lists_the_latest_completed_todos_and_collapses() {
     );
     let side = sidebar(&render(&mut a, 140, 40));
     let joined = side.join("\n");
-    let head = side.iter().position(|l| l.contains("▼ Todo")).unwrap_or_else(|| panic!("{joined}"));
+    let head = side.iter().position(|l| l.contains("▼ Tarefas")).unwrap_or_else(|| panic!("{joined}"));
     assert_eq!(
         side[head..head + 7].to_vec(),
         vec![
-            "  ▼ Todo",
+            "  ▼ Tarefas",
             "  [✓] Read the code",
             "  [✓] Write tests for the parser, the",
             "      lexer and the pretty printer,",
@@ -97,11 +97,11 @@ fn sidebar_lists_the_latest_completed_todos_and_collapses() {
     a.on_click(Click::Custom(super::sidebar_todo::TOGGLE.into()));
     assert_eq!(a.keyed.get("plugin.opencode.sidebar.todo.view"), Some(json!({ "open": false })));
     let side = sidebar(&render(&mut a, 140, 40));
-    assert!(contains(&side, "  ▶ Todo (1 remaining)"), "{}", side.join("\n"));
+    assert!(contains(&side, "  ▶ Tarefas (1 restantes)"), "{}", side.join("\n"));
     assert!(!contains(&side, "Ship it"));
     a.on_click(Click::Custom(super::sidebar_todo::TOGGLE.into()));
     assert_eq!(a.keyed.get("plugin.opencode.sidebar.todo.view"), Some(json!({ "open": true })));
-    assert!(contains(&sidebar(&render(&mut a, 140, 40)), "  ▼ Todo"));
+    assert!(contains(&sidebar(&render(&mut a, 140, 40)), "  ▼ Tarefas"));
 }
 
 #[test]
@@ -116,7 +116,7 @@ fn sidebar_colors_and_short_lists() {
     let buf = term.backend().buffer().clone();
     let row = |needle: &str| (0..40u16).find(|y| (98..140u16).map(|x| buf[(x, *y)].symbol()).collect::<String>().contains(needle)).unwrap();
     // Two items: no arrow and no collapsing.
-    let y = row("Todo");
+    let y = row("Tarefas");
     assert_eq!((100..106u16).map(|x| buf[(x, y)].symbol()).collect::<String>(), "Todo  ");
     assert!(buf[(100, y)].modifier.contains(ratatui::style::Modifier::BOLD));
     let t = a.theme().clone();
@@ -141,15 +141,15 @@ fn sidebar_hides_cleared_and_reverted_lists() {
         ],
     );
     // The latest completed call cleared the list.
-    assert!(!contains(&sidebar(&render(&mut a, 140, 40)), "Todo"));
+    assert!(!contains(&sidebar(&render(&mut a, 140, 40)), "Tarefas"));
     // Reverted to before the clearing prompt: the earlier list is current again.
     if let Some(s) = a.store.sessions.get_mut(&sid) {
         s.revert = Some(crate::api::types::Revert { message_id: "msg_2".into(), ..Default::default() });
     }
-    assert!(contains(&sidebar(&render(&mut a, 140, 40)), "▼ Todo"));
+    assert!(contains(&sidebar(&render(&mut a, 140, 40)), "▼ Tarefas"));
     // The `opencode.sidebar.todo` built-in can be turned off.
     a.disabled_builtins.insert(super::sidebar_todo::ID.to_string());
-    assert!(!contains(&sidebar(&render(&mut a, 140, 40)), "Todo"));
+    assert!(!contains(&sidebar(&render(&mut a, 140, 40)), "Tarefas"));
 }
 
 #[test]
@@ -170,11 +170,11 @@ fn transcript_renders_todowrite() {
     );
     let lines = render(&mut a, 100, 40);
     let joined = lines.join("\n");
-    let at = lines.iter().position(|l| l.contains("# Todos")).unwrap_or_else(|| panic!("{joined}"));
+    let at = lines.iter().position(|l| l.contains("# Tarefas")).unwrap_or_else(|| panic!("{joined}"));
     assert_eq!(
         lines[at..at + 7].iter().map(|l| l.trim_end()).collect::<Vec<_>>(),
         vec![
-            "  ┃  # Todos",
+            "  ┃  # Tarefas",
             "  ┃",
             "  ┃  [✓] Read the code",
             "  ┃  [✓] Write tests for the parser, the lexer and the pretty printer, including the error",
@@ -184,7 +184,7 @@ fn transcript_renders_todowrite() {
         ],
         "{joined}"
     );
-    assert!(contains(&lines, "   ⚙ Todo update failed"), "{joined}");
+    assert!(contains(&lines, "   ⚙ Falha ao atualizar as tarefas"), "{joined}");
     assert!(contains(&lines, "   ⚙ Cleared todos"), "{joined}");
 }
 
@@ -196,5 +196,5 @@ fn transcript_shows_a_pending_todowrite_inline() {
     with_messages(&mut a, vec![assistant("msg_1", vec![todo_call("t1", "running", three())])]);
     let lines = render(&mut a, 100, 40);
     assert!(contains(&lines, "Updating todos…"), "{}", lines.join("\n"));
-    assert!(!contains(&lines, "# Todos"));
+    assert!(!contains(&lines, "# Tarefas"));
 }

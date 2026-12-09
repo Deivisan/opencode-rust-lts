@@ -150,7 +150,7 @@ fn home_wide_logo_and_prompt() {
     // rodin fork branding: block glyphs "OpenCode" + text "RODIN" beside (row 3).
     assert!(joined.contains("█▀▀█ █▀▀█ █▀▀█ █▀▀▄ █▀▀▀ █▀▀█ █▀▀█ █▀▀█"), "{joined}");
     assert!(joined.contains("RODIN"), "{joined}");
-    assert!(contains(&lines, "┃  Ask anything… \"What is the tech stack of this project?\""), "{joined}");
+    assert!(contains(&lines, "┃  Pergunte qualquer coisa… \"Qual é a stack deste projeto?\""), "{joined}");
     assert!(contains(&lines, "┃  Build · Claude Sonnet 4.5 Anthropic"), "{joined}");
     assert!(contains(&lines, "╹▀▀▀"));
     assert!(contains(&lines, "shift+tab agentes  ctrl+p comandos"), "{joined}");
@@ -216,11 +216,11 @@ fn session_transcript_narrow() {
     let joined = lines.join("\n");
     assert!(contains(&lines, "┃  Fix the bug in parser.ts"), "{joined}");
     assert!(contains(&lines, " file  src/parser.ts"), "{joined}");
-    assert!(contains(&lines, "+ Thought: Inspecting parser · 2.4s"), "{joined}");
-    assert!(contains(&lines, "→ Explored: 1 read, 1 search"), "{joined}");
+    assert!(contains(&lines, "+ Pensou: Inspecting parser · 2.4s"), "{joined}");
+    assert!(contains(&lines, "→ Explorado: 1 leitura, 1 busca"), "{joined}");
     assert!(contains(&lines, "┃  $ bun test"), "{joined}");
     assert!(contains(&lines, "┃  3 pass"), "{joined}");
-    assert!(contains(&lines, "┃  ← Edit src/parser.ts"), "{joined}");
+    assert!(contains(&lines, "┃  ← Editar src/parser.ts"), "{joined}");
     assert!(contains(&lines, "2 - b"), "{joined}");
     assert!(contains(&lines, "2 + c"), "{joined}");
     assert!(contains(&lines, "✓ lint [count=2]"), "{joined}");
@@ -244,7 +244,7 @@ fn session_wide_with_sidebar_and_split_diff() {
     assert!(contains(&lines, "Fix parser bug"), "{joined}");
     assert!(contains(&lines, "Context"), "{joined}");
     assert!(contains(&lines, "12,300 tokens"), "{joined}");
-    assert!(contains(&lines, "6% used"));
+    assert!(contains(&lines, "6% usado"));
     assert!(contains(&lines, "$0.12 spent"));
     // Split diff: both sides on one row.
     let row = lines.iter().find(|l| l.contains("- b")).unwrap();
@@ -259,7 +259,7 @@ fn thinking_show_mode_and_verbosity_low() {
     session(&mut a);
     a.config.set("session.thinking", Some(json!("show")));
     let lines = render(&mut a, 80, 60);
-    assert!(contains(&lines, "┃ Thought: 2.4s"), "{}", lines.join("\n"));
+    assert!(contains(&lines, "┃ Pensou: 2.4s"), "{}", lines.join("\n"));
     a.config.set("session.thinking", Some(json!("hide")));
     a.config.set("session.verbosity", Some(json!("low")));
     let lines = render(&mut a, 80, 60);
@@ -357,8 +357,8 @@ fn prompt_typing_shell_mode_and_clear() {
     a.on_key(Stroke::key("!"));
     assert!(a.editor.shell);
     let lines = render(&mut a, 100, 30);
-    assert!(contains(&lines, "Run a command… \""), "{}", lines.join("\n"));
-    assert!(contains(&lines, "esc exit shell mode"));
+    assert!(contains(&lines, "Rode um comando… \""), "{}", lines.join("\n"));
+    assert!(contains(&lines, "esc sair do modo shell"));
     assert!(contains(&lines, "Shell"));
     a.on_key(Stroke::key("escape"));
     assert!(!a.editor.shell);
@@ -449,13 +449,13 @@ fn permission_prompt() {
     );
     let lines = render(&mut a, 100, 50);
     let joined = lines.join("\n");
-    assert!(contains(&lines, "△ Permission required"), "{joined}");
+    assert!(contains(&lines, "△ Permissão necessária"), "{joined}");
     assert!(contains(&lines, "$ rm -rf build"), "{joined}");
-    assert!(contains(&lines, " Allow once   Always allow   Reject "), "{joined}");
-    assert!(contains(&lines, "ctrl+f fullscreen  ⇆ select  enter confirm"), "{joined}");
+    assert!(contains(&lines, " Permitir uma vez   Permitir sempre   Rejeitar "), "{joined}");
+    assert!(contains(&lines, "ctrl+f tela cheia  ⇆ selecionar  enter confirmar"), "{joined}");
     a.on_key(Stroke::key("right"));
     let lines = render(&mut a, 100, 50);
-    assert!(contains(&lines, "This will always allow the following patterns for this project."), "{}", lines.join("\n"));
+    assert!(contains(&lines, "Isso sempre permitirá os seguintes padrões para este projeto."), "{}", lines.join("\n"));
     assert!(contains(&lines, "- rm *"));
 }
 
@@ -486,7 +486,7 @@ fn form_prompt() {
     assert!(contains(&lines, "Which language?"));
     assert!(contains(&lines, "1. TypeScript"));
     assert!(contains(&lines, "3. Digite sua própria resposta"));
-    assert!(contains(&lines, "⇆ tab  ↑↓ select  enter confirm  esc dismiss"), "{joined}");
+    assert!(contains(&lines, "⇆ tab  ↑↓ selecionar  enter confirmar  esc dispensar"), "{joined}");
     a.on_key(Stroke::key("2"));
     let ui = a.form_ui.clone().unwrap();
     assert_eq!(ui.answers.get("lang"), Some(&json!("rs")));
@@ -534,10 +534,10 @@ fn streaming_events_update_view() {
     a.on_event(ev("session.text.delta", json!({"sessionID": sid, "assistantMessageID": "msg_9", "ordinal": 0, "delta": "Streaming reply"})));
     let lines = render(&mut a, 80, 60);
     assert!(contains(&lines, "Streaming reply"), "{}", lines.join("\n"));
-    assert!(contains(&lines, "esc interrupt"), "{}", lines.join("\n"));
+    assert!(contains(&lines, "esc interromper"), "{}", lines.join("\n"));
     a.on_key(Stroke::key("escape"));
     let lines = render(&mut a, 80, 60);
-    assert!(contains(&lines, "esc again to interrupt"));
+    assert!(contains(&lines, "esc de novo para interromper"));
 }
 
 // session-tabs.tsx: the routed session's tab opens from the first route, so `--session` starts with its tab (and
@@ -611,7 +611,7 @@ fn diff_viewer_route() {
     ];
     let lines = render(&mut a, 140, 40);
     let joined = lines.join("\n");
-    assert!(contains(&lines, "All · vs main"), "{joined}");
+    assert!(contains(&lines, "Tudo · vs main"), "{joined}");
     assert!(contains(&lines, "0/2"), "{joined}");
     assert!(contains(&lines, "src/a.ts"), "{joined}");
     assert!(contains(&lines, "+1 -1"), "{joined}");
@@ -649,7 +649,7 @@ fn stats_route() {
     let joined = lines.join("\n");
     assert!(contains(&lines, "estatísticas"), "{joined}");
     assert!(contains(&lines, "TOKENS"));
-    assert!(contains(&lines, "4 days"));
+    assert!(contains(&lines, "4 dias"));
     assert!(contains(&lines, "active days"));
     assert!(contains(&lines, "opencode.ai"));
     a.on_key(Stroke::key("escape"));
@@ -666,10 +666,10 @@ fn composer_drawer_and_message_navigation() {
     assert!(a.composer.is_some());
     let lines = render(&mut a, 100, 60);
     let joined = lines.join("\n");
-    assert!(contains(&lines, "Subagents  Shell"), "{joined}");
+    assert!(contains(&lines, "Subagentes  Shell"), "{joined}");
     assert!(contains(&lines, "Explore: find config loader"), "{joined}");
-    assert!(contains(&lines, "Running"), "{joined}");
-    assert!(contains(&lines, "interrupt ctrl+d  show inactive ctrl+a  tabs ←/→"), "{joined}");
+    assert!(contains(&lines, "Em execução"), "{joined}");
+    assert!(contains(&lines, "interromper ctrl+d  mostrar inativos ctrl+a  abas ←/→"), "{joined}");
     a.on_key(Stroke::key("escape"));
     assert!(a.composer.is_none());
     // Message navigation: previous user message brings it to the top.
@@ -921,11 +921,11 @@ fn migration_badge_hides_and_reports_errors() {
     a.on_migration_status(S::Error("Incompatible opencode-next.db: project is missing required columns: worktree".into()));
     assert!(a.migration.is_none());
     let toast = a.toast.clone().unwrap();
-    assert_eq!(toast.title.as_deref(), Some("Data migration failed"));
+    assert_eq!(toast.title.as_deref(), Some("Falha na migração de dados"));
     assert_eq!(toast.variant, "error");
     assert_eq!(toast.duration, 10_000);
     let lines = render(&mut a, 100, 30);
-    assert!(contains(&lines, "Data migration failed"));
+    assert!(contains(&lines, "Falha na migração de dados"));
     assert!(contains(&lines, "Incompatible opencode-next.db: project is missing"), "{}", lines.join("\n"));
     // `new Error("")` falls back to the error name.
     a.toast = None;
@@ -1029,7 +1029,7 @@ async fn migration_poll_stops_on_error() {
     assert_eq!(seen, vec![None, None]);
     assert_eq!(hits.load(std::sync::atomic::Ordering::SeqCst), 2);
     let toast = a.toast.clone().unwrap();
-    assert_eq!((toast.title.as_deref(), toast.message.as_str()), (Some("Data migration failed"), "disk full\nCaused by: boom"));
+    assert_eq!((toast.title.as_deref(), toast.message.as_str()), (Some("Falha na migração de dados"), "disk full\nCaused by: boom"));
 }
 
 fn busy_ev(kind: &str, data: serde_json::Value) -> Event {
@@ -1047,7 +1047,7 @@ fn busy_fixture(a: &mut App) -> String {
 
 /// The status row, with the elapsed time normalised (a debug-build render can take over a second).
 fn busy_row(lines: &[String]) -> String {
-    let row = lines.iter().find(|l| l.contains("Waiting for") || l.contains("Running shell") || l.contains("Sending")).cloned().unwrap_or_default();
+    let row = lines.iter().find(|l| l.contains("Aguardando") || l.contains("Running shell") || l.contains("Sending")).cloned().unwrap_or_default();
     regex::Regex::new(r"\(1[2-4]s").unwrap().replace(&row, "(12s").to_string()
 }
 
@@ -1057,18 +1057,18 @@ fn busy_status_line_wide_and_narrow() {
     let mut a = app();
     let sid = busy_fixture(&mut a);
     let lines = render(&mut a, 100, 40);
-    assert!(!lines.iter().any(|l| l.contains("Waiting for")), "{}", lines.join("\n"));
-    assert!(contains(&lines, "[⋯] esc interrupt"), "{}", lines.join("\n"));
+    assert!(!lines.iter().any(|l| l.contains("Aguardando")), "{}", lines.join("\n"));
+    assert!(contains(&lines, "[⋯] esc interromper"), "{}", lines.join("\n"));
     let lines = render(&mut a, 40, 30);
-    assert!(!lines.iter().any(|l| l.contains("Waiting for")), "{}", lines.join("\n"));
+    assert!(!lines.iter().any(|l| l.contains("Aguardando")), "{}", lines.join("\n"));
     a.on_event(busy_ev("session.step.started", json!({"sessionID": sid, "assistantMessageID": "msg_9", "agent": "build", "model": {"id":"claude-sonnet","providerID":"anthropic"}, "started": 80000})));
     a.on_event(busy_ev("session.tool.input.started", json!({"sessionID": sid, "assistantMessageID": "msg_9", "id": "t9", "name": "bash"})));
     a.on_event(busy_ev("session.tool.called", json!({"sessionID": sid, "assistantMessageID": "msg_9", "id": "t9", "input": {"command": "npm test"}})));
     let lines = render(&mut a, 100, 40);
-    assert!(!lines.iter().any(|l| l.contains("Running shell…")), "{}", lines.join("\n"));
+    assert!(!lines.iter().any(|l| l.contains("Executando shell…")), "{}", lines.join("\n"));
     a.on_event(busy_ev("session.execution.succeeded", json!({"sessionID": sid})));
     let lines = render(&mut a, 100, 40);
-    assert!(!lines.iter().any(|l| l.contains("Running shell…") || l.contains("$ npm test") || l.contains("to interrupt")), "{}", lines.join("\n"));
+    assert!(!lines.iter().any(|l| l.contains("Executando shell…") || l.contains("$ npm test") || l.contains("to interrupt")), "{}", lines.join("\n"));
     assert!(a.busy.is_empty());
 }
 
@@ -1082,14 +1082,14 @@ fn busy_status_replaces_the_live_thinking_row() {
     a.on_event(busy_ev("session.reasoning.started", json!({"sessionID": sid, "assistantMessageID": "msg_9", "ordinal": 0})));
     a.on_event(busy_ev("session.reasoning.delta", json!({"sessionID": sid, "assistantMessageID": "msg_9", "ordinal": 0, "delta": "**Planning the tests**\n\nFirst"})));
     let lines = render(&mut a, 100, 40);
-    let rows: Vec<usize> = lines.iter().enumerate().filter(|(_, l)| l.contains("Thinking")).map(|(i, _)| i).collect();
+    let rows: Vec<usize> = lines.iter().enumerate().filter(|(_, l)| l.contains("Pensando")).map(|(i, _)| i).collect();
     assert_eq!(rows.len(), 1, "{}", lines.join("\n"));
-    assert!(lines[rows[0]].contains("Thinking: Planning the tests"), "{}", lines.join("\n"));
+    assert!(lines[rows[0]].contains("Pensando: Planning the tests"), "{}", lines.join("\n"));
     a.on_event(busy_ev("session.reasoning.ended", json!({"sessionID": sid, "assistantMessageID": "msg_9", "ordinal": 0, "text": "**Planning the tests**\n\nFirst"})));
     a.on_event(busy_ev("session.text.started", json!({"sessionID": sid, "assistantMessageID": "msg_9", "ordinal": 0})));
     let lines = render(&mut a, 100, 40);
-    assert!(contains(&lines, "+ Thought: Planning the tests"), "{}", lines.join("\n"));
-    assert!(!lines.iter().any(|l| l.contains("Thinking")), "{}", lines.join("\n"));
+    assert!(contains(&lines, "+ Pensou: Planning the tests"), "{}", lines.join("\n"));
+    assert!(!lines.iter().any(|l| l.contains("Pensando")), "{}", lines.join("\n"));
 }
 
 #[test]
@@ -1099,7 +1099,7 @@ fn busy_status_animated_spinner() {
     a.config.set("animations", Some(json!(true)));
     busy_fixture(&mut a);
     let lines = render(&mut a, 100, 40);
-    assert!(!lines.iter().any(|l| l.contains("Waiting for")), "{}", lines.join("\n"));
+    assert!(!lines.iter().any(|l| l.contains("Aguardando")), "{}", lines.join("\n"));
 }
 
 #[test]
@@ -1192,12 +1192,12 @@ fn reconnecting_banner_managed_text() {
     a.ever_connected = true;
     a.connection_since = std::time::Instant::now() - std::time::Duration::from_secs(2);
     let lines = render(&mut a, 100, 30);
-    assert!(contains(&lines, "Connection lost…"), "{}", lines.join("\n"));
-    assert!(contains(&lines, "Reconnecting to the server automatically."));
+    assert!(contains(&lines, "Conexão perdida…"), "{}", lines.join("\n"));
+    assert!(contains(&lines, "Reconectando ao servidor automaticamente."));
     let (hooks, _) = managed("http://127.0.0.1:2");
     a.opts.service = Some(hooks);
     let lines = render(&mut a, 100, 30);
-    assert!(contains(&lines, "Restarting service…"), "{}", lines.join("\n"));
+    assert!(contains(&lines, "Reiniciando o serviço…"), "{}", lines.join("\n"));
     assert!(contains(&lines, "Your session will resume automatically."));
 }
 

@@ -291,7 +291,7 @@ impl App {
                     done(app, composer);
                 }
                 Err(e) => {
-                    app.toast(Toast::new("error", crate::api::error_message(&e)).title(format!("Failed to {failure} pending prompt")));
+                    app.toast(Toast::new("error", crate::api::error_message(&e)).title(format!("Falha ao {failure} prompt pendente")));
                 }
             }
         });
@@ -306,7 +306,7 @@ impl App {
         let end = boundary.and_then(|b| list.iter().position(|m| m.id == b)).unwrap_or(list.len());
         let target = list[..end].iter().rev().find(|m| m.kind == "user" && !m.text_str().trim().is_empty()).cloned();
         let Some(target) = target else {
-            self.toast(Toast::new("error", "Nothing to undo").duration(3000));
+            self.toast(Toast::new("error", "Nada para desfazer").duration(3000));
             self.dialogs.clear();
             return;
         };
@@ -443,7 +443,7 @@ impl App {
         let Some(sid) = self.session_id().map(|s| s.to_string()) else { return };
         let Some(queued) = self.queued_prompts().into_iter().find(|i| i.id == inbox) else { return };
         if self.editor.shell && !self.editor.text.is_empty() {
-            self.toast(Toast::new("error", "Leave shell mode before undoing a queued prompt"));
+            self.toast(Toast::new("error", "Saia do modo shell antes de desfazer um prompt na fila"));
             return;
         }
         let mut payload = queued.payload.as_object().cloned().unwrap_or_default();
@@ -455,7 +455,7 @@ impl App {
             m.text = Some(queued.payload.get("text").and_then(|t| t.as_str()).unwrap_or("").to_string());
             m
         });
-        self.undo_pending(&sid, inbox, message, "undo", (Some("Failed to undo pending prompt"), None), |app, _composer| {
+        self.undo_pending(&sid, inbox, message, "undo", (Some("Falha ao desfazer o prompt pendente"), None), |app, _composer| {
             app.dialogs.clear();
             app.right_focus = false;
             app.dirty = true;

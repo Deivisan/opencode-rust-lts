@@ -166,7 +166,7 @@ fn a_click_opens_the_preview_and_arrows_page() {
     a.on_click(click);
     let (rows, sent) = frame(&mut a, &mut term);
     let joined = rows.join("\n");
-    assert!(joined.contains("Image 1 of 1"), "{joined}");
+    assert!(joined.contains("Imagem 1 de 1"), "{joined}");
     // One image: no paging labels, the footer names the image.
     assert!(!joined.contains("← previous"), "{joined}");
     assert!(joined.contains("Image 1"), "{joined}");
@@ -194,7 +194,7 @@ fn the_preview_pages_through_prompt_images() {
     assert!(a.run_command("prompt.images.view", None));
     let (rows, _) = frame(&mut a, &mut term);
     let joined = rows.join("\n");
-    assert!(joined.contains("Image 1 of 2"), "{joined}");
+    assert!(joined.contains("Imagem 1 de 2"), "{joined}");
     assert!(joined.contains("← previous") && joined.contains("next →") && joined.contains("[Image 1]"), "{joined}");
     a.on_key(Stroke::key("right"));
     let (rows, _) = frame(&mut a, &mut term);
@@ -202,7 +202,7 @@ fn the_preview_pages_through_prompt_images() {
     assert!(joined.contains("Image 2 of 2") && joined.contains("No preview"), "{joined}");
     a.on_key(Stroke::key("right"));
     let (rows, _) = frame(&mut a, &mut term);
-    assert!(rows.join("\n").contains("Image 1 of 2"));
+    assert!(rows.join("\n").contains("Imagem 1 de 2"));
 }
 
 #[test]

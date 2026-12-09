@@ -27,10 +27,10 @@ const CONTEXT_LINES: u32 = 12;
 
 pub fn source_label(mode: &str) -> (&'static str, &'static str) {
     match mode {
-        "committed" => ("Committed", "Branch commits only"),
-        "working" => ("Uncommitted", "Local changes only"),
-        "turn" => ("Last turn", "Latest session turn"),
-        _ => ("All", "Branch + local changes"),
+        "committed" => ("Confirmado", "Apenas commits da branch"),
+        "working" => ("Não confirmado", "Apenas alterações locais"),
+        "turn" => ("Último turno", "Turno mais recente da sessão"),
+        _ => ("Tudo", "Branch + alterações locais"),
     }
 }
 
@@ -317,19 +317,19 @@ impl App {
     fn diff_detail(&self) -> Option<String> {
         let d = self.diff.as_ref()?;
         if d.mode == "turn" {
-            return if d.error { Some("Diff unavailable".into()) } else { None };
+            return if d.error { Some("Diff indisponível".into()) } else { None };
         }
         if d.mode == "working" {
             return Some("vs HEAD".into());
         }
         if d.error {
-            return Some("Base or diff unavailable".into());
+            return Some("Base ou diff indisponível".into());
         }
         if d.loading {
-            return Some("Resolving diff…".into());
+            return Some("Resolvendo o diff…".into());
         }
         match &d.base {
-            None => Some("Base not reported".into()),
+            None => Some("Base não informada".into()),
             Some(b) => Some(format!("vs {}", b.trim_start_matches("refs/heads/").trim_start_matches("refs/remotes/"))),
         }
     }
@@ -523,8 +523,8 @@ impl App {
             })
             .collect();
         let base = d.selected_base.clone().or(d.base.clone());
-        opts.push(Opt::new(format!("{:<11}", "Base"), "base").desc(base.unwrap_or_else(|| "Choose…".into())));
-        let mut s = Select::new("Diff source", opts);
+        opts.push(Opt::new(format!("{:<11}", "Base"), "base").desc(base.unwrap_or_else(|| "Escolher…".into())));
+        let mut s = Select::new("Fonte do diff", opts);
         s.render_filter = false;
         s.skip_filter = true;
         s.current = Some(d.mode.clone());
@@ -536,11 +536,11 @@ impl App {
         if v == "base" {
             let dir = self.diff.as_ref().map(|d| d.location.clone()).unwrap_or_default();
             let c = self.client.clone();
-            let mut s = Select::new("Base branch", vec![]);
-            s.placeholder = "Search local and remote branches".into();
+            let mut s = Select::new("Branch base", vec![]);
+            s.placeholder = "Buscar branches locais e remotas".into();
             s.skip_filter = true;
-            s.footer_text = Some(("Remembered until the TUI exits".into(), self.theme().dialog().text.muted));
-            s.empty = Some("Loading branches…".into());
+            s.footer_text = Some(("Memorizado até sair da TUI".into(), self.theme().dialog().text.muted));
+            s.empty = Some("Carregando branches…".into());
             s.current = self.diff.as_ref().and_then(|d| d.selected_base.clone());
             self.open_dialog(Dialog::select("diff-base", s, Size::Medium));
             self.spawn(async move { c.vcs_branches("", 100, Some(&dir)).await }, |app, r| {
@@ -549,10 +549,10 @@ impl App {
                 match r {
                     Ok(list) => {
                         sel.options = list.into_iter().map(|b| Opt::new(b.clone(), b)).collect();
-                        sel.empty = Some("No branches found".into());
+                        sel.empty = Some("Nenhuma branch encontrada".into());
                     }
                     Err(_) => {
-                        sel.empty = Some("Could not load branches. Reopen the picker to try again.".into());
+                        sel.empty = Some("Não foi possível carregar as branches. Reabra o seletor para tentar de novo.".into());
                         sel.empty_color = Some(t.text.feedback.error.base);
                     }
                 }
@@ -678,18 +678,18 @@ impl App {
         }
         let content = Rect::new(area.x, y, area.width, h);
         let message = if d.loading {
-            Some(("Loading diff…".to_string(), t.text.muted))
+            Some(("Carregando o diff…".to_string(), t.text.muted))
         } else if d.error {
             let text = if d.base.is_none() && needs_base(&d.mode) {
-                "Could not load diff. Choose a base branch from Diff source, or select Uncommitted."
+                "Não foi possível carregar o diff. Escolha uma branch base na Fonte do diff, ou selecione Não confirmado."
             } else {
-                "Could not load diff. Reopen the diff viewer to try again."
+                "Não foi possível carregar o diff. Reabra o visualizador de diff para tentar de novo."
             };
             Some((text.to_string(), t.text.feedback.error.base))
         } else if d.mode == "committed" && d.base.is_none() && d.base_loaded {
-            Some(("Committed comparison unavailable without base metadata. Choose a base branch from Diff source.".to_string(), t.text.muted))
+            Some(("Comparação confirmada indisponível sem metadados da base. Escolha uma branch base na Fonte do diff.".to_string(), t.text.muted))
         } else if d.files.is_empty() {
-            Some(("No changes to show".to_string(), t.text.muted))
+            Some(("Nenhuma alteração para mostrar".to_string(), t.text.muted))
         } else {
             None
         };
@@ -743,9 +743,9 @@ impl App {
         let help_label = if focused { fg(t.text.muted) } else { help_style };
         let bg = t.background.base.tui();
         let key = self.keybinds.shortcut(if l.docked { "pane.focus.left" } else { "diff.close" });
-        let label = if l.docked { " focus prompt" } else { " close" };
+        let label = if l.docked { " focar o prompt" } else { " fechar" };
         let help = self.keybinds.shortcut("diff.help");
-        let right: Vec<Seg> = if help.is_empty() { vec![] } else { vec![Seg::new(help, help_style.bg(bg)), Seg::new(" see all", help_label.bg(bg))] };
+        let right: Vec<Seg> = if help.is_empty() { vec![] } else { vec![Seg::new(help, help_style.bg(bg)), Seg::new(" ver tudo", help_label.bg(bg))] };
         let rw: usize = right.iter().map(|s| s.width()).sum();
         let x = area.x + 2;
         let room = (area.width as usize).saturating_sub(2 + 1 + rw);
@@ -861,11 +861,11 @@ impl App {
                 continue;
             }
             let fallback = if d.mode == "committed" && image {
-                Some("Committed image preview unavailable. The working-tree image is not shown.")
+                Some("Prévia de imagem confirmada indisponível. A imagem da área de trabalho não é mostrada.")
             } else if f.status.as_deref() == Some("deleted") && image {
-                Some("Deleted image. The previous revision is not available for preview.")
+                Some("Imagem apagada. A revisão anterior não está disponível para prévia.")
             } else if f.patch.is_empty() || image {
-                Some("No patch available for this file.")
+                Some("Nenhum patch disponível para este arquivo.")
             } else {
                 None
             };
@@ -989,7 +989,7 @@ impl App {
         if !help.is_empty() {
             let y = inner.bottom().saturating_sub(2);
             let x = inner.x + put(buf, inner.x, y, &help, fg(t.text.base).bg(bg.tui()), w) as u16;
-            put(buf, x, y, " help", fg(t.text.muted).bg(bg.tui()), w);
+            put(buf, x, y, " ajuda", fg(t.text.muted).bg(bg.tui()), w);
             self.hits.push((Rect::new(inner.x, y, (sw(&help) + 5) as u16, 1), Click::Custom("diff.help".into())));
         }
     }
@@ -1031,7 +1031,7 @@ impl App {
     }
 
     pub fn diff_toast_unavailable(&mut self) {
-        self.toast(Toast::new("warning", "Diff unavailable"));
+        self.toast(Toast::new("warning", "Diff indisponível"));
     }
 }
 
@@ -1049,7 +1049,7 @@ mod tests {
         assert_eq!(rows[3], TreeRow { depth: 0, name: "z.md".into(), file: Some(0) });
         assert_eq!(patch_order(&files), vec![2, 1, 0]);
         assert_eq!(truncate_chain("a/b/c/d", 6), "…/c/d");
-        assert_eq!(source_label("working").0, "Uncommitted");
+        assert_eq!(source_label("working").0, "Não confirmado");
         assert_eq!(FULL_LAYOUT_MIN_WIDTH, 88);
     }
 }

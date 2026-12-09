@@ -14,7 +14,7 @@ pub fn time_ago(ms: i64, now: i64) -> String {
     let h = m / 60;
     let d = h / 24;
     if m < 1 {
-        "now".into()
+        "agora".into()
     } else if h < 1 {
         format!("{m}m")
     } else if d < 1 {
@@ -22,9 +22,9 @@ pub fn time_ago(ms: i64, now: i64) -> String {
     } else if d < 30 {
         format!("{d}d")
     } else if d < 365 {
-        format!("{}mo", d / 30)
+        format!("{}mês", d / 30)
     } else {
-        format!("{}y", d / 365)
+        format!("{}a", d / 365)
     }
 }
 
@@ -97,7 +97,7 @@ impl App {
                 }
                 Err(_) => {
                     if let Some(sel) = app.dialogs.last_mut().filter(|d| d.purpose == "open").and_then(|d| d.sel()) {
-                        sel.footer_text = Some(("Could not refresh projects.".into(), app.themes.current.dialog().text.feedback.error.base));
+                        sel.footer_text = Some(("Não foi possível atualizar os projetos.".into(), app.themes.current.dialog().text.feedback.error.base));
                     }
                 }
             }
@@ -279,7 +279,7 @@ impl App {
                 Some(n) => n,
                 None => base,
             };
-            let kind = if s.time.archived.is_some() { "Archived session" } else { "Session" };
+            let kind = if s.time.archived.is_some() { "Sessão arquivada" } else { "Sessão" };
             if label.is_empty() { kind.to_string() } else { format!("{kind} · {}", locale::truncate(&label, 30)) }
         });
         let loading = self.palette_session.id.is_some() && self.palette_session.loading;
@@ -287,12 +287,12 @@ impl App {
         let filter = sel.filter.trim().to_string();
         sel.options.retain(|o| !o.value.starts_with("session:"));
         if let (Some(s), Some(footer)) = (session, footer) {
-            let mut o = Opt::new(s.display_title(), format!("session:{}", s.id)).cat("Session");
+            let mut o = Opt::new(s.display_title(), format!("session:{}", s.id)).cat("Sessão");
             o.search_text = Some(filter);
             o.search_footer = Some(footer);
             sel.options.insert(0, o);
         }
-        sel.no_match = loading.then(|| "Searching session…".to_string());
+        sel.no_match = loading.then(|| "Buscando sessão…".to_string());
         self.dirty = true;
     }
 
@@ -375,7 +375,7 @@ impl App {
                     sel.options = dirs.iter().map(|d| Opt::new(basename(d).to_string(), format!("worktree:{d}")).foot(format!("{:<width$}", abbreviate_home(d)))).collect();
                     sel.empty = Some("Nenhum worktree correspondente".into());
                 }
-                Err(_) => sel.footer_text = Some(("Could not refresh projects.".into(), app.themes.current.dialog().text.feedback.error.base)),
+                Err(_) => sel.footer_text = Some(("Não foi possível atualizar os projetos.".into(), app.themes.current.dialog().text.feedback.error.base)),
             }
             app.dirty = true;
         });
@@ -397,7 +397,7 @@ impl App {
         let project = project.to_string();
         let name = if name.trim().is_empty() { None } else { Some(slugify(name)) };
         if let Some(Body::Prompt(p)) = self.dialogs.last_mut().map(|d| &mut d.body) {
-            p.busy = Some("Creating worktree…".into());
+            p.busy = Some("Criando worktree…".into());
         }
         self.spawn(async move { c.worktree_create(&project, name.as_deref()).await }, move |app, r| match r {
             Ok(info) => {
@@ -487,13 +487,13 @@ impl App {
                     let mut opts = Vec::new();
                     for (r, worktree) in &roots {
                         let is_current = Some(r) == current.as_ref();
-                        let mut o = Opt::new(abbreviate_home(r), format!("{}{r}", if *worktree { "w:" } else { "r:" })).cat(if is_current { "Current" } else { "Other" });
+                        let mut o = Opt::new(abbreviate_home(r), format!("{}{r}", if *worktree { "w:" } else { "r:" })).cat(if is_current { "Atual" } else { "Outros" });
                         o.title_width = Some(tw);
                         o.truncate_left = true;
                         opts.push(o);
                         if is_current && cwd != *r {
                             let rel = cwd[r.len()..].to_string();
-                            let mut o = Opt::new(format!("{}{rel}", abbreviate_home(r)), format!("s:{cwd}")).cat("Current");
+                            let mut o = Opt::new(format!("{}{rel}", abbreviate_home(r)), format!("s:{cwd}")).cat("Atual");
                             o.title_width = Some(tw);
                             o.truncate_left = true;
                             o.footer = Some(rel);
@@ -502,14 +502,14 @@ impl App {
                         }
                     }
                     sel.options = opts;
-                    sel.empty = Some("No worktrees available".into());
+                    sel.empty = Some("Nenhum worktree disponível".into());
                 }
                 Err(e) => {
                     // `showError` (an error before any worktrees loaded): the error view's minimum is 5 rows.
                     if sel.options.is_empty() {
                         sel.min_rows = Some(crate::ui::dialog::MinRows::Fixed(5));
                     }
-                    sel.empty = Some(format!("Could not load worktrees · {} · Close and reopen Worktrees to try again.", crate::api::error_message(&e)));
+                    sel.empty = Some(format!("Não foi possível carregar os worktrees · {} · Feche e reabra os Worktrees para tentar de novo.", crate::api::error_message(&e)));
                 }
             }
             app.dirty = true;
@@ -554,7 +554,7 @@ impl App {
                         if let Some(sel) = d.sel()
                             && let Some(o) = sel.options.iter_mut().find(|o| o.value == v)
                         {
-                            o.title = format!("Press {key} again to confirm");
+                            o.title = format!("Pressione {key} de novo para confirmar");
                             o.fg = Some(t.text.action.destructive.base);
                             o.bg = Some(t.background.action.destructive.base);
                         }
@@ -581,7 +581,7 @@ impl App {
                         } else if force {
                             let mut dlg = Dialog::new(
                                 "worktree-force",
-                                Body::Confirm { title: "Delete worktree?".into(), message: "This worktree has file changes. Do you want to delete it anyway?".into(), confirm: true, label: None },
+                                Body::Confirm { title: "Apagar worktree?".into(), message: "Este worktree tem alterações de arquivos. Apagar mesmo assim?".into(), confirm: true, label: None },
                             );
                             dlg.data = json!({ "id": project, "dir": v[2..] });
                             app.open_dialog(dlg);
@@ -679,7 +679,7 @@ impl App {
                         link(&u.replacen(&h, "localhost", 1))
                     });
                     let loopback = urls.iter().any(|u| ["localhost", "127.0.0.1", "[::1]"].contains(&host_of(u).as_str()));
-                    let mut l = vec![SLine::new(vec![seg(format!("Open a link to connect. Links work once and expire in {minutes} minutes."), fg(t.text.muted))]), SLine::blank()];
+                    let mut l = vec![SLine::new(vec![seg(format!("Abra um link para conectar. Os links funcionam uma vez e expiram em {minutes} minutos."), fg(t.text.muted))]), SLine::blank()];
                     if let Some(lh) = localhost {
                         l.push(SLine::new(vec![seg("Este dispositivo", fg(t.text.muted))]));
                         l.push(SLine::new(vec![seg(lh, fg(t.text.base))]));
@@ -702,7 +702,7 @@ impl App {
                     l
                 }
                 Err(e) => vec![
-                    SLine::new(vec![Seg::new("Could not load server information", bold(fg(t.text.feedback.error.base)))]),
+                    SLine::new(vec![Seg::new("Não foi possível carregar as informações do servidor", bold(fg(t.text.feedback.error.base)))]),
                     SLine::new(vec![seg(crate::api::error_message(&e), fg(t.text.muted))]),
                     SLine::new(vec![seg("Feche e reabra o Parear para tentar de novo.", fg(t.text.muted))]),
                 ],

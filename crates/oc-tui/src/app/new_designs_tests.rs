@@ -281,7 +281,7 @@ fn model_favorites_keep_their_place_until_reopened() {
     let sel = a.dialogs.last_mut().unwrap().sel().unwrap();
     assert!(!sel.options.iter().any(|o| o.value == "section:openai/gpt-5-mini"));
     assert_eq!(sel.selected_value().as_deref(), Some("openai/gpt-5-mini"));
-    assert_eq!(sel.actions[1].title, "unfavorite");
+    assert_eq!(sel.actions[1].title, "desfavoritar");
     a.dialogs.clear();
     a.open_model_dialog(None);
     let sel = a.dialogs.last_mut().unwrap().sel().unwrap();
@@ -300,7 +300,7 @@ fn free_models_without_a_connection() {
     assert!(text.contains("Big Pickle"), "{text}");
     assert!(!text.contains("Grok"), "{text}");
     assert!(text.contains("Text, Image · 200K"), "{text}");
-    assert!(text.contains("connect provider ctrl+a"), "{text}");
+    assert!(text.contains("conectar provedor ctrl+a"), "{text}");
     // The legacy picker lists every model.
     let mut a = models_app(false);
     a.config = crate::config::Config::from_value(json!({ "experimental": { "new-designs": false } }));
@@ -365,7 +365,7 @@ fn export_result() {
     check(&mut a, "E.10a-export-result");
     key(&mut a, "c");
     let text = crate::ui::fixture::buffer_text(&dialog_frame(&mut a, 100, 30)).join("\n");
-    assert!(text.contains("copied ✓"), "{text}");
+    assert!(text.contains("copiado ✓"), "{text}");
 }
 
 /// `DialogDebug` under the new designs: the note is the header's description and `c` copies (enter in the legacy

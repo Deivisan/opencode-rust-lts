@@ -131,9 +131,9 @@ impl App {
     }
 
     pub fn composer_tabs(&self) -> Vec<(&'static str, &'static str)> {
-        let mut v = vec![("subagents", "Subagents"), ("shell", "Shell")];
+        let mut v = vec![("subagents", "Subagentes"), ("shell", "Shell")];
         if self.terminals_available {
-            v.push(("terminals", "Terminals"));
+            v.push(("terminals", "Terminais"));
         }
         v
     }
@@ -179,7 +179,7 @@ impl App {
                 let agent = match (&s.agent, &m) {
                     (Some(a), _) => titlecase(a),
                     (None, Some((_, a))) => titlecase(a),
-                    _ => "Subagent".into(),
+                    _ => "Subagente".into(),
                 };
                 let title = match &m {
                     Some((all, _)) => {
@@ -219,7 +219,7 @@ impl App {
                 Some((id, title))
             })
             .collect();
-        v.push(("new".into(), "+ New terminal".into()));
+        v.push(("new".into(), "+ Novo terminal".into()));
         v
     }
 
@@ -404,33 +404,33 @@ impl App {
             match r {
                 Ok(o) => {
                     if o.truncated {
-                        pre.push(SLine::new(vec![seg("Earlier output omitted · showing recent output", fg(t.text.muted))]));
+                        pre.push(SLine::new(vec![seg("Saída anterior omitida · mostrando a saída recente", fg(t.text.muted))]));
                         pre.push(SLine::blank());
                     }
                     let text = locale::strip_ansi(&o.output).replace("\r\n", "\n").replace('\r', "\n");
                     output_text = text.clone();
                     if text.trim().is_empty() {
-                        lines.push(SLine::new(vec![seg("No captured output. Output redirected to files is not shown here.", fg(t.text.muted))]));
+                        lines.push(SLine::new(vec![seg("Nenhuma saída capturada. A saída redirecionada para arquivos não é mostrada aqui.", fg(t.text.muted))]));
                     }
                     for l in text.lines() {
                         lines.push(SLine::new(vec![seg(l.to_string(), fg(t.text.base))]));
                     }
                 }
-                Err(_) => lines.push(SLine::new(vec![seg("Shell output is no longer available.", fg(t.text.feedback.error.base))])),
+                Err(_) => lines.push(SLine::new(vec![seg("A saída do shell não está mais disponível.", fg(t.text.feedback.error.base))])),
             }
             let height = ((app.size.1 as f64 * 0.6).floor() as usize).saturating_sub(6).max(3);
-            let mut td = TextDialog::new("Shell output", lines);
+            let mut td = TextDialog::new("Saída do shell", lines);
             td.pre = pre;
-            td.title_extra = Some((if running { "Running".to_string() } else { "Exited".to_string() }, false));
+            td.title_extra = Some((if running { "Em execução".to_string() } else { "Encerrado".to_string() }, false));
             td.header_gap = if app.size.0 < 60 { 1 } else { 2 };
             td.height = Some(height);
             td.scroll = usize::MAX / 2;
             let nd = app.new_designs();
             td.footer = Some(if nd {
                 // The new designs copy the command (`c`) and the output (`o`).
-                Footer { primary: vec![FooterItem::new("follow", "end"), FooterItem::new("copy command", "c"), FooterItem::new("copy output", "o")], ..Default::default() }
+                Footer { primary: vec![FooterItem::new("seguir", "end"), FooterItem::new("copiar comando", "c"), FooterItem::new("copiar saída", "o")], ..Default::default() }
             } else {
-                Footer { secondary: vec![FooterItem::new("scroll", "↑/↓"), FooterItem::new("follow", "end"), FooterItem::new("back", "esc")], ..Default::default() }
+                Footer { secondary: vec![FooterItem::new("rolar", "↑/↓"), FooterItem::new("seguir", "end"), FooterItem::new("voltar", "esc")], ..Default::default() }
             });
             let mut d = Dialog::text(if nd { "shell-output" } else { "text" }, td);
             d.size = Size::XLarge;
@@ -453,9 +453,9 @@ impl App {
         if let Some(td) = self.dialogs.last_mut().filter(|x| x.purpose == "shell-output").and_then(|x| x.text_body())
             && let Some(f) = td.footer.as_mut()
         {
-            f.primary[1] = FooterItem::new("copy command", "c");
-            f.primary[2] = FooterItem::new("copy output", "o");
-            f.primary[if kind == "command" { 1 } else { 2 }] = FooterItem::new("✓ copied", "").color(success);
+            f.primary[1] = FooterItem::new("copiar comando", "c");
+            f.primary[2] = FooterItem::new("copiar saída", "o");
+            f.primary[if kind == "command" { 1 } else { 2 }] = FooterItem::new("✓ copiado", "").color(success);
         }
     }
 
@@ -522,27 +522,27 @@ impl App {
             "subagents" => {
                 let entries = self.subagent_entries();
                 if entries.is_empty() {
-                    list.push(SLine::new(vec![seg(if self.subagents_active { " No active subagents" } else { " No inactive subagents" }, fg(t.text.muted))]));
+                    list.push(SLine::new(vec![seg(if self.subagents_active { " Nenhum subagente ativo" } else { " Nenhum subagente inativo" }, fg(t.text.muted))]));
                 }
                 for (i, e) in entries.iter().enumerate() {
-                    list.push(row(format!("{}{}: {}", e.prefix, e.agent, e.title), if e.running { Some("Running") } else { None }, i == st.selected, e.current));
+                    list.push(row(format!("{}{}: {}", e.prefix, e.agent, e.title), if e.running { Some("Em execução") } else { None }, i == st.selected, e.current));
                 }
                 if entries.get(st.selected).is_some_and(|e| e.active()) {
-                    hints.push(("interrupt".into(), kb.shortcut("composer.subagent.interrupt")));
+                    hints.push(("interromper".into(), kb.shortcut("composer.subagent.interrupt")));
                 }
-                hints.push((format!("show {}", if self.subagents_active { "inactive" } else { "active" }), "ctrl+a".into()));
+                hints.push((format!("mostrar {}", if self.subagents_active { "inativos" } else { "ativos" }), "ctrl+a".into()));
             }
             "shell" => {
                 let entries = self.shell_entries();
                 if entries.is_empty() {
-                    list.push(SLine::new(vec![seg(" No shell commands", fg(t.text.muted))]));
+                    list.push(SLine::new(vec![seg(" Nenhum comando do shell", fg(t.text.muted))]));
                 }
                 for (i, (_, cmd)) in entries.iter().enumerate() {
                     list.push(row(cmd.clone(), None, i == st.selected, false));
                 }
                 if !entries.is_empty() {
-                    hints.push(("output".into(), kb.shortcut("composer.shell.select")));
-                    hints.push(("kill".into(), kb.shortcut("composer.shell.kill")));
+                    hints.push(("saída".into(), kb.shortcut("composer.shell.select")));
+                    hints.push(("matar".into(), kb.shortcut("composer.shell.kill")));
                 }
             }
             _ => {
@@ -567,7 +567,7 @@ impl App {
             if foot.len() > 1 {
                 foot.push(seg("  ", fg(t.text.base)));
             }
-            foot.push(Seg::new("tabs", bold(fg(t.text.base))));
+            foot.push(Seg::new("abas", bold(fg(t.text.base))));
             foot.push(seg(" ←/→", fg(t.text.muted)));
         }
         body.push(SLine::new(foot));
@@ -580,7 +580,7 @@ impl App {
     }
 
     pub fn composer_toast_unavailable(&mut self) {
-        self.toast(Toast::new("error", "Unable to load terminal"));
+        self.toast(Toast::new("error", "Não foi possível carregar o terminal"));
     }
 }
 

@@ -89,7 +89,7 @@ pub fn read_text() -> Option<String> {
 }
 
 /// The error of a clipboard read with no reader on this system (2.2.7's `unsupported` read status).
-pub const READ_UNSUPPORTED: &str = "Clipboard read is not supported on this system";
+pub const READ_UNSUPPORTED: &str = "A leitura da área de transferência não é suportada neste sistema";
 
 /// Read clipboard text via host tools; `Err` when no reader tool could be started at all (OpenTUI's `unsupported`).
 pub fn read_text_checked() -> Result<Option<String>, &'static str> {

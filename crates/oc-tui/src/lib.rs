@@ -126,9 +126,9 @@ fn signal_name(n: i32) -> String {
 /// Run the external editor on the prompt text (`src/editor.ts`).
 fn external_editor(app: &mut App, screen: &Screen, term: &mut Term) {
     app.editor_requested = false;
-    let fail = |app: &mut App, msg: String| app.toast(app::Toast::new("error", msg).title("Failed to open editor"));
+    let fail = |app: &mut App, msg: String| app.toast(app::Toast::new("error", msg).title("Falha ao abrir o editor"));
     let Some(cmd) = std::env::var("VISUAL").ok().filter(|v| !v.is_empty()).or_else(|| std::env::var("EDITOR").ok().filter(|v| !v.is_empty())) else {
-        fail(app, "Set $VISUAL or $EDITOR to open an external editor".into());
+        fail(app, "Defina $VISUAL ou $EDITOR para abrir um editor externo".into());
         app.dirty = true;
         return;
     };
@@ -159,13 +159,13 @@ fn external_editor(app: &mut App, screen: &Screen, term: &mut Term) {
         }
         Ok(s) => {
             let msg = match s.code() {
-                Some(c) => format!("Editor exited with code {c}"),
+                Some(c) => format!("O editor saiu com código {c}"),
                 None => {
                     #[cfg(unix)]
                     let sig = std::os::unix::process::ExitStatusExt::signal(&s).map(signal_name).unwrap_or_default();
                     #[cfg(not(unix))]
                     let sig = String::new();
-                    format!("Editor exited with signal {sig}")
+                    format!("O editor saiu com sinal {sig}")
                 }
             };
             fail(app, msg);

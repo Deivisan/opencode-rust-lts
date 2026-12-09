@@ -246,7 +246,7 @@ fn nothing_to_undo_is_an_error() {
     a.store.messages.insert(sid, vec![]);
     a.run_command("session.undo", None);
     let toast = a.toast.clone().unwrap();
-    assert_eq!((toast.variant.as_str(), toast.message.as_str(), toast.duration), ("error", "Nothing to undo", 3000));
+    assert_eq!((toast.variant.as_str(), toast.message.as_str(), toast.duration), ("error", "Nada para desfazer", 3000));
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -323,7 +323,7 @@ async fn queued_undo_needs_normal_mode_and_reports_failures() {
     a.editor.shell = true;
     a.editor.text = "ls".into();
     a.undo_queued("msg_q");
-    assert_eq!(a.toast.as_ref().map(|t| t.message.as_str()), Some("Leave shell mode before undoing a queued prompt"));
+    assert_eq!(a.toast.as_ref().map(|t| t.message.as_str()), Some("Saia do modo shell antes de desfazer um prompt na fila"));
     a.toast = None;
     a.editor.shell = false;
     a.undo_queued("msg_q");

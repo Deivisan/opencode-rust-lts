@@ -107,11 +107,11 @@ impl App {
         let bg = t.background.raised.base;
         let bar = Seg::new("┃", Style::default().fg(t.background.action.primary.focused.tui()).bg(bg.tui()));
         let inner = width.saturating_sub(6).max(1);
-        let mut body: Vec<SLine> = vec![SLine::new(vec![pad(1), s("△", t.text.feedback.warning.base), s(" Session location unavailable", t.text.base)]), SLine::blank()];
+        let mut body: Vec<SLine> = vec![SLine::new(vec![pad(1), s("△", t.text.feedback.warning.base), s(" Local da sessão indisponível", t.text.base)]), SLine::blank()];
         let shown = locale::truncate_middle(&locale::abbreviate_home(dir), 72);
         body.extend(wrap(&[s(&shown, t.text.muted)], inner, Wrap::Word).into_iter().map(|x| SLine::new(x).prefixed(&[pad(1)])));
         body.push(SLine::blank());
-        body.extend(wrap(&[s("Choose another directory to continue this session.", t.text.base)], inner, Wrap::Word).into_iter().map(|x| SLine::new(x).prefixed(&[pad(1)])));
+        body.extend(wrap(&[s("Escolha outro diretório para continuar esta sessão.", t.text.base)], inner, Wrap::Word).into_iter().map(|x| SLine::new(x).prefixed(&[pad(1)])));
         let mut out: Vec<SLine> = vec![SLine::new(vec![bar.clone()]).with_bg(Some(bg.tui()))];
         for l in body.into_iter().take(13) {
             out.push(l.prefixed(&[bar.clone(), pad(1)]).with_bg(Some(bg.tui())));
@@ -119,8 +119,8 @@ impl App {
         out.push(SLine::new(vec![bar.clone()]).with_bg(Some(bg.tui())));
         // Footer band: the button on the left, `enter confirm` on the right (stacked below 80 columns).
         let band = t.dec(bg);
-        let button = vec![Seg::new(" Choose directory ", fg_bg(t.text.action.primary.focused, t.background.action.primary.focused))];
-        let hint = vec![s("enter", t.text.base), s(" confirm", t.text.muted)];
+        let button = vec![Seg::new(" Escolher diretório ", fg_bg(t.text.action.primary.focused, t.background.action.primary.focused))];
+        let hint = vec![s("enter", t.text.base), s(" confirmar", t.text.muted)];
         let click = Some(Click::Custom("location.move".into()));
         let band_line = |segs: Vec<Seg>| SLine::new(segs).prefixed(&[bar.clone(), pad(2)]).with_bg(Some(band.tui()));
         out.push(SLine::new(vec![bar.clone()]).with_bg(Some(band.tui())));

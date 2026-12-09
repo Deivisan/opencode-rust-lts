@@ -147,7 +147,7 @@ impl App {
     pub fn on_migration_status(&mut self, status: MigrationStatus) {
         match status {
             MigrationStatus::Running(p) => self.set_migration_progress(p),
-            MigrationStatus::Error(e) => self.migration_failed(if e.is_empty() { "Error".into() } else { e }),
+            MigrationStatus::Error(e) => self.migration_failed(if e.is_empty() { "Erro".into() } else { e }),
             _ => self.set_migration_progress(None),
         }
     }
@@ -167,7 +167,7 @@ impl App {
     /// The poll loop failed (`error` status or request error).
     pub fn migration_failed(&mut self, message: String) {
         self.set_migration_progress(None);
-        self.toast(Toast::new("error", message).title("Data migration failed").duration(10_000));
+        self.toast(Toast::new("error", message).title("Falha na migração de dados").duration(10_000));
     }
 
     /// Draw the badge over everything (`zIndex 10000`, after the reconnect overlay).

@@ -56,16 +56,16 @@ fn a_subagent_session_shows_its_permission_prompt_instead_of_the_composer() {
     // Without a request the subagent session shows its Subagents composer.
     assert!(a.composer_open());
     let lines = render(&mut a, 100, 50);
-    assert!(has(&lines, "Subagents  Shell"), "{}", joined(&lines));
-    assert!(!has(&lines, "Permission required"), "{}", joined(&lines));
+    assert!(has(&lines, "Subagentes  Shell"), "{}", joined(&lines));
+    assert!(!has(&lines, "Permissão necessária"), "{}", joined(&lines));
 
     ask(&mut a, CHILD, "per_child", "rm -rf build");
     assert_eq!(a.active_permission().map(|p| p.id), Some("per_child".into()));
     assert!(!a.composer_open());
     let lines = render(&mut a, 100, 50);
-    assert!(has(&lines, "△ Permission required"), "{}", joined(&lines));
+    assert!(has(&lines, "△ Permissão necessária"), "{}", joined(&lines));
     assert!(has(&lines, "$ rm -rf build"), "{}", joined(&lines));
-    assert!(!has(&lines, "Subagents  Shell"), "{}", joined(&lines));
+    assert!(!has(&lines, "Subagentes  Shell"), "{}", joined(&lines));
     // Keys reach the prompt, not the composer: right moves to "Always allow" and escape does not leave the session.
     a.on_key(Stroke::key("right"));
     assert_eq!(a.permission_ui.as_ref().map(|u| u.id.as_str()), Some("per_child"));
@@ -76,7 +76,7 @@ fn a_subagent_session_shows_its_permission_prompt_instead_of_the_composer() {
     a.permission_ui = None;
     assert!(a.composer_open());
     let lines = render(&mut a, 100, 50);
-    assert!(has(&lines, "Subagents  Shell"), "{}", joined(&lines));
+    assert!(has(&lines, "Subagentes  Shell"), "{}", joined(&lines));
 }
 
 #[test]
@@ -89,8 +89,8 @@ fn a_subagent_session_only_lists_its_own_requests() {
     assert!(a.active_permission().is_none());
     assert!(a.composer_open());
     let lines = render(&mut a, 100, 50);
-    assert!(!has(&lines, "Permission required"), "{}", joined(&lines));
-    assert!(has(&lines, "Subagents  Shell"), "{}", joined(&lines));
+    assert!(!has(&lines, "Permissão necessária"), "{}", joined(&lines));
+    assert!(has(&lines, "Subagentes  Shell"), "{}", joined(&lines));
 
     // The root still gathers its descendants' requests, its own first.
     a.route = Route::Session(root.clone());
@@ -113,14 +113,14 @@ fn an_open_composer_gives_way_to_an_arriving_permission_prompt() {
     a.on_key(Stroke::key("down"));
     assert!(a.composer.is_some());
     let lines = render(&mut a, 100, 50);
-    assert!(has(&lines, "Subagents  Shell"), "{}", joined(&lines));
+    assert!(has(&lines, "Subagentes  Shell"), "{}", joined(&lines));
 
     // A subagent asks: the root shows its prompt over the composer the user opened.
     ask(&mut a, CHILD, "per_child", "rm -rf build");
     assert!(!a.composer_open());
     let lines = render(&mut a, 100, 50);
-    assert!(has(&lines, "△ Permission required"), "{}", joined(&lines));
-    assert!(!has(&lines, "Subagents  Shell"), "{}", joined(&lines));
+    assert!(has(&lines, "△ Permissão necessária"), "{}", joined(&lines));
+    assert!(!has(&lines, "Subagentes  Shell"), "{}", joined(&lines));
     // Keys reach the prompt; the composer the user opened stays remembered.
     a.on_key(Stroke::key("right"));
     assert!(a.permission_ui.is_some());
@@ -131,7 +131,7 @@ fn an_open_composer_gives_way_to_an_arriving_permission_prompt() {
     a.permission_ui = None;
     assert!(a.composer_open());
     let lines = render(&mut a, 100, 50);
-    assert!(has(&lines, "Subagents  Shell"), "{}", joined(&lines));
+    assert!(has(&lines, "Subagentes  Shell"), "{}", joined(&lines));
     assert_eq!(a.route, Route::Session(root));
 }
 
@@ -162,7 +162,7 @@ fn a_shell_ask_shows_the_command_of_its_source_call() {
         }],
     );
     let lines = render(&mut a, 100, 50);
-    assert!(has(&lines, "△ Permission required"), "{}", joined(&lines));
+    assert!(has(&lines, "△ Permissão necessária"), "{}", joined(&lines));
     assert!(has(&lines, "$ echo built"), "{}", joined(&lines));
     assert!(!has(&lines, "- echo built"), "{}", joined(&lines));
     // Without a source call the resources are listed.

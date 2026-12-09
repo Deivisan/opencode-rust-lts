@@ -79,7 +79,7 @@ impl App {
         if crate::clipboard::write(&text) {
             self.info("Copiado para a área de transferência");
         } else {
-            self.toast(super::Toast::new("error", "Failed to copy to clipboard"));
+            self.toast(super::Toast::new("error", "Falha ao copiar para a área de transferência"));
         }
         true
     }

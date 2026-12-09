@@ -115,9 +115,9 @@ impl App {
     pub(super) fn goal_item(&self, t: &crate::theme::Theme) -> Option<Seg> {
         let g = self.goal()?;
         let (label, color) = match g.status.as_str() {
-            "paused" => ("goal paused", t.text.feedback.warning.base),
-            "complete" => ("goal met", t.text.feedback.success.base),
-            _ => ("goal", t.text.muted),
+            "paused" => ("meta pausada", t.text.feedback.warning.base),
+            "complete" => ("meta cumprida", t.text.feedback.success.base),
+            _ => ("meta", t.text.muted),
         };
         Some(seg(format!("◎ {label}"), fg(color)))
     }
@@ -125,11 +125,11 @@ impl App {
     /// A click on the footer item: the goal dialog, or how to start one.
     pub(super) fn goal_click(&mut self) {
         if self.goal().is_none() {
-            self.toast(Toast::new("info", "No goal is set. Start one with /goal <objective>."));
+            self.toast(Toast::new("info", "Nenhuma meta definida. Comece uma com /goal <objetivo>."));
             return;
         }
         let Some(sid) = self.session_id().map(str::to_string) else { return };
-        let mut d = Dialog::text(PURPOSE, TextDialog::new("Goal", vec![]));
+        let mut d = Dialog::text(PURPOSE, TextDialog::new("Meta", vec![]));
         d.size = Size::Medium;
         d.data = json!(sid);
         self.open_dialog(d);
@@ -153,9 +153,9 @@ impl App {
                 let mut lines: Vec<SLine> = wrap(&[seg(g.objective.clone(), fg(t.text.base))], w, Wrap::Word).into_iter().map(SLine::new).collect();
                 lines.push(SLine::blank());
                 let (status, color) = match g.status.as_str() {
-                    "active" => ("Active", t.text.muted),
-                    "paused" => ("Paused", t.text.feedback.warning.base),
-                    _ => ("Met", t.text.feedback.success.base),
+                    "active" => ("Ativa", t.text.muted),
+                    "paused" => ("Pausada", t.text.feedback.warning.base),
+                    _ => ("Cumprida", t.text.feedback.success.base),
                 };
                 lines.push(SLine::new(clip(&[seg(format!("◎ {status}"), fg(color))], w)));
                 if let Some(reason) = g.reason.as_deref().filter(|r| !r.is_empty()) {
@@ -163,13 +163,13 @@ impl App {
                 }
                 let mut primary = Vec::new();
                 if g.status == "active" {
-                    primary.push(FooterItem::new("pause", "p"));
+                    primary.push(FooterItem::new("pausar", "p"));
                 }
                 if g.status == "paused" {
-                    primary.push(FooterItem::new("resume", "r"));
+                    primary.push(FooterItem::new("retomar", "r"));
                 }
-                primary.push(FooterItem::new("clear", "x"));
-                let mut td = TextDialog::new("Goal", lines).footer(Footer { primary, ..Default::default() });
+                primary.push(FooterItem::new("limpar", "x"));
+                let mut td = TextDialog::new("Meta", lines).footer(Footer { primary, ..Default::default() });
                 // A long goal scrolls (2.4.3): at most 60% of the terminal, with room for the header and actions;
                 // ↑/k ↓/j, pgup/pgdn, home/end.
                 let h = self.size.1 as usize;
@@ -205,7 +205,7 @@ impl App {
         let sid = sid.to_string();
         self.spawn(async move { c.command(&sid, json!({ "name": "goal", "text": text })).await }, |app, r| {
             if let Err(e) = r {
-                app.toast(Toast::new("error", crate::api::error_message(&e)).title("Failed to update the goal"));
+                app.toast(Toast::new("error", crate::api::error_message(&e)).title("Falha ao atualizar a meta"));
             }
         });
     }

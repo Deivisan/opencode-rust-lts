@@ -133,7 +133,7 @@ fn an_unreadable_clipboard_shows_an_error_toast() {
     crate::clipboard::TEST_READ.with(|c| *c.borrow_mut() = Some(Err(crate::clipboard::READ_UNSUPPORTED)));
     a.run_command("prompt.paste", None);
     let t = a.toast.clone().expect("toast");
-    assert_eq!((t.variant.as_str(), t.message.as_str()), ("error", "Clipboard read is not supported on this system"));
+    assert_eq!((t.variant.as_str(), t.message.as_str()), ("error", "A leitura da área de transferência não é suportada neste sistema"));
     a.toast = None;
     crate::clipboard::TEST_READ.with(|c| *c.borrow_mut() = Some(Ok(Some("pasted".into()))));
     a.run_command("prompt.paste", None);
@@ -340,7 +340,7 @@ fn the_update_dialog_has_buttons_moved_with_arrows_and_tab() {
     let mut a = app();
     a.update.state = Some(super::update::UpdateState::Available("0.2.0".into()));
     a.open_dialog(a.update_dialog());
-    assert_eq!(buttons(&a), (vec!["Skip".to_string(), "Update".to_string()], 1));
+    assert_eq!(buttons(&a), (vec!["Pular".to_string(), "Atualizar".to_string()], 1));
     for (key, shift, active) in [("left", false, 0), ("tab", false, 1), ("tab", true, 0), ("right", false, 1), ("right", false, 0), ("left", false, 1)] {
         let mut s = Stroke::key(key);
         s.shift = shift;
@@ -353,14 +353,14 @@ fn the_update_dialog_has_buttons_moved_with_arrows_and_tab() {
     let buf = term.backend().buffer().clone();
     let r = a.dialog_rect.unwrap();
     let row = |y: u16| (r.x..r.right()).map(|x| buf[(x, y)].symbol()).collect::<String>();
-    let title = (0..30).find(|y| row(*y).contains("Update available")).unwrap();
+    let title = (0..30).find(|y| row(*y).contains("Atualização disponível")).unwrap();
     assert!(row(title + 1).trim().is_empty());
     assert!(row(title + 2).contains("An update is available."));
     let body_end = (title + 2..30).find(|y| row(*y).trim().is_empty()).unwrap();
-    assert!(row(body_end + 1).contains(" Skip  Update "), "{}", row(body_end + 1));
+    assert!(row(body_end + 1).contains(" Pular  Atualizar "), "{}", row(body_end + 1));
     assert!(row(body_end + 2).trim().is_empty());
     let t = a.theme().dialog().clone();
-    let x = r.x + row(body_end + 1).find(" Update ").unwrap() as u16 + 1;
+    let x = r.x + row(body_end + 1).find(" Atualizar ").unwrap() as u16 + 1;
     assert_eq!(buf[(x, body_end + 1)].bg, t.background.action.primary.focused.tui());
     // Hovering makes a button active; clicking runs it.
     a.on_mouse(mouse(MouseEventKind::Moved, hit(&a, &DialogHit::Button(0))));
@@ -379,7 +379,7 @@ fn the_active_update_button_resets_only_when_the_buttons_change() {
     assert_eq!(buttons(&a).1, 0, "same buttons keep the active one");
     a.update.state = Some(super::update::UpdateState::Installed("0.2.0".into()));
     a.refresh_update_dialog();
-    assert_eq!(buttons(&a), (vec!["Skip".to_string(), "Restart".to_string()], 1));
+    assert_eq!(buttons(&a), (vec!["Pular".to_string(), "Reiniciar".to_string()], 1));
     a.update.state = Some(super::update::UpdateState::Installing("0.2.0".into()));
     a.refresh_update_dialog();
     assert_eq!(buttons(&a), (vec![], 0));

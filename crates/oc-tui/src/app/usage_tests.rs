@@ -97,18 +97,18 @@ fn shows_what_the_workspaces_limits_leave_and_why_a_refused_turn_stopped() {
     let lines = render(&mut a, 110, 36);
     let joined = lines.join("\n");
     // The refused turn says which limit stopped it and how to keep going, instead of `Error:`.
-    assert!(contains(&lines, "  ┃ GPT 5.6 Sol usage limit reached"), "{joined}");
+    assert!(contains(&lines, "  ┃ GPT 5.6 Sol: limite de uso atingido"), "{joined}");
     let reset = crate::util::usage_limits::format_reset(1_793_491_200_000.0);
     let key = a.models_key();
-    assert!(contains(&lines, &format!("  ┃ Resets {reset}. Switch model with {key} to continue.")), "{joined}");
+    assert!(contains(&lines, &format!("  ┃ Redefine em {reset}. Troque de modelo com {key} para continuar.")), "{joined}");
     assert!(!joined.contains("Error:"), "{joined}");
     // The composer shows what's left once the model runs low.
-    assert!(contains(&lines, "GPT 5.6 Sol OpenCode  $6 left"), "{joined}");
+    assert!(contains(&lines, "GPT 5.6 Sol OpenCode  $6 restantes"), "{joined}");
     // ...and the session warns once.
     a.tick();
     let t = a.toast.clone().expect("warning toast");
-    assert_eq!((t.variant.as_str(), t.title.as_deref()), ("warning", Some("Running low on GPT 5.6 Sol")));
-    assert_eq!(t.message, format!("$6 left · resets {reset}"));
+    assert_eq!((t.variant.as_str(), t.title.as_deref()), ("warning", Some("GPT 5.6 Sol está acabando")));
+    assert_eq!(t.message, format!("$6 restantes · redefine em {reset}"));
     assert_eq!(t.action, Some(("Ver uso".into(), "usage.show".into())));
     a.toast = None;
     a.tick();
@@ -120,7 +120,7 @@ fn sidebar_limit_block_sits_between_context_and_mcp() {
     let (mut a, _) = console_app(true);
     let lines = render(&mut a, 160, 40);
     let joined = lines.join("\n");
-    let limit = lines.iter().position(|l| l.trim_end().ends_with("Limit")).unwrap_or_else(|| panic!("{joined}"));
+    let limit = lines.iter().position(|l| l.trim_end().ends_with("Limite")).unwrap_or_else(|| panic!("{joined}"));
     assert!(lines[limit + 1].trim_end().ends_with("$6 restantes"), "{joined}");
     a.disabled_builtins.insert("opencode.sidebar.limit".into());
     let lines = render(&mut a, 160, 40);
@@ -141,7 +141,7 @@ fn usage_dialog_lists_limited_models_and_opens_one() {
     a.on_key(Stroke::key("return"));
     let lines = render(&mut a, 110, 36);
     let joined = lines.join("\n");
-    assert!(contains(&lines, "Usage › Claude Opus 5"), "{joined}");
+    assert!(contains(&lines, "Uso › Claude Opus 5"), "{joined}");
     assert!(contains(&lines, "$6 restantes"), "{joined}");
     assert!(contains(&lines, "• $44 used of $50"), "{joined}");
     assert!(contains(&lines, "  Only you · GPT 5.6 Sol, Claude Opus 5"), "{joined}");
@@ -153,10 +153,10 @@ fn usage_dialog_loading_signed_out_and_empty() {
     a.run_command("usage.show", None);
     assert!(a.store.catalog_active("/work/proj", Catalog::UsageLimits));
     let lines = render(&mut a, 110, 36);
-    assert!(contains(&lines, "Loading…"), "{}", lines.join("\n"));
+    assert!(contains(&lines, "Carregando…"), "{}", lines.join("\n"));
     a.store.location_mut("/work/proj").usage_limits = Some(None);
     let lines = render(&mut a, 110, 36);
-    assert!(contains(&lines, "Sign in to OpenCode Console with /connect to see your") && contains(&lines, "workspace's usage limits."), "{}", lines.join("\n"));
+    assert!(contains(&lines, "Entre no OpenCode Console com /connect para ver os") && contains(&lines, "limites de uso do seu workspace."), "{}", lines.join("\n"));
     let mut empty = limits();
     empty.budgets.clear();
     a.store.location_mut("/work/proj").usage_limits = Some(Some(empty));
@@ -192,9 +192,9 @@ fn go_limit_and_credit_notices() {
     m.touch();
     let lines = render(&mut a, 110, 36);
     let joined = lines.join("\n");
-    assert!(contains(&lines, "  ┃ OpenCode Go 5 hour usage limit reached"), "{joined}");
-    assert!(contains(&lines, "  ┃ Switch to a free model with"), "{joined}");
-    assert!(contains(&lines, "  ┃ Or turn on Extra Usage on your Go page to keep going now:"), "{joined}");
+    assert!(contains(&lines, "  ┃ OpenCode Go 5 hour limite de uso atingido"), "{joined}");
+    assert!(contains(&lines, "  ┃ Troque para um modelo gratuito com"), "{joined}");
+    assert!(contains(&lines, "  ┃ Ou ative o Extra Usage na sua página do Go para continuar agora:"), "{joined}");
     assert!(contains(&lines, "  ┃ https://opencode.ai/console/wrk_01ABC/go"), "{joined}");
     // Out of credits on a Console-served model.
     let m = a.store.messages.get_mut(&sid).unwrap().last_mut().unwrap();
@@ -253,7 +253,7 @@ fn goal_status_follows_changed_events_and_opens_the_dialog() {
     assert!(a.goal().is_none());
     // No goal: the footer shows nothing and a click explains how to start one.
     a.on_click(crate::ui::text::Click::Custom(super::goal::CLICK.into()));
-    assert_eq!(a.toast.as_ref().map(|t| t.message.as_str()), Some("No goal is set. Start one with /goal <objective>."));
+    assert_eq!(a.toast.as_ref().map(|t| t.message.as_str()), Some("Nenhuma meta definida. Comece uma com /goal <objetivo>."));
     a.toast = None;
     // Events for other sessions are ignored.
     a.on_event(ev(super::goal::CHANGED, json!({ "sessionID": "ses_other", "goal": goal("active", None) }), Some("/work/proj")));
@@ -320,7 +320,7 @@ fn usage_dialog_describes_the_workspace_under_the_new_designs() {
         let lines = render(&mut a, 110, 36);
         let joined = lines.join("\n");
         let _reset = crate::util::usage_limits::format_reset(1_793_491_200_000.0);
-        assert_eq!(contains(&lines, "Redefine em"), nd, "{joined}");
+        assert_eq!(contains(&lines, "Redefine em") || contains(&lines, "redefinem em"), nd, "{joined}");
     }
 }
 
@@ -355,7 +355,7 @@ fn usage_dialog_lists_the_go_allowance_above_the_console_limits() {
     assert!(lines.iter().any(|l| l.contains("Claude Opus 5") && l.contains("$6 restantes")), "{}", lines.join("\n"));
     a.on_key(Stroke::key("return"));
     let lines = render(&mut a, 110, 36);
-    assert!(contains(&lines, "Usage › Claude Opus 5"), "{}", lines.join("\n"));
+    assert!(contains(&lines, "Uso › Claude Opus 5"), "{}", lines.join("\n"));
 
     // Under the new designs the header names the Console reset once Go rows exist.
     let (mut a, _) = console_app(true);

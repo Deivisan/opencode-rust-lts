@@ -517,7 +517,7 @@ impl App {
             "model.cycle_favorite" | "model.cycle_favorite_reverse" => {
                 let fav: Vec<ModelRef> = self.unique_models(&self.models.favorite).iter().map(|r| ModelRef { provider_id: r.provider_id.clone(), id: r.model_id.clone(), variant: None }).collect();
                 if fav.is_empty() {
-                    self.info("Add a favorite model to use this shortcut");
+                    self.info("Adicione um modelo favorito para usar este atalho");
                     return true;
                 }
                 self.cycle_models(fav, id.ends_with("reverse"));
@@ -1014,14 +1014,14 @@ impl App {
         let mut body = Vec::new();
         for m in self.store.messages(sid) {
             match m.kind.as_str() {
-                "user" => body.push(format!("## User\n\n{}", m.text_str())),
+                "user" => body.push(format!("## Usuário\n\n{}", m.text_str())),
                 "shell" => body.push(format!("## Shell\n\n```\n$ {}\n{}\n```", m.command.as_deref().unwrap_or(""), m.output.as_ref().map(|o| o.output.as_str()).unwrap_or(""))),
                 "assistant" => {
                     let mut parts = Vec::new();
                     for c in &m.content {
                         match c {
                             Content::Text { text, .. } => parts.push(text.clone()),
-                            Content::Reasoning { text, .. } if thinking => parts.push(format!("_Thinking:_\n\n{text}")),
+                            Content::Reasoning { text, .. } if thinking => parts.push(format!("_Pensamento:_\n\n{text}")),
                             Content::Tool(t) if tools => {
                                 let input = match &t.state.input {
                                     Value::String(s) => s.clone(),
@@ -1032,13 +1032,13 @@ impl App {
                                 } else {
                                     crate::ui::transcript::tool_output(t).unwrap_or_default()
                                 };
-                                parts.push(format!("**Tool: {}**\n\n**Input:**\n```json\n{input}\n```\n\n{output}", t.name));
+                                parts.push(format!("**Ferramenta: {}**\n\n**Entrada:**\n```json\n{input}\n```\n\n{output}", t.name));
                             }
                             _ => {}
                         }
                     }
                     if !parts.is_empty() {
-                        body.push(format!("## Assistant\n\n{}", parts.join("\n\n")));
+                        body.push(format!("## Assistente\n\n{}", parts.join("\n\n")));
                     }
                 }
                 _ => {}
@@ -1463,8 +1463,8 @@ impl App {
         s.title_placeholder = Some("Buscar modelos".into());
         s.current = self.current_model().map(|m| format!("{}/{}", m.provider_id, m.id));
         s.actions = vec![
-            Action::new("model.dialog.provider", if connected { "connect integration" } else { "view all integrations" }).dialog_level(),
-            Action::new("model.dialog.favorite", "favorite"),
+            Action::new("model.dialog.provider", if connected { "conectar integração" } else { "ver todas as integrações" }).dialog_level(),
+            Action::new("model.dialog.favorite", "favoritar"),
         ];
         let mut d = Dialog::select("model", s, Size::Medium);
         d.data = json!({ "provider": provider, "priority": priority, "names": names });
@@ -1503,7 +1503,7 @@ impl App {
         s.flat = true;
         s.current = self.current_model().map(|m| format!("{}/{}", m.provider_id, m.id));
         s.actions = vec![
-            Action::new("model.dialog.provider", "connect provider").dialog_level(),
+            Action::new("model.dialog.provider", "conectar provedor").dialog_level(),
             Action::new("model.dialog.favorite", "favorite"),
         ];
         let mut d = Dialog::select("model", s, Size::Medium);
@@ -1526,7 +1526,7 @@ impl App {
         if let Some(sel) = self.dialogs.last_mut().filter(|d| d.purpose == "model").and_then(|d| d.sel())
             && let Some(a) = sel.actions.iter_mut().find(|a| a.id == "model.dialog.favorite")
         {
-            a.title = (if favorite { "unfavorite" } else { "favorite" }).into();
+            a.title = (if favorite { "desfavoritar" } else { "favoritar" }).into();
         }
     }
 
@@ -1688,7 +1688,7 @@ impl App {
 
     pub fn fork(&mut self, sid: &str, before: Option<String>) {
         // The pending view (`DialogFork`): the "Fork session" header and a spinner at the list inset.
-        let spin = if self.config.animations() { format!("{} Forking session…", crate::ui::text::SPINNER_GLYPH) } else { "⋯ Forking session…".to_string() };
+        let spin = if self.config.animations() { format!("{} Bifurcando sessão…", crate::ui::text::SPINNER_GLYPH) } else { "⋯ Bifurcando sessão…".to_string() };
         let muted = self.theme().text.muted;
         let mut td = TextDialog::new("Bifurcar sessão", vec![crate::ui::text::SLine::new(vec![crate::ui::text::seg(spin, crate::ui::text::fg(muted))])]);
         td.inset = Some(crate::ui::dialog::DIALOG_LIST_INSET);
@@ -1741,11 +1741,11 @@ impl App {
         s.search_in_title = true;
         s.title_placeholder = Some("Buscar prompts na fila".into());
         // `footerHints: [{ title: "steer", label: "enter", group: "primary" }]` (on the left in the legacy layout).
-        s.hints = vec![("steer".into(), "enter".into())];
+        s.hints = vec![("guiar".into(), "enter".into())];
         s.hints_primary = true;
         s.actions = vec![
-            Action::new("queued_prompt.undo", "undo"),
-            Action::new("queued_prompt.delete", "delete"),
+            Action::new("queued_prompt.undo", "desfazer"),
+            Action::new("queued_prompt.delete", "apagar"),
         ];
         self.open_dialog(Dialog::select("queued", s, Size::Medium));
     }
@@ -1762,26 +1762,26 @@ impl App {
                 let first = e.prompt.text.lines().next().unwrap_or("").trim().to_string();
                 let diff = (now - e.timestamp) / 1000;
                 let when = if diff < 60 {
-                    "just now".to_string()
+                    "agora há pouco".to_string()
                 } else if diff < 3600 {
-                    format!("{}m ago", diff / 60)
+                    format!("há {}m", diff / 60)
                 } else if diff < 86400 {
-                    format!("{}h ago", diff / 3600)
+                    format!("há {}h", diff / 3600)
                 } else if diff < 86400 * 7 {
-                    format!("{}d ago", diff / 86400)
+                    format!("há {}d", diff / 86400)
                 } else {
                     locale::datetime(e.timestamp)
                 };
                 let lines = e.prompt.text.lines().count();
                 let mut o = Opt::new(locale::truncate(&first, 50), i.to_string()).desc(when);
                 if lines > 1 {
-                    o.footer = Some(format!("~{lines} lines"));
+                    o.footer = Some(format!("~{lines} linhas"));
                 }
                 o
             })
             .collect();
         let mut s = Select::new("Stash", opts);
-        s.actions = vec![Action::new("stash.delete", "delete")];
+        s.actions = vec![Action::new("stash.delete", "apagar")];
         self.open_dialog(Dialog::select("stash", s, Size::Medium));
     }
 
@@ -1812,7 +1812,7 @@ impl App {
         let mut sel = Select::new("Servidores MCP", opts);
         sel.search_in_title = true;
         sel.title_placeholder = Some("Buscar servidores MCP".into());
-        sel.actions = vec![Action::new("dialog.mcp.toggle", "toggle")];
+        sel.actions = vec![Action::new("dialog.mcp.toggle", "alternar")];
         if let Some(name) = focus
             && let Some(i) = sel.visible().iter().position(|i| sel.options[*i].value == name)
         {
@@ -1880,8 +1880,8 @@ pub fn export_result(app: &App, path: &str, copied: bool) -> TextDialog {
     }
     let w = (Size::Medium.width() as usize).min(app.size.0.saturating_sub(2) as usize).saturating_sub(DIALOG_INSET * 2);
     let underline = fg(t.text.muted).add_modifier(ratatui::style::Modifier::UNDERLINED);
-    let lines = crate::ui::text::wrap_word_ot(&[seg("Saved to ", fg(t.text.base)), seg(path.to_string(), underline)], w.max(1)).into_iter().map(SLine::new).collect();
-    let copy = if copied { FooterItem::new("copied", "✓").color(t.text.feedback.success.base) } else { FooterItem::new("copy path", "c") };
+    let lines = crate::ui::text::wrap_word_ot(&[seg("Salvo em ", fg(t.text.base)), seg(path.to_string(), underline)], w.max(1)).into_iter().map(SLine::new).collect();
+    let copy = if copied { FooterItem::new("copiado", "✓").color(t.text.feedback.success.base) } else { FooterItem::new("copiar caminho", "c") };
     TextDialog::new("Sessão exportada", lines).footer(Footer { primary: vec![copy], ..Default::default() })
 }
 
@@ -1930,7 +1930,7 @@ pub fn btw_answer(app: &App, question: &str, answer: &str, copied: bool) -> Dial
     let max = ((app.size.1 as f64 * 0.6).floor() as usize).max(8).saturating_sub(2);
     td.height = Some(max).filter(|m| td.lines.len() > *m);
     td.footer = Some(if app.new_designs() {
-        let copy = if copied { FooterItem::new("✓ copiado", "").color(t.text.feedback.success.base) } else { FooterItem::new("copy response", "c") };
+        let copy = if copied { FooterItem::new("✓ copiado", "").color(t.text.feedback.success.base) } else { FooterItem::new("copiar resposta", "c") };
         Footer { primary: vec![copy], ..Default::default() }
     } else {
         let copy = if copied { FooterItem::new("✓ copiado", "").color(t.text.feedback.success.base) } else { FooterItem::new("copiar", "c") };
