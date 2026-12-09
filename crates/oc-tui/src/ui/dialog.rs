@@ -434,7 +434,7 @@ pub enum Item {
 
 impl Select {
     pub fn new(title: impl Into<String>, options: Vec<Opt>) -> Select {
-        Select { title: title.into(), placeholder: "Search".into(), options, render_filter: true, focus_current: true, ..Default::default() }
+        Select { title: title.into(), placeholder: "Buscar".into(), options, render_filter: true, focus_current: true, ..Default::default() }
     }
 
     /// Filtered option indices.

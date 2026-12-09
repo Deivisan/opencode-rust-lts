@@ -215,7 +215,7 @@ fn is_gated_by_the_experiment() {
 
     let mut on = fixture(true);
     let find = on.commands().into_iter().find(|c| c.id == "session.find").expect("session.find");
-    assert_eq!((find.title.as_str(), find.slash), ("Find in session", Some("find")));
+    assert_eq!((find.title.as_str(), find.slash), ("Buscar na sessão", Some("find")));
     assert!(on.run_command("session.find", None));
     assert!(on.find.is_some());
     on.on_key(Stroke::key("escape"));
