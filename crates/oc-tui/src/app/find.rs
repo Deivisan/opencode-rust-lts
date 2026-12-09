@@ -236,7 +236,7 @@ impl App {
         };
         let mut out = vec![line(vec![])];
         let cursor = if f.query.is_empty() {
-            out.push(line(vec![pad(padx), Seg::new(locale::take_width("Find in session...", inner), fg(t.text.muted))]));
+            out.push(line(vec![pad(padx), Seg::new(locale::take_width("Buscar na sessão...", inner), fg(t.text.muted))]));
             Some(((1 + padx) as u16, 1))
         } else {
             // The field scrolls to keep the cursor in view.
@@ -255,9 +255,9 @@ impl App {
             Some(((1 + padx + (before - skip).min(inner)) as u16, 1))
         };
         out.push(line(vec![]));
-        let mut counter = vec![pad(padx), Seg::new("Find", fg(t.text.base))];
+        let mut counter = vec![pad(padx), Seg::new("Buscar", fg(t.text.base))];
         if !f.query.is_empty() {
-            let count = if f.list.is_empty() { "No matches".to_string() } else { format!("{} of {}", f.index + 1, f.list.len()) };
+            let count = if f.list.is_empty() { "Nenhuma correspondência".to_string() } else { format!("{} de {}", f.index + 1, f.list.len()) };
             counter.push(Seg::new(format!(" · {count}"), fg(t.text.muted)));
         }
         out.push(line(clip(&counter, inner + padx)));
@@ -270,10 +270,10 @@ impl App {
         // The keys, where the prompt's footer shows its shortcuts (gap 2, flush right).
         let mut keys: Vec<Vec<Seg>> = Vec::new();
         if term_w >= 50 {
-            keys.push(vec![Seg::new("enter ", fg(t.text.base)), Seg::new("next", fg(t.text.muted))]);
-            keys.push(vec![Seg::new("shift+enter ", fg(t.text.base)), Seg::new("previous", fg(t.text.muted))]);
+            keys.push(vec![Seg::new("enter ", fg(t.text.base)), Seg::new("próximo", fg(t.text.muted))]);
+            keys.push(vec![Seg::new("shift+enter ", fg(t.text.base)), Seg::new("anterior", fg(t.text.muted))]);
         }
-        keys.push(vec![Seg::new("esc ", fg(t.text.base)), Seg::new("close", fg(t.text.muted))]);
+        keys.push(vec![Seg::new("esc ", fg(t.text.base)), Seg::new("fechar", fg(t.text.muted))]);
         let mut footer: Vec<Seg> = Vec::new();
         for (i, k) in keys.into_iter().enumerate() {
             if i > 0 {

@@ -153,7 +153,7 @@ fn home_wide_logo_and_prompt() {
     assert!(contains(&lines, "┃  Ask anything… \"What is the tech stack of this project?\""), "{joined}");
     assert!(contains(&lines, "┃  Build · Claude Sonnet 4.5 Anthropic"), "{joined}");
     assert!(contains(&lines, "╹▀▀▀"));
-    assert!(contains(&lines, "shift+tab agents  ctrl+p commands"), "{joined}");
+    assert!(contains(&lines, "shift+tab agentes  ctrl+p comandos"), "{joined}");
     assert!(contains(&lines, "2.0.26"));
     // Logo is horizontally centered: 45 wide in 100 columns.
     let row = lines.iter().find(|l| l.contains("█▀▀█ █▀▀█")).unwrap();
@@ -170,7 +170,7 @@ fn home_narrow_stacked_logo() {
     assert!(joined.contains("RODIN"), "{joined}");
     // Narrow: agent label and provider hidden.
     assert!(contains(&lines, "┃ Claude Sonnet 4.5"), "{joined}");
-    assert!(!contains(&lines, "shift+tab agents"));
+    assert!(!contains(&lines, "shift+tab agentes"));
 }
 
 /// `prompt-footer.test.tsx` (2.4.6, #68395): `prompt.hints` defaults on and gates only the footer hints.
@@ -179,15 +179,15 @@ fn prompt_footer_hints_can_be_hidden() {
     let mut a = app();
     let lines = render(&mut a, 100, 30);
     let joined = lines.join("\n");
-    assert!(contains(&lines, "shift+tab agents  ctrl+p commands"), "{joined}");
+    assert!(contains(&lines, "shift+tab agentes  ctrl+p comandos"), "{joined}");
     // The width gate still applies with hints on.
     let lines = render(&mut a, 40, 24);
-    assert!(!contains(&lines, "shift+tab agents") && !contains(&lines, "ctrl+p commands"), "{}", lines.join("\n"));
+    assert!(!contains(&lines, "shift+tab agentes") && !contains(&lines, "ctrl+p comandos"), "{}", lines.join("\n"));
 
     let mut a = app_with(json!({ "tabs": { "mode": "off" }, "animations": false, "experimental": { "new-designs": false }, "prompt": { "hints": false } }));
     let lines = render(&mut a, 100, 30);
     let joined = lines.join("\n");
-    assert!(!joined.contains("shift+tab agents") && !joined.contains("ctrl+p commands"), "{joined}");
+    assert!(!joined.contains("shift+tab agentes") && !joined.contains("ctrl+p comandos"), "{joined}");
 
     let entry = super::commands::settings().into_iter().find(|s| s.2 == "prompt.hints").expect("prompt.hints setting");
     assert_eq!((entry.0, entry.1), ("Input", "Shortcut hints"));
@@ -485,7 +485,7 @@ fn form_prompt() {
     assert!(contains(&lines, "Language  Tests  Submit"), "{joined}");
     assert!(contains(&lines, "Which language?"));
     assert!(contains(&lines, "1. TypeScript"));
-    assert!(contains(&lines, "3. Type your own answer"));
+    assert!(contains(&lines, "3. Digite sua própria resposta"));
     assert!(contains(&lines, "⇆ tab  ↑↓ select  enter confirm  esc dismiss"), "{joined}");
     a.on_key(Stroke::key("2"));
     let ui = a.form_ui.clone().unwrap();
@@ -637,7 +637,7 @@ fn stats_route() {
     let mut a = app();
     a.run_command("stats.open", None);
     let lines = render(&mut a, 100, 40);
-    assert!(contains(&lines, "Gathering your stats…"));
+    assert!(contains(&lines, "Reunindo suas estatísticas…"));
     a.stats.as_mut().unwrap().data = Some(json!({
         "range": {"from": 1767225600000i64, "to": 1770000000000i64},
         "sessions": 12, "subagents": 0, "prompts": 30, "steps": 50,
@@ -647,7 +647,7 @@ fn stats_route() {
     }));
     let lines = render(&mut a, 120, 40);
     let joined = lines.join("\n");
-    assert!(contains(&lines, "ocd / stats"), "{joined}");
+    assert!(contains(&lines, "estatísticas"), "{joined}");
     assert!(contains(&lines, "TOKENS"));
     assert!(contains(&lines, "4 days"));
     assert!(contains(&lines, "active days"));
@@ -704,9 +704,9 @@ fn open_worktrees_and_pair_dialogs() {
     a.refresh_open_options(vec![json!({ "id": "prj_1", "canonical": "/work/other", "name": "other", "vcs": "git" })]);
     let lines = render(&mut a, 100, 40);
     let joined = lines.join("\n");
-    assert!(contains(&lines, "Open"), "{joined}");
-    assert!(contains(&lines, "Search sessions and projects…"), "{joined}");
-    assert!(contains(&lines, "Sessions") && contains(&lines, "Projects"), "{joined}");
+    assert!(contains(&lines, "Abrir"), "{joined}");
+    assert!(contains(&lines, "Buscar sessões e projetos…"), "{joined}");
+    assert!(contains(&lines, "Sessões") && contains(&lines, "Projetos"), "{joined}");
     assert!(contains(&lines, "Refactor tabs"), "{joined}");
     assert!(contains(&lines, "/work/other →"), "{joined}");
     // Right on a git project opens its worktrees view; left goes back.
@@ -720,8 +720,8 @@ fn open_worktrees_and_pair_dialogs() {
     a.on_key(Stroke::ctrl("n"));
     let lines = render(&mut a, 100, 40);
     let joined = lines.join("\n");
-    assert!(contains(&lines, "other / New worktree"), "{joined}");
-    assert!(contains(&lines, "Leave blank for a random name."), "{joined}");
+    assert!(contains(&lines, "other / Novo worktree"), "{joined}");
+    assert!(contains(&lines, "Deixe em branco para um nome aleatório."), "{joined}");
     a.on_key(Stroke::key("tab"));
     let generated = match &a.dialogs.last().unwrap().body {
         crate::ui::dialog::Body::Prompt(p) => p.value.clone(),
@@ -738,15 +738,15 @@ fn open_worktrees_and_pair_dialogs() {
     let lines = render(&mut a, 140, 40);
     let joined = lines.join("\n");
     assert!(contains(&lines, "Worktrees"), "{joined}");
-    assert!(contains(&lines, "Loading worktrees…"), "{joined}");
-    assert!(contains(&lines, "new ctrl+a"), "{joined}");
+    assert!(contains(&lines, "Carregando worktrees…"), "{joined}");
+    assert!(contains(&lines, "novo ctrl+a"), "{joined}");
     a.dialogs.clear();
 
     // Pair dialog.
     a.run_command("server.pair", None);
     let lines = render(&mut a, 100, 40);
-    assert!(contains(&lines, "Pair"), "{}", lines.join("\n"));
-    assert!(contains(&lines, "Loading server information…"));
+    assert!(contains(&lines, "Parear"), "{}", lines.join("\n"));
+    assert!(contains(&lines, "Carregando informações do servidor…"));
 }
 
 #[test]
@@ -757,7 +757,7 @@ fn mouse_drag_select_copies() {
     // Copy on select is the default everywhere but Windows, where it is `manual`.
     a.config = crate::config::Config::from_value(json!({ "tabs": { "mode": "off" }, "animations": false, "terminal": { "copy": "select" } }));
     let lines = render(&mut a, 100, 30);
-    let (row, line) = lines.iter().enumerate().find(|(_, l)| l.contains("ctrl+p commands")).map(|(i, l)| (i as u16, l.clone())).unwrap();
+    let (row, line) = lines.iter().enumerate().find(|(_, l)| l.contains("ctrl+p comandos")).map(|(i, l)| (i as u16, l.clone())).unwrap();
     let col = line.find("ctrl+p").unwrap() as u16;
     crate::clipboard::TEST_CLIPBOARD.with(|c| *c.borrow_mut() = None);
     a.on_mouse(mk(MouseEventKind::Down(MouseButton::Left), col, row));
@@ -766,7 +766,7 @@ fn mouse_drag_select_copies() {
     a.on_mouse(mk(MouseEventKind::Up(MouseButton::Left), col + 5, row));
     let copied = crate::clipboard::TEST_CLIPBOARD.with(|c| c.borrow().clone());
     assert_eq!(copied.as_deref(), Some("ctrl+p"));
-    assert_eq!(a.toast.as_ref().map(|t| t.message.as_str()), Some("Copied to clipboard"));
+    assert_eq!(a.toast.as_ref().map(|t| t.message.as_str()), Some("Copiado para a área de transferência"));
     assert!(a.selection.is_some());
     // escape clears the selection (consumed because it had text).
     a.on_key(Stroke::key("escape"));

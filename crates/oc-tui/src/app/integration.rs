@@ -158,7 +158,7 @@ fn js_number(text: &str) -> Option<f64> {
 
 /// The paste prompt's status line (`OAuthAuto` with `paste: true`).
 pub const PASTE_WAITING: &str =
-    "Waiting for authorization… Press enter to open the link. If the browser can't reach this machine, paste the URL it was redirected to.";
+    "Aguardando autorização… Pressione enter para abrir o link. Se o navegador não conseguir alcançar esta máquina, cole a URL para a qual ele foi redirecionado.";
 
 /// Where a finished connection leads.
 #[derive(Clone, Debug, Default)]
@@ -181,7 +181,7 @@ enum After {
 enum FieldState {
     Plain,
     Multi(Vec<String>),
-    /// The multiselect's "Type your own answer" prompt.
+    /// The multiselect's "Digite sua própria resposta" prompt.
     MultiCustom(Vec<String>),
     External(bool),
 }
@@ -425,7 +425,7 @@ impl App {
                 o
             })
             .collect();
-        let mut sel = Select::new("Connect an integration", options);
+        let mut sel = Select::new("Conectar integração", options);
         sel.empty = Some("No integrations available".into());
         sel.no_match = Some("No integrations found".into());
         sel
@@ -451,13 +451,13 @@ impl App {
         credentials.sort_by(|a, b| locale::compare(s(a, "label"), s(b, "label")).then(locale::compare(s(a, "id"), s(b, "id"))));
         let mut options = Vec::new();
         if !methods.is_empty() {
-            options.push(Opt::new("Add account", "add"));
+            options.push(Opt::new("Adicionar conta", "add"));
         }
         for c in &credentials {
             let id = s(c, "id");
             let confirming = deleting == Some(id);
             let title = if confirming { format!("Press {} again to confirm", self.keybinds.shortcut("dialog.integration.delete")) } else { s(c, "label").to_string() };
-            let mut o = Opt::new(title, id).cat("Connected accounts");
+            let mut o = Opt::new(title, id).cat("Contas conectadas");
             if status_of(c).is_some() {
                 o.footer = Some("Sign in required →".into());
                 o.footer_color = Some(t.text.feedback.warning.base);
@@ -529,7 +529,7 @@ impl App {
         match action {
             "dialog.integration.rename" => {
                 let label = credential_connections(&current).iter().find(|c| s(c, "id") == value).map(|c| s(c, "label").to_string()).unwrap_or_default();
-                let d = Dialog::new(PURPOSE, Body::Prompt(PromptDialog::new("Rename account", "Account name", &label)));
+                let d = Dialog::new(PURPOSE, Body::Prompt(PromptDialog::new("Renomear conta", "Nome da conta", &label)));
                 self.integration_show(ctx, Step::Rename { integration, methods, credential: value }, d);
             }
             "dialog.integration.delete" => {
@@ -551,7 +551,7 @@ impl App {
                     match r {
                         Ok(()) => {
                             if last {
-                                app.toast(Toast::new("success", format!("Disconnected {name}")));
+                                app.toast(Toast::new("success", format!("{name} desconectado")));
                                 app.dialogs.clear();
                             }
                         }
@@ -594,7 +594,7 @@ impl App {
                 }
             })
             .collect();
-        let mut sel = Select::new(format!("Connect {}", s(&integration, "name")), options);
+        let mut sel = Select::new(format!("Conectar {}", s(&integration, "name")), options);
         // The new designs leave out the search in this short list.
         sel.render_filter = !self.new_designs();
         let token = self.integration_show(ctx, Step::Methods, Dialog::select(PURPOSE, sel, Size::Medium));
@@ -606,7 +606,7 @@ impl App {
 
     fn open_method(&mut self, ctx: Ctx, integration: Value, method: Value) {
         let title = match s(&method, "type") {
-            "key" => method.get("label").and_then(|l| l.as_str()).map(|l| l.to_string()).unwrap_or_else(|| format!("Connect {}", s(&integration, "name"))),
+            "key" => method.get("label").and_then(|l| l.as_str()).map(|l| l.to_string()).unwrap_or_else(|| format!("Conectar {}", s(&integration, "name"))),
             _ => s(&method, "label").to_string(),
         };
         let after = match s(&method, "type") {
@@ -690,7 +690,7 @@ impl App {
                     })
                     .collect();
                 if form::custom(&f) {
-                    options.push(Opt::new("Type your own answer", "custom"));
+                    options.push(Opt::new("Digite sua própria resposta", "custom"));
                 }
                 let mut cont = Opt::new("Continue", "submit");
                 cont.description = invalid.clone();
@@ -698,7 +698,7 @@ impl App {
                 options.push(cont);
                 Dialog::select(PURPOSE, Select::new(title, options), Size::Medium)
             }
-            (FieldState::MultiCustom(_), _) => Dialog::new(PURPOSE, Body::Prompt(PromptDialog::new(&title, "Type your own answer", ""))),
+            (FieldState::MultiCustom(_), _) => Dialog::new(PURPOSE, Body::Prompt(PromptDialog::new(&title, "Digite sua própria resposta", ""))),
             (FieldState::Plain, "boolean") | (FieldState::Plain, "string") if form::kind(&f) == "boolean" || form::options(&f).is_some() => {
                 if form::kind(&f) == "string" && f.get("custom").and_then(|c| c.as_bool()) == Some(true) {
                     Dialog::new(PURPOSE, Body::Choice(Box::new(ChoiceField::new(f.clone()))))
@@ -851,8 +851,8 @@ impl App {
     // ---- API keys ---------------------------------------------------------------------------
 
     fn key_prompt(&mut self, ctx: Ctx, integration: Value, method: Value, answer: Option<Value>) {
-        let title = method.get("label").and_then(|l| l.as_str()).map(|l| l.to_string()).unwrap_or_else(|| format!("Connect {}", s(&integration, "name")));
-        let d = Dialog::new(PURPOSE, Body::Prompt(PromptDialog::new(&title, "API key", "")));
+        let title = method.get("label").and_then(|l| l.as_str()).map(|l| l.to_string()).unwrap_or_else(|| format!("Conectar {}", s(&integration, "name")));
+        let d = Dialog::new(PURPOSE, Body::Prompt(PromptDialog::new(&title, "Chave de API", "")));
         self.integration_show(ctx, Step::Key { integration, answer }, d);
     }
 
@@ -1115,7 +1115,7 @@ impl App {
         let t = base.dialog().clone();
         let inner = dialog_inner(self.size.0, Size::Large);
         let mut td = TextDialog::new(title, wrapped(output.trim(), inner, fg(base.text.base)));
-        td.close_label = "esc close".into();
+        td.close_label = "esc fechar".into();
         td.band = Some(base.background.raised.high);
         td.post = wrapped(message, inner, fg(t.text.muted));
         td

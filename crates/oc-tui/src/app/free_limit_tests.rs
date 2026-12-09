@@ -52,8 +52,8 @@ fn notice_replaces_the_error_and_names_the_reset_time() {
     let lines = render(&mut a, 100, 30);
     let joined = lines.join("\n");
     let reset = crate::util::locale::time(NOW + 3_600_000);
-    assert!(lines.iter().any(|l| l == &format!("     You've used today's free messages. They reset at {reset}.")), "{joined}");
-    assert!(lines.iter().any(|l| l == "     Upgrade to OpenCode Go → /connect · Switch model → /models"), "{joined}");
+    assert!(lines.iter().any(|l| l == &format!("     Você usou as mensagens gratuitas de hoje. Redefine às {reset}.")), "{joined}");
+    assert!(lines.iter().any(|l| l == "     Assine o OpenCode Go → /connect · Trocar modelo → /models"), "{joined}");
     // No "Error:" row: neither on the step nor for the idle marker.
     assert!(!joined.contains("Error:"), "{joined}");
     // Over a day away (or beyond 7 days) the reset shows a date, or nothing.
@@ -71,12 +71,12 @@ fn free_limit_recalls_the_prompt_and_offers_go_once_a_day() {
     assert_eq!(a.dialogs.last().map(|d| d.purpose.as_str()), Some("go-upsell"));
     let lines = render(&mut a, 100, 30);
     let joined = lines.join("\n");
-    let head = lines.iter().find(|l| l.contains("Free limit reached")).unwrap();
-    assert_eq!(head.find("Free limit reached"), Some(23), "{joined}");
-    assert!(joined.contains("OpenCode Go gives you reliable access to the best"), "{joined}");
+    let head = lines.iter().find(|l| l.contains("Limite gratuito atingido")).unwrap();
+    assert_eq!(head.find("Limite gratuito atingido"), Some(23), "{joined}");
+    assert!(joined.contains("O OpenCode Go dá acesso confiável aos melhores"), "{joined}");
     assert!(joined.contains("https://opencode.ai/go"), "{joined}");
-    let buttons = lines.iter().find(|l| l.contains("don't show again")).unwrap();
-    assert!(buttons.contains("don't show again             dismiss     subscribe"), "{buttons:?}");
+    let buttons = lines.iter().find(|l| l.contains("não mostrar de novo")).unwrap();
+    assert!(buttons.contains("não mostrar de novo") && buttons.contains("dispensar") && buttons.contains("assinar"), "{buttons:?}");
     // Arrows move between the buttons; dismiss closes.
     a.on_key(Stroke::key("left"));
     a.on_key(Stroke::key("return"));
@@ -159,16 +159,16 @@ fn compact_offer_on_short_terminals() {
     // Short: centered, no art, the body and link without gaps.
     let lines = render(&mut a, 100, 20);
     let joined = lines.join("\n");
-    let y = lines.iter().position(|l| l.contains("Free limit reached")).unwrap();
-    assert!(lines[y + 1].contains("You've used today's free messages."), "{joined}");
-    assert!(lines[y + 3].contains("open-source models for $10/month."), "{joined}");
+    let y = lines.iter().position(|l| l.contains("Limite gratuito atingido")).unwrap();
+    assert!(lines[y + 1].contains("Você usou as mensagens gratuitas de hoje."), "{joined}");
+    assert!(lines[y + 3].contains("modelos open-source por US$ 10/mês."), "{joined}");
     assert!(lines[y + 4].contains("https://opencode.ai/go"), "{joined}");
     assert!(lines[y + 5].contains("don't show again"), "{joined}");
     // Narrow: the buttons stack.
     let lines = render(&mut a, 50, 30);
     let joined = lines.join("\n");
-    let y = lines.iter().position(|l| l.contains("don't show again")).unwrap();
-    assert!(lines[y + 1].contains("dismiss") && lines[y + 2].contains("subscribe"), "{joined}");
+    let y = lines.iter().position(|l| l.contains("não mostrar de novo")).unwrap();
+    assert!(lines[y + 1].contains("dispensar") && lines[y + 2].contains("assinar"), "{joined}");
 }
 
 /// 2.2.5: in shell mode the prompt does not come back and the offer does not open.

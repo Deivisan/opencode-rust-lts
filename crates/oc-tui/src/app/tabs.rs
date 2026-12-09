@@ -477,21 +477,21 @@ impl App {
         match &m.session {
             Some(_) => vec![
                 (NEW_SESSION_TAB_TITLE.into(), true),
-                ("Rename".into(), true),
+                ("Renomear".into(), true),
                 ("Copiar ID da sessão".into(), true),
-                ("Close".into(), true),
+                ("Fechar".into(), true),
             ],
             None => {
-                let mut v = vec![("Recently closed tabs".to_string(), false)];
+                let mut v = vec![("Abas fechadas recentemente".to_string(), false)];
                 let closed: Vec<(String, bool)> = self
                     .closed_tabs
                     .iter()
                     .rev()
                     .take(10)
-                    .map(|id| (self.store.session(id).and_then(|s| s.title.clone()).filter(|t| !t.is_empty()).unwrap_or_else(|| "Untitled session".into()), true))
+                    .map(|id| (self.store.session(id).and_then(|s| s.title.clone()).filter(|t| !t.is_empty()).unwrap_or_else(|| "Sessão sem título".into()), true))
                     .collect();
                 if closed.is_empty() {
-                    v.push(("No recently closed tabs".into(), false));
+                    v.push(("Nenhuma aba fechada recentemente".into(), false));
                 }
                 v.extend(closed);
                 v
@@ -546,7 +546,7 @@ impl App {
                 }
                 1 => {
                     let title = self.store.session(id).map(|s| s.display_title()).unwrap_or_default();
-                    let mut d = crate::ui::dialog::Dialog::new("rename", crate::ui::dialog::Body::Prompt(crate::ui::dialog::PromptDialog::new("Rename session", "Session title", &title)));
+                    let mut d = crate::ui::dialog::Dialog::new("rename", crate::ui::dialog::Body::Prompt(crate::ui::dialog::PromptDialog::new("Renomear sessão", "Título da sessão", &title)));
                     d.data = serde_json::json!(id);
                     self.open_dialog(d);
                 }

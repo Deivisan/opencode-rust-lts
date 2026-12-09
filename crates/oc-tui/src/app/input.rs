@@ -1245,13 +1245,13 @@ impl App {
             return;
         }
         let Some(agent) = self.current_agent() else {
-            self.toast(Toast::new("warning", "Connect an integration to send prompts").duration(3000));
+            self.toast(Toast::new("warning", "Conecte uma integração para enviar prompts").duration(3000));
             return;
         };
         let model = self.current_model();
         if model.is_none() && !shell {
             // `promptModelWarning`: with nothing connected, the integration list opens too.
-            self.toast(Toast::new("warning", "Connect an integration to send prompts").duration(3000));
+            self.toast(Toast::new("warning", "Conecte uma integração para enviar prompts").duration(3000));
             if !self.has_connected_provider() {
                 self.open_integrations(false, None, false);
             }
@@ -1727,7 +1727,7 @@ impl App {
             "timeline" => {
                 self.jump_to_message(v);
                 let mut opts = Vec::new();
-                for (t, val, desc) in [("Jump to", "jump", "view message in session"), ("Revert", "revert", "undo messages and file changes"), ("Copy", "copy", "message text to clipboard"), ("Fork", "fork", "create a new session")] {
+                for (t, val, desc) in [("Ir para", "jump", "ver mensagem na sessão"), ("Reverter", "revert", "desfazer mensagens e mudanças de arquivo"), ("Copiar", "copy", "texto da mensagem para a área de transferência"), ("Bifurcar", "fork", "criar uma nova sessão")] {
                     opts.push(dialog::Opt::new(t, val).desc(desc));
                 }
                 let mut sel = dialog::Select::new("Message Actions", opts);
@@ -1909,7 +1909,7 @@ impl App {
             ("session", "session.rename") => {
                 if let Some(v) = v {
                     let title = self.store.session(&v).map(|s| s.display_title()).unwrap_or_default();
-                    let mut d = dialog::Dialog::new("rename", Body::Prompt(dialog::PromptDialog::new("Rename session", "Session title", &title)));
+                    let mut d = dialog::Dialog::new("rename", Body::Prompt(dialog::PromptDialog::new("Renomear sessão", "Título da sessão", &title)));
                     d.data = json!(v);
                     self.open_dialog(d);
                 }
@@ -2658,7 +2658,7 @@ impl App {
             Click::ToggleError(id) => toggle(self, format!("error:{id}"), false),
             Click::ToggleThinking(id) => toggle(self, id, false),
             Click::OpenMessage(id) => {
-                let opts = [("Jump to", "jump", "view message in session"), ("Revert", "revert", "undo messages and file changes"), ("Copy", "copy", "message text to clipboard"), ("Fork", "fork", "create a new session")]
+                let opts = [("Ir para", "jump", "ver mensagem na sessão"), ("Reverter", "revert", "desfazer mensagens e mudanças de arquivo"), ("Copiar", "copy", "texto da mensagem para a área de transferência"), ("Bifurcar", "fork", "criar uma nova sessão")]
                     .iter()
                     .map(|(t, v, d)| dialog::Opt::new(*t, *v).desc(*d))
                     .collect();

@@ -93,7 +93,7 @@ fn focus_moves_between_prompt_and_panel() {
     a.on_key(Stroke::key("right"));
     assert!(a.right_focus);
     let lines = render(&mut a, 140, 40);
-    let row = lines.iter().position(|l| l.contains("ctrl+p commands")).unwrap();
+    let row = lines.iter().position(|l| l.contains("ctrl+p comandos")).unwrap();
     let buf = super::tests::render_buf(&mut a, 140, 40);
     let x = col(&lines[row], "ctrl+p") as u16;
     assert!(buf[(x, row as u16)].modifier.contains(ratatui::style::Modifier::DIM));
@@ -123,7 +123,7 @@ fn narrow_frames_take_the_panel_full_screen_and_f_toggles() {
     assert!(!contains(&lines, "I fixed the bug."), "{}", lines.join("\n"));
     a.on_key(Stroke::key("?"));
     let lines = render(&mut a, 140, 40);
-    assert!(contains(&lines, "Full screen / split view"), "{}", lines.join("\n"));
+    assert!(contains(&lines, "Tela cheia / dividido"), "{}", lines.join("\n"));
     a.close_dialog();
     a.on_key(Stroke::key("f"));
     assert!(!a.panel_fullscreen());
@@ -155,7 +155,7 @@ fn compact_full_screen_layout_below_88_columns() {
     // The help drops the file tree row in the compact layout and has no full-screen toggle.
     a.on_key(Stroke::key("?"));
     let lines = render(&mut a, 80, 30);
-    assert!(!contains(&lines, "Show / hide file tree") && !contains(&lines, "Full screen"), "{}", lines.join("\n"));
+    assert!(!contains(&lines, "Mostrar / ocultar árvore de arquivos") && !contains(&lines, "Tela cheia"), "{}", lines.join("\n"));
 }
 
 #[test]

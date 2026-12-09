@@ -65,11 +65,11 @@ impl App {
         if self.dialogs.last().is_some_and(|d| d.purpose == "open") {
             return;
         }
-        let mut s = Select::new("Open", vec![]);
-        s.placeholder = "Search sessions and projects…".into();
-        s.empty = Some("No recent sessions or projects".into());
-        s.no_match = Some(format!("No matches · search all sessions with {}", self.keybinds.shortcut("session.list")));
-        s.footer_text = Some(("Refreshing sessions and projects…".into(), self.theme().dialog().text.muted));
+        let mut s = Select::new("Abrir", vec![]);
+        s.placeholder = "Buscar sessões e projetos…".into();
+        s.empty = Some("Nenhuma sessão ou projeto recente".into());
+        s.no_match = Some(format!("Nenhuma correspondência · buscar em todas as sessões com {}", self.keybinds.shortcut("session.list")));
+        s.footer_text = Some(("Atualizando sessões e projetos…".into(), self.theme().dialog().text.muted));
         self.open_dialog(Dialog::select("open", s, Size::Large));
         self.open_sessions = OpenSessions::default();
         self.refresh_open_options(vec![]);
@@ -188,7 +188,7 @@ impl App {
                 Some(p) => p,
                 None => basename(dir).to_string(),
             };
-            let mut o = Opt::new(s.display_title(), format!("session:{}", s.id)).cat("Sessions");
+            let mut o = Opt::new(s.display_title(), format!("session:{}", s.id)).cat("Sessões");
             o.footer = Some(format!("{} · {}", locale::truncate(&label, 30), time_ago(s.time.updated, now)));
             o.search_text = Some(format!("{} {dir}", s.id));
             if attention {
@@ -208,7 +208,7 @@ impl App {
             let name = p.get("name").and_then(|n| n.as_str()).map(|s| s.to_string()).unwrap_or_else(|| basename(canonical).to_string());
             let git = p.get("vcs").and_then(|v| v.as_str()) == Some("git");
             let width = content_width(88.min(self.size.0.saturating_sub(2)) as usize).saturating_sub(sw(&name) + if git { 2 } else { 0 });
-            let mut o = Opt::new(name, format!("project:{canonical}")).cat("Projects");
+            let mut o = Opt::new(name, format!("project:{canonical}")).cat("Projetos");
             o.footer = Some(format!("{}{}", locale::truncate_file_path(&abbreviate_home(canonical), width.max(4)), if git { " →" } else { "" }));
             o.search_text = Some(canonical.to_string());
             if current_project.as_deref() == Some(canonical) {
@@ -335,15 +335,15 @@ impl App {
         if project.get("vcs").and_then(|v| v.as_str()) != Some("git") {
             return;
         }
-        let name = project.get("name").and_then(|n| n.as_str()).map(|s| s.to_string()).unwrap_or_else(|| "Project".into());
+        let name = project.get("name").and_then(|n| n.as_str()).map(|s| s.to_string()).unwrap_or_else(|| "Projeto".into());
         let id = project.get("id").and_then(|i| i.as_str()).unwrap_or("").to_string();
         let mut s = Select::new(format!("{name} / Worktrees"), vec![]);
-        s.placeholder = "Search worktrees…".into();
+        s.placeholder = "Buscar worktrees…".into();
         s.can_back = true;
-        s.empty = Some("Loading worktrees…".into());
-        s.no_match = Some("No matching worktrees".into());
-        s.footer_text = Some(("Loading worktrees…".into(), self.theme().dialog().text.muted));
-        s.hints = vec![("new worktree".into(), "ctrl+n".into())];
+        s.empty = Some("Carregando worktrees…".into());
+        s.no_match = Some("Nenhum worktree correspondente".into());
+        s.footer_text = Some(("Carregando worktrees…".into(), self.theme().dialog().text.muted));
+        s.hints = vec![("novo worktree".into(), "ctrl+n".into())];
         s.actions = vec![
             Action::key("left"),
             Action::key("ctrl+n"),
@@ -373,7 +373,7 @@ impl App {
                     }
                     let width = dirs.iter().map(|d| sw(&abbreviate_home(d))).max().unwrap_or(0);
                     sel.options = dirs.iter().map(|d| Opt::new(basename(d).to_string(), format!("worktree:{d}")).foot(format!("{:<width$}", abbreviate_home(d)))).collect();
-                    sel.empty = Some("No matching worktrees".into());
+                    sel.empty = Some("Nenhum worktree correspondente".into());
                 }
                 Err(_) => sel.footer_text = Some(("Could not refresh projects.".into(), app.themes.current.dialog().text.feedback.error.base)),
             }
@@ -383,9 +383,9 @@ impl App {
 
     pub fn open_new_worktree_prompt(&mut self) {
         let data = self.dialogs.last().map(|d| d.data.clone()).unwrap_or(Value::Null);
-        let name = data.get("name").and_then(|n| n.as_str()).unwrap_or("Project").to_string();
-        let mut p = PromptDialog::new(&format!("{name} / New worktree"), "Worktree name (optional)", "");
-        p.description = vec![("Leave blank for a random name.".into(), self.theme().dialog().text.muted)];
+        let name = data.get("name").and_then(|n| n.as_str()).unwrap_or("Projeto").to_string();
+        let mut p = PromptDialog::new(&format!("{name} / Novo worktree"), "Nome do worktree (opcional)", "");
+        p.description = vec![("Deixe em branco para um nome aleatório.".into(), self.theme().dialog().text.muted)];
         let mut d = Dialog::new("new-worktree", Body::Prompt(p));
         d.size = Size::Large;
         d.data = data;
@@ -413,7 +413,7 @@ impl App {
             }
             Err(e) => {
                 app.dialogs.clear();
-                app.toast(Toast::new("error", crate::api::error_message(&e)).title("Creating worktree failed"));
+                app.toast(Toast::new("error", crate::api::error_message(&e)).title("Falha ao criar worktree"));
             }
         });
     }
@@ -424,7 +424,7 @@ impl App {
         let d = dir.to_string();
         self.spawn(async move { c.session_move(&s, &d).await }, |app, r| {
             if let Err(e) = r {
-                app.toast(Toast::new("error", crate::api::error_message(&e)).title("Failed to move session"));
+                app.toast(Toast::new("error", crate::api::error_message(&e)).title("Falha ao mover a sessão"));
             }
         });
     }
@@ -433,7 +433,7 @@ impl App {
 
     pub fn open_worktrees_dialog(&mut self) {
         let Some(project) = self.project_id() else {
-            self.toast(Toast::new("error", "Could not load worktrees"));
+            self.toast(Toast::new("error", "Não foi possível carregar os worktrees"));
             return;
         };
         self.open_worktrees_dialog_for(project);
@@ -444,14 +444,14 @@ impl App {
         let mut s = Select::new("Worktrees", vec![]);
         s.min_rows = Some(crate::ui::dialog::MinRows::Workspaces);
         s.flat = true;
-        s.empty = Some("Loading worktrees…".into());
-        s.no_match = Some("No worktrees found".into());
+        s.empty = Some("Carregando worktrees…".into());
+        s.no_match = Some("Nenhum worktree encontrado".into());
         let in_session = self.session_id().is_some();
         s.actions = vec![
-            Action::new("dialog.move_session.move", "move").hidden(!in_session),
-            Action::new("dialog.move_session.new", "new").dialog_level(),
-            Action::new("dialog.move_session.delete", "delete"),
-            Action::new("dialog.move_session.refresh", "refresh").dialog_level(),
+            Action::new("dialog.move_session.move", "mover").hidden(!in_session),
+            Action::new("dialog.move_session.new", "novo").dialog_level(),
+            Action::new("dialog.move_session.delete", "apagar"),
+            Action::new("dialog.move_session.refresh", "atualizar").dialog_level(),
         ];
         let mut d = Dialog::select("worktrees", s, Size::XLarge);
         d.data = json!({ "id": project });
@@ -527,9 +527,9 @@ impl App {
                 }
             }
             "dialog.move_session.new" => {
-                let mut p = PromptDialog::new("Name worktree", "Worktree name", "");
+                let mut p = PromptDialog::new("Nomear worktree", "Nome do worktree", "");
                 p.description = vec![];
-                let title = if self.new_designs() { "generate name" } else { "generate one" };
+                let title = if self.new_designs() { "gerar nome" } else { "gerar um" };
                 p.actions = vec![(title.into(), "dialog.worktree.generate".into())];
                 let mut d = Dialog::new("worktree-name", Body::Prompt(p));
                 d.data = json!({ "id": project });
@@ -586,7 +586,7 @@ impl App {
                             dlg.data = json!({ "id": project, "dir": v[2..] });
                             app.open_dialog(dlg);
                         } else {
-                            app.toast(Toast::new("error", crate::api::error_message(&e)).title("Failed to delete worktree"));
+                            app.toast(Toast::new("error", crate::api::error_message(&e)).title("Falha ao apagar worktree"));
                         }
                     }
                 });
@@ -619,7 +619,7 @@ impl App {
         };
         let changes = files.iter().map(|f| count(f).chars().count() + 2).max().unwrap_or(0).max(7);
         let name_w = inner.saturating_sub(2 + changes).max(2);
-        let mut pre: Vec<SLine> = wrap_word_ot(&[seg("This worktree has file changes. Do you want to delete it anyway?", fg(t.text.muted))], inner.max(1)).into_iter().map(SLine::new).collect();
+        let mut pre: Vec<SLine> = wrap_word_ot(&[seg("Este worktree tem alterações de arquivos. Apagar mesmo assim?", fg(t.text.muted))], inner.max(1)).into_iter().map(SLine::new).collect();
         pre.push(SLine::blank());
         let lines: Vec<SLine> = files
             .iter()
@@ -646,19 +646,19 @@ impl App {
                 SLine::new(segs)
             })
             .collect();
-        let mut td = TextDialog::new("Delete worktree?", lines);
+        let mut td = TextDialog::new("Apagar worktree?", lines);
         td.pre = pre;
         td.band = Some(base.background.raised.high);
         td.band_scrolls = true;
         td.height = Some(files.len().min(8));
-        td.footer = Some(Footer { primary: vec![FooterItem::new("cancel", "esc"), FooterItem::new("delete", "d")], ..Default::default() });
+        td.footer = Some(Footer { primary: vec![FooterItem::new("cancelar", "esc"), FooterItem::new("apagar", "d")], ..Default::default() });
         td
     }
 
     // ---- Pair --------------------------------------------------------------
 
     pub fn open_pair(&mut self) {
-        let mut d = Dialog::text("text", crate::ui::dialog::TextDialog::new("Pair", vec![SLine::new(vec![seg("Loading server information…", fg(self.theme().dialog().text.muted))])]));
+        let mut d = Dialog::text("text", crate::ui::dialog::TextDialog::new("Parear", vec![SLine::new(vec![seg("Carregando informações do servidor…", fg(self.theme().dialog().text.muted))])]));
         d.size = Size::Large;
         d.centered = true;
         d.purpose = "pair".into();
@@ -681,7 +681,7 @@ impl App {
                     let loopback = urls.iter().any(|u| ["localhost", "127.0.0.1", "[::1]"].contains(&host_of(u).as_str()));
                     let mut l = vec![SLine::new(vec![seg(format!("Open a link to connect. Links work once and expire in {minutes} minutes."), fg(t.text.muted))]), SLine::blank()];
                     if let Some(lh) = localhost {
-                        l.push(SLine::new(vec![seg("This device", fg(t.text.muted))]));
+                        l.push(SLine::new(vec![seg("Este dispositivo", fg(t.text.muted))]));
                         l.push(SLine::new(vec![seg(lh, fg(t.text.base))]));
                         l.push(SLine::blank());
                     }
@@ -691,7 +691,7 @@ impl App {
                     }
                     if loopback {
                         l.push(SLine::blank());
-                        l.push(SLine::new(vec![seg("Run `opencode service set hostname 0.0.0.0` to access the service remotely.", fg(t.text.muted))]));
+                        l.push(SLine::new(vec![seg("Execute `opencode service set hostname 0.0.0.0` para acessar o serviço remotamente.", fg(t.text.muted))]));
                     }
                     if let Some(first) = links.first() {
                         l.push(SLine::blank());
@@ -704,7 +704,7 @@ impl App {
                 Err(e) => vec![
                     SLine::new(vec![Seg::new("Could not load server information", bold(fg(t.text.feedback.error.base)))]),
                     SLine::new(vec![seg(crate::api::error_message(&e), fg(t.text.muted))]),
-                    SLine::new(vec![seg("Close and reopen Pair to try again.", fg(t.text.muted))]),
+                    SLine::new(vec![seg("Feche e reabra o Parear para tentar de novo.", fg(t.text.muted))]),
                 ],
             };
             if let Some(td) = app.dialogs.last_mut().filter(|d| d.purpose == "pair").and_then(|d| d.text_body()) {

@@ -1589,11 +1589,11 @@ fn render_footer(ctx: &RCtx, id: &str) -> Vec<SLine> {
         if e.kind == "provider.free-limit" {
             // `FreeLimitNotice`: two muted lines instead of the error.
             let reset = locale::free_limit_reset(e.retry_after_ms, m.time.completed.unwrap_or(m.time.created), ctx.now);
-            let first = format!("You've used today's free messages.{}", reset.map(|r| format!(" They reset at {r}.")).unwrap_or_default());
+            let first = format!("Você usou as mensagens gratuitas de hoje.{}", reset.map(|r| format!(" Redefine às {r}.")).unwrap_or_default());
             for l in wrap(&[s(first, th.text.muted)], ctx.width.saturating_sub(3), Wrap::Word) {
                 out.push(SLine::new(l).prefixed(&[pad(3)]));
             }
-            let second = [s("Upgrade to OpenCode Go → ", th.text.muted), s("/connect", th.text.base), s(" · Switch model → ", th.text.muted), s("/models", th.text.base)];
+            let second = [s("Assine o OpenCode Go → ", th.text.muted), s("/connect", th.text.base), s(" · Trocar modelo → ", th.text.muted), s("/models", th.text.base)];
             for l in wrap(&second, ctx.width.saturating_sub(3), Wrap::Word) {
                 out.push(SLine::new(l).prefixed(&[pad(3)]));
             }

@@ -388,10 +388,10 @@ fn debug_dialog() {
     assert!(text.contains("Compartilhe isto ao reportar um problema.") && text.contains("copiar enter"), "{text}");
 }
 
-/// The worktree name prompt names its action "generate name" under the new designs ("generate one" before).
+/// The worktree name prompt names its action "gerar nome" under the new designs ("gerar um" before).
 #[test]
 fn worktree_name_action() {
-    for (nd, title) in [(true, "generate name"), (false, "generate one")] {
+    for (nd, title) in [(true, "gerar nome"), (false, "gerar um")] {
         let mut a = app_with(json!({ "experimental": { "new-designs": nd } }));
         a.worktree_action("dialog.move_session.new", None);
         match &a.dialogs.last().unwrap().body {

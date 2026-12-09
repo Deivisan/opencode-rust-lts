@@ -504,7 +504,7 @@ impl App {
             let counts = sid.as_ref().map(|s| self.busy_counts(s)).unwrap_or_default();
             let label = |n: usize, what: &str| (n > 0).then(|| format!("{n} {what}{}", if n == 1 { "" } else { "s" }));
             let items: Vec<String> =
-                [label(counts.scripts, "script"), label(counts.subagents, "subagent"), label(counts.shells, "shell")].into_iter().flatten().collect();
+                [label(counts.scripts, "script"), label(counts.subagents, "subagente"), label(counts.shells, "shell")].into_iter().flatten().collect();
             let live = !items.is_empty();
             let goal = if sid.is_some() { self.goal_item(t) } else { None };
             // `prompt.hints` (default on): gates only the shortcut hints below.
@@ -516,7 +516,7 @@ impl App {
                 let w = term_w.saturating_sub(8);
                 let avail = w.saturating_sub(28.min(w / 2));
                 let usage = status.join(" · ");
-                let sc = if command.is_empty() { String::new() } else { format!("{command} commands") };
+                let sc = if command.is_empty() { String::new() } else { format!("{command} comandos") };
                 if !sc.is_empty() && sw(&format!("{usage} · {sc}")) <= avail {
                     (true, true)
                 } else if sw(&usage) <= avail {
@@ -549,14 +549,14 @@ impl App {
                 }
             } else if show_details && shortcuts_ok {
                 right.push(Seg::new(kb.shortcut("agent.cycle"), hint_key));
-                right.push(Seg::new(" agents", hint_label));
+                right.push(Seg::new(" agentes", hint_label));
             }
             if show_details && shortcuts_ok {
                 if !right.is_empty() {
                     right.push(pad(2));
                 }
                 right.push(Seg::new(command, hint_key));
-                right.push(Seg::new(" commands", hint_label));
+                right.push(Seg::new(" comandos", hint_label));
             }
         }
         let rw: usize = right.iter().map(|x| x.width()).sum();
@@ -795,7 +795,7 @@ impl App {
         // prompt box, or (idle) one row for "Jump to latest".
         // Navigation slack below a short transcript also counts as away (`isAwayFromBottom`).
         let away = self.views.get(sid).is_some_and(|v| v.scroll_from_bottom > 0 || v.nav_slack > 0);
-        let jump = "Jump to latest ↓";
+        let jump = "Ir para a última ↓";
         let busy_w = if away { width.saturating_sub(sw(jump) + 1) } else { width };
         let busy = self.busy_lines(t, busy_w, self.highlight(t));
         let strip_h = if busy.is_empty() { 1 } else { busy.len() as u16 + 2 };

@@ -118,7 +118,7 @@ fn highlights_prompts_and_markdown_moves_between_matches_and_clears_on_close() {
     // Find takes the prompt's place.
     let buf = frame(&mut a);
     let screen = text(&buf);
-    assert!(screen.contains("Find in session...") && screen.contains("shift+enter previous"), "{screen}");
+    assert!(screen.contains("Buscar na sessão...") && screen.contains("shift+enter anterior"), "{screen}");
     assert!(!screen.contains("Claude Sonnet"));
     typ(&mut a, "needle");
     // The first match is the oldest, so the transcript scrolls up to it.
@@ -194,12 +194,12 @@ fn highlights_prompts_and_markdown_moves_between_matches_and_clears_on_close() {
     // A query with no match says so; an empty one shows only the label.
     a.on_key(Stroke::key("escape"));
     search(&mut a, "zzz");
-    assert!(text(&frame(&mut a)).contains("Find · No matches"));
+    assert!(text(&frame(&mut a)).contains("Buscar · Nenhuma correspondência"));
     for _ in 0..3 {
         a.on_key(Stroke::key("backspace"));
     }
     let screen = text(&frame(&mut a));
-    assert!(screen.contains("Find in session...") && !screen.contains("Find ·"));
+    assert!(screen.contains("Buscar na sessão...") && !screen.contains("Buscar ·"));
 }
 
 /// Find is opt-in: without `experimental["session-find"]` there is no `/find` and `<leader>f` does nothing; with it
@@ -254,7 +254,7 @@ fn closes_when_the_prompt_goes_away() {
 }
 
 /// The bar's shape: the query row, the counter where the agent and model go, the cap and the keys flush right
-/// (only `esc close` below 50 columns).
+/// (only `esc fechar` below 50 columns).
 #[test]
 fn draws_the_bar_in_the_prompts_shape() {
     let mut a = fixture(true);
@@ -268,29 +268,29 @@ fn draws_the_bar_in_the_prompts_shape() {
     assert_eq!(rows[n - 4].trim_end(), "  ┃");
     assert_eq!(rows[n - 3].trim_end(), "  ┃  Find · 1 of 5");
     assert!(rows[n - 2].starts_with("  ╹▀▀▀"));
-    assert!(rows[n - 1].ends_with("enter next  shift+enter previous  esc close"));
+    assert!(rows[n - 1].ends_with("enter próximo  shift+enter anterior  esc fechar"));
     assert_eq!(rows[n - 1].len(), 98);
     // Narrow, the footer row keeps its place above the bottom margin the prompt has there too.
     render(&mut a, 48, 20);
     let narrow = render(&mut a, 48, 20);
     let keys = &narrow[narrow.len() - 2];
-    assert!(keys.ends_with("esc close") && !keys.contains("enter next"), "{narrow:?}");
+    assert!(keys.ends_with("esc fechar") && !keys.contains("enter próximo"), "{narrow:?}");
 }
 
 /// `centerFind` through `alignMessage`: a transcript shorter than the window gets navigation slack below it, so the
-/// match stays where it is and "Jump to latest" shows, also after Find closes (as the 2.4.5 binary does in a pty).
+/// match stays where it is and "Ir para a última" shows, also after Find closes (as the 2.4.5 binary does in a pty).
 #[test]
 fn a_short_transcript_gets_navigation_slack() {
     let mut a = fixture(true);
     a.store.messages.get_mut(SID).unwrap().truncate(2);
     let screen = text(&frame(&mut a));
-    assert!(!screen.contains("Jump to latest"), "{screen}");
+    assert!(!screen.contains("Ir para a última"), "{screen}");
     a.run_command("session.find", None);
     typ(&mut a, "needle");
     let screen = text(&frame(&mut a));
-    assert!(screen.contains("Find · 1 of 4") && screen.contains("Jump to latest ↓"), "{screen}");
+    assert!(screen.contains("Buscar · 1 de 4") && screen.contains("Ir para a última ↓"), "{screen}");
     let rows: Vec<&str> = screen.lines().collect();
     assert_eq!(rows[2].trim(), "┃  Where is the needle?", "{screen}");
     a.on_key(Stroke::key("escape"));
-    assert!(text(&frame(&mut a)).contains("Jump to latest ↓"));
+    assert!(text(&frame(&mut a)).contains("Ir para a última ↓"));
 }

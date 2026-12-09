@@ -165,11 +165,11 @@ impl App {
             put_segs(buf, x, y, &segs, area.width as usize);
         };
         if st.error {
-            center(buf, area.y + area.height / 2, vec![seg("Could not load stats. Reopen /stats to try again.", fg(t.text.feedback.error.base))]);
+            center(buf, area.y + area.height / 2, vec![seg("Não foi possível carregar as estatísticas. Reabra /stats para tentar de novo.", fg(t.text.feedback.error.base))]);
             return;
         }
         let Some(data) = st.data else {
-            center(buf, area.y + area.height / 2, vec![seg("Gathering your stats…", fg(t.text.muted))]);
+            center(buf, area.y + area.height / 2, vec![seg("Reunindo suas estatísticas…", fg(t.text.muted))]);
             return;
         };
         let lines = self.stats_poster(t, &data);
@@ -197,7 +197,7 @@ impl App {
         };
         let gap = if compact { 1 } else { 2 };
         let mut out = Vec::new();
-        let title = "ocd / stats";
+        let title = "estatísticas";
         let dates = date_range(from, to);
         if width < 44 {
             out.push(SLine::new(vec![seg(title, bold(fg(t.text.base)))]));

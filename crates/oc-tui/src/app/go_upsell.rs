@@ -165,15 +165,15 @@ impl App {
         sid.is_some() && self.session_id() == sid && expected.get("prompt") == Some(&prompt_shape(&self.editor.info()))
     }
 
-    /// An offer button (`don't show again`, `dismiss`, `subscribe`).
+    /// An offer button (`não mostrar de novo`, `dispensar`, `assinar`).
     pub fn go_upsell_action(&mut self, action: &str) {
         let data = self.dialogs.last().map(|d| d.data.clone()).unwrap_or(Value::Null);
         match action {
-            "subscribe" => {
+            "assinar" => {
                 super::commands::open_url(GO_URL);
                 self.go_connect(data);
             }
-            "don't show again" => {
+            "não mostrar de novo" => {
                 self.go_upsell_memory.1 = true;
                 self.keyed.update(STORAGE, |v| {
                     if !v.is_object() {
@@ -210,9 +210,9 @@ impl App {
                 .and_then(|m| m.as_array())
                 .and_then(|a| a.iter().find(|m| m.get("type").and_then(|t| t.as_str()) == Some("oauth") && m.get("id").and_then(|x| x.as_str()) == Some("device")).cloned())
         });
-        let title = method.as_ref().and_then(|m| m.get("label").and_then(|l| l.as_str())).unwrap_or("Connect an integration").to_string();
+        let title = method.as_ref().and_then(|m| m.get("label").and_then(|l| l.as_str())).unwrap_or("Conectar integração").to_string();
         let t = self.theme().dialog().clone();
-        let mut d = Dialog::text("go-connect", TextDialog::new(title, vec![SLine::new(vec![seg("Starting authorization…", fg(t.text.muted))])]));
+        let mut d = Dialog::text("go-connect", TextDialog::new(title, vec![SLine::new(vec![seg("Iniciando autorização…", fg(t.text.muted))])]));
         d.data = json!({ "upsell": data });
         self.open_dialog(d);
         let Some(method) = method else { return };
@@ -270,7 +270,7 @@ impl App {
             lines.push(SLine::new(vec![seg(instructions.clone(), fg(t.text.muted))]));
         }
         lines.push(SLine::blank());
-        lines.push(SLine::new(vec![seg("Waiting for authorization…", fg(t.text.muted))]));
+        lines.push(SLine::new(vec![seg("Aguardando autorização…", fg(t.text.muted))]));
         let nd = self.new_designs();
         if let Some(d) = self.dialogs.last_mut().filter(|d| d.purpose == "go-connect") {
             d.data["attempt"] = attempt.clone();
@@ -311,7 +311,7 @@ impl App {
                         }
                         _ => {
                             app.go_settle();
-                            app.toast(Toast::new("error", "Authorization expired"));
+                            app.toast(Toast::new("error", "Autorização expirada"));
                             app.dialogs.clear();
                         }
                     },
@@ -372,7 +372,7 @@ impl App {
                         }
                         if announce {
                             let name = app.opencode_integration().and_then(|i| i.get("name").and_then(|n| n.as_str()).map(|s| s.to_string())).unwrap_or_else(|| "OpenCode Console".into());
-                            app.toast(Toast::new("success", format!("Connected {name}")));
+                            app.toast(Toast::new("success", format!("{name} conectado")));
                         }
                         app.go_finish();
                     }

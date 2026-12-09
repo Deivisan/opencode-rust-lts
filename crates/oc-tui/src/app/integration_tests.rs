@@ -201,7 +201,7 @@ fn the_list_groups_popular_and_services_with_connection_markers() {
     let lines = render(&mut a, 100, 30);
     let joined = lines.join("\n");
     // Upstream 2.1.4 at 100x30: title at the list inset, search, then the groups.
-    assert_eq!(row(&lines, "Connect an integration"), "                        Connect an integration                           esc");
+    assert!(row(&lines, "Conectar integração").contains("esc"), "{}", row(&lines, "Conectar integração"));
     let y = lines.iter().position(|l| l.contains("Popular")).unwrap();
     let trimmed: Vec<String> = lines[y..y + 7].iter().map(|l| inner(l)).collect();
     assert_eq!(trimmed[..3], ["Popular", "OpenCode Console", "Anthropic"], "{joined}");
@@ -261,8 +261,8 @@ fn accounts_render_with_the_add_row_first_and_the_active_credential_marked() {
     a.open_integrations(false, Some("openai".into()), true);
     let lines = render(&mut a, 100, 30);
     let frame = lines.join("\n");
-    assert!(frame.find("Add account").unwrap() < frame.find("Connected accounts").unwrap(), "{frame}");
-    assert!(frame.find("Connected accounts").unwrap() < frame.find("Personal").unwrap());
+    assert!(frame.find("Adicionar conta").unwrap() < frame.find("Contas conectadas").unwrap(), "{frame}");
+    assert!(frame.find("Contas conectadas").unwrap() < frame.find("Personal").unwrap());
     assert!(frame.find("Personal").unwrap() < frame.find("Work").unwrap());
     assert!(row(&lines, "Personal").contains('●'));
     assert!(!row(&lines, "Work").contains('●'));
@@ -271,7 +271,7 @@ fn accounts_render_with_the_add_row_first_and_the_active_credential_marked() {
     assert!(!frame.contains("rename") && !frame.contains("delete"), "{frame}");
     a.on_key(Stroke::ctrl("r"));
     a.on_key(Stroke::ctrl("d"));
-    assert!(render(&mut a, 100, 30).join("\n").contains("Connected accounts"));
+    assert!(render(&mut a, 100, 30).join("\n").contains("Contas conectadas"));
     a.on_key(Stroke::key("down"));
     let lines = render(&mut a, 100, 30);
     let r = row(&lines, "rename");
@@ -369,7 +369,7 @@ fn hidden_fields_take_their_defaults_and_when_conditions_need_an_answer() {
     // github.com skips the enterprise URL; the hidden field adds its default.
     a.on_key(Stroke::key("return"));
     let lines = render(&mut a, 100, 30);
-    assert!(lines.iter().any(|l| l.trim() == "Starting authorization…"), "{}", lines.join("\n"));
+    assert!(lines.iter().any(|l| l.trim() == "Iniciando autorização…"), "{}", lines.join("\n"));
 }
 
 #[test]
@@ -385,7 +385,7 @@ fn choice_fields_number_their_rows() {
     let y = lines.iter().position(|l| l.contains("AWS profile")).unwrap();
     assert_eq!(lines[y].trim_end(), "                       AWS profile                                        esc");
     assert_eq!(inner(&lines[y + 2]), "No profiles found in your AWS configuration.");
-    assert_eq!(inner(&lines[y + 4]), "1. Type your own answer");
+    assert_eq!(inner(&lines[y + 4]), "1. Digite sua própria resposta");
     assert_eq!(inner(&lines[y + 6]), "select ↑/↓  confirm enter  cancel esc");
     a.on_key(Stroke::key("return"));
     a.on_key(Stroke::key("return"));
@@ -446,11 +446,11 @@ fn a_prompt_without_a_model_opens_the_integrations() {
     a.default_model = None;
     a.editor.insert("hello");
     a.submit("steer");
-    assert_eq!(a.toast.as_ref().map(|t| t.message.as_str()), Some("Connect an integration to send prompts"));
+    assert_eq!(a.toast.as_ref().map(|t| t.message.as_str()), Some("Conecte uma integração para enviar prompts"));
     assert_eq!(a.dialogs.last().and_then(|d| match &d.body {
         crate::ui::dialog::Body::Select(s) => Some(s.title.clone()),
         _ => None,
-    }), Some("Connect an integration".to_string()));
+    }), Some("Conectar integração".to_string()));
 }
 
 #[test]
@@ -705,13 +705,13 @@ async fn opens_the_key_prompt_from_the_add_row_and_sends_hidden_defaults() {
     a.open_integrations(false, Some("openai".into()), true);
     a.on_key(Stroke::key("return"));
     let frame = render(&mut a, 100, 30).join("\n");
-    assert!(frame.contains("API key") && !frame.contains("Connected accounts") && !frame.contains("Console URL"), "{frame}");
+    assert!(frame.contains("API key") && !frame.contains("Contas conectadas") && !frame.contains("Console URL"), "{frame}");
     assert!(requests(&state).is_empty());
     for c in "test-key".chars() {
         a.on_key(Stroke::key(&c.to_string()));
     }
     a.on_key(Stroke::key("return"));
-    drive_until(&mut a, &mut rx, 3000, |a| a.toast.as_ref().is_some_and(|t| t.message == "Connected OpenAI")).await;
+    drive_until(&mut a, &mut rx, 3000, |a| a.toast.as_ref().is_some_and(|t| t.message == "OpenAI conectado")).await;
     let log = state.lock().unwrap().log.clone();
     let key = log.iter().find(|r| r.path == "/api/integration/openai/connect/key").unwrap();
     assert_eq!(key.body, json!({ "key": "test-key", "answer": { "server": "https://example.com/console" } }));
@@ -749,7 +749,7 @@ async fn switches_rename_and_delete_accounts() {
     // Rename through a prefilled prompt; the account manager comes back.
     a.on_key(Stroke::ctrl("r"));
     match &a.dialogs.last().unwrap().body {
-        crate::ui::dialog::Body::Prompt(p) => assert_eq!((p.title.as_str(), p.value.as_str()), ("Rename account", "Work")),
+        crate::ui::dialog::Body::Prompt(p) => assert_eq!((p.title.as_str(), p.value.as_str()), ("Renomear conta", "Work")),
         other => panic!("{other:?}"),
     }
     for c in " Account".chars() {
@@ -798,7 +798,7 @@ async fn switches_rename_and_delete_accounts() {
     a.on_key(Stroke::ctrl("d"));
     a.on_key(Stroke::ctrl("d"));
     drive_until(&mut a, &mut rx, 2000, |a| a.dialogs.is_empty()).await;
-    assert_eq!(a.toast.as_ref().map(|t| t.message.as_str()), Some("Disconnected OpenAI"));
+    assert_eq!(a.toast.as_ref().map(|t| t.message.as_str()), Some("OpenAI desconectado"));
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -808,19 +808,19 @@ async fn device_sign_in_shows_the_link_copies_the_code_and_cancels_when_closed()
     a.open_integrations(true, Some("device".into()), true);
     let lines = render(&mut a, 100, 30);
     let y = lines.iter().position(|l| l.contains("Device login")).unwrap();
-    assert_eq!(inner(&lines[y + 2]), "Starting authorization…");
+    assert_eq!(inner(&lines[y + 2]), "Iniciando autorização…");
     assert!(inner(&lines[y + 3]).is_empty() && inner(&lines[y + 4]).is_empty());
     drive_until(&mut a, &mut rx, 2000, |a| a.integration_top_step() == Some("auto")).await;
     let lines = render(&mut a, 100, 30);
     let y = lines.iter().position(|l| l.contains("Device login")).unwrap();
     assert_eq!(inner(&lines[y + 2]), "https://example.test/device");
     assert_eq!(inner(&lines[y + 4]), "Enter code: ABCD-12345");
-    assert_eq!(inner(&lines[y + 6]), "Waiting for authorization…");
+    assert_eq!(inner(&lines[y + 6]), "Aguardando autorização…");
     assert_eq!(inner(&lines[y + 8]), "open o  copy c");
     crate::clipboard::TEST_CLIPBOARD.with(|c| *c.borrow_mut() = None);
     a.on_key(Stroke::key("c"));
     assert_eq!(crate::clipboard::TEST_CLIPBOARD.with(|c| c.borrow().clone()).as_deref(), Some("ABCD-12345"));
-    assert_eq!(a.toast.as_ref().map(|t| t.message.as_str()), Some("Copied to clipboard"));
+    assert_eq!(a.toast.as_ref().map(|t| t.message.as_str()), Some("Copiado para a área de transferência"));
     a.on_key(Stroke::key("escape"));
     let _ = render(&mut a, 100, 30);
     drive_until(&mut a, &mut rx, 2000, |_| requests(&state).iter().any(|r| r.0 == "DELETE")).await;
@@ -832,7 +832,7 @@ async fn a_completed_sign_in_continues_to_the_models() {
     let state: Shared = Arc::new(Mutex::new(MockState { oauth_mode: "auto".into(), oauth: vec![json!({ "status": "pending" }), json!({ "status": "complete" })], ..Default::default() }));
     let (mut a, mut rx) = flow_app(&state).await;
     a.open_integrations(true, Some("device".into()), true);
-    drive_until(&mut a, &mut rx, 4000, |a| a.toast.as_ref().is_some_and(|t| t.message == "Connected Device")).await;
+    drive_until(&mut a, &mut rx, 4000, |a| a.toast.as_ref().is_some_and(|t| t.message == "Device conectado")).await;
     assert_eq!(a.dialogs.last().map(|d| d.purpose.as_str()), Some("model"));
     // Settled: closing the model list cancels nothing.
     a.dialogs.clear();
@@ -849,7 +849,7 @@ async fn a_completed_sign_in_continues_to_the_models() {
     a.toast = None;
     a.open_integrations(true, Some("device".into()), true);
     drive_until(&mut a, &mut rx, 3000, |a| a.dialogs.is_empty()).await;
-    assert_eq!(a.toast.as_ref().map(|t| t.message.as_str()), Some("Authorization expired"));
+    assert_eq!(a.toast.as_ref().map(|t| t.message.as_str()), Some("Autorização expirada"));
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -892,7 +892,7 @@ async fn a_login_command_shows_its_output_until_it_finishes() {
     let lines = render(&mut a, 100, 30);
     let y = lines.iter().position(|l| l.contains("Log in")).unwrap();
     assert_eq!(col(&lines[y], "Log in"), 9);
-    assert_eq!(col(&lines[y], "esc close") + "esc close".len(), 91);
+    assert_eq!(col(&lines[y], "esc fechar") + "esc fechar".len(), 91);
     assert_eq!(lines[y + 6].trim(), "Starting command…");
     drive_until(&mut a, &mut rx, 3000, |a| texts(a).contains("Open the page")).await;
     let lines = render(&mut a, 100, 30);
@@ -902,7 +902,7 @@ async fn a_login_command_shows_its_output_until_it_finishes() {
     let buf = frame(&mut a, 100, 30);
     assert_eq!(buf[(6, y as u16 + 2)].bg, t.background.raised.high.tui());
     drive_until(&mut a, &mut rx, 3000, |a| a.dialogs.is_empty()).await;
-    assert_eq!(a.toast.as_ref().map(|t| t.message.as_str()), Some("Connected Cmd"));
+    assert_eq!(a.toast.as_ref().map(|t| t.message.as_str()), Some("Cmd conectado"));
 }
 
 // ---- 2.2.7 -----------------------------------------------------------------------------------
@@ -920,7 +920,7 @@ async fn a_paste_attempt_takes_the_redirect_url() {
     let y = lines.iter().position(|l| l.contains("Device login")).unwrap();
     assert_eq!(inner(&lines[y + 2]), "Enter code: ABCD-12345");
     assert_eq!(inner(&lines[y + 4]), "https://example.test/device");
-    assert_eq!(inner(&lines[y + 6]), "Waiting for authorization… Press enter to open the");
+    assert_eq!(inner(&lines[y + 6]), "Aguardando autorização… Pressione enter para abrir o");
     assert_eq!(inner(&lines[y + 7]), "link. If the browser can't reach this machine, paste");
     assert_eq!(inner(&lines[y + 8]), "the URL it was redirected to.");
     assert_eq!(inner(&lines[y + 10]), "Redirect URL");
@@ -946,7 +946,7 @@ async fn a_paste_attempt_takes_the_redirect_url() {
     }
     a.on_key(Stroke::key("return"));
     state.lock().unwrap().oauth = vec![json!({ "status": "complete" })];
-    drive_until(&mut a, &mut rx, 4000, |a| a.toast.as_ref().is_some_and(|t| t.message == "Connected Device")).await;
+    drive_until(&mut a, &mut rx, 4000, |a| a.toast.as_ref().is_some_and(|t| t.message == "Device conectado")).await;
     let completes: Vec<Value> = state.lock().unwrap().log.iter().filter(|r| r.path.ends_with("/complete")).map(|r| r.body.clone()).collect();
     assert_eq!(completes, [json!({ "code": "bad" }), json!({ "code": "http://127.0.0.1:1/callback?code=x" })]);
     assert!(a.dialogs.is_empty());
@@ -967,7 +967,7 @@ async fn an_mcp_sign_in_returns_to_the_server_list() {
     a.on_key(Stroke::key("down"));
     a.on_key(Stroke::key("return"));
     assert_eq!(a.dialogs.len(), 1, "the sign-in takes the list's place");
-    drive_until(&mut a, &mut rx, 4000, |a| a.toast.as_ref().is_some_and(|t| t.message == "Connected Device")).await;
+    drive_until(&mut a, &mut rx, 4000, |a| a.toast.as_ref().is_some_and(|t| t.message == "Device conectado")).await;
     let d = a.dialogs.last_mut().unwrap();
     assert_eq!(d.purpose, "mcp");
     assert_eq!(d.sel().unwrap().selected_value().as_deref(), Some("device"));

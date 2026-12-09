@@ -13,7 +13,7 @@ use ratatui::style::{Modifier, Style};
 use std::time::Instant;
 
 pub const GO_URL: &str = "https://opencode.ai/go";
-pub const ACTIONS: [&str; 3] = ["don't show again", "dismiss", "subscribe"];
+pub const ACTIONS: [&str; 3] = ["não mostrar de novo", "dispensar", "assinar"];
 /// Text sits on a translucent panel (`background.base` at alpha 186) so the rings stay legible.
 const TEXT_ALPHA: f64 = 186.0 / 255.0;
 
@@ -97,8 +97,8 @@ pub fn render(buf: &mut Buffer, area: Rect, g: &GoUpsell, base: &Theme) -> (Rect
     let inner = w.saturating_sub(inset * 2) as usize;
     let gap: u16 = if short { 0 } else { 1 };
     let primary = t.background.action.primary.focused;
-    let first = format!("You've used today's free messages.{}", g.reset.as_ref().map(|r| format!(" Resets at {r}.")).unwrap_or_default());
-    let second = "OpenCode Go gives you reliable access to the best open-source models for $10/month.";
+    let first = format!("Você usou as mensagens gratuitas de hoje.{}", g.reset.as_ref().map(|r| format!(" Redefine às {r}.")).unwrap_or_default());
+    let second = "O OpenCode Go dá acesso confiável aos melhores modelos open-source por US$ 10/mês.";
     // A wrapped row keeps the space it broke at (it takes the text background too).
     let wrap_rows = |s: &str| -> Vec<String> {
         let rows: Vec<String> = wrap(&[Seg::new(s, Style::default())], inner.max(1), Wrap::Word).into_iter().map(|l| l.into_iter().map(|s| s.text).collect()).collect();
@@ -170,7 +170,7 @@ pub fn render(buf: &mut Buffer, area: Rect, g: &GoUpsell, base: &Theme) -> (Rect
         None => fill(buf, panel, t.background.base.tui()),
     }
     // Header.
-    texts.push(Text { x: x0 + inset, y: y0 + header_row, text: "Free limit reached".into(), fg: t.text.base, bold: true, bg: None });
+    texts.push(Text { x: x0 + inset, y: y0 + header_row, text: "Limite gratuito atingido".into(), fg: t.text.base, bold: true, bg: None });
     texts.push(Text { x: x0 + w - inset - 3, y: y0 + header_row, text: "esc".into(), fg: t.text.muted, bold: false, bg: None });
     // Body (clipped to the compact scroll height).
     let body_max = if compact { link_row.map(|l| l - body_row).unwrap_or(row) as usize } else { body.len() };
@@ -190,7 +190,7 @@ pub fn render(buf: &mut Buffer, area: Rect, g: &GoUpsell, base: &Theme) -> (Rect
         if selected {
             texts.push(Text { x, y, text: format!("  {label}  "), fg: t.text.action.primary.focused, bold: true, bg: Some(primary) });
         } else {
-            let fg = if label == "subscribe" { t.text.base } else { t.text.muted };
+            let fg = if label == "assinar" { t.text.base } else { t.text.muted };
             texts.push(Text { x: x + 2, y, text: label.into(), fg, bold: false, bg: None });
         }
         hits.push((Rect::new(x, y, bw, 1), i));

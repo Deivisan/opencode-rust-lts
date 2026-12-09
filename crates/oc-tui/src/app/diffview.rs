@@ -583,36 +583,36 @@ impl App {
         let all = |id: &str| kb.get(id).iter().map(|s| crate::keymap::format_sequence(s, &kb.leader_text)).collect::<Vec<_>>().join(" / ");
         let single = self.diff_single();
         let layout = self.diff.as_ref().map(|d| d.layout).unwrap_or_default();
-        let mut view = vec![(short(&["diff.toggle_view"]), "Split / unified"), (short(&["diff.single_patch"]), "All files / single file")];
+        let mut view = vec![(short(&["diff.toggle_view"]), "Dividido / unificado"), (short(&["diff.single_patch"]), "Todos os arquivos / arquivo único")];
         if !layout.compact() {
-            view.push((short(&["diff.toggle_file_tree"]), "Show / hide file tree"));
+            view.push((short(&["diff.toggle_file_tree"]), "Mostrar / ocultar árvore de arquivos"));
         }
-        view.push((short(&["diff.switch_source"]), "Switch diff source"));
+        view.push((short(&["diff.switch_source"]), "Trocar fonte do diff"));
         if layout.panel {
-            view.push((short(&["diff.toggle_fullscreen"]), "Full screen / split view"));
+            view.push((short(&["diff.toggle_fullscreen"]), "Tela cheia / dividido"));
         }
-        view.push((all("diff.close"), "Close diff viewer"));
+        view.push((all("diff.close"), "Fechar visualizador de diff"));
         let groups: Vec<(&str, Vec<(String, &str)>)> = vec![
             (
-                "Review",
+                "Revisão",
                 vec![
-                    (all("diff.next_file"), "Next file"),
-                    (all("diff.previous_file"), "Previous file"),
-                    (short(&["diff.mark_reviewed"]), if single { "Review + next / reopen" } else { "Review + collapse / reopen" }),
-                    (short(&["diff.next_hunk", "diff.previous_hunk"]), "Next / previous change"),
-                    ("right-click".into(), "File menu (heading or tree)"),
+                    (all("diff.next_file"), "Próximo arquivo"),
+                    (all("diff.previous_file"), "Arquivo anterior"),
+                    (short(&["diff.mark_reviewed"]), if single { "Revisar + próximo / reabrir" } else { "Revisar + recolher / reabrir" }),
+                    (short(&["diff.next_hunk", "diff.previous_hunk"]), "Próxima / anterior alteração"),
+                    ("clique direito".into(), "Menu do arquivo (título ou árvore)"),
                 ],
             ),
             (
-                "Scroll",
+                "Rolagem",
                 vec![
-                    (short(&["diff.down", "diff.up"]), "Down / up"),
-                    (short(&["diff.half_page.down", "diff.half_page.up"]), "Half page down / up"),
-                    (short(&["diff.page.down", "diff.page.up"]), "Page down / up"),
-                    (short(&["diff.first", "diff.last"]), "First / last"),
+                    (short(&["diff.down", "diff.up"]), "Baixo / cima"),
+                    (short(&["diff.half_page.down", "diff.half_page.up"]), "Meia página abaixo / acima"),
+                    (short(&["diff.page.down", "diff.page.up"]), "Página abaixo / acima"),
+                    (short(&["diff.first", "diff.last"]), "Primeiro / último"),
                 ],
             ),
-            ("View", view),
+            ("Visão", view),
         ];
         let mut lines = Vec::new();
         for (gi, (title, rows)) in groups.into_iter().enumerate() {
@@ -621,12 +621,12 @@ impl App {
             }
             lines.push(SLine::new(vec![Seg::new(title, bold(fg(t.text.base)))]));
             for (k, label) in rows {
-                let k = if k.is_empty() { "unbound".to_string() } else { k };
+                let k = if k.is_empty() { "sem atalho".to_string() } else { k };
                 lines.push(SLine::new(vec![seg(format!("{k:<17}"), fg(t.text.base)), seg("  ", fg(t.text.base)), seg(label, fg(t.text.muted))]));
             }
         }
-        let mut td = crate::ui::dialog::TextDialog::new("Diff shortcuts", lines);
-        td.close_label = "esc close".into();
+        let mut td = crate::ui::dialog::TextDialog::new("Atalhos do diff", lines);
+        td.close_label = "esc fechar".into();
         td.height = Some(td.lines.len().min((self.size.1 as usize).saturating_sub(6)).max(1));
         let mut d = Dialog::text("text", td);
         d.centered = true;
@@ -836,7 +836,7 @@ impl App {
                 right.push(seg("✓ ", fg(t.text.muted)));
             }
             if image {
-                right.push(seg("Image", fg(t.text.muted)));
+                right.push(seg("Imagem", fg(t.text.muted)));
             } else {
                 right.push(seg(format!("+{}", f.additions), fg(if reviewed { t.text.muted } else { t.diff.text_added })));
                 right.push(seg(format!(" -{}", f.deletions), fg(if reviewed { t.text.muted } else { t.diff.text_removed })));
