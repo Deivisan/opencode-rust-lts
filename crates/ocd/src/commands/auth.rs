@@ -33,7 +33,7 @@ pub async fn handle_prompt_errors(flow: impl std::future::Future<Output = Result
     impl Drop for Interrupted {
         fn drop(&mut self) {
             if self.0 {
-                ui::cancel("Cancelled");
+                ui::cancel("Cancelado");
             }
         }
     }
@@ -48,12 +48,12 @@ pub fn handle(result: Result<(), Flow>) -> i32 {
     match result {
         Ok(()) => 0,
         Err(Flow::Cancelled) => {
-            ui::cancel("Cancelled");
+            ui::cancel("Cancelado");
             130
         }
         Err(Flow::Error(e)) => {
             ui::log::error(&e.to_string());
-            ui::outro("Failed");
+            ui::outro("Falha");
             1
         }
     }
@@ -89,9 +89,9 @@ pub fn resolve_integration(integrations: &[Value], target: &str) -> anyhow::Resu
     let matches: Vec<&Value> = integrations.iter().filter(|i| s(i, "name").to_lowercase() == normalized.to_lowercase()).collect();
     match matches.len() {
         1 => Ok(matches[0].clone()),
-        0 => anyhow::bail!("Integration not found: {target}"),
+        0 => anyhow::bail!("Integração não encontrada: {target}"),
         _ => anyhow::bail!(
-            "Integration name \"{target}\" is ambiguous: {}",
+            "O nome de integração \"{target}\" é ambíguo: {}",
             matches.iter().map(|i| s(i, "id")).collect::<Vec<_>>().join(", ")
         ),
     }
@@ -127,11 +127,11 @@ pub fn resolve_method(methods: &[Value], target: &str) -> anyhow::Result<Value> 
             let available: Vec<&str> = methods.iter().map(|m| if s(m, "type") == "key" { "key" } else { s(m, "id") }).collect();
             let available = available.join(", ");
             anyhow::bail!(
-                "Authentication method not found: {target}{}",
-                if available.is_empty() { String::new() } else { format!(". Available: {available}") }
+                "Método de autenticação não encontrado: {target}{}",
+                if available.is_empty() { String::new() } else { format!(". Disponíveis: {available}") }
             )
         }
-        _ => anyhow::bail!("Authentication method \"{target}\" is ambiguous"),
+        _ => anyhow::bail!("O método de autenticação \"{target}\" é ambíguo"),
     }
 }
 
@@ -158,12 +158,12 @@ pub async fn list(global: &Global, input: &Input) -> anyhow::Result<i32> {
                 rows.push((
                     s(i, "name").to_string(),
                     if credential { s(&c, "label") } else { s(&c, "name") }.to_string(),
-                    if credential { "stored" } else { "environment" },
+                    if credential { "salva" } else { "ambiente" },
                 ));
             }
         }
         if rows.is_empty() {
-            write_stdout(&format!("No authenticated integrations{EOL}"));
+            write_stdout(&format!("Nenhuma integração autenticada{EOL}"));
             return Ok(());
         }
         let width = rows.iter().map(|r| r.0.encode_utf16().count()).max().unwrap_or(0) + 2;
@@ -201,7 +201,7 @@ pub async fn export(global: &Global, input: &Input) -> anyhow::Result<i32> {
             .filter(|c| integration.as_deref().is_none_or(|id| s(c, "integrationID") == id))
             .collect();
         if crate::term::stdout_is_tty() {
-            write_stderr(&format!("Warning: the output contains secrets; redirect it to a file or pipe it to auth import{EOL}"));
+            write_stderr(&format!("Aviso: a saída contém segredos; redirecione para um arquivo ou pipe para o auth import{EOL}"));
         }
         write_stdout(&format!("{}{EOL}", pretty(&Value::Array(credentials))));
         Ok::<(), anyhow::Error>(())
@@ -216,7 +216,7 @@ pub async fn import(global: &Global, input: &Input) -> anyhow::Result<i32> {
     let inner = async {
         let file = input.str("file");
         if file.is_none() && crate::term::stdin_is_tty() {
-            anyhow::bail!("Pipe auth export output into stdin or pass a file to import");
+            anyhow::bail!("Passe a saída do auth export via stdin ou informe um arquivo para importar");
         }
         let text = match &file {
             Some(f) => std::fs::read_to_string(f)?,
@@ -260,9 +260,9 @@ pub async fn import(global: &Global, input: &Input) -> anyhow::Result<i32> {
         }
         let skipped = entries.len() - imported;
         write_stderr(&format!(
-            "Imported {imported} {}{}{EOL}",
-            if imported == 1 { "credential" } else { "credentials" },
-            if skipped > 0 { format!(", skipped {skipped} already present") } else { String::new() }
+            "{imported} {}{}{EOL}",
+            if imported == 1 { "credencial importada" } else { "credenciais importadas" },
+            if skipped > 0 { format!(", {skipped} já presente(s) ignorada(s)") } else { String::new() }
         ));
         Ok(())
     };
@@ -281,7 +281,7 @@ fn choose_integration(integrations: &[Value], target: Option<&str>) -> Result<Va
     }
     let configured: Vec<&Value> = integrations.iter().filter(|i| !connections(i, "credential").is_empty()).collect();
     if configured.is_empty() {
-        return Err(Flow::Error(anyhow::anyhow!("No stored credentials found")));
+        return Err(Flow::Error(anyhow::anyhow!("Nenhuma credencial salva encontrada")));
     }
     let choices: Vec<ui::Choice> = configured
         .iter()
@@ -291,7 +291,7 @@ fn choose_integration(integrations: &[Value], target: Option<&str>) -> Result<Va
             hint: Some(connections(i, "credential").iter().map(|c| s(c, "label").to_string()).collect::<Vec<_>>().join(", ")),
         })
         .collect();
-    let id = ui::autocomplete(ui::Out::Stdout, "Select integration", &choices, Some(8))?;
+    let id = ui::autocomplete(ui::Out::Stdout, "Selecionar integração", &choices, Some(8))?;
     Ok(resolve_integration(&configured.into_iter().cloned().collect::<Vec<_>>(), id.as_deref().unwrap_or(UNDEFINED))?)
 }
 
@@ -302,11 +302,11 @@ fn choose_credential(integration: &Value, action: &str, target: Option<&str>) ->
         let env: Vec<String> = connections(integration, "env").iter().map(|c| s(c, "name").to_string()).collect();
         if !env.is_empty() && action == "log out" {
             return Err(Flow::Error(anyhow::anyhow!(
-                "{name} is authenticated through {}; unset the environment variable to disconnect",
+                "{name} está autenticado via {}; remova a variável de ambiente para desconectar",
                 env.join(", ")
             )));
         }
-        return Err(Flow::Error(anyhow::anyhow!("No stored credentials for {name}")));
+        return Err(Flow::Error(anyhow::anyhow!("Nenhuma credencial salva para {name}")));
     }
     if let Some(t) = target {
         if let Some(c) = credentials.iter().find(|c| s(c, "id") == t) {
@@ -315,9 +315,9 @@ fn choose_credential(integration: &Value, action: &str, target: Option<&str>) ->
         let matches: Vec<&Value> = credentials.iter().filter(|c| s(c, "label").to_lowercase() == t.to_lowercase()).collect();
         return match matches.len() {
             1 => Ok(s(matches[0], "id").into()),
-            0 => Err(Flow::Error(anyhow::anyhow!("Credential not found for {name}: {t}"))),
+            0 => Err(Flow::Error(anyhow::anyhow!("Credencial não encontrada para {name}: {t}"))),
             _ => Err(Flow::Error(anyhow::anyhow!(
-                "Credential label \"{t}\" is ambiguous. Use an ID: {}",
+                "O rótulo da credencial \"{t}\" é ambíguo. Use um ID: {}",
                 matches.iter().map(|c| s(c, "id")).collect::<Vec<_>>().join(", ")
             ))),
         };
@@ -327,23 +327,23 @@ fn choose_credential(integration: &Value, action: &str, target: Option<&str>) ->
         .enumerate()
         .map(|(i, c)| ui::Choice {
             value: s(c, "id").into(),
-            label: if i == 0 { format!("{} (active)", s(c, "label")) } else { s(c, "label").into() },
+            label: if i == 0 { format!("{} (ativa)", s(c, "label")) } else { s(c, "label").into() },
             hint: Some(s(c, "id").into()),
         })
         .collect();
-    Ok(ui::autocomplete(ui::Out::Stdout, &format!("Select {name} account to {action}"), &choices, Some(8))?.unwrap_or_else(|| UNDEFINED.to_string()))
+    Ok(ui::autocomplete(ui::Out::Stdout, &format!("Selecionar conta de {name} para {action}"), &choices, Some(8))?.unwrap_or_else(|| UNDEFINED.to_string()))
 }
 
 async fn account(global: &Global, input: &Input, switch: bool) -> Result<(), Flow> {
     let target = input.str("target");
     let credential = input.str("credential");
     if target.is_none() {
-        require_interactive("Pass an integration ID or name when running without an interactive terminal")?;
+        require_interactive("Informe um ID ou nome de integração ao rodar sem terminal interativo")?;
     }
     if credential.is_none() {
-        require_interactive("Pass a credential ID or label when running without an interactive terminal")?;
+        require_interactive("Informe um ID ou rótulo de credencial ao rodar sem terminal interativo")?;
     }
-    ui::intro(if switch { "Switch account" } else { "Log out of an account" });
+    ui::intro(if switch { "Trocar de conta" } else { "Sair de uma conta" });
     let server = connection::resolve(global, server_args(input)).await?;
     let client = server.client();
     let integrations = load_integrations(&client).await?;
@@ -351,25 +351,25 @@ async fn account(global: &Global, input: &Input, switch: bool) -> Result<(), Flo
     let id = choose_credential(&integration, if switch { "switch to" } else { "log out" }, credential.as_deref())?;
     let name = s(&integration, "name");
     if switch {
-        let sp = ui::Spinner::start("Switching account...");
+        let sp = ui::Spinner::start("Trocando de conta...");
         match client.call("credential.activate", Req::new().path("credentialID", &id)).await {
-            Ok(_) => sp.stop(&format!("Switched account for {name}"), 0),
+            Ok(_) => sp.stop(&format!("Conta trocada para {name}"), 0),
             Err(e) => {
-                sp.stop("Failed to switch account", 1);
+                sp.stop("Falha ao trocar de conta", 1);
                 return Err(e.into());
             }
         }
     } else {
-        let sp = ui::Spinner::start("Removing credential...");
+        let sp = ui::Spinner::start("Removendo credencial...");
         match client.call("credential.remove", Req::new().path("credentialID", &id)).await {
-            Ok(_) => sp.stop(&format!("Removed account from {name}"), 0),
+            Ok(_) => sp.stop(&format!("Conta removida de {name}"), 0),
             Err(e) => {
-                sp.stop("Failed to remove credential", 1);
+                sp.stop("Falha ao remover credencial", 1);
                 return Err(e.into());
             }
         }
     }
-    ui::outro("Done");
+    ui::outro("Concluído");
     Ok(())
 }
 
@@ -412,7 +412,7 @@ pub fn login_choices(integrations: &[Value]) -> Vec<ui::IntegrationChoice> {
             } else if PRIORITY.contains(&s(i, "id")) {
                 "Popular"
             } else {
-                "Services"
+                "Serviços"
             };
             ui::IntegrationChoice {
                 value: s(i, "id").into(),
@@ -450,7 +450,7 @@ fn active(field: &Value, answer: &Map<String, Value>) -> bool {
 fn validate_text(field: &Value, value: &str) -> Option<String> {
     let required = field.get("required").and_then(Value::as_bool).unwrap_or(false);
     if value.is_empty() {
-        return required.then(|| "Required".into());
+        return required.then(|| "Obrigatório".into());
     }
     let ty = s(field, "type");
     if ty == "number" || ty == "integer" {
@@ -518,7 +518,7 @@ const CUSTOM: &str = "\u{0}custom";
 const SKIP: &str = "\u{0}skip";
 
 fn answer_field(field: &Value) -> Result<Option<Value>, Flow> {
-    require_interactive("Authentication form input requires an interactive terminal")?;
+    require_interactive("O formulário de autenticação exige um terminal interativo")?;
     let key = s(field, "key");
     let message = field.get("title").and_then(Value::as_str).unwrap_or(key).to_string();
     if let Some(d) = field.get("description").and_then(Value::as_str) {
@@ -531,9 +531,9 @@ fn answer_field(field: &Value) -> Result<Option<Value>, Flow> {
             let url = s(field, "url");
             ui::log::info(url);
             ui::open_url(url);
-            let msg = if message.is_empty() { "Continue after completing this step?".to_string() } else { message.clone() };
+            let msg = if message.is_empty() { "Continuar após concluir esta etapa?".to_string() } else { message.clone() };
             if !ui::confirm(&msg, true)? {
-                return Err(Flow::Error(anyhow::anyhow!("{} is required", if message.is_empty() { "External step" } else { &message })));
+                return Err(Flow::Error(anyhow::anyhow!("{} é obrigatório", if message.is_empty() { "Etapa externa" } else { &message })));
             }
             Ok(Some(Value::Bool(true)))
         }
@@ -541,7 +541,7 @@ fn answer_field(field: &Value) -> Result<Option<Value>, Flow> {
             if required {
                 return Ok(Some(Value::Bool(ui::confirm(&message, field.get("default").and_then(Value::as_bool).unwrap_or(true))?)));
             }
-            let choices = [("true", "Yes"), ("false", "No"), ("skip", "Skip")]
+            let choices = [("true", "Sim"), ("false", "Não"), ("skip", "Pular")]
                 .map(|(v, l)| ui::Choice { value: v.into(), label: l.into(), hint: None });
             let initial = match field.get("default").and_then(Value::as_bool) {
                 Some(true) => "true",
@@ -560,24 +560,24 @@ fn answer_field(field: &Value) -> Result<Option<Value>, Flow> {
                 .map(|o| ui::Choice { value: s(o, "value").into(), label: s(o, "label").into(), hint: o.get("description").and_then(Value::as_str).map(String::from) })
                 .collect();
             if field.get("custom").and_then(Value::as_bool).unwrap_or(false) {
-                choices.push(ui::Choice { value: CUSTOM.into(), label: "Type another value".into(), hint: None });
+                choices.push(ui::Choice { value: CUSTOM.into(), label: "Digite outro valor".into(), hint: None });
             }
             let initial: Vec<String> = arr(field, "default").iter().filter_map(|v| v.as_str().map(String::from)).collect();
             let min_items = field.get("minItems").and_then(Value::as_u64).unwrap_or(0);
             let values = ui::multiselect(&message, &choices, &initial, required || min_items > 0)?;
             let mut selected: Vec<Value> = values.iter().filter(|v| *v != CUSTOM).map(|v| Value::String(v.clone())).collect();
             if values.iter().any(|v| v == CUSTOM) {
-                selected.push(Value::String(ui::text("Enter value", ui::TextOptions::default(), &ui::required)?));
+                selected.push(Value::String(ui::text("Digite o valor", ui::TextOptions::default(), &ui::required)?));
             }
             if let Some(min) = field.get("minItems").and_then(Value::as_u64)
                 && (selected.len() as u64) < min
             {
-                return Err(Flow::Error(anyhow::anyhow!("Select at least {min}")));
+                return Err(Flow::Error(anyhow::anyhow!("Selecione pelo menos {min}")));
             }
             if let Some(max) = field.get("maxItems").and_then(Value::as_u64)
                 && (selected.len() as u64) > max
             {
-                return Err(Flow::Error(anyhow::anyhow!("Select at most {max}")));
+                return Err(Flow::Error(anyhow::anyhow!("Selecione no máximo {max}")));
             }
             Ok(Some(Value::Array(selected)))
         }
@@ -590,10 +590,10 @@ fn answer_field(field: &Value) -> Result<Option<Value>, Flow> {
                     .map(|o| ui::Choice { value: s(o, "value").into(), label: s(o, "label").into(), hint: o.get("description").and_then(Value::as_str).map(String::from) })
                     .collect();
                 if field.get("custom").and_then(Value::as_bool).unwrap_or(false) {
-                    choices.push(ui::Choice { value: CUSTOM.into(), label: "Type your own answer".into(), hint: None });
+                    choices.push(ui::Choice { value: CUSTOM.into(), label: "Digite sua própria resposta".into(), hint: None });
                 }
                 if !required {
-                    choices.push(ui::Choice { value: SKIP.into(), label: "Skip".into(), hint: None });
+                    choices.push(ui::Choice { value: SKIP.into(), label: "Pular".into(), hint: None });
                 }
                 let v = ui::select(&message, &choices, field.get("default").and_then(Value::as_str))?;
                 if v == SKIP {
@@ -689,9 +689,9 @@ pub async fn login_flow(
     server: connection::Args<'_>,
 ) -> Result<(), Flow> {
     if target.is_none() {
-        require_interactive("Pass an integration ID or name when running without an interactive terminal")?;
+        require_interactive("Informe um ID ou nome de integração ao rodar sem terminal interativo")?;
     }
-    ui::intro("Connect an integration");
+    ui::intro("Conectar uma integração");
     let server = connection::resolve(global, server).await?;
     let client = server.client();
     let dir = cwd();
@@ -699,14 +699,14 @@ pub async fn login_flow(
         && let Ok(u) = url::Url::parse(t)
         && matches!(u.scheme(), "http" | "https")
     {
-        let sp = ui::Spinner::start("Discovering authentication provider...");
+        let sp = ui::Spinner::start("Descobrindo o provedor de autenticação...");
         match client
             .call("experimental.integration.wellknown.add", Req::new().body(json!({"url": t, "location": {"directory": dir}})))
             .await
         {
-            Ok(_) => sp.stop("Authentication provider discovered", 0),
+            Ok(_) => sp.stop("Provedor de autenticação descoberto", 0),
             Err(e) => {
-                sp.stop("Discovery failed", 1);
+                sp.stop("Falha na descoberta", 1);
                 return Err(e.into());
             }
         }
@@ -717,7 +717,7 @@ pub async fn login_flow(
         None => {
             let choices = login_choices(&integrations);
             if choices.is_empty() {
-                return Err(Flow::Error(anyhow::anyhow!("No authentication integrations are available")));
+                return Err(Flow::Error(anyhow::anyhow!("Nenhuma integração de autenticação disponível")));
             }
             let id = ui::select_integration(choices, "integration")?;
             resolve_integration(&integrations, &id)?
@@ -726,24 +726,24 @@ pub async fn login_flow(
     let name = s(&integration, "name").to_string();
     let methods = connect_methods(&integration);
     if methods.is_empty() {
-        return Err(Flow::Error(anyhow::anyhow!("{name} has no interactive login methods")));
+        return Err(Flow::Error(anyhow::anyhow!("{name} não tem métodos de login interativos")));
     }
     let method = match method {
         Some(m) => resolve_method(&methods, &m)?,
         None if methods.len() == 1 => methods[0].clone(),
         None => {
-            require_interactive("Pass --method when running without an interactive terminal")?;
+            require_interactive("Passe --method ao rodar sem terminal interativo")?;
             let choices: Vec<ui::Choice> = methods
                 .iter()
                 .map(|m| {
                     if s(m, "type") == "key" {
-                        ui::Choice { value: "key".into(), label: m.get("label").and_then(Value::as_str).unwrap_or("API key").into(), hint: None }
+                        ui::Choice { value: "key".into(), label: m.get("label").and_then(Value::as_str).unwrap_or("Chave de API").into(), hint: None }
                     } else {
                         ui::Choice { value: s(m, "id").into(), label: s(m, "label").into(), hint: None }
                     }
                 })
                 .collect();
-            let id = ui::select("Select login method", &choices, None)?;
+            let id = ui::select("Selecionar método de login", &choices, None)?;
             resolve_method(&methods, &id)?
         }
     };
@@ -752,32 +752,32 @@ pub async fn login_flow(
     let id = s(&integration, "id").to_string();
     match s(&method, "type") {
         "key" => {
-            require_interactive("API key input requires an interactive terminal")?;
-            let prompt = method.get("label").and_then(Value::as_str).map(String::from).unwrap_or_else(|| format!("Enter your {name} API key"));
+            require_interactive("A entrada de chave de API exige um terminal interativo")?;
+            let prompt = method.get("label").and_then(Value::as_str).map(String::from).unwrap_or_else(|| format!("Digite sua chave de API do {name}"));
             let key = ui::password(&prompt, &ui::required)?;
-            let sp = ui::Spinner::start("Saving credential...");
+            let sp = ui::Spinner::start("Salvando credencial...");
             let mut body = json!({"key": key, "location": {"directory": dir}});
             if let Some(a) = &answer {
                 body["answer"] = a.clone();
             }
             match client.call("integration.connect.key", Req::new().path("integrationID", &id).body(body)).await {
-                Ok(_) => sp.stop(&format!("Connected to {name}"), 0),
+                Ok(_) => sp.stop(&format!("Conectado ao {name}"), 0),
                 Err(e) => {
-                    sp.stop("Authentication failed", 1);
+                    sp.stop("Falha na autenticação", 1);
                     return Err(e.into());
                 }
             }
         }
         "external" => {
-            let sp = ui::Spinner::start("Saving credential...");
+            let sp = ui::Spinner::start("Salvando credencial...");
             let mut body = json!({"methodID": s(&method, "id"), "location": {"directory": dir}});
             if let Some(a) = &answer {
                 body["answer"] = a.clone();
             }
             match client.call("integration.connect.external", Req::new().path("integrationID", &id).body(body)).await {
-                Ok(_) => sp.stop(&format!("Connected to {name}"), 0),
+                Ok(_) => sp.stop(&format!("Conectado ao {name}"), 0),
                 Err(e) => {
-                    sp.stop("Authentication failed", 1);
+                    sp.stop("Falha na autenticação", 1);
                     return Err(e.into());
                 }
             }
@@ -785,26 +785,26 @@ pub async fn login_flow(
         "command" => command_login(&client, &integration, &method).await?,
         _ => oauth_login(&client, &integration, &method, answer, None).await?,
     }
-    ui::outro("Done");
+    ui::outro("Concluído");
     Ok(())
 }
 
 async fn command_login(client: &Client, integration: &Value, method: &Value) -> Result<(), Flow> {
     let (id, name, dir) = (s(integration, "id").to_string(), s(integration, "name").to_string(), cwd());
-    let sp = ui::Spinner::start("Starting authentication command...");
+    let sp = ui::Spinner::start("Iniciando comando de autenticação...");
     let started = match client
         .call("integration.command.connect", Req::new().path("integrationID", &id).body(json!({"methodID": s(method, "id"), "location": {"directory": dir}})))
         .await
     {
         Ok(v) => v,
         Err(e) => {
-            sp.stop("Authentication failed", 1);
+            sp.stop("Falha na autenticação", 1);
             return Err(e.into());
         }
     };
     let attempt = started.pointer("/data/attemptID").and_then(Value::as_str).unwrap_or("").to_string();
-    sp.stop("Authentication command started", 0);
-    ui::log::step("Waiting for authentication command...");
+    sp.stop("Comando de autenticação iniciado", 0);
+    ui::log::step("Aguardando o comando de autenticação...");
     let mut printed = 0usize;
     let result = loop {
         let status = client
@@ -817,11 +817,11 @@ async fn command_login(client: &Client, integration: &Value, method: &Value) -> 
         if s(&status, "status") != "pending" {
             break match s(&status, "status") {
                 "complete" => {
-                    ui::log::success(&format!("Connected to {name}"));
+                    ui::log::success(&format!("Conectado ao {name}"));
                     Ok(())
                 }
                 "failed" => Err(Flow::Error(anyhow::anyhow!("{}", s(&status, "message")))),
-                _ => Err(Flow::Error(anyhow::anyhow!("Authentication expired"))),
+                _ => Err(Flow::Error(anyhow::anyhow!("Autenticação expirada"))),
             };
         }
         let message = s(&status, "message");
@@ -848,7 +848,7 @@ async fn command_login(client: &Client, integration: &Value, method: &Value) -> 
 /// `oauthLogin` (also used by `mcp auth`).
 pub async fn oauth_login(client: &Client, integration: &Value, method: &Value, answer: Option<Value>, label: Option<String>) -> Result<(), Flow> {
     let (id, name, dir) = (s(integration, "id").to_string(), s(integration, "name").to_string(), cwd());
-    let sp = ui::Spinner::start("Starting authorization...");
+    let sp = ui::Spinner::start("Iniciando autorização...");
     let mut body = json!({"methodID": s(method, "id"), "location": {"directory": dir}});
     if let Some(a) = answer {
         body["answer"] = a;
@@ -859,14 +859,14 @@ pub async fn oauth_login(client: &Client, integration: &Value, method: &Value, a
     let started = match client.call("integration.oauth.connect", Req::new().path("integrationID", &id).body(body)).await {
         Ok(v) => v.get("data").cloned().unwrap_or(Value::Null),
         Err(e) => {
-            sp.stop("Authentication failed", 1);
+            sp.stop("Falha na autenticação", 1);
             return Err(e.into());
         }
     };
     let attempt = s(&started, "attemptID").to_string();
     // The finalizer that cancels the attempt also runs when the command is interrupted.
     let cancel = CancelAttempt { client: client.clone(), integration: id.clone(), attempt: attempt.clone(), directory: dir.clone(), armed: true };
-    sp.stop("Authorization started", 0);
+    sp.stop("Autorização iniciada", 0);
     ui::log::info(s(&started, "instructions"));
     ui::log::info(s(&started, "url"));
     if ui::interactive() {
@@ -874,9 +874,9 @@ pub async fn oauth_login(client: &Client, integration: &Value, method: &Value, a
     }
     let result = async {
         if s(&started, "mode") == "code" {
-            require_interactive("This login requires an interactive terminal to enter the authorization code")?;
-            let code = ui::text("Paste the authorization code", ui::TextOptions::default(), &ui::required)?;
-            let sp = ui::Spinner::start("Completing authorization...");
+            require_interactive("Este login exige um terminal interativo para digitar o código de autorização")?;
+            let code = ui::text("Cole o código de autorização", ui::TextOptions::default(), &ui::required)?;
+            let sp = ui::Spinner::start("Concluindo a autorização...");
             return match client
                 .call(
                     "integration.oauth.complete",
@@ -885,16 +885,16 @@ pub async fn oauth_login(client: &Client, integration: &Value, method: &Value, a
                 .await
             {
                 Ok(_) => {
-                    sp.stop(&format!("Connected to {name}"), 0);
+                    sp.stop(&format!("Conectado ao {name}"), 0);
                     Ok(())
                 }
                 Err(e) => {
-                    sp.stop("Authentication failed", 1);
+                    sp.stop("Falha na autenticação", 1);
                     Err(Flow::from(e))
                 }
             };
         }
-        ui::log::step("Waiting for authorization...");
+        ui::log::step("Aguardando autorização...");
         // `waitForOAuth`: the attempt's status once it is no longer pending.
         let wait = async {
             loop {
@@ -926,11 +926,11 @@ pub async fn oauth_login(client: &Client, integration: &Value, method: &Value, a
         };
         match s(&status, "status") {
             "complete" => {
-                ui::log::success(&format!("Connected to {name}"));
+                ui::log::success(&format!("Conectado ao {name}"));
                 Ok(())
             }
             "failed" => Err(Flow::Error(anyhow::anyhow!("{}", s(&status, "message")))),
-            _ => Err(Flow::Error(anyhow::anyhow!("Authorization expired"))),
+            _ => Err(Flow::Error(anyhow::anyhow!("Autorização expirada"))),
         }
     }
     .await;
@@ -942,7 +942,7 @@ pub async fn oauth_login(client: &Client, integration: &Value, method: &Value, a
 /// aborted (the wait finished first) or cancelled.
 fn paste_redirect(handle: &tokio::runtime::Handle, client: &Client, id: &str, attempt: &str, dir: &str) {
     paste_loop(
-        || ui::text("If the browser can't reach this machine, paste the URL it was redirected to", ui::TextOptions::default(), &ui::required).ok(),
+        || ui::text("Se o navegador não conseguir alcançar esta máquina, cole a URL para a qual ele foi redirecionado", ui::TextOptions::default(), &ui::required).ok(),
         |code| {
             let req = Req::new().path("integrationID", id).path("attemptID", attempt).body(json!({"code": code, "location": {"directory": dir}}));
             handle.block_on(client.call("integration.oauth.complete", req)).map(|_| ()).map_err(|e| e.to_string())
@@ -1006,11 +1006,11 @@ mod tests {
         let list = vec![json!({"id": "openai", "name": "OpenAI"}), json!({"id": "a", "name": "Dup"}), json!({"id": "b", "name": "dup"})];
         assert_eq!(s(&resolve_integration(&list, "openai/").unwrap(), "id"), "openai");
         assert_eq!(s(&resolve_integration(&list, "OPENAI").unwrap(), "id"), "openai");
-        assert_eq!(resolve_integration(&list, "dup").unwrap_err().to_string(), "Integration name \"dup\" is ambiguous: a, b");
-        assert_eq!(resolve_integration(&list, "x").unwrap_err().to_string(), "Integration not found: x");
+        assert_eq!(resolve_integration(&list, "dup").unwrap_err().to_string(), "O nome de integração \"dup\" é ambíguo: a, b");
+        assert_eq!(resolve_integration(&list, "x").unwrap_err().to_string(), "Integração não encontrada: x");
         let methods = vec![json!({"type": "oauth", "id": "o", "label": "Browser"}), json!({"type": "key"})];
         assert_eq!(s(&resolve_method(&methods, "KEY").unwrap(), "type"), "key");
-        assert_eq!(resolve_method(&methods, "zz").unwrap_err().to_string(), "Authentication method not found: zz. Available: o, key");
+        assert_eq!(resolve_method(&methods, "zz").unwrap_err().to_string(), "Método de autenticação não encontrado: zz. Disponíveis: o, key");
     }
 
     fn integration(id: &str, name: &str, extra: Value) -> Value {
@@ -1047,7 +1047,7 @@ mod tests {
                 ("opencode-go", "OpenCode Go", "Popular", true),
                 ("opencode", "OpenCode Console", "Popular", false),
                 ("openai", "OpenAI", "Popular", false),
-                ("mistral", "Mistral", "Services", false),
+                ("mistral", "Mistral", "Serviços", false),
             ]
         );
     }
@@ -1087,10 +1087,10 @@ mod tests {
         let Ok(Some(a)) = answer_form(Some(&fields), &["region=x".into(), "n=3".into()]) else { panic!() };
         assert_eq!(a, json!({"region": "x", "n": 3}));
         let Err(Flow::Error(e)) = answer_form(Some(&fields), &["region=y".into(), "n=3".into()]) else { panic!() };
-        assert_eq!(e.to_string(), "Form field is not active: n");
+        assert_eq!(e.to_string(), "Campo de formulário não está ativo: n");
         let Err(Flow::Error(e)) = answer_form(Some(&fields), &["=3".into()]) else { panic!() };
         assert_eq!(e.to_string(), "Esperado --answer no formato chave=valor");
         let Err(Flow::Error(e)) = answer_form(Some(&fields), &["q=3".into()]) else { panic!() };
-        assert_eq!(e.to_string(), "Unknown form field: q");
+        assert_eq!(e.to_string(), "Campo de formulário desconhecido: q");
     }
 }

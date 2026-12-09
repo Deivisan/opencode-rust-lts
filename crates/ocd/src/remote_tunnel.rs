@@ -202,7 +202,7 @@ mod tests {
         };
         assert_eq!(
             describe(&error),
-            "OpenTunnelClientError: Failed to read certificate: ServiceUnavailableError: Down (cause: ServiceUnavailableError: Down)"
+            "OpenTunnelClientError: Failed to read certificate: ServiceUnavailableError: Down (causa: ServiceUnavailableError: Down)"
         );
         assert_eq!(
             inspected(error).to_string(),

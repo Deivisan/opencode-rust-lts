@@ -1199,7 +1199,7 @@ mod tests {
         p.insert("sessionID".to_string(), "ses/a".to_string());
         p.insert("workspace".to_string(), "work".to_string());
         assert_eq!(interpolate("/api/session/{sessionID}", &p).unwrap(), "/api/session/ses%2Fa?workspace=work");
-        assert!(interpolate("/x/{missing}", &p).unwrap_err().to_string().contains("Missing path parameter: missing"));
+        assert!(interpolate("/x/{missing}", &p).unwrap_err().to_string().contains("Parâmetro de caminho ausente: missing"));
     }
 
     #[test]

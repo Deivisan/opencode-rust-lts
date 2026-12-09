@@ -27,7 +27,7 @@ pub async fn list(global: &Global) -> anyhow::Result<i32> {
     let mut list = servers(&server.client()).await?;
     list.sort_by(|a, b| locale_cmp(s(a, "name"), s(b, "name")));
     if list.is_empty() {
-        write_stdout(&format!("No MCP servers configured{EOL}"));
+        write_stdout(&format!("Nenhum servidor MCP configurado{EOL}"));
         return Ok(0);
     }
     let width = list.iter().map(|x| s(x, "name").encode_utf16().count()).max().unwrap_or(0);
@@ -36,9 +36,9 @@ pub async fn list(global: &Global) -> anyhow::Result<i32> {
         .map(|x| {
             let status = x.get("status").cloned().unwrap_or(Value::Null);
             let (icon, describe) = match s(&status, "status") {
-                "connected" => ("✓", "connected".to_string()),
-                "needs_auth" => ("⚠", "needs authentication".to_string()),
-                "failed" => ("✗", format!("failed: {}", s(&status, "error"))),
+                "connected" => ("✓", "conectado".to_string()),
+                "needs_auth" => ("⚠", "precisa de autenticação".to_string()),
+                "failed" => ("✗", format!("falhou: {}", s(&status, "error"))),
                 other => ("○", other.to_string()),
             };
             format!("{icon} {}  {describe}", super::auth::pad(s(x, "name"), width))
@@ -170,7 +170,7 @@ async fn auth_flow(global: &Global, name: Option<String>) -> Result<(), Flow> {
             }
             let status = server.pointer("/status/status").and_then(Value::as_str).unwrap_or("");
             let hint = match status {
-                "needs_auth" => Some("needs authentication".to_string()),
+                "needs_auth" => Some("precisa de autenticação".to_string()),
                 "failed" | "disabled" => Some(status.to_string()),
                 _ => None,
             };
@@ -187,7 +187,7 @@ async fn auth_flow(global: &Global, name: Option<String>) -> Result<(), Flow> {
     if name.is_none() && choices.is_empty() {
         ui::log::warn(oc_mcp::cli::AUTH_NONE);
         ui::log::info(&format!("{}\n{}", oc_mcp::cli::AUTH_NONE_HINT.replace("`opencode ", "`OpenCode-Rodin "), oc_mcp::cli::AUTH_NONE_EXAMPLE));
-        ui::outro("Done");
+        ui::outro("Concluído");
         return Ok(());
     }
     let integration_id = match &name {
@@ -216,7 +216,7 @@ async fn auth_flow(global: &Global, name: Option<String>) -> Result<(), Flow> {
             ui::log::warn(&oc_mcp::cli::expired_credentials(&iname));
         }
         if status != "needs_auth" && ui::interactive() && !ui::confirm(&oc_mcp::cli::reauthenticate_confirm(&iname), true)? {
-            ui::outro("Cancelled");
+            ui::outro("Cancelado");
             return Ok(());
         }
     }
@@ -227,6 +227,6 @@ async fn auth_flow(global: &Global, name: Option<String>) -> Result<(), Flow> {
     for c in &previous {
         client.call("credential.remove", Req::new().path("credentialID", s(c, "id"))).await?;
     }
-    ui::outro("Done");
+    ui::outro("Concluído");
     Ok(())
 }

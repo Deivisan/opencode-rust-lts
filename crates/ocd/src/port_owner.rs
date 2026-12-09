@@ -127,6 +127,6 @@ mod tests {
             Some(text) => assert!(text.starts_with(&format!("PID {me}")), "{text}"),
             None => {} // lsof may be unable to see sockets in a sandbox
         }
-        assert_eq!(in_use_message(1, "127.0.0.1").contains("in use by another process") || in_use_message(1, "127.0.0.1").contains("in use by PID"), true);
+        assert_eq!(in_use_message(1, "127.0.0.1").contains("em uso por outro processo") || in_use_message(1, "127.0.0.1").contains("em uso por PID"), true);
     }
 }

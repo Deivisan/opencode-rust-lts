@@ -3,62 +3,62 @@
 
 use crate::types::{ServerInfo, Status};
 
-pub const MCP_DESCRIPTION: &str = "Manage MCP (Model Context Protocol) servers";
-pub const LIST_DESCRIPTION: &str = "List configured MCP servers and their status";
-pub const ADD_DESCRIPTION: &str = "Add an MCP server to your configuration";
-pub const AUTH_DESCRIPTION: &str = "Authenticate with an OAuth-capable remote MCP server";
-pub const LOGOUT_DESCRIPTION: &str = "Remove stored OAuth credentials for an MCP server";
+pub const MCP_DESCRIPTION: &str = "Gerenciar servidores MCP (Model Context Protocol)";
+pub const LIST_DESCRIPTION: &str = "Listar servidores MCP configurados e seu status";
+pub const ADD_DESCRIPTION: &str = "Adicionar um servidor MCP à sua configuração";
+pub const AUTH_DESCRIPTION: &str = "Autenticar em um servidor MCP remoto com OAuth";
+pub const LOGOUT_DESCRIPTION: &str = "Remover credenciais OAuth salvas de um servidor MCP";
 
-pub const NO_SERVERS: &str = "No MCP servers configured";
-pub const ADD_BOTH: &str = "Provide either --url <url> or a command after --, not both";
-pub const ADD_NEITHER: &str = "Provide either --url <url> or a command after --";
-pub const ADD_ENV_REMOTE: &str = "--env is only valid for local MCP servers";
-pub const ADD_HEADER_LOCAL: &str = "--header is only valid for remote MCP servers";
-pub const AUTH_NEEDS_NAME: &str = "Pass an MCP server name when running without an interactive terminal";
-pub const AUTH_INTRO: &str = "Authenticate an MCP server";
-pub const AUTH_NONE: &str = "No OAuth-capable MCP servers configured";
+pub const NO_SERVERS: &str = "Nenhum servidor MCP configurado";
+pub const ADD_BOTH: &str = "Informe --url <url> ou um comando após --, não ambos";
+pub const ADD_NEITHER: &str = "Informe --url <url> ou um comando após --";
+pub const ADD_ENV_REMOTE: &str = "--env só é válido para servidores MCP locais";
+pub const ADD_HEADER_LOCAL: &str = "--header só é válido para servidores MCP remotos";
+pub const AUTH_NEEDS_NAME: &str = "Informe o nome de um servidor MCP ao rodar sem terminal interativo";
+pub const AUTH_INTRO: &str = "Autenticar um servidor MCP";
+pub const AUTH_NONE: &str = "Nenhum servidor MCP com OAuth configurado";
 pub const AUTH_NONE_HINT: &str =
-    "Remote MCP servers support OAuth by default. Add one with `opencode mcp add` or in opencode.json:";
+    "Servidores MCP remotos suportam OAuth por padrão. Adicione um com `opencode mcp add` ou no opencode.json:";
 pub const AUTH_NONE_EXAMPLE: &str = "  \"mcp\": {\n    \"servers\": {\n      \"my-server\": {\n        \"type\": \"remote\",\n        \"url\": \"https://example.com/mcp\"\n      }\n    }\n  }";
 
 pub fn invalid_url(url: &str) -> String {
-    format!("Invalid URL: {url}")
+    format!("URL inválida: {url}")
 }
 
 pub fn added(name: &str, path: &str) -> String {
-    format!("MCP server \"{name}\" added to {path}")
+    format!("Servidor MCP \"{name}\" adicionado a {path}")
 }
 
 pub fn not_found(name: &str) -> String {
-    format!("MCP server not found: {name}")
+    format!("Servidor MCP não encontrado: {name}")
 }
 
 pub fn not_oauth_capable(name: &str) -> String {
-    format!("MCP server \"{name}\" is not an OAuth-capable remote server")
+    format!("O servidor MCP \"{name}\" não é um servidor remoto com OAuth")
 }
 
 pub fn expired_credentials(name: &str) -> String {
-    format!("{name} has expired credentials. Re-authenticating...")
+    format!("{name} tem credenciais expiradas. Reautenticando...")
 }
 
 pub fn reauthenticate_confirm(name: &str) -> String {
-    format!("{name} already has valid credentials. Re-authenticate?")
+    format!("{name} já tem credenciais válidas. Reautenticar?")
 }
 
 pub fn no_credentials(name: &str) -> String {
-    format!("No stored credentials for {name}")
+    format!("Nenhuma credencial salva para {name}")
 }
 
 pub fn removed_credentials(name: &str) -> String {
-    format!("Removed OAuth credentials for {name}")
+    format!("Credenciais OAuth removidas de {name}")
 }
 
 /// `(icon, description)` for one status in `mcp list`.
 pub fn status_line_parts(status: &Status) -> (&'static str, String) {
     match status {
-        Status::Connected => ("✓", "connected".into()),
-        Status::NeedsAuth { .. } => ("⚠", "needs authentication".into()),
-        Status::Failed { error } => ("✗", format!("failed: {error}")),
+        Status::Connected => ("✓", "conectado".into()),
+        Status::NeedsAuth { .. } => ("⚠", "precisa de autenticação".into()),
+        Status::Failed { error } => ("✗", format!("falhou: {error}")),
         other => ("○", other.as_str().into()),
     }
 }
@@ -97,8 +97,8 @@ mod tests {
         ];
         assert_eq!(
             format_list(&servers),
-            "✓ a     connected\n⚠ mid   needs authentication\n○ off   disabled\n✗ zeta  failed: boom"
+            "✓ a     conectado\n⚠ mid   precisa de autenticação\n○ off   disabled\n✗ zeta  falhou: boom"
         );
-        assert_eq!(format_list(&[]), "No MCP servers configured");
+        assert_eq!(format_list(&[]), "Nenhum servidor MCP configurado");
     }
 }
