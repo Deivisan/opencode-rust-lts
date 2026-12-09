@@ -63,7 +63,7 @@ pub struct ModelRef {
 }
 
 pub fn parse_model(input: &str) -> anyhow::Result<ModelRef> {
-    let invalid = || anyhow::anyhow!("Invalid model reference: {input}");
+    let invalid = || anyhow::anyhow!("Referência de modelo inválida: {input}");
     let slash = input.find('/').filter(|i| *i > 0).ok_or_else(invalid)?;
     let provider = &input[..slash];
     let rest = &input[slash + 1..];
@@ -115,11 +115,11 @@ pub struct FilePart {
 
 pub fn prepare_file(input: &str, root: &std::path::Path) -> anyhow::Result<FilePart> {
     let file = root.join(input);
-    let meta = std::fs::metadata(&file).map_err(|_| anyhow::anyhow!("File not found: {input}"))?;
+    let meta = std::fs::metadata(&file).map_err(|_| anyhow::anyhow!("Arquivo não encontrado: {input}"))?;
     if !meta.is_file() || meta.len() > ATTACH_FILE_MAX_BYTES {
-        anyhow::bail!("Cannot attach a directory, special file, or file larger than 10 MiB: {input}");
+        anyhow::bail!("Não é possível anexar um diretório, arquivo especial ou arquivo maior que 10 MiB: {input}");
     }
-    let bytes = std::fs::read(&file).map_err(|_| anyhow::anyhow!("File not found: {input}"))?;
+    let bytes = std::fs::read(&file).map_err(|_| anyhow::anyhow!("Arquivo não encontrado: {input}"))?;
     let detected = mime_guess::from_path(&file).first().map(|m| m.essence_str().to_string()).unwrap_or_else(|| "application/octet-stream".into());
     let mime = if detected.starts_with("image/") || detected == "application/pdf" {
         detected
@@ -269,15 +269,15 @@ pub fn tool_inline_info(tool: &Value, directory: &str) -> Inline {
     let str_of = |m: &Map<String, Value>, k: &str| m.get(k).and_then(Value::as_str).unwrap_or("").to_string();
     let inline = |icon: &str, title: String| Inline { icon: icon.into(), title, description: None, block: false, body: None };
     let completed = status == "completed";
-    let count = |n: i64| format!("{n} match{}", if n == 1 { "" } else { "es" });
+    let count = |n: i64| format!("{n} correspondência{}", if n == 1 { "" } else { "s" });
     match name {
         "shell" => Inline { icon: "$".into(), title: str_of(&input, "command"), description: None, block: true, body: completed.then(|| output.trim().to_string()) },
-        "write" => Inline { icon: "←".into(), title: format!("Write {}", tool_path(&str_of(&input, "path"), directory)), description: None, block: true, body: completed.then(|| output.clone()) },
+        "write" => Inline { icon: "←".into(), title: format!("Escrever {}", tool_path(&str_of(&input, "path"), directory)), description: None, block: true, body: completed.then(|| output.clone()) },
         "edit" => {
             let file_patch = meta.get("files").and_then(Value::as_array).and_then(|f| f.first()).and_then(|f| f.get("patch")).and_then(Value::as_str).map(String::from);
             Inline {
                 icon: "←".into(),
-                title: format!("Edit {}", tool_path(&str_of(&input, "path"), directory)),
+                title: format!("Editar {}", tool_path(&str_of(&input, "path"), directory)),
                 description: None,
                 block: true,
                 body: file_patch.or_else(|| meta.get("diff").and_then(Value::as_str).map(String::from)),
@@ -285,13 +285,13 @@ pub fn tool_inline_info(tool: &Value, directory: &str) -> Inline {
         }
         "patch" => {
             let n = meta.get("files").and_then(Value::as_array).map(|a| a.len()).unwrap_or(0);
-            inline("%", if n == 0 { "Patch".into() } else { format!("Patch {n} file{}", if n == 1 { "" } else { "s" }) })
+            inline("%", if n == 0 { "Patch".into() } else { format!("Patch em {n} arquivo{}", if n == 1 { "" } else { "s" }) })
         }
         "batch" => {
             let n = input.get("tool_calls").and_then(Value::as_array).map(|a| a.len()).unwrap_or(0);
             Inline {
                 icon: "#".into(),
-                title: if n > 0 { format!("Batch {n} tool{}", if n == 1 { "" } else { "s" }) } else { "Batch".into() },
+                title: if n > 0 { format!("Lote de {n} ferramenta{}", if n == 1 { "" } else { "s" }) } else { "Lote".into() },
                 description: None,
                 block: true,
                 body: completed.then(|| output.clone()),
@@ -311,10 +311,10 @@ pub fn tool_inline_info(tool: &Value, directory: &str) -> Inline {
         }
         "question" => {
             let n = raw_input.get("questions").and_then(Value::as_array).map(|a| a.len()).unwrap_or(0);
-            inline("→", format!("Asked {n} question{}", if n == 1 { "" } else { "s" }))
+            inline("→", format!("Fez {n} pergunta{}", if n == 1 { "" } else { "s" }))
         }
         "read" => {
-            let mut i = inline("→", format!("Read {}", tool_path(&str_of(&input, "path"), directory)));
+            let mut i = inline("→", format!("Ler {}", tool_path(&str_of(&input, "path"), directory)));
             let d = primitive_summary(&raw_input, &["path"]);
             i.description = (!d.is_empty()).then_some(d);
             i
@@ -322,7 +322,7 @@ pub fn tool_inline_info(tool: &Value, directory: &str) -> Inline {
         "glob" | "grep" => {
             let root = str_of(&input, "path");
             let title = format!("{} \"{}\"", if name == "glob" { "Glob" } else { "Grep" }, str_of(&input, "pattern"));
-            let suffix = if root.is_empty() { String::new() } else { format!("in {}", tool_path(&root, directory)) };
+            let suffix = if root.is_empty() { String::new() } else { format!("em {}", tool_path(&root, directory)) };
             let matches = meta.get(if name == "glob" { "count" } else { "matches" }).and_then(Value::as_i64);
             let description = match matches {
                 None => suffix,
@@ -332,7 +332,7 @@ pub fn tool_inline_info(tool: &Value, directory: &str) -> Inline {
         }
         "list" => {
             let dir = str_of(&input, "path");
-            inline("→", if dir.is_empty() { "List".into() } else { format!("List {}", tool_path(&dir, directory)) })
+            inline("→", if dir.is_empty() { "Listar".into() } else { format!("Listar {}", tool_path(&dir, directory)) })
         }
         "lsp" => {
             let op = Some(str_of(&input, "operation")).filter(|o| !o.is_empty()).unwrap_or_else(|| "request".into());
@@ -350,9 +350,9 @@ pub fn tool_inline_info(tool: &Value, directory: &str) -> Inline {
         "websearch" => {
             let provider = meta.get("provider").and_then(Value::as_str).unwrap_or("");
             let label = match provider {
-                "" => "Web Search".to_string(),
-                "opencode" => "Web Search via OpenCode".into(),
-                p => format!("Web Search via {}{}", p[..1].to_uppercase(), &p[1..]),
+                "" => "Busca na web".to_string(),
+                "opencode" => "Busca na web via OpenCode".into(),
+                p => format!("Busca na web via {}{}", p[..1].to_uppercase(), &p[1..]),
             };
             let q = str_of(&input, "query");
             inline("◈", if q.is_empty() { label } else { format!("{label} \"{q}\"") })
@@ -361,9 +361,9 @@ pub fn tool_inline_info(tool: &Value, directory: &str) -> Inline {
             let n = meta.get("name").and_then(Value::as_str).map(String::from).unwrap_or_else(|| str_of(&input, "id"));
             inline("→", format!("Skill \"{n}\""))
         }
-        "invalid" => Inline { icon: "✗".into(), title: "Invalid Tool".into(), description: None, block: true, body: completed.then(|| output.clone()) },
+        "invalid" => Inline { icon: "✗".into(), title: "Ferramenta inválida".into(), description: None, block: true, body: completed.then(|| output.clone()) },
         _ => {
-            let title = if input.is_empty() { "Unknown".to_string() } else { Value::Object(input.clone()).to_string() };
+            let title = if input.is_empty() { "Desconhecido".to_string() } else { Value::Object(input.clone()).to_string() };
             inline("⚙", format!("{name} {title}"))
         }
     }
@@ -386,7 +386,7 @@ fn render_tool(tool: &Value, directory: &str) {
 
 fn render_tool_error(tool: &Value, directory: &str) {
     let info = tool_inline_info(tool, directory);
-    ui::println(&[&format!("{}✗", ui::TEXT_NORMAL), &format!("{}{} failed", ui::TEXT_NORMAL, info.title)]);
+    ui::println(&[&format!("{}✗", ui::TEXT_NORMAL), &format!("{}{} falhou", ui::TEXT_NORMAL, info.title)]);
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -532,10 +532,10 @@ async fn read_stdin_if_ready(grace: std::time::Duration) -> Option<String> {
 
 async fn execute(server: &connection::Resolved, input: &RunInput, exit: Arc<AtomicI32>) -> anyhow::Result<()> {
     if input.fork && !input.continue_last && input.session.is_none() {
-        anyhow::bail!("--fork requires --continue or --session");
+        anyhow::bail!("--fork exige --continue ou --session");
     }
     if input.worktree.is_some() && (input.continue_last || input.session.is_some()) {
-        anyhow::bail!("--worktree starts a new session and cannot be combined with --continue or --session");
+        anyhow::bail!("--worktree inicia uma nova sessão e não pode ser combinado com --continue ou --session");
     }
     // The process's own directory, not `$PWD`: a parent can start the run elsewhere without updating it (2.4.3).
     let root = std::env::current_dir()?;
@@ -563,7 +563,7 @@ async fn execute(server: &connection::Resolved, input: &RunInput, exit: Arc<Atom
         return Ok(());
     }
     let message = merge_input(argument, piped);
-    let Some(message) = message.filter(|m| !m.trim().is_empty()) else { anyhow::bail!("You must provide a message") };
+    let Some(message) = message.filter(|m| !m.trim().is_empty()) else { anyhow::bail!("Você precisa fornecer uma mensagem") };
     let files = input.files.iter().map(|f| prepare_file(f, &root)).collect::<anyhow::Result<Vec<_>>>()?;
     if crate::signals::received().is_some() {
         return Ok(());
@@ -761,7 +761,7 @@ async fn resolve_target(
     let mut selection_location: Option<Value> = None;
     if let Some(id) = &input.session {
         match find_session(client, id).await? {
-            None if input.fork => anyhow::bail!("Session not found"),
+            None if input.fork => anyhow::bail!("Sessão não encontrada"),
             None => {}
             Some(found) => selected = Some(if input.fork { fork(client, id).await? } else { found }),
         }
@@ -802,7 +802,7 @@ async fn resolve_target(
     });
     if explicit.and_then(|m| m.variant.as_ref()).is_some() && model.is_none() {
         return Err(TargetError(
-            "Cannot select a variant before selecting a model".into(),
+            "Não é possível selecionar uma variante antes de selecionar um modelo".into(),
             selected.as_ref().and_then(|s| s.get("id").and_then(Value::as_str).map(String::from)),
         )
         .into());
@@ -1000,7 +1000,7 @@ fn terminal_outcome(event: &Value) -> Option<Outcome> {
             Some(Outcome {
                 id,
                 outcome: "interrupted",
-                error: Some(json!({"type": "aborted", "message": format!("Session interrupted: {reason}")})),
+                error: Some(json!({"type": "aborted", "message": format!("Sessão interrompida: {reason}")})),
             })
         }
         _ => None,
@@ -1020,7 +1020,7 @@ fn final_error(run: &Projected, failure: Option<&Value>, outcomes: &[Outcome]) -
         return Some(f.clone());
     }
     if !run.found {
-        return Some(json!({"type": "unknown", "message": "Prompt was not promoted"}));
+        return Some(json!({"type": "unknown", "message": "O prompt não foi promovido"}));
     }
     let idles: Vec<Outcome> = run
         .messages
@@ -1042,13 +1042,13 @@ fn final_error(run: &Projected, failure: Option<&Value>, outcomes: &[Outcome]) -
     // background jobs; otherwise they belong to other prompts, possibly from another client.
     let turns = if run.background { recorded } else { &recorded[..recorded.len().min(1)] };
     let Some(last) = turns.iter().find(|t| t.outcome != "succeeded").or_else(|| turns.first()) else {
-        return Some(json!({"type": "unknown", "message": "Session ended without a recorded outcome"}));
+        return Some(json!({"type": "unknown", "message": "A sessão terminou sem um resultado registrado"}));
     };
     if last.outcome == "succeeded" {
         return None;
     }
     let fallback =
-        json!({"type": if last.outcome == "failed" { "unknown" } else { "aborted" }, "message": format!("Session {}", last.outcome)});
+        json!({"type": if last.outcome == "failed" { "unknown" } else { "aborted" }, "message": format!("Sessão {}", last.outcome)});
     Some(last.error.clone().or_else(|| outcomes.iter().find(|t| t.id == last.id).and_then(|t| t.error.clone())).unwrap_or(fallback))
 }
 
@@ -1120,7 +1120,7 @@ impl Shared {
         if !approve {
             ui::println(&[
                 &format!("{}!", ui::TEXT_WARNING_BOLD),
-                &format!("{}permission requested: {action} ({}); auto-rejecting", ui::TEXT_NORMAL, resources.join(", ")),
+                &format!("{}permissão solicitada: {action} ({}); rejeitando automaticamente", ui::TEXT_NORMAL, resources.join(", ")),
             ]);
         }
         let body = if approve { json!({"decision": "once"}) } else { json!({"decision": "reject", "message": PERMISSION_REJECTED_FEEDBACK}) };
@@ -1162,7 +1162,7 @@ impl Shared {
             };
             let mut st = self.state.lock();
             if st.failure.is_none() {
-                st.failure = Some(json!({"type": "unknown", "message": format!("Cancelled a request for input this run cannot answer: {title}")}));
+                st.failure = Some(json!({"type": "unknown", "message": format!("Pedido de entrada cancelado que esta execução não consegue responder: {title}")}));
             }
         }
         Ok(())
@@ -1227,7 +1227,7 @@ impl Shared {
                     if self.closed.load(Ordering::SeqCst) {
                         return Ok(());
                     }
-                    return Err("Event stream disconnected during prompt execution".into());
+                    return Err("O fluxo de eventos desconectou durante a execução do prompt".into());
                 }
             };
             let ty = event.get("type").and_then(Value::as_str).unwrap_or("").to_string();
@@ -1544,7 +1544,7 @@ impl Shared {
             return;
         }
         ui::println(&[&format!(
-            "{}waiting for {} background job{}{}",
+            "{}aguardando {} job(s) em segundo plano{}{}",
             ui::TEXT_DIM,
             jobs.len(),
             if jobs.len() == 1 { "" } else { "s" },
@@ -1583,7 +1583,7 @@ impl Shared {
         if trimmed.is_empty() {
             return;
         }
-        let line = if kind == "text" { trimmed.to_string() } else { format!("Thinking: {trimmed}") };
+        let line = if kind == "text" { trimmed.to_string() } else { format!("Pensando: {trimmed}") };
         if !crate::term::stdout_is_tty() {
             write_stdout(&format!("{line}{EOL}"));
             return;
@@ -1672,7 +1672,7 @@ impl Shared {
                 ui::println(&[
                     &format!("{}!", ui::TEXT_WARNING_BOLD),
                     &format!(
-                        "{}retrying (attempt {attempt}): {}",
+                        "{}tentando de novo (tentativa {attempt}): {}",
                         ui::TEXT_NORMAL,
                         data.pointer("/error/message").and_then(Value::as_str).unwrap_or("undefined")
                     ),
@@ -1871,7 +1871,7 @@ impl Prompt {
     async fn run(self) -> anyhow::Result<()> {
         let mut stream = self.client.subscribe().await?;
         match stream.next().await {
-            None => anyhow::bail!("Event stream disconnected before prompt admission"),
+            None => anyhow::bail!("O fluxo de eventos desconectou antes da admissão do prompt"),
             Some(Err(e)) => return Err(e.into()),
             Some(Ok(_)) => {}
         }
@@ -2019,9 +2019,9 @@ mod tests {
         assert_eq!(final_error(&run(vec![], false), Some(&failure), &[]), Some(failure));
         assert_eq!(
             final_error(&Projected { found: false, messages: vec![], background: false }, None, &[]),
-            Some(json!({"type": "unknown", "message": "Prompt was not promoted"}))
+            Some(json!({"type": "unknown", "message": "O prompt não foi promovido"}))
         );
-        assert_eq!(final_error(&run(vec![], false), None, &[]), Some(json!({"type": "unknown", "message": "Session ended without a recorded outcome"})));
+        assert_eq!(final_error(&run(vec![], false), None, &[]), Some(json!({"type": "unknown", "message": "A sessão terminou sem um resultado registrado"})));
         assert_eq!(final_error(&run(vec![idle("msg_1", "succeeded"), idle("msg_2", "failed")], false), None, &[]), None);
         // With a background wait, every idle marker counts.
         assert_eq!(

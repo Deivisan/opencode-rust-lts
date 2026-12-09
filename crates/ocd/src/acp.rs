@@ -36,7 +36,7 @@ const MAX_MESSAGE_BYTES: usize = 32 * 1024 * 1024;
 const AUTH_METHOD_ID: &str = "opencode-login";
 const CHILD_UPDATE_METHOD: &str = "opencode/session/child_update";
 const DIRECTORIES_KEY: &str = "opencode.acp.additionalDirectories";
-const UNSHOWN_QUESTION: &str = "The question couldn't be shown to the user in this client. Continue without an answer: make reasonable assumptions and state them, or ask the user in your reply if you can't proceed.";
+const UNSHOWN_QUESTION: &str = "A pergunta não pôde ser mostrada ao usuário neste cliente. Continue sem uma resposta: faça suposições razoáveis e declare-as, ou pergunte ao usuário na sua resposta se não conseguir prosseguir.";
 
 // ---------------------------------------------------------------------------------------------
 // errors (`acp/error.ts`)
@@ -50,23 +50,23 @@ pub struct AcpError {
 
 impl AcpError {
     fn invalid_params(detail: impl Into<String>, data: Value) -> Self {
-        AcpError { code: -32602, message: format!("Invalid params: {}", detail.into()), data }
+        AcpError { code: -32602, message: format!("Parâmetros inválidos: {}", detail.into()), data }
     }
     fn internal(detail: impl Into<String>, data: Value) -> Self {
-        AcpError { code: -32603, message: format!("Internal error: {}", detail.into()), data }
+        AcpError { code: -32603, message: format!("Erro interno: {}", detail.into()), data }
     }
     fn session_not_found(id: &str) -> Self {
-        Self::invalid_params(format!("session not found: {id}"), json!({"sessionId": id}))
+        Self::invalid_params(format!("sessão não encontrada: {id}"), json!({"sessionId": id}))
     }
     fn invalid_request(message: &str, field: Option<&str>) -> Self {
         Self::invalid_params(message, field.map(|f| json!({"field": f})).unwrap_or(json!({})))
     }
     fn server_unavailable() -> Self {
-        Self::internal("OpenCode server is unavailable", json!({"errorName": "ServerUnavailable"}))
+        Self::internal("O servidor OpenCode está indisponível", json!({"errorName": "ServerUnavailable"}))
     }
     fn defect() -> Self {
         tracing::warn!("ACP request failed");
-        Self::internal("Internal service failure", json!({"errorName": "Error"}))
+        Self::internal("Falha interna do serviço", json!({"errorName": "Error"}))
     }
     fn service_failure(safe: &str, service: Option<&str>, name: Option<&str>) -> Self {
         let mut data = Map::new();
@@ -90,26 +90,26 @@ impl AcpError {
         self
     }
     fn auth_required() -> Self {
-        AcpError { code: -32000, message: "Authentication required: provider authentication required".into(), data: json!({}) }
+        AcpError { code: -32000, message: "Autenticação necessária: autenticação do provedor necessária".into(), data: json!({}) }
     }
     fn method_not_found(method: &str) -> Self {
-        AcpError { code: -32601, message: format!("\"Method not found\": {method}"), data: json!({"method": method}) }
+        AcpError { code: -32601, message: format!("\"Método não encontrado\": {method}"), data: json!({"method": method}) }
     }
     fn invalid_config(id: &str) -> Self {
-        Self::invalid_params(format!("unknown config option: {id}"), json!({"configId": id}))
+        Self::invalid_params(format!("opção de configuração desconhecida: {id}"), json!({"configId": id}))
     }
     fn invalid_model(provider: &str, model: &str) -> Self {
-        Self::invalid_params(format!("model not found: {model}"), json!({"providerId": provider, "modelId": model}))
+        Self::invalid_params(format!("modelo não encontrado: {model}"), json!({"providerId": provider, "modelId": model}))
     }
     fn invalid_effort(effort: &str) -> Self {
-        Self::invalid_params(format!("effort not found: {effort}"), json!({"effort": effort}))
+        Self::invalid_params(format!("esforço não encontrado: {effort}"), json!({"effort": effort}))
     }
     fn invalid_mode(mode: &str) -> Self {
-        Self::invalid_params(format!("mode not found: {mode}"), json!({"mode": mode}))
+        Self::invalid_params(format!("modo não encontrado: {mode}"), json!({"mode": mode}))
     }
     fn reloadable(&self) -> bool {
         self.code == -32602
-            && (self.message.contains("model not found") || self.message.contains("effort not found") || self.message.contains("mode not found"))
+            && (self.message.contains("modelo não encontrado") || self.message.contains("esforço não encontrado") || self.message.contains("modo não encontrado"))
     }
 }
 
@@ -206,7 +206,7 @@ fn absolutize(p: &str, cwd: &str) -> String {
 fn parse_cwd(cwd: &Value) -> R<String> {
     let c = cwd.as_str().unwrap_or("");
     if c.is_empty() || !std::path::Path::new(c).has_root() {
-        return Err(AcpError::invalid_request(&format!("cwd must be an absolute path: {c}"), Some("cwd")));
+        return Err(AcpError::invalid_request(&format!("o cwd deve ser um caminho absoluto: {c}"), Some("cwd")));
     }
     Ok(c.to_string())
 }
@@ -218,7 +218,7 @@ fn parse_directories(cwd: &Value, dirs: Option<&Value>) -> R<(String, Vec<String
         let d = d.as_str().unwrap_or("").to_string();
         if d.is_empty() || !std::path::Path::new(&d).has_root() || d.contains('*') || d.contains('?') {
             return Err(AcpError::invalid_params(
-                format!("additional directory must be an absolute path without glob characters: {d}"),
+                format!("o diretório adicional deve ser um caminho absoluto sem caracteres glob: {d}"),
                 json!({"additionalDirectory": d}),
             ));
         }
@@ -324,7 +324,7 @@ fn config_options(catalog: &Catalog, sel: &Selection) -> Value {
     let mut models = catalog.models.clone();
     models.sort_by(|a, b| s(a, "providerID").cmp(s(b, "providerID")).then(crate::term::locale_cmp(s(a, "name"), s(b, "name"))));
     let mut options = vec![json!({
-        "id": "model", "name": "Model", "category": "model", "type": "select",
+        "id": "model", "name": "Modelo", "category": "model", "type": "select",
         "currentValue": format!("{}/{}", s(&model, "providerID"), s(&model, "id")),
         "options": models.iter().map(|m| {
             let provider = catalog.provider_names.get(s(m, "providerID")).map(String::as_str).unwrap_or(s(m, "providerID"));
@@ -339,14 +339,14 @@ fn config_options(catalog: &Catalog, sel: &Selection) -> Value {
                 values.push("default".into());
             }
             options.push(json!({
-                "id": "effort", "name": "Effort", "description": "Available effort levels for this model", "category": "thought_level", "type": "select",
+                "id": "effort", "name": "Esforço", "description": "Níveis de esforço disponíveis para este modelo", "category": "thought_level", "type": "select",
                 "currentValue": select_variant(model.get("variant").and_then(Value::as_str), &variants),
                 "options": values.iter().map(|v| json!({"value": v, "name": effort_name(v)})).collect::<Vec<_>>(),
             }));
         }
     }
     options.push(json!({
-        "id": "mode", "name": "Session Mode", "category": "mode", "type": "select",
+        "id": "mode", "name": "Modo da sessão", "category": "mode", "type": "select",
         "currentValue": sel.mode.clone().unwrap_or_else(|| catalog.default_mode.clone()),
         "options": catalog.modes.iter().map(|m| {
             let mut o = json!({"value": m.get("id"), "name": m.get("name")});
@@ -359,7 +359,7 @@ fn config_options(catalog: &Catalog, sel: &Selection) -> Value {
 
 fn available_commands(catalog: &Catalog) -> Value {
     let mut list: Vec<Value> = catalog.commands.iter().map(|c| json!({"name": c.get("name"), "description": c.get("description").and_then(Value::as_str).unwrap_or("")})).collect();
-    list.push(json!({"name": "compact", "description": "Compact the session"}));
+    list.push(json!({"name": "compact", "description": "Compactar a sessão"}));
     list.extend(catalog.skills.iter().map(|k| json!({"name": k.get("id"), "description": k.get("description").and_then(Value::as_str).unwrap_or("")})));
     Value::Array(list)
 }
@@ -1089,7 +1089,7 @@ impl Agent {
             Err(e) if e.is_transport() => return Err(AcpError::server_unavailable()),
             Err(_) => return Err(AcpError::defect()),
         };
-        let not_ready = |what: &str| AcpError::service_failure(if what == "models" { "No models are available" } else { "No primary agents are available" }, None, Some("CatalogNotReady"));
+        let not_ready = |what: &str| AcpError::service_failure(if what == "models" { "Nenhum modelo disponível" } else { "Nenhum agente primário disponível" }, None, Some("CatalogNotReady"));
         let chosen = match default {
             Some(d) => find_model(&Catalog { models: models.clone(), ..Default::default() }, s(&d, "providerID"), s(&d, "id")).cloned().ok_or_else(|| not_ready("models"))?,
             None => models.first().cloned().ok_or_else(|| not_ready("models"))?,
@@ -1146,7 +1146,7 @@ impl Agent {
 
     async fn get_session(&self, id: &str, cwd: &str) -> R<Value> {
         if !id.starts_with("ses") {
-            return Err(AcpError::invalid_request("Invalid session ID", Some("sessionID")));
+            return Err(AcpError::invalid_request("ID de sessão inválido", Some("sessionID")));
         }
         let session = self.client.call("session.get", Req::new().path("sessionID", id)).await.map_err(classify)?.get("data").cloned().unwrap_or(Value::Null);
         let directory = s(session.get("location").unwrap_or(&Value::Null), "directory").to_string();
@@ -1159,7 +1159,7 @@ impl Agent {
         if !project.is_empty() && project != "global" && project == s(&session, "projectID") {
             return Ok(session);
         }
-        Err(AcpError::invalid_params(format!("session {id} does not belong to cwd: {cwd}"), json!({"sessionId": id, "cwd": cwd, "directory": directory})))
+        Err(AcpError::invalid_params(format!("a sessão {id} não pertence ao cwd: {cwd}"), json!({"sessionId": id, "cwd": cwd, "directory": directory})))
     }
 
     async fn activate(&self, session: &Value, dirs: &[String]) -> R<()> {
@@ -1190,7 +1190,7 @@ impl Agent {
     fn check_mcp(servers: Option<&Value>) -> R<Vec<Value>> {
         let list = servers.and_then(Value::as_array).cloned().unwrap_or_default();
         if list.iter().any(|s| s.get("type").is_some_and(|t| t != "http")) {
-            return Err(AcpError::invalid_request("Only stdio and HTTP MCP servers are supported", Some("mcpServers")));
+            return Err(AcpError::invalid_request("Apenas servidores MCP stdio e HTTP são suportados", Some("mcpServers")));
         }
         Ok(list)
     }
@@ -1354,13 +1354,13 @@ impl Agent {
             "initialize" => {
                 let caps = params.get("clientCapabilities");
                 *self.caps.lock() = parse_caps(caps);
-                let mut auth = json!({"description": "Run `OpenCode-Rodin auth login` in the terminal", "name": "Login with OpenCode Rodin Rs", "id": AUTH_METHOD_ID});
+                let mut auth = json!({"description": "Rode `OpenCode-Rodin auth login` no terminal", "name": "Entrar com OpenCode Rodin Rs", "id": AUTH_METHOD_ID});
                 if caps.and_then(|c| c.pointer("/auth/terminal")).is_some_and(|t| t.as_bool().unwrap_or(!t.is_null())) {
                     auth["type"] = json!("terminal");
                     auth["args"] = json!(["--login"]);
                 }
                 if caps.and_then(|c| c.pointer("/_meta/terminal-auth")) == Some(&Value::Bool(true)) {
-                    auth["_meta"] = json!({"terminal-auth": {"command": crate::cli::spec::CLI_NAME, "args": ["auth", "login"], "label": "OpenCode Login"}});
+                    auth["_meta"] = json!({"terminal-auth": {"command": crate::cli::spec::CLI_NAME, "args": ["auth", "login"], "label": "Entrar no OpenCode"}});
                 }
                 Ok(json!({
                     "protocolVersion": 1,
@@ -1379,7 +1379,7 @@ impl Agent {
             "authenticate" => {
                 let m = s(&params, "methodId");
                 if m != AUTH_METHOD_ID {
-                    return Err(AcpError::invalid_params(format!("unknown auth method: {m}"), json!({"methodId": m})));
+                    return Err(AcpError::invalid_params(format!("método de autenticação desconhecido: {m}"), json!({"methodId": m})));
                 }
                 Ok(json!({}))
             }
@@ -1597,8 +1597,8 @@ fn listed_session(session: &Value) -> Value {
     }
     let title = session.get("title").and_then(Value::as_str).map(String::from).unwrap_or_else(|| {
         format!(
-            "{} session - {}",
-            if session.get("parentID").is_some_and(|p| !p.is_null()) { "Child" } else { "New" },
+            "{} - {}",
+            if session.get("parentID").is_some_and(|p| !p.is_null()) { "Sessão filha" } else { "Nova sessão" },
             iso(session.pointer("/time/created").and_then(Value::as_i64).unwrap_or(0))
         )
     });
@@ -1638,7 +1638,7 @@ fn compaction_update(status: &str, message_id: &str, reason: &Value, summary: Op
                 return json!({"sessionUpdate": "compaction_update", "compactionId": message_id, "status": "cancelled", "summary": null});
             }
             let msg = s(&e, "message");
-            let display = if msg.is_empty() || (ty == "compaction.failed" && msg.contains('\n')) { "Compaction failed" } else { msg };
+            let display = if msg.is_empty() || (ty == "compaction.failed" && msg.contains('\n')) { "Falha na compactação" } else { msg };
             json!({"sessionUpdate": "compaction_update", "compactionId": message_id, "status": "failed", "summary": null, "error": display})
         }
     }
@@ -1859,17 +1859,17 @@ fn child_status(ctx: &Ctx, c: &Child, status: &str, error: Option<&Value>) -> Ve
 
 /// `parseSteering`: `{sessionId: string, prompt: unknown[]}` (Effect Schema's messages in `details`).
 fn parse_steering(params: &Value) -> R<(String, Vec<Value>)> {
-    let invalid = |details: &str| AcpError { code: -32602, message: "Invalid params".into(), data: json!({"details": details}) };
-    let Some(o) = params.as_object() else { return Err(invalid("Expected object")) };
+    let invalid = |details: &str| AcpError { code: -32602, message: "Parâmetros inválidos".into(), data: json!({"details": details}) };
+    let Some(o) = params.as_object() else { return Err(invalid("Esperado um objeto")) };
     let id = match o.get("sessionId") {
-        None => return Err(invalid("Missing key\n  at [\"sessionId\"]")),
+        None => return Err(invalid("Chave ausente\n  at [\"sessionId\"]")),
         Some(Value::String(id)) => id.clone(),
-        Some(_) => return Err(invalid("Expected string\n  at [\"sessionId\"]")),
+        Some(_) => return Err(invalid("Esperado texto\n  at [\"sessionId\"]")),
     };
     let prompt = match o.get("prompt") {
-        None => return Err(invalid("Missing key\n  at [\"prompt\"]")),
+        None => return Err(invalid("Chave ausente\n  at [\"prompt\"]")),
         Some(Value::Array(p)) => p.clone(),
-        Some(_) => return Err(invalid("Expected array\n  at [\"prompt\"]")),
+        Some(_) => return Err(invalid("Esperado um array\n  at [\"prompt\"]")),
     };
     Ok((id, prompt))
 }
@@ -2156,7 +2156,7 @@ fn abandon(st: &mut TurnState, ctx: &Ctx) -> Vec<Out> {
         out.extend(route(ctx, child.as_ref(), with_update("tool_call_update", error_update(&t.id, &t.name, &t.input, &json!([]), Some(&t.metadata), "Cancelled", &ctx.cwd))));
     }
     if let Some((id, reason)) = st.compactions.remove(&ctx.session) {
-        out.extend(route(ctx, None, compaction_update("failed", &id, &reason, None, Some(&json!({"type": "aborted", "message": "Compaction cancelled"})), ctx.caps.compaction)));
+        out.extend(route(ctx, None, compaction_update("failed", &id, &reason, None, Some(&json!({"type": "aborted", "message": "Compactação cancelada"})), ctx.caps.compaction)));
     }
     out
 }
@@ -2182,7 +2182,7 @@ impl Agent {
         {
             let mut turns = self.turns.lock();
             if turns.contains_key(id) {
-                return Err(AcpError::service_failure(&format!("Session already has an active ACP prompt: {id}"), Some("session"), None));
+                return Err(AcpError::service_failure(&format!("A sessão já tem um prompt ACP ativo: {id}"), Some("session"), None));
             }
             turns.insert(id.to_string(), Arc::new(TurnCtl { cancel: cancel_tx, done: done_rx }));
         }
@@ -2302,7 +2302,7 @@ impl Agent {
             }
             if ty != "aborted" && ty != "provider.content-filter" {
                 let msg = s(&error, "message");
-                return Err(AcpError::service_failure(if msg.is_empty() { "OpenCode prompt failed" } else { msg }, Some("session"), Some(ty)).with_retry_hints(&error));
+                return Err(AcpError::service_failure(if msg.is_empty() { "O prompt do OpenCode falhou" } else { msg }, Some("session"), Some(ty)).with_retry_hints(&error));
             }
         }
         // usage update
@@ -2675,11 +2675,11 @@ fn permission_params(root: &str, cwd: &str, data: &Value, tool: Option<&Tracked>
     }
     // A request with no `save` patterns can't be approved for good, so it offers no "Always allow" (2.4.5, #67687).
     let saves = data.get("save").and_then(Value::as_array).is_some_and(|a| !a.is_empty());
-    let mut options = vec![json!({"optionId": "once", "kind": "allow_once", "name": "Allow once"})];
+    let mut options = vec![json!({"optionId": "once", "kind": "allow_once", "name": "Permitir uma vez"})];
     if saves {
-        options.push(json!({"optionId": "always", "kind": "allow_always", "name": "Always allow"}));
+        options.push(json!({"optionId": "always", "kind": "allow_always", "name": "Permitir sempre"}));
     }
-    options.push(json!({"optionId": "reject", "kind": "reject_once", "name": "Reject"}));
+    options.push(json!({"optionId": "reject", "kind": "reject_once", "name": "Rejeitar"}));
     json!({
         "sessionId": root,
         "toolCall": call,
@@ -2758,7 +2758,7 @@ fn form_schema(form: &Value, caps: Caps) -> Option<Value> {
             Value::Array(f.get("options").and_then(Value::as_array).cloned().unwrap_or_default().iter().map(|o| clean(json!({"const": o.get("value"), "title": o.get("label"), "description": o.get("description")}))).collect())
         };
         let other = |desc: &str| {
-            let mut o = json!({"type": "string", "title": format!("{} (other)", f.get("title").and_then(Value::as_str).unwrap_or(&key)), "description": desc});
+            let mut o = json!({"type": "string", "title": format!("{} (outro)", f.get("title").and_then(Value::as_str).unwrap_or(&key)), "description": desc});
             if s(f, "type") == "string" {
                 if let Value::Object(c) = string_constraints() {
                     o.as_object_mut().unwrap().extend(c);
@@ -2779,7 +2779,7 @@ fn form_schema(form: &Value, caps: Caps) -> Option<Value> {
                 let p = base(json!({"type": "string", "oneOf": options(), "default": f.get("default")}));
                 properties.insert(key.clone(), clean(reorder_type(p)));
                 if f.get("custom") == Some(&json!(true)) {
-                    properties.insert(format!("{key}_custom"), other("Type your own answer"));
+                    properties.insert(format!("{key}_custom"), other("Digite sua própria resposta"));
                 }
             }
             "multiselect" => {
@@ -2787,7 +2787,7 @@ fn form_schema(form: &Value, caps: Caps) -> Option<Value> {
                 let p = base(json!({"type": "array", "items": {"anyOf": options()}, "minItems": if required { Some(min.unwrap_or(0).max(1)) } else { min }, "maxItems": f.get("maxItems"), "default": f.get("default")}));
                 properties.insert(key.clone(), clean(reorder_type(p)));
                 if f.get("custom") == Some(&json!(true)) {
-                    properties.insert(format!("{key}_custom"), other("Add your own answer"));
+                    properties.insert(format!("{key}_custom"), other("Adicione sua própria resposta"));
                 }
             }
             "number" | "integer" => {
@@ -3071,7 +3071,7 @@ pub async fn run(global: &Global, input: &Input) -> anyhow::Result<i32> {
                 Err(e) => return Some(e),
             };
             let Ok(msg) = serde_json::from_str::<Value>(&line) else {
-                conn.send(&json!({"jsonrpc": "2.0", "id": null, "error": {"code": -32700, "message": "Parse error"}}));
+                conn.send(&json!({"jsonrpc": "2.0", "id": null, "error": {"code": -32700, "message": "Erro de parse"}}));
                 continue;
             };
             let method = msg.get("method").and_then(Value::as_str).map(String::from);
