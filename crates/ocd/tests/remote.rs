@@ -189,7 +189,7 @@ async fn pair_remote_creates_the_tunnel_and_serves_the_route_through_the_relay()
     };
     assert!(line.contains("level=ERROR"), "{line}");
     assert!(
-        line.contains("cause=\"Cause([Fail(OpenTunnelClientError: Failed to connect tunnel: Bridge attach failed: bad_token (cause: Error: Bridge attach failed: bad_token))])\""),
+        line.contains("cause=\"Cause([Fail(OpenTunnelClientError: Failed to connect tunnel: Bridge attach failed: bad_token (causa: Erro: Bridge attach failed: bad_token))])\""),
         "{line}"
     );
     relay.options(|o| o.attach_error = None);

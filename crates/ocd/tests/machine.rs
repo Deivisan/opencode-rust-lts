@@ -142,7 +142,7 @@ fn the_commands_manage_machines_on_a_server_that_has_them() {
 
     assert_eq!(
         run(&env, &["machine", "add", "Bad", "--server", &url]),
-        failed("\"Bad\" não é um nome de máquina válido. Use letras minúsculas, dígitos e hifens, começando com uma letra, de 2 a 63 caracteres, e não \"local\".\n")
+        failed("\"Bad\" não é um nome de máquina válido. Use letras minúsculas, dígitos e hífens, começando com uma letra, de 2 a 63 caracteres, e não \"local\".\n")
     );
     assert_eq!(
         run(&env, &["machine", "add", "gpu", "--server", &url]),

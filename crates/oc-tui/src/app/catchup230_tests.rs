@@ -235,13 +235,13 @@ fn copying_a_prompt_selection_expands_pastes_by_position() {
     };
     // Only the second chip: its own text, though both labels are the same.
     let second = x + 23;
-    assert_eq!(copy(&mut a, second, second + 18), "second\nsecond\nsecond");
+    assert_eq!(copy(&mut a, second, second + 17), "second\nsecond\nsecond");
     // Both chips, in place.
-    assert_eq!(copy(&mut a, x, second + 18), "first\nfirst\nfirst and second\nsecond\nsecond");
+    assert_eq!(copy(&mut a, x, second + 17), "first\nfirst\nfirst and second\nsecond\nsecond");
     // Part of a chip stays its label text.
     assert_eq!(copy(&mut a, x + 5, x + 22), "ado ~3 linhas] and ");
     // A selection reaching past the prompt's text falls back to the labels.
-    assert_eq!(copy(&mut a, x - 1, second + 18), " first\nfirst\nfirst and second\nsecond\nsecond");
+    assert_eq!(copy(&mut a, x - 1, second + 17), " first\nfirst\nfirst and second\nsecond\nsecond");
 }
 
 // ---- #63224, #63247: session links ----------------------------------------------------------------------------
