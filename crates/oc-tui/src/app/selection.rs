@@ -77,7 +77,7 @@ impl App {
             text = crate::state::expand_pasted_text_placeholders(&text, &self.editor.info().pasted);
         }
         if crate::clipboard::write(&text) {
-            self.info("Copied to clipboard");
+            self.info("Copiado para a área de transferência");
         } else {
             self.toast(super::Toast::new("error", "Failed to copy to clipboard"));
         }

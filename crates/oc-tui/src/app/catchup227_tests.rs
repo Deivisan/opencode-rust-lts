@@ -490,7 +490,7 @@ fn user_messages_keep_two_cells_of_right_padding() {
 fn scroll_on_send_keep_leaves_the_transcript_where_it_is() {
     let mut a = app();
     let sid = session(&mut a);
-    assert!(super::commands::settings().iter().any(|s| s.1 == "Scroll on send" && s.2 == "session.submit_scroll"));
+    assert!(super::commands::settings().iter().any(|s| s.1 == "Rolar ao enviar" && s.2 == "session.submit_scroll"));
     a.view(&sid).scroll_from_bottom = 7;
     a.config.set("session.submit_scroll", Some(json!("keep")));
     a.paste("hello");

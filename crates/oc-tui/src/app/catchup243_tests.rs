@@ -238,11 +238,11 @@ fn the_model_picker_after_connecting_lists_every_provider_of_the_integration() {
         assert_eq!(sel.title, "OpenCode", "designs {designs}");
         let titles: Vec<&str> = sel.options.iter().map(|o| o.title.as_str()).collect();
         assert!(titles.contains(&"Zen One") && titles.contains(&"Go One") && !titles.contains(&"Claude Sonnet"), "{titles:?}");
-        // Without an integration: every model, titled "Select model".
+        // Without an integration: every model, titled "Selecionar modelo".
         a.dialogs.clear();
         a.open_model_dialog(None);
         let crate::ui::dialog::Body::Select(sel) = &a.dialogs.last().unwrap().body else { panic!() };
-        assert_eq!(sel.title, "Select model");
+        assert_eq!(sel.title, "Selecionar modelo");
     }
 }
 

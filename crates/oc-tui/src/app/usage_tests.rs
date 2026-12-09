@@ -134,7 +134,7 @@ fn usage_dialog_lists_limited_models_and_opens_one() {
     // Opening reloads the limits (the request goes nowhere in tests); the loaded ones stay meanwhile.
     let lines = render(&mut a, 110, 36);
     let joined = lines.join("\n");
-    assert!(contains(&lines, "Usage") && contains(&lines, "Search models"), "{joined}");
+    assert!(contains(&lines, "Usage") && contains(&lines, "Buscar modelos"), "{joined}");
     // Only the selected row shows its amount: shared money would look counted twice.
     assert!(lines.iter().any(|l| l.contains("Claude Opus 5") && l.trim_end().ends_with("$6 left")), "{joined}");
     assert!(!lines.iter().any(|l| l.contains("GPT 5.6 Sol") && l.contains("$6 left") && !l.contains("OpenCode")), "{joined}");
@@ -162,7 +162,7 @@ fn usage_dialog_loading_signed_out_and_empty() {
     a.store.location_mut("/work/proj").usage_limits = Some(Some(empty));
     let lines = render(&mut a, 110, 36);
     let joined = lines.join("\n");
-    assert!(contains(&lines, "No limits apply to your models. Paid models stop") && contains(&lines, "only if the workspace runs out of credits."), "{joined}");
+    assert!(contains(&lines, "Nenhum limite se aplica aos seus modelos. Modelos pagos param") && contains(&lines, "apenas se o workspace ficar sem créditos."), "{joined}");
 }
 
 #[test]
@@ -171,7 +171,7 @@ fn model_picker_has_no_usage_action() {
     let (mut a, _) = console_app(true);
     a.run_command("model.list", None);
     let lines = render(&mut a, 110, 36);
-    assert!(contains(&lines, "Favorite ctrl+f"), "{}", lines.join("\n"));
+    assert!(contains(&lines, "Favoritar ctrl+f"), "{}", lines.join("\n"));
     assert!(!contains(&lines, "Usage ctrl+u"), "{}", lines.join("\n"));
 }
 
@@ -340,7 +340,7 @@ fn usage_dialog_lists_the_go_allowance_above_the_console_limits() {
     assert!(weekly.contains("resets") && weekly.contains("62% used"), "{weekly}");
     let monthly = row("Monthly");
     assert!(monthly.contains("resets") && monthly.contains("30% used"), "{monthly}");
-    assert!(!joined.contains("No limits apply"), "{joined}");
+    assert!(!joined.contains("Nenhum limite se aplica"), "{joined}");
     // Go rows read first and the first Go row is selected: no Console footer shows yet.
     assert!(lines.iter().position(|l| l.contains("OpenCode Go")).unwrap() < lines.iter().position(|l| l.contains("Console limits")).unwrap(), "{joined}");
     assert!(!lines.iter().any(|l| l.contains("Claude Opus 5") && l.contains("$6 left")), "{joined}");
@@ -374,5 +374,5 @@ fn usage_dialog_lists_the_go_allowance_above_the_console_limits() {
     a.run_command("usage.show", None);
     let lines = render(&mut a, 110, 36);
     let joined = lines.join("\n");
-    assert!(contains(&lines, "OpenCode Go") && contains(&lines, "100% used") && !joined.contains("No limits apply"), "{joined}");
+    assert!(contains(&lines, "OpenCode Go") && contains(&lines, "100% used") && !joined.contains("Nenhum limite se aplica"), "{joined}");
 }

@@ -257,10 +257,10 @@ impl App {
                     None => {
                         let mut sel = Select::new("Usage", opts);
                         sel.description = Some(description);
-                        sel.placeholder = "Search models".into();
+                        sel.placeholder = "Buscar modelos".into();
                         sel.footer_active_only = true;
                         sel.focus_current = false;
-                        sel.empty = Some("No limits apply to your models. Paid models stop only if the workspace runs out of credits.".into());
+                        sel.empty = Some("Nenhum limite se aplica aos seus modelos. Modelos pagos param apenas se o workspace ficar sem créditos.".into());
                         d.body = Body::Select(Box::new(sel));
                     }
                 }
@@ -333,7 +333,7 @@ impl App {
                 }
             }
             _ => {
-                for l in wrap(&[seg(format!("No limits apply to {name}."), fg(t.text.muted))], w, Wrap::Word) {
+                for l in wrap(&[seg(format!("Nenhum limite se aplica a {name}."), fg(t.text.muted))], w, Wrap::Word) {
                     lines.push(SLine::new(l));
                 }
             }

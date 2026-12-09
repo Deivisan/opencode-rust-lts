@@ -1314,14 +1314,14 @@ pub fn render(buf: &mut Buffer, area: Rect, d: &mut Dialog, base: &Theme, kb: &K
             v
         }
         Body::Export(e) => {
-            let mut v = vec![header("Export session", "esc", t, wu)];
+            let mut v = vec![header("Exportar sessão", "esc", t, wu)];
             v.push(SLine::blank());
             let ff = &t.text.formfield;
             // Only the focused control is highlighted; the mark alone shows what is checked.
             let mark = |id: &str, checked: bool| if e.focused() == id { ff.focused } else if checked { ff.selected } else { t.text.muted };
             let label = |id: &str| if e.focused() == id { ff.focused } else { ff.base };
             v.push(ins(SLine::new(vec![
-                seg("Export as:", fg(t.text.base)),
+                seg("Exportar como:", fg(t.text.base)),
                 pad(2),
                 seg(if e.json { "○" } else { "◉" }, fg(mark("markdown", !e.json))),
                 pad(1),
@@ -1335,12 +1335,12 @@ pub fn render(buf: &mut Buffer, area: Rect, d: &mut Dialog, base: &Theme, kb: &K
             let row = |id: &str, checked: bool, text: &str| ins(SLine::new(vec![seg(check(checked), fg(mark(id, checked))), pad(1), seg(text.to_string(), fg(label(id)))]));
             if e.json {
                 v.push(SLine::blank());
-                v.push(row("sanitize", e.sanitize, "Sanitize sensitive data"));
+                v.push(row("sanitize", e.sanitize, "Sanitizar dados sensíveis"));
             } else {
                 v.push(SLine::blank());
-                v.push(row("thinking", e.thinking, "Include thinking"));
+                v.push(row("thinking", e.thinking, "Incluir pensamento"));
                 v.push(SLine::blank());
-                v.push(row("tools", e.tools, "Include tools"));
+                v.push(row("tools", e.tools, "Incluir ferramentas"));
             }
             v.push(SLine::blank());
             let btn = |id: &str, text: &str| {
@@ -1348,8 +1348,8 @@ pub fn render(buf: &mut Buffer, area: Rect, d: &mut Dialog, base: &Theme, kb: &K
                 let (f, b) = if focused { (t.text.action.primary.focused, t.background.action.primary.focused) } else { (t.text.action.primary.base, t.background.action.primary.base) };
                 Seg::new(format!("    {text}    "), fg_bg(f, b))
             };
-            let copy = btn("copy", "Copy");
-            let export = btn("export", "Export");
+            let copy = btn("copy", "Copiar");
+            let export = btn("export", "Exportar");
             let used = copy.width() + 1 + export.width();
             v.push(SLine::new(vec![pad(DIALOG_INSET + inner.saturating_sub(used)), copy, pad(1), export]));
             v.push(SLine::blank());

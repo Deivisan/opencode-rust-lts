@@ -511,16 +511,16 @@ fn model_and_settings_dialogs() {
     a.run_command("model.list", None);
     let lines = render(&mut a, 100, 40);
     let joined = lines.join("\n");
-    assert!(contains(&lines, "Select model"), "{joined}");
+    assert!(contains(&lines, "Selecionar modelo"), "{joined}");
     assert!(contains(&lines, "Anthropic"));
     assert!(contains(&lines, "● Claude Sonnet 4.5") || contains(&lines, "●    Claude Sonnet 4.5"), "{joined}");
     a.close_dialog();
     a.run_command("opencode.settings", None);
     let lines = render(&mut a, 100, 60);
     let joined = lines.join("\n");
-    assert!(contains(&lines, "Settings"), "{joined}");
-    assert!(contains(&lines, "Appearance"));
-    assert!(contains(&lines, "change ←/→"), "{joined}");
+    assert!(contains(&lines, "Configurações"), "{joined}");
+    assert!(contains(&lines, "Aparência"));
+    assert!(contains(&lines, "alterar ←/→"), "{joined}");
 }
 
 #[test]
@@ -686,14 +686,14 @@ fn export_options_dialog() {
     a.run_command("session.export", None);
     let lines = render(&mut a, 100, 40);
     let joined = lines.join("\n");
-    assert!(contains(&lines, "Export session"), "{joined}");
-    assert!(contains(&lines, "Export as:  ◉ Markdown   ○ JSON"), "{joined}");
-    assert!(contains(&lines, "[x] Include thinking"));
-    assert!(contains(&lines, "Copy") && contains(&lines, "Export"));
+    assert!(contains(&lines, "Exportar sessão"), "{joined}");
+    assert!(contains(&lines, "Exportar como:  ◉ Markdown   ○ JSON"), "{joined}");
+    assert!(contains(&lines, "[x] Incluir pensamento"));
+    assert!(contains(&lines, "Copiar") && contains(&lines, "Exportar"));
     a.on_key(Stroke::key("tab"));
     a.on_key(Stroke::key("return"));
     let lines = render(&mut a, 100, 40);
-    assert!(contains(&lines, "[ ] Sanitize sensitive data"), "{}", lines.join("\n"));
+    assert!(contains(&lines, "[ ] Sanitizar dados sensíveis"), "{}", lines.join("\n"));
 }
 
 #[test]
@@ -1180,7 +1180,7 @@ async fn service_restart_toasts_and_moves_client() {
     f(&mut a);
     assert_eq!(calls.load(std::sync::atomic::Ordering::SeqCst), 1);
     let t = a.toast.clone().unwrap();
-    assert_eq!((t.variant.as_str(), t.message.as_str()), ("success", "Service restarted"));
+    assert_eq!((t.variant.as_str(), t.message.as_str()), ("success", "Serviço reiniciado"));
     assert_eq!(a.client.base(), "http://127.0.0.1:3");
 }
 

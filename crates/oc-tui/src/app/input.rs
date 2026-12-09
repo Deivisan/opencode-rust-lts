@@ -1610,7 +1610,7 @@ impl App {
             ("debug", "return" | "c") if (key == "c") == self.new_designs() => {
                 let text = d.data.get("text").and_then(|t| t.as_str()).unwrap_or("").to_string();
                 crate::clipboard::write(&text);
-                self.toast(Toast::new("info", "Debug info copied to clipboard"));
+                self.toast(Toast::new("info", "Informações de debug copiadas para a área de transferência"));
                 let entries: Vec<(String, String)> = d
                     .data
                     .get("entries")
@@ -1747,7 +1747,7 @@ impl App {
                     "jump" => self.jump_to_message(&mid),
                     "copy" => {
                         if let Some(m) = msg {
-                            self.copy(m.text_str(), "Message copied to clipboard!");
+                            self.copy(m.text_str(), "Mensagem copiada para a área de transferência!");
                         }
                     }
                     "fork" => self.open_fork(Some(mid)),
@@ -2220,7 +2220,7 @@ impl App {
                 }
                 "c" => {
                     let url = f.get("url").and_then(|u| u.as_str()).unwrap_or("").to_string();
-                    self.copy(&url, "Copied URL to clipboard");
+                    self.copy(&url, "URL copiada para a área de transferência");
                 }
                 "escape" => self.form_cancel(&form, loc.as_ref()),
                 "tab" | "right" | "l" => ui.tab = if s.shift { (tab + tabs - 1) % tabs } else { (tab + 1) % tabs },

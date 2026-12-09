@@ -419,7 +419,7 @@ impl App {
                 static CODE: once_cell::sync::Lazy<regex::Regex> = once_cell::sync::Lazy::new(|| regex::Regex::new(r"[A-Z0-9]{4}-[A-Z0-9]{4,5}").unwrap());
                 let value = CODE.find(instructions).map(|m| m.as_str().to_string()).unwrap_or(url);
                 crate::clipboard::write(&value);
-                self.toast(Toast::new("info", "Copied to clipboard"));
+                self.toast(Toast::new("info", "Copiado para a área de transferência"));
             }
             _ => {}
         }

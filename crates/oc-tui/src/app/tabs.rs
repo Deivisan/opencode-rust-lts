@@ -552,7 +552,7 @@ impl App {
                 }
                 2 => {
                     crate::clipboard::write(id);
-                    self.toast(Toast::new("info", "Session ID copied to clipboard"));
+                    self.toast(Toast::new("info", "ID da sessão copiado para a área de transferência"));
                 }
                 _ => {
                     let id = id.clone();

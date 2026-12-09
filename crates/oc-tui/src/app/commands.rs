@@ -49,105 +49,105 @@ impl Cmd {
 
 /// Settings rows (`dialog-config.tsx`): (category, title, path, values, labels, default).
 pub fn settings() -> Vec<(&'static str, &'static str, &'static str, Vec<Value>, Vec<&'static str>, Value)> {
-    let onoff = || (vec![json!(false), json!(true)], vec!["off", "on"]);
+    let onoff = || (vec![json!(false), json!(true)], vec!["não", "sim"]);
     let mut v = Vec::new();
-    v.push(("Appearance", "Theme", "theme.name", vec![], vec![], json!("opencode")));
-    v.push(("Appearance", "Color mode", "theme.mode", vec![json!("system"), json!("dark"), json!("light")], vec![], json!("system")));
+    v.push(("Aparência", "Tema", "theme.name", vec![], vec![], json!("opencode")));
+    v.push(("Aparência", "Modo de cor", "theme.mode", vec![json!("system"), json!("dark"), json!("light")], vec![], json!("system")));
     let (a, b) = onoff();
-    v.push(("Appearance", "Animations", "animations", a, b, json!(false)));
-    v.push(("Session", "Sidebar", "session.sidebar", vec![json!("hide"), json!("auto")], vec![], json!("auto")));
+    v.push(("Aparência", "Animações", "animations", a, b, json!(false)));
+    v.push(("Sessão", "Barra lateral", "session.sidebar", vec![json!("hide"), json!("auto")], vec![], json!("auto")));
     let (a, b) = onoff();
-    v.push(("Session", "Scrollbar", "session.scrollbar", a, b, json!(false)));
+    v.push(("Sessão", "Barra de rolagem", "session.scrollbar", a, b, json!(false)));
     // 2.2.7: whether sending a prompt jumps to the latest message.
-    v.push(("Session", "Scroll on send", "session.submit_scroll", vec![json!("bottom"), json!("keep")], vec!["jump to latest", "keep position"], json!("bottom")));
-    v.push(("Session", "Thinking", "session.thinking", vec![json!("hide"), json!("show")], vec![], json!("hide")));
-    v.push(("Session", "Markdown", "session.markdown", vec![json!("source"), json!("rendered")], vec![], json!("rendered")));
-    v.push(("Session", "Tool grouping", "session.grouping", vec![json!("none"), json!("auto")], vec![], json!("auto")));
-    v.push(("Session", "Verbosity", "session.verbosity", vec![json!("low"), json!("medium"), json!("high")], vec![], json!("low")));
+    v.push(("Sessão", "Rolar ao enviar", "session.submit_scroll", vec![json!("bottom"), json!("keep")], vec!["ir para a última", "manter posição"], json!("bottom")));
+    v.push(("Sessão", "Pensamento", "session.thinking", vec![json!("hide"), json!("show")], vec![], json!("hide")));
+    v.push(("Sessão", "Markdown", "session.markdown", vec![json!("source"), json!("rendered")], vec![], json!("rendered")));
+    v.push(("Sessão", "Agrupamento de ferramentas", "session.grouping", vec![json!("none"), json!("auto")], vec![], json!("auto")));
+    v.push(("Sessão", "Detalhamento", "session.verbosity", vec![json!("low"), json!("medium"), json!("high")], vec![], json!("low")));
     let (a, b) = onoff();
-    v.push(("Session", "Transcript images", "session.image_preview", a, b, json!(false)));
+    v.push(("Sessão", "Imagens na transcrição", "session.image_preview", a, b, json!(false)));
     let (a, b) = onoff();
-    v.push(("Session", "TPS", "session.tps", a, b, json!(true)));
-    v.push(("Session", "New session location", "session.new_location", vec![json!("launch"), json!("inherit")], vec!["launch directory", "active session"], json!("launch")));
-    v.push(("Session", "Permissions", "session.permissions", vec![json!("prompt"), json!("autoaccept")], vec!["prompt", "auto accept"], json!("prompt")));
-    v.push(("Tabs", "Mode", "tabs.mode", vec![json!("off"), json!("on"), json!("auto")], vec![], json!("auto")));
-    v.push(("Tabs", "Scope", "tabs.scope", vec![json!("cwd"), json!("global")], vec!["current directory", "global"], json!("cwd")));
-    v.push(("Tabs", "Layout", "tabs.layout", vec![json!("horizontal"), json!("vertical")], vec![], json!("horizontal")));
-    v.push(("Tabs", "Indicators", "tabs.indicators", vec![json!("status"), json!("numbers")], vec!["status icons", "always show numbers"], json!("status")));
+    v.push(("Sessão", "TPS", "session.tps", a, b, json!(true)));
+    v.push(("Sessão", "Local da nova sessão", "session.new_location", vec![json!("launch"), json!("inherit")], vec!["diretório de abertura", "sessão ativa"], json!("launch")));
+    v.push(("Sessão", "Permissões", "session.permissions", vec![json!("prompt"), json!("autoaccept")], vec!["perguntar", "aceitar automaticamente"], json!("prompt")));
+    v.push(("Abas", "Modo", "tabs.mode", vec![json!("off"), json!("on"), json!("auto")], vec![], json!("auto")));
+    v.push(("Abas", "Escopo", "tabs.scope", vec![json!("cwd"), json!("global")], vec!["diretório atual", "global"], json!("cwd")));
+    v.push(("Abas", "Layout", "tabs.layout", vec![json!("horizontal"), json!("vertical")], vec![], json!("horizontal")));
+    v.push(("Abas", "Indicadores", "tabs.indicators", vec![json!("status"), json!("numbers")], vec!["ícones de status", "sempre números"], json!("status")));
     v.push(("Diffs", "Layout", "diffs.view", vec![json!("auto"), json!("split"), json!("unified")], vec![], json!("auto")));
-    v.push(("Diffs", "Wrapping", "diffs.wrap", vec![json!("none"), json!("word")], vec![], json!("word")));
+    v.push(("Diffs", "Quebra de linhas", "diffs.wrap", vec![json!("none"), json!("word")], vec![], json!("word")));
     let (a, b) = onoff();
-    v.push(("Diffs", "File tree", "diffs.tree", a, b, json!(true)));
+    v.push(("Diffs", "Árvore de arquivos", "diffs.tree", a, b, json!(true)));
     let (a, b) = onoff();
-    v.push(("Diffs", "Single patch", "diffs.single", a, b, json!(false)));
-    v.push(("Input", "Scroll speed", "scroll.speed", vec![], vec![], json!(3)));
+    v.push(("Diffs", "Patch único", "diffs.single", a, b, json!(false)));
+    v.push(("Entrada", "Velocidade de rolagem", "scroll.speed", vec![], vec![], json!(3)));
     let (a, b) = onoff();
-    v.push(("Input", "Acceleration", "scroll.acceleration", a, b, json!(false)));
+    v.push(("Entrada", "Aceleração", "scroll.acceleration", a, b, json!(false)));
     let (a, b) = onoff();
-    v.push(("Input", "Mouse", "mouse", a, b, json!(true)));
+    v.push(("Entrada", "Mouse", "mouse", a, b, json!(true)));
     let (a, b) = onoff();
-    v.push(("Input", "Editor context", "prompt.editor", a, b, json!(true)));
-    v.push(("Input", "Large pastes", "prompt.paste", vec![json!("compact"), json!("full")], vec![], json!("compact")));
+    v.push(("Entrada", "Contexto do editor", "prompt.editor", a, b, json!(true)));
+    v.push(("Entrada", "Colagens grandes", "prompt.paste", vec![json!("compact"), json!("full")], vec![], json!("compact")));
     let (a, b) = onoff();
-    v.push(("Input", "Image previews", "prompt.image_preview", a, b, json!(false)));
+    v.push(("Entrada", "Prévia de imagens", "prompt.image_preview", a, b, json!(false)));
     let (a, b) = onoff();
-    v.push(("Input", "Shortcut hints", "prompt.hints", a, b, json!(true)));
-    v.push(("Input", "Leader timeout", "leader.timeout", vec![], vec![], json!(2000)));
+    v.push(("Entrada", "Dicas de atalho", "prompt.hints", a, b, json!(true)));
+    v.push(("Entrada", "Espera pelo leader", "leader.timeout", vec![], vec![], json!(2000)));
     let (a, b) = onoff();
-    v.push(("Alerts", "Notifications", "attention.notifications", a, b, json!(false)));
+    v.push(("Alertas", "Notificações", "attention.notifications", a, b, json!(false)));
     let (a, b) = onoff();
-    v.push(("Alerts", "Sounds", "attention.sound", a, b, json!(false)));
-    v.push(("Alerts", "Volume", "attention.volume", vec![], vec![], json!(0.4)));
+    v.push(("Alertas", "Sons", "attention.sound", a, b, json!(false)));
+    v.push(("Alertas", "Volume", "attention.volume", vec![], vec![], json!(0.4)));
     let (a, b) = onoff();
-    v.push(("Alerts", "Release highlights", "highlights", a, b, json!(true)));
+    v.push(("Alertas", "Novidades da versão", "highlights", a, b, json!(true)));
     let (a, b) = onoff();
-    v.push(("Terminal", "Window title", "terminal.title", a, b, json!(true)));
-    v.push(("Terminal", "Copy behavior", "terminal.copy", vec![json!("manual"), json!("select")], vec![], json!(if cfg!(windows) { "manual" } else { "select" })));
+    v.push(("Terminal", "Título da janela", "terminal.title", a, b, json!(true)));
+    v.push(("Terminal", "Comportamento de cópia", "terminal.copy", vec![json!("manual"), json!("select")], vec![], json!(if cfg!(windows) { "manual" } else { "select" })));
     let (a, b) = onoff();
-    v.push(("Debug", "Developer tools", "debug.devtools", a, b, json!(false)));
+    v.push(("Debug", "Ferramentas de desenvolvedor", "debug.devtools", a, b, json!(false)));
     v
 }
 
 /// A setting's description (`dialog-config.tsx`), shown below the list while it is selected under the new designs.
 pub fn setting_description(path: &str) -> &'static str {
     match path {
-        "theme.name" => "Color theme used across the interface",
-        "theme.mode" => "Dark or light variant, or follow the system",
-        "animations" => "Whether spinners and transitions animate",
-        "session.sidebar" => "Whether the sidebar shows when there is room",
-        "session.scrollbar" => "Whether a scrollbar is shown next to the chat",
-        "session.submit_scroll" => "Whether sending a prompt jumps to the latest message",
-        "session.thinking" => "Whether model thinking is shown in the chat",
-        "session.markdown" => "Whether chat markdown is rendered or shown as source",
-        "session.grouping" => "Whether consecutive reads and searches are grouped",
-        "session.verbosity" => "How much tool activity is shown in the chat",
-        "session.image_preview" => "Whether images are shown in the chat",
-        "session.tps" => "Whether tokens per second are shown for responses",
-        "session.new_location" => "Directory new sessions start in",
-        "session.permissions" => "Whether permission requests ask you or auto accept",
-        "tabs.mode" => "Whether sessions open in tabs",
-        "tabs.scope" => "Whether tabs are per directory or shared everywhere",
-        "tabs.layout" => "Whether tabs run along the top or down the side",
-        "tabs.indicators" => "Whether tabs show status icons or always numbers",
-        "diffs.view" => "Whether diffs are side by side or in one column",
-        "diffs.wrap" => "Whether long lines in diffs wrap",
-        "diffs.tree" => "Whether a file tree is shown next to diffs",
-        "diffs.single" => "Whether diffs show one file at a time",
-        "scroll.speed" => "How far each scroll step moves",
-        "scroll.acceleration" => "Whether scrolling speeds up the faster you scroll",
-        "mouse" => "Whether the interface responds to the mouse",
-        "prompt.editor" => "Whether your editor's selection is added to prompts",
-        "prompt.paste" => "Whether large pastes are summarized or shown in full",
-        "prompt.image_preview" => "Whether attached images are previewed in the prompt",
-        "prompt.hints" => "Whether agent and command shortcuts are shown under the prompt",
-        "leader.timeout" => "How long the leader key waits for the next key",
-        "attention.notifications" => "Whether to notify when a session needs attention",
-        "attention.sound" => "Whether a sound plays when a session needs attention",
-        "attention.volume" => "Volume of alert sounds",
-        "highlights" => "Whether release highlights are shown after an update",
-        "terminal.title" => "Whether the window title shows the current session",
-        "terminal.copy" => "Whether selecting text copies it",
-        "debug.devtools" => "Whether the developer tools bar is shown",
+        "theme.name" => "Tema de cores usado na interface",
+        "theme.mode" => "Variante escura ou clara, ou seguir o sistema",
+        "animations" => "Se os indicadores e transições são animados",
+        "session.sidebar" => "Se a barra lateral aparece quando há espaço",
+        "session.scrollbar" => "Se uma barra de rolagem aparece ao lado do chat",
+        "session.submit_scroll" => "Se enviar um prompt pula para a última mensagem",
+        "session.thinking" => "Se o pensamento do modelo é mostrado no chat",
+        "session.markdown" => "Se o markdown do chat é renderizado ou mostrado como código",
+        "session.grouping" => "Se leituras e buscas consecutivas são agrupadas",
+        "session.verbosity" => "Quanta atividade de ferramentas é mostrada no chat",
+        "session.image_preview" => "Se imagens são mostradas no chat",
+        "session.tps" => "Se tokens por segundo são mostrados nas respostas",
+        "session.new_location" => "Diretório onde sessões novas começam",
+        "session.permissions" => "Se pedidos de permissão perguntam ou são aceitos automaticamente",
+        "tabs.mode" => "Se as sessões abrem em abas",
+        "tabs.scope" => "Se as abas são por diretório ou compartilhadas",
+        "tabs.layout" => "Se as abas ficam em cima ou na lateral",
+        "tabs.indicators" => "Se as abas mostram ícones de status ou sempre números",
+        "diffs.view" => "Se os diffs ficam lado a lado ou em uma coluna",
+        "diffs.wrap" => "Se linhas longas nos diffs quebram",
+        "diffs.tree" => "Se uma árvore de arquivos aparece ao lado dos diffs",
+        "diffs.single" => "Se os diffs mostram um arquivo por vez",
+        "scroll.speed" => "Quanto cada passo de rolagem avança",
+        "scroll.acceleration" => "Se a rolagem acelera conforme você rola mais rápido",
+        "mouse" => "Se a interface responde ao mouse",
+        "prompt.editor" => "Se a seleção do editor é adicionada aos prompts",
+        "prompt.paste" => "Se colagens grandes são resumidas ou mostradas na íntegra",
+        "prompt.image_preview" => "Se imagens anexadas têm prévia no prompt",
+        "prompt.hints" => "Se atalhos de agentes e comandos aparecem sob o prompt",
+        "leader.timeout" => "Quanto a tecla leader espera pela próxima tecla",
+        "attention.notifications" => "Se avisa quando uma sessão precisa de atenção",
+        "attention.sound" => "Se um som toca quando uma sessão precisa de atenção",
+        "attention.volume" => "Volume dos sons de alerta",
+        "highlights" => "Se as novidades da versão aparecem após atualizar",
+        "terminal.title" => "Se o título da janela mostra a sessão atual",
+        "terminal.copy" => "Se selecionar texto copia automaticamente",
+        "debug.devtools" => "Se a barra de ferramentas de desenvolvedor aparece",
         _ => "",
     }
 }
@@ -459,10 +459,10 @@ impl App {
             "agent.list" => {
                 let current = self.current_agent().map(|a| a.id);
                 let opts: Vec<Opt> = self.agents().into_iter().map(|a| Opt::new(a.id.clone(), a.id.clone()).desc(a.description.unwrap_or_default())).collect();
-                let mut s = Select::new("Select agent", opts);
+                let mut s = Select::new("Selecionar agente", opts);
                 s.current = current;
                 s.search_in_title = true;
-                s.title_placeholder = Some("Search agents".into());
+                s.title_placeholder = Some("Buscar agentes".into());
                 self.open_dialog(Dialog::select("agent", s, Size::Medium));
             }
             "agent.cycle" | "agent.cycle.reverse" => {
@@ -492,12 +492,12 @@ impl App {
             }
             "variant.list" => {
                 let Some(info) = self.current_model_info().filter(|m| !m.variants.is_empty()) else {
-                    self.toast(Toast::new("info", "The current model does not support any variants.").title("No variants available"));
+                    self.toast(Toast::new("info", "O modelo atual não suporta variantes.").title("Nenhuma variante disponível"));
                     return true;
                 };
-                let mut opts = vec![Opt::new("Default", "default")];
+                let mut opts = vec![Opt::new("Padrão", "default")];
                 opts.extend(info.variants.iter().filter(|v| v.id != "default").map(|v| Opt::new(v.id.clone(), v.id.clone())));
-                let mut s = Select::new("Select variant", opts);
+                let mut s = Select::new("Selecionar variante", opts);
                 s.flat = true;
                 // The new designs leave out the search in this short list.
                 s.render_filter = !self.new_designs();
@@ -531,17 +531,17 @@ impl App {
             super::update::NOTIFICATION_CLICK => self.update_notification_click(),
             "opencode.debug" => self.open_debug(),
             "server.pair" | "location.reload" if id == "location.reload" => {
-                self.toast(Toast::new("info", "Reloading configuration…").duration(30000));
+                self.toast(Toast::new("info", "Recarregando configuração…").duration(30000));
                 let c = self.client.clone();
                 self.call(async move { c.location_reload().await }, |app, _| {
-                    app.toast(Toast::new("success", "Configuration reloaded"));
+                    app.toast(Toast::new("success", "Configuração recarregada"));
                 });
             }
             "server.pair" => self.open_pair(),
             "service.restart" => {
                 let Some(service) = self.opts.service.clone() else { return false };
                 self.dialogs.clear();
-                self.toast(Toast::new("info", "Restarting service…").duration(30000));
+                self.toast(Toast::new("info", "Reiniciando serviço…").duration(30000));
                 // Resolves once the replacement service is healthy; the event stream
                 // reattaches through the reconnect loop.
                 let c = self.client.clone();
@@ -551,7 +551,7 @@ impl App {
                         c.set_endpoint(&endpoint);
                         Ok(())
                     },
-                    |app, _| app.toast(Toast::new("success", "Service restarted")),
+                    |app, _| app.toast(Toast::new("success", "Serviço reiniciado")),
                 );
             }
             "theme.switch" => self.open_theme_dialog(),
@@ -655,7 +655,7 @@ impl App {
                     Some(_) => self.generate_title(&s),
                     None => {
                         let title = self.session().map(|x| x.display_title()).unwrap_or_default();
-                        let mut d = Dialog::new("rename", Body::Prompt(PromptDialog::new("Rename session", "Session title", &title)));
+                        let mut d = Dialog::new("rename", Body::Prompt(PromptDialog::new("Renomear sessão", "Título da sessão", &title)));
                         d.data = json!(s);
                         self.open_dialog(d);
                     }
@@ -719,11 +719,11 @@ impl App {
                 let Some(s) = sid else { return false };
                 self.dialogs.clear();
                 match last_assistant_text(self.store.messages(&s), self.session().and_then(|x| x.revert.as_ref()).map(|r| r.message_id.as_str())) {
-                    None => self.toast(Toast::new("error", "No assistant messages found")),
-                    Some(t) if t.is_empty() => self.toast(Toast::new("error", "No text content found in last assistant message")),
+                    None => self.toast(Toast::new("error", "Nenhuma mensagem do assistente encontrada")),
+                    Some(t) if t.is_empty() => self.toast(Toast::new("error", "Nenhum texto na última mensagem do assistente")),
                     Some(t) => {
                         crate::clipboard::write(&t);
-                        self.toast(Toast::new("success", "Message copied to clipboard!"));
+                        self.toast(Toast::new("success", "Mensagem copiada para a área de transferência!"));
                     }
                 }
             }
@@ -731,13 +731,13 @@ impl App {
                 let Some(s) = sid else { return false };
                 self.dialogs.clear();
                 crate::clipboard::write(&s);
-                self.toast(Toast::new("success", "Session ID copied to clipboard!"));
+                self.toast(Toast::new("success", "ID da sessão copiado para a área de transferência!"));
             }
             "session.copy" => {
                 let Some(s) = sid else { return false };
                 let text = self.transcript_markdown(&s, true, true);
                 crate::clipboard::write(&text);
-                self.toast(Toast::new("success", "Session transcript copied to clipboard!"));
+                self.toast(Toast::new("success", "Transcrição da sessão copiada para a área de transferência!"));
             }
             "session.export" => {
                 if sid.is_none() {
@@ -856,8 +856,8 @@ impl App {
                         Some(Opt::new(title, id))
                     })
                     .collect();
-                opts.push(Opt::new("+ New terminal", "new"));
-                let mut sel = Select::new("Terminals", opts);
+                opts.push(Opt::new("+ Novo terminal", "new"));
+                let mut sel = Select::new("Terminais", opts);
                 sel.render_filter = false;
                 sel.current = selected;
                 self.open_dialog(Dialog::select("terminal", sel, Size::Medium));
@@ -880,13 +880,13 @@ impl App {
             }
             "session.aside" => {
                 let Some(s) = sid else {
-                    self.toast(Toast::new("warning", "Open a session first"));
+                    self.toast(Toast::new("warning", "Abra uma sessão primeiro"));
                     return true;
                 };
                 match args.filter(|a| !a.trim().is_empty()) {
                     Some(q) => self.side_question(&s, &q),
                     None => {
-                        let mut d = Dialog::new("btw", Body::Prompt(PromptDialog::new("/btw", "Ask anything", "")));
+                        let mut d = Dialog::new("btw", Body::Prompt(PromptDialog::new("/btw", "Pergunte qualquer coisa", "")));
                         d.data = json!(s);
                         self.open_dialog(d);
                     }
@@ -906,8 +906,8 @@ impl App {
                     .map(|s| Opt::new(format!("{:<longest$}", s.name), s.id.clone()).desc(locale::collapse_ws(s.description.as_deref().unwrap_or(""))))
                     .collect();
                 let mut sel = Select::new("Skills", opts);
-                sel.empty = Some("No skills available".into());
-                sel.no_match = Some("No skills found".into());
+                sel.empty = Some("Nenhuma skill disponível".into());
+                sel.no_match = Some("Nenhuma skill encontrada".into());
                 self.open_dialog(Dialog::select("skill", sel, Size::Large));
             }
             "prompt.stash" => {
@@ -976,7 +976,7 @@ impl App {
         let t = title.to_string();
         self.spawn(async move { c.session_update(&s, json!({ "title": t })).await }, |app, r| {
             if let Err(e) = r {
-                app.toast(Toast::new("error", format!("Failed to rename session: {}", crate::api::error_message(&e))));
+                app.toast(Toast::new("error", format!("Falha ao renomear a sessão: {}", crate::api::error_message(&e))));
             }
         });
     }
@@ -1062,31 +1062,31 @@ impl App {
     /// `DialogExportOptions` under the new designs: a list of values (↑/↓ moves, ←/→ or space changes), `copy c` and
     /// `save to file enter` in the footer. `focus` is the selected row.
     pub(super) fn export_list(&mut self, o: crate::ui::dialog::ExportOptions, focus: &str) {
-        let include = |v: bool| (if v { "include" } else { "exclude" }).to_string();
+        let include = |v: bool| (if v { "incluir" } else { "excluir" }).to_string();
         let row = |title: &str, value: &str, shown: String| {
             let mut opt = Opt::new(title, value);
             opt.choice = Some((shown, false));
             opt
         };
         let mut opts = vec![
-            row("Format", "format", (if o.json { "json" } else { "markdown" }).into()),
-            row("Location", "location", (if o.temp { "temp" } else { "project" }).into()),
+            row("Formato", "format", (if o.json { "json" } else { "markdown" }).into()),
+            row("Local", "location", (if o.temp { "temporário" } else { "projeto" }).into()),
         ];
         if o.json {
-            opts.push(row("Sanitize", "sanitize", (if o.sanitize { "on" } else { "off" }).into()).cat("Options"));
+            opts.push(row("Sanitizar", "sanitize", (if o.sanitize { "sim" } else { "não" }).into()).cat("Opções"));
         } else {
-            opts.push(row("Thinking", "thinking", include(o.thinking)).cat("Options"));
-            opts.push(row("Tools", "tools", include(o.tools)).cat("Options"));
+            opts.push(row("Pensamento", "thinking", include(o.thinking)).cat("Opções"));
+            opts.push(row("Ferramentas", "tools", include(o.tools)).cat("Opções"));
         }
-        let mut s = Select::new("Export session", opts);
+        let mut s = Select::new("Exportar sessão", opts);
         s.render_filter = false;
         s.actions = vec![
-            Action { id: "key:c".into(), title: "copy".into(), right: false, disabled: false, hidden: false, no_selection: true, primary: Some(true) },
+            Action { id: "key:c".into(), title: "copiar".into(), right: false, disabled: false, hidden: false, no_selection: true, primary: Some(true) },
             Action::key("left"),
             Action::key("right"),
             Action::key("space"),
         ];
-        s.hints_right = vec![("save to file".into(), "enter".into())];
+        s.hints_right = vec![("salvar em arquivo".into(), "enter".into())];
         s.hints_right_primary = true;
         if let Some(i) = s.visible().iter().position(|i| s.options[*i].value == focus) {
             s.selected = i;
@@ -1119,7 +1119,7 @@ impl App {
         self.dialogs.clear();
         let done = move |app: &mut App, text: String, ext: &str| {
             if copy {
-                app.copy(&text, "Copied to clipboard");
+                app.copy(&text, "Copiado para a área de transferência");
                 return;
             }
             // 2.2.7 (#62253): saved in the working directory, `session-<uuid>.<md|json>`; the new designs can pick
@@ -1168,7 +1168,7 @@ impl App {
     fn change_directory(&mut self, input: String) {
         let input = input.trim().to_string();
         if input.is_empty() {
-            self.toast(Toast::new("error", "Directory is required"));
+            self.toast(Toast::new("error", "Diretório é obrigatório"));
             return;
         }
         let base = self.location_dir();
@@ -1186,7 +1186,7 @@ impl App {
                 let d = dir.clone();
                 self.spawn(async move { c.session_move(&s, &d).await }, |app, r| {
                     if let Err(e) = r {
-                        app.toast(Toast::new("error", crate::api::error_message(&e)).title("Failed to change directory"));
+                        app.toast(Toast::new("error", crate::api::error_message(&e)).title("Falha ao mudar de diretório"));
                     }
                 });
             }
@@ -1201,7 +1201,7 @@ impl App {
                         app.store.location_mut(&d).info = Some(info);
                         app.sync_location();
                     }
-                    Err(e) => app.toast(Toast::new("error", crate::api::error_message(&e)).title("Failed to change directory")),
+                    Err(e) => app.toast(Toast::new("error", crate::api::error_message(&e)).title("Falha ao mudar de diretório")),
                 });
             }
         }
@@ -1304,7 +1304,7 @@ impl App {
                 list.iter().find(|x| x.get("id").and_then(Value::as_str) == Some(i)).and_then(|x| x.get("name")?.as_str().map(str::to_string))
             })
             .filter(|n| !n.is_empty())
-            .unwrap_or_else(|| "Select model".into())
+            .unwrap_or_else(|| "Selecionar modelo".into())
     }
 
     /// `DialogModel` (legacy layout): Favorites and Recent sections while not searching, then every
@@ -1326,9 +1326,9 @@ impl App {
             let favorites = self.unique_models(&self.models.favorite);
             for f in &favorites {
                 if let Some(m) = models.iter().find(|m| m.provider_id == f.provider_id && m.id == f.model_id) {
-                    let mut o = Opt::new(m.name.clone(), format!("section:{}", key(m))).cat("Favorites").desc(pname(&m.provider_id));
+                    let mut o = Opt::new(m.name.clone(), format!("section:{}", key(m))).cat("Favoritos").desc(pname(&m.provider_id));
                     if m.free() {
-                        o.footer = Some("Free".into());
+                        o.footer = Some("Grátis".into());
                     }
                     opts.push(o);
                     sectioned.push(key(m));
@@ -1339,9 +1339,9 @@ impl App {
                     continue;
                 }
                 if let Some(m) = models.iter().find(|m| m.provider_id == r.provider_id && m.id == r.model_id) {
-                    let mut o = Opt::new(m.name.clone(), format!("section:{}", key(m))).cat("Recent").desc(pname(&m.provider_id));
+                    let mut o = Opt::new(m.name.clone(), format!("section:{}", key(m))).cat("Recentes").desc(pname(&m.provider_id));
                     if m.free() {
-                        o.footer = Some("Free".into());
+                        o.footer = Some("Grátis".into());
                     }
                     opts.push(o);
                     sectioned.push(key(m));
@@ -1371,7 +1371,7 @@ impl App {
                 o.description = Some("(Favorite)".into());
             }
             if m.free() {
-                o.footer = Some("Free".into());
+                o.footer = Some("Grátis".into());
             }
             // Shown in a section above; the full list holds it again only while searching.
             o.disabled = sectioned.contains(&key(m));
@@ -1382,8 +1382,8 @@ impl App {
         s.flat = true;
         s.current = self.current_model().map(|m| format!("{}/{}", m.provider_id, m.id));
         s.actions = vec![
-            Action::new("model.dialog.provider", if connected { "Connect an integration" } else { "View all integrations" }).dialog_level(),
-            Action::new("model.dialog.favorite", "Favorite"),
+            Action::new("model.dialog.provider", if connected { "Conectar integração" } else { "Ver todas as integrações" }).dialog_level(),
+            Action::new("model.dialog.favorite", "Favoritar"),
         ];
         let mut d = Dialog::select("model", s, Size::Medium);
         d.data = json!({ "provider": provider, "priority": priority });
@@ -1418,7 +1418,7 @@ impl App {
         if show_extra {
             for f in &priority {
                 if let Some(m) = models.iter().find(|m| key(m) == *f) {
-                    let mut o = Opt::new(m.name.clone(), format!("section:{}", key(m))).cat("Favorites").desc(pname(&m.provider_id));
+                    let mut o = Opt::new(m.name.clone(), format!("section:{}", key(m))).cat("Favoritos").desc(pname(&m.provider_id));
                     marker(&mut o, self.is_favorite_model(&m.provider_id, &m.id));
                     opts.push(o);
                     sectioned.push(key(m));
@@ -1430,7 +1430,7 @@ impl App {
                     continue;
                 }
                 if let Some(m) = models.iter().find(|m| key(m) == k) {
-                    let mut o = Opt::new(m.name.clone(), format!("section:{}", key(m))).cat("Recent").desc(pname(&m.provider_id));
+                    let mut o = Opt::new(m.name.clone(), format!("section:{}", key(m))).cat("Recentes").desc(pname(&m.provider_id));
                     marker(&mut o, self.is_favorite_model(&m.provider_id, &m.id));
                     opts.push(o);
                     sectioned.push(key(m));
@@ -1450,7 +1450,7 @@ impl App {
         let (paid, free): (Vec<&ModelInfo>, Vec<&ModelInfo>) = rest.into_iter().partition(|m| !free_group(m));
         for m in paid.into_iter().chain(free) {
             let mut o = Opt::new(m.name.clone(), key(m));
-            o.category = Some(if free_group(m) { "Free".into() } else { pname(&m.provider_id) });
+            o.category = Some(if free_group(m) { "Grátis".into() } else { pname(&m.provider_id) });
             marker(&mut o, self.is_favorite_model(&m.provider_id, &m.id));
             o.disabled = sectioned.contains(&key(m));
             names.insert(key(m), json!(pname(&m.provider_id)));
@@ -1460,7 +1460,7 @@ impl App {
         let mut s = Select::new(title, opts);
         s.flat = true;
         s.search_in_title = true;
-        s.title_placeholder = Some("Search models".into());
+        s.title_placeholder = Some("Buscar modelos".into());
         s.current = self.current_model().map(|m| format!("{}/{}", m.provider_id, m.id));
         s.actions = vec![
             Action::new("model.dialog.provider", if connected { "connect integration" } else { "view all integrations" }).dialog_level(),
@@ -1498,8 +1498,8 @@ impl App {
                 o
             })
             .collect();
-        let mut s = Select::new("Free models", opts);
-        s.description = Some("Connect a provider for access to more models".into());
+        let mut s = Select::new("Modelos gratuitos", opts);
+        s.description = Some("Conecte um provedor para acessar mais modelos".into());
         s.flat = true;
         s.current = self.current_model().map(|m| format!("{}/{}", m.provider_id, m.id));
         s.actions = vec![
@@ -1539,10 +1539,10 @@ impl App {
     pub(super) fn theme_dialog(&mut self, from_settings: bool) {
         let names = self.themes.names();
         let opts: Vec<Opt> = names.iter().map(|n| Opt::new(n.clone(), n.clone())).collect();
-        let mut s = Select::new("Themes", opts);
+        let mut s = Select::new("Temas", opts);
         s.current = Some(self.themes.active.clone());
         s.search_in_title = true;
-        s.title_placeholder = Some("Search themes".into());
+        s.title_placeholder = Some("Buscar temas".into());
         s.can_back = from_settings;
         self.theme_preview_initial = Some(self.themes.active.clone());
         let mut d = Dialog::select("theme", s, Size::Medium);
@@ -1582,7 +1582,7 @@ impl App {
             opts.push(o);
         }
         let focus = focus.unwrap_or("theme.name").to_string();
-        let mut s = Select::new("Settings", opts);
+        let mut s = Select::new("Configurações", opts);
         s.threshold = 0.7;
         s.actions = vec![
             Action::key("left"),
@@ -1591,14 +1591,14 @@ impl App {
         if nd {
             // The opening setting is focused without the current-item marker.
             s.search_in_title = true;
-            s.title_placeholder = Some("Search settings".into());
+            s.title_placeholder = Some("Buscar configurações".into());
             if let Some(i) = s.visible().iter().position(|i| s.options[*i].value == focus) {
                 s.selected = i;
                 s.center = true;
             }
         } else {
             s.current = Some(focus);
-            s.hints = vec![("change".into(), "←/→".into())];
+            s.hints = vec![("alterar".into(), "←/→".into())];
         }
         let mut d = Dialog::select("settings", s, Size::Medium);
         if let Some(sel) = d.sel() {
@@ -1669,9 +1669,9 @@ impl App {
             .filter(|m| m.kind == "user")
             .map(|m| Opt::new(m.text_str().replace('\n', " "), m.id.clone()).foot(locale::time(m.time.created)))
             .collect();
-        let mut s = Select::new("Timeline", opts);
+        let mut s = Select::new("Linha do tempo", opts);
         s.search_in_title = true;
-        s.title_placeholder = Some("Search timeline".into());
+        s.title_placeholder = Some("Buscar na linha do tempo".into());
         self.open_dialog(Dialog::select("timeline", s, Size::Large));
     }
 
@@ -1683,14 +1683,14 @@ impl App {
         }
         let mut opts = vec![Opt::new("Full session", "full")];
         opts.extend(self.store.messages(&sid).iter().rev().filter(|m| m.kind == "user").map(|m| Opt::new(m.text_str().replace('\n', " "), m.id.clone()).foot(locale::time(m.time.created))));
-        self.open_dialog(Dialog::select("fork", Select::new("Fork session", opts), Size::Large));
+        self.open_dialog(Dialog::select("fork", Select::new("Bifurcar sessão", opts), Size::Large));
     }
 
     pub fn fork(&mut self, sid: &str, before: Option<String>) {
         // The pending view (`DialogFork`): the "Fork session" header and a spinner at the list inset.
         let spin = if self.config.animations() { format!("{} Forking session…", crate::ui::text::SPINNER_GLYPH) } else { "⋯ Forking session…".to_string() };
         let muted = self.theme().text.muted;
-        let mut td = TextDialog::new("Fork session", vec![crate::ui::text::SLine::new(vec![crate::ui::text::seg(spin, crate::ui::text::fg(muted))])]);
+        let mut td = TextDialog::new("Bifurcar sessão", vec![crate::ui::text::SLine::new(vec![crate::ui::text::seg(spin, crate::ui::text::fg(muted))])]);
         td.inset = Some(crate::ui::dialog::DIALOG_LIST_INSET);
         let mut d = Dialog::text("fork-pending", td);
         d.size = Size::Large;
@@ -1731,15 +1731,15 @@ impl App {
                 app.editor.set(&p);
             }
             app.dialogs.clear();
-            app.toast(Toast::new("success", "Forked session").duration(4000));
+            app.toast(Toast::new("success", "Sessão bifurcada").duration(4000));
         });
     }
 
     fn open_queued(&mut self) {
         let opts: Vec<Opt> = self.queued_prompts().iter().map(|i| Opt::new(i.payload.get("text").and_then(|t| t.as_str()).unwrap_or("").replace('\n', " "), i.id.clone())).collect();
-        let mut s = Select::new("Queued prompts", opts);
+        let mut s = Select::new("Prompts na fila", opts);
         s.search_in_title = true;
-        s.title_placeholder = Some("Search queued prompts".into());
+        s.title_placeholder = Some("Buscar prompts na fila".into());
         // `footerHints: [{ title: "steer", label: "enter", group: "primary" }]` (on the left in the legacy layout).
         s.hints = vec![("steer".into(), "enter".into())];
         s.hints_primary = true;
@@ -1809,9 +1809,9 @@ impl App {
                 o
             })
             .collect();
-        let mut sel = Select::new("MCP servers", opts);
+        let mut sel = Select::new("Servidores MCP", opts);
         sel.search_in_title = true;
-        sel.title_placeholder = Some("Search MCP servers".into());
+        sel.title_placeholder = Some("Buscar servidores MCP".into());
         sel.actions = vec![Action::new("dialog.mcp.toggle", "toggle")];
         if let Some(name) = focus
             && let Some(i) = sel.visible().iter().position(|i| sel.options[*i].value == name)
@@ -1828,15 +1828,15 @@ impl App {
         let mut lines = Vec::new();
         use crate::ui::text::{SLine, Seg, bold, fg, seg};
         if servers.is_empty() {
-            lines.push(SLine::new(vec![seg("No MCP servers", fg(t.text.base))]));
+            lines.push(SLine::new(vec![seg("Nenhum servidor MCP", fg(t.text.base))]));
         } else {
-            lines.push(SLine::new(vec![seg(format!("{} MCP server{}", servers.len(), if servers.len() == 1 { "" } else { "s" }), fg(t.text.base))]));
+            lines.push(SLine::new(vec![seg(format!("{} servidor MCP{}", servers.len(), if servers.len() == 1 { "" } else { "es" }), fg(t.text.base))]));
             for s in &servers {
                 let (c, text) = match s.status.status.as_str() {
-                    "connected" => (t.text.feedback.success.base, "Connected".to_string()),
+                    "connected" => (t.text.feedback.success.base, "Conectado".to_string()),
                     "failed" => (t.text.feedback.error.base, s.status.error.clone().unwrap_or_default()),
-                    "disabled" => (t.text.muted, "Disabled in configuration".to_string()),
-                    "needs_auth" => (t.text.feedback.warning.base, format!("Needs authentication: {}", s.status.error.clone().unwrap_or_default())),
+                    "disabled" => (t.text.muted, "Desativado na configuração".to_string()),
+                    "needs_auth" => (t.text.feedback.warning.base, format!("Precisa de autenticação: {}", s.status.error.clone().unwrap_or_default())),
                     other => (t.text.muted, other.to_string()),
                 };
                 lines.push(SLine::new(vec![seg("• ", fg(c)), Seg::new(s.name.clone(), bold(fg(t.text.base))), seg(format!(" {text}"), fg(t.text.muted))]));
@@ -1849,12 +1849,12 @@ impl App {
     pub fn debug_entries(&self) -> Vec<(&'static str, String)> {
         let model = self.current_model().map(|m| format!("{}/{}", m.provider_id, m.id));
         vec![
-            ("Version", format!("{} ({})", self.opts.version, self.opts.channel)),
-            ("Date", locale::iso(locale::now_ms())),
+            ("Versão", format!("{} ({})", self.opts.version, self.opts.channel)),
+            ("Data", locale::iso(locale::now_ms())),
             ("OS", crate::util::system::describe_os()),
             ("Terminal", crate::util::system::describe_terminal()),
-            ("Session ID", self.session_id().map(|s| s.to_string()).unwrap_or_else(|| "n/a".into())),
-            ("Model", model.unwrap_or_else(|| "n/a".into())),
+            ("ID da sessão", self.session_id().map(|s| s.to_string()).unwrap_or_else(|| "n/a".into())),
+            ("Modelo", model.unwrap_or_else(|| "n/a".into())),
         ]
     }
 
@@ -1874,7 +1874,7 @@ pub fn export_result(app: &App, path: &str, copied: bool) -> TextDialog {
     use crate::ui::text::{SLine, fg, seg};
     let t = app.theme().dialog().clone();
     if !app.new_designs() {
-        let mut td = TextDialog::new("Session exported", vec![SLine::new(vec![seg(path.to_string(), fg(t.text.base))])]);
+        let mut td = TextDialog::new("Sessão exportada", vec![SLine::new(vec![seg(path.to_string(), fg(t.text.base))])]);
         td.button = Some("Close".into());
         return td;
     }
@@ -1882,7 +1882,7 @@ pub fn export_result(app: &App, path: &str, copied: bool) -> TextDialog {
     let underline = fg(t.text.muted).add_modifier(ratatui::style::Modifier::UNDERLINED);
     let lines = crate::ui::text::wrap_word_ot(&[seg("Saved to ", fg(t.text.base)), seg(path.to_string(), underline)], w.max(1)).into_iter().map(SLine::new).collect();
     let copy = if copied { FooterItem::new("copied", "✓").color(t.text.feedback.success.base) } else { FooterItem::new("copy path", "c") };
-    TextDialog::new("Session exported", lines).footer(Footer { primary: vec![copy], ..Default::default() })
+    TextDialog::new("Sessão exportada", lines).footer(Footer { primary: vec![copy], ..Default::default() })
 }
 
 /// `DialogDebug`: label column (10 + gap), word-wrapped values, the note and `copy enter` footer; under the new
@@ -1901,13 +1901,13 @@ pub fn debug_dialog(app: &App, entries: &[(&str, String)], copied: bool) -> Text
     }
     let nd = app.new_designs();
     let key = if nd { "c" } else { "enter" };
-    let copy = if copied { FooterItem::new("✓ copied", key).color(t.text.feedback.success.base) } else { FooterItem::new("copy", key) };
+    let copy = if copied { FooterItem::new("✓ copiado", key).color(t.text.feedback.success.base) } else { FooterItem::new("copiar", key) };
     if nd {
         let mut td = TextDialog::new("Debug", lines).footer(Footer { primary: vec![copy], ..Default::default() });
-        td.description = Some("Share this when reporting an issue".into());
+        td.description = Some("Compartilhe isto ao reportar um problema".into());
         return td;
     }
-    TextDialog::new("Debug", lines).footer(Footer { children: vec![seg("Share this when reporting an issue.", fg(t.text.muted))], secondary: vec![], primary: vec![copy] })
+    TextDialog::new("Debug", lines).footer(Footer { children: vec![seg("Compartilhe isto ao reportar um problema.", fg(t.text.muted))], secondary: vec![], primary: vec![copy] })
 }
 
 /// The `/btw` answer (`Answer` in `feature-plugins/prompt/btw.tsx`).
@@ -1930,10 +1930,10 @@ pub fn btw_answer(app: &App, question: &str, answer: &str, copied: bool) -> Dial
     let max = ((app.size.1 as f64 * 0.6).floor() as usize).max(8).saturating_sub(2);
     td.height = Some(max).filter(|m| td.lines.len() > *m);
     td.footer = Some(if app.new_designs() {
-        let copy = if copied { FooterItem::new("✓ copied", "").color(t.text.feedback.success.base) } else { FooterItem::new("copy response", "c") };
+        let copy = if copied { FooterItem::new("✓ copiado", "").color(t.text.feedback.success.base) } else { FooterItem::new("copy response", "c") };
         Footer { primary: vec![copy], ..Default::default() }
     } else {
-        let copy = if copied { FooterItem::new("✓ copied", "").color(t.text.feedback.success.base) } else { FooterItem::new("copy", "c") };
+        let copy = if copied { FooterItem::new("✓ copiado", "").color(t.text.feedback.success.base) } else { FooterItem::new("copiar", "c") };
         Footer { secondary: vec![copy, FooterItem::new("scroll", "j/k ↑/↓")], ..Default::default() }
     });
     let mut d = Dialog::text("btw-answer", td);

@@ -1063,7 +1063,7 @@ impl App {
                 let re = regex::Regex::new(OAUTH_CODE).unwrap();
                 let value = re.find(s(&attempt, "instructions")).map(|m| m.as_str().to_string()).unwrap_or_else(|| url.to_string());
                 crate::clipboard::write(&value);
-                self.toast(Toast::new("info", "Copied to clipboard"));
+                self.toast(Toast::new("info", "Copiado para a área de transferência"));
             }
             _ => {}
         }

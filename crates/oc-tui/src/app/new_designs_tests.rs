@@ -295,8 +295,8 @@ fn free_models_without_a_connection() {
     a.open_model_dialog(None);
     let buf = dialog_frame(&mut a, 90, 40);
     let text = crate::ui::fixture::buffer_text(&buf).join("\n");
-    assert!(text.contains("Free models"), "{text}");
-    assert!(text.contains("Connect a provider for access to more models"), "{text}");
+    assert!(text.contains("Modelos gratuitos"), "{text}");
+    assert!(text.contains("Conecte um provedor para acessar mais modelos"), "{text}");
     assert!(text.contains("Big Pickle"), "{text}");
     assert!(!text.contains("Grok"), "{text}");
     assert!(text.contains("Text, Image · 200K"), "{text}");
@@ -306,7 +306,7 @@ fn free_models_without_a_connection() {
     a.config = crate::config::Config::from_value(json!({ "experimental": { "new-designs": false } }));
     a.open_model_dialog(None);
     let text = crate::ui::fixture::buffer_text(&dialog_frame(&mut a, 90, 40)).join("\n");
-    assert!(text.contains("Select model") && text.contains("Grok Code"), "{text}");
+    assert!(text.contains("Selecionar modelo") && text.contains("Grok Code"), "{text}");
 }
 
 /// `DialogAgent` and `DialogVariant` (E.16 "agent", "variant"): the agent search in the title row, the variant list
@@ -375,7 +375,7 @@ fn debug_dialog() {
     let mut a = session_app();
     a.open_debug();
     let text = crate::ui::fixture::buffer_text(&dialog_frame(&mut a, 100, 30)).join("\n");
-    assert!(text.contains("Share this when reporting an issue\n"), "{text}");
+    assert!(text.contains("Compartilhe isto ao reportar um problema\n"), "{text}");
     assert!(text.contains("copy c"), "{text}");
     key(&mut a, "return");
     assert!(!crate::ui::fixture::buffer_text(&dialog_frame(&mut a, 100, 30)).join("\n").contains("✓ copied"));
@@ -385,7 +385,7 @@ fn debug_dialog() {
     a.config = crate::config::Config::from_value(json!({ "experimental": { "new-designs": false } }));
     a.open_debug();
     let text = crate::ui::fixture::buffer_text(&dialog_frame(&mut a, 100, 30)).join("\n");
-    assert!(text.contains("Share this when reporting an issue.") && text.contains("copy enter"), "{text}");
+    assert!(text.contains("Compartilhe isto ao reportar um problema.") && text.contains("copiar enter"), "{text}");
 }
 
 /// The worktree name prompt names its action "generate name" under the new designs ("generate one" before).

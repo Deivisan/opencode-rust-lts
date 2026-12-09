@@ -57,13 +57,13 @@ fn debug_dialog_footer_and_copy() {
     assert!(contains(&lines, "Version    2.0.26 (test)"), "{joined}");
     assert!(contains(&lines, "Session ID n/a"), "{joined}");
     assert!(contains(&lines, "Model      anthropic/claude-sonnet"), "{joined}");
-    let footer = row(&lines, "Share this when reporting an issue.");
+    let footer = row(&lines, "Compartilhe isto ao reportar um problema.");
     assert_eq!(col(footer, "Share"), 9);
     assert_eq!(col(footer, "copy enter") + "copy enter".len(), 94 - 3, "{footer:?}");
     crate::clipboard::TEST_CLIPBOARD.with(|c| *c.borrow_mut() = None);
     a.on_key(Stroke::key("return"));
     assert!(clipboard().is_some_and(|t| t.starts_with("Version: 2.0.26 (test)\nDate: ")), "{:?}", clipboard());
-    assert_eq!(a.toast.as_ref().map(|t| t.message.as_str()), Some("Debug info copied to clipboard"));
+    assert_eq!(a.toast.as_ref().map(|t| t.message.as_str()), Some("Informações de debug copiadas para a área de transferência"));
     let lines = render(&mut a, 100, 30);
     assert!(contains(&lines, "✓ copied enter"), "{}", lines.join("\n"));
     assert_eq!(a.dialogs.len(), 1);
@@ -79,18 +79,18 @@ fn select_rows_and_footer_line_up_at_the_list_inset() {
     a.run_command("opencode.settings", None);
     let lines = render(&mut a, 100, 30);
     // Title, rows and footer at x+4; the current marker takes the gutter at x+2.
-    assert_eq!(col(row(&lines, "Settings"), "Settings"), 24);
-    let theme = row(&lines, "Theme");
+    assert_eq!(col(row(&lines, "Configurações"), "Configurações"), 24);
+    let theme = row(&lines, "Tema");
     assert_eq!(col(theme, "●"), 22, "{theme:?}");
-    assert_eq!(col(theme, "Theme"), 24);
+    assert_eq!(col(theme, "Tema"), 24);
     // Footers end at the row padding (x + w - 4).
     assert_eq!(col(theme, "opencode") + "opencode".len(), 76, "{theme:?}");
-    assert_eq!(col(row(&lines, "Color mode"), "Color mode"), 24);
+    assert_eq!(col(row(&lines, "Modo de cor"), "Modo de cor"), 24);
     // Hints read label first, not bold.
-    let hint = row(&lines, "change ←/→");
-    assert_eq!(col(hint, "change"), 24);
+    let hint = row(&lines, "alterar ←/→");
+    assert_eq!(col(hint, "alterar"), 24);
     // Animations shows the setting's own default (off) and highlights has a row in Alerts.
-    assert!(row(&lines, "Animations").ends_with("off"), "{}", lines.join("\n"));
+    assert!(row(&lines, "Animações").ends_with("não"), "{}", lines.join("\n"));
     let keys: Vec<&str> = commands::settings().iter().map(|s| s.2).collect();
     let volume = keys.iter().position(|k| *k == "attention.volume").unwrap();
     assert_eq!(keys[volume + 1], "highlights");
@@ -139,7 +139,7 @@ fn models_open_on_the_current_model_in_server_order() {
     assert!(order.windows(2).all(|w| w[0] < w[1]), "{joined}");
     assert!(contains(&lines, "● Mock One"), "{joined}");
     // 2.2.7 (#62244): favorites work without a connection too.
-    assert!(contains(&lines, "View all integrations ctrl+a  Favorite ctrl+f"), "{joined}");
+    assert!(contains(&lines, "Ver todas as integrações ctrl+a  Favoritar ctrl+f"), "{joined}");
     let sel = a.dialogs.last_mut().unwrap().sel().unwrap().selected_value();
     assert_eq!(sel.as_deref(), Some("mock/m1"));
     // A connection groups by provider (opencode first) and offers favorites.
@@ -149,7 +149,7 @@ fn models_open_on_the_current_model_in_server_order() {
     a.run_command("model.list", None);
     let lines = render(&mut a, 100, 40);
     let joined = lines.join("\n");
-    assert!(contains(&lines, "Connect an integration ctrl+a  Favorite ctrl+f"), "{joined}");
+    assert!(contains(&lines, "Conectar integração ctrl+a  Favoritar ctrl+f"), "{joined}");
     let order: Vec<usize> = ["opencode", "Big Pickle", "Zeta Free", "Alpha", "Mock", "Mock One"]
         .iter()
         .map(|n| lines.iter().position(|l| inside(l).trim_start().trim_start_matches('●').trim_start().starts_with(n)).unwrap_or_else(|| panic!("{n}: {joined}")))
@@ -167,7 +167,7 @@ fn copy_copies_the_last_assistant_message() {
     a.run_command("messages.copy", None);
     assert_eq!(clipboard().as_deref(), Some("I fixed the **bug**.\n\n- updated parser\n- added test"));
     let t = a.toast.clone().unwrap();
-    assert_eq!((t.variant.as_str(), t.message.as_str()), ("success", "Message copied to clipboard!"));
+    assert_eq!((t.variant.as_str(), t.message.as_str()), ("success", "Mensagem copiada para a área de transferência!"));
     // A later completed compaction with a summary wins.
     let msgs = a.store.messages.get_mut(&sid).unwrap();
     msgs.push(serde_json::from_value(json!({"id":"msg_4","type":"compaction","status":"completed","reason":"manual","summary":"  Summary text \n","time":{"created":80000}})).unwrap());
@@ -180,7 +180,7 @@ fn copy_copies_the_last_assistant_message() {
     a.toast_queue.clear();
     a.run_command("messages.copy", None);
     let t = a.toast.clone().unwrap();
-    assert_eq!((t.variant.as_str(), t.message.as_str()), ("error", "No text content found in last assistant message"));
+    assert_eq!((t.variant.as_str(), t.message.as_str()), ("error", "Nenhum texto na última mensagem do assistente"));
     // Multiple text parts join with a newline.
     let m: Message = serde_json::from_value(json!({"id":"msg_6","type":"assistant","time":{"created":1},"content":[{"type":"text","text":"a "},{"type":"text","text":" b"}]})).unwrap();
     assert_eq!(commands::last_assistant_text(&[m], None).as_deref(), Some("a \n b"));
@@ -197,7 +197,7 @@ fn session_sharing_is_gone() {
     session(&mut a);
     assert!(!a.commands().iter().any(|c| c.id == "session.share" || c.slash == Some("share")));
     let desc = crate::keymap::defs::DEFINITIONS.iter().find(|d| d.0 == "session.share").map(|d| d.2);
-    assert_eq!(desc, Some("Deprecated: session sharing was removed"));
+    assert_eq!(desc, Some("Obsoleto: o compartilhamento de sessões foi removido"));
     a.on_key(Stroke::ctrl("p"));
     let lines = render(&mut a, 100, 60);
     assert!(!contains(&lines, "Share session"), "{}", lines.join("\n"));
@@ -228,15 +228,15 @@ fn export_options_legacy_layout() {
     a.run_command("session.export", None);
     let lines = render(&mut a, 100, 30);
     let joined = lines.join("\n");
-    let y = lines.iter().position(|l| l.contains("Export session")).unwrap();
-    assert_eq!(col(&lines[y], "Export session"), 23);
-    assert_eq!(col(&lines[y + 2], "Export as:  ◉ Markdown   ○ JSON"), 23, "{joined}");
-    assert!(lines[y + 4].contains("[x] Include thinking"), "{joined}");
+    let y = lines.iter().position(|l| l.contains("Exportar sessão")).unwrap();
+    assert_eq!(col(&lines[y], "Exportar sessão"), 23);
+    assert_eq!(col(&lines[y + 2], "Exportar como:  ◉ Markdown   ○ JSON"), 23, "{joined}");
+    assert!(lines[y + 4].contains("[x] Incluir pensamento"), "{joined}");
     assert!(inside(&lines[y + 5]).trim().is_empty(), "{joined}");
-    assert!(lines[y + 6].contains("[x] Include tools"), "{joined}");
+    assert!(lines[y + 6].contains("[x] Incluir ferramentas"), "{joined}");
     let buttons = &lines[y + 8];
     assert_eq!(col(buttons, "Copy") - 4, 77 - 12 - 1 - 14, "{buttons:?}");
-    assert!(buttons.ends_with("Export"), "{buttons:?}");
+    assert!(buttons.ends_with("Exportar"), "{buttons:?}");
 }
 
 #[test]
@@ -278,11 +278,11 @@ fn fork_pending_view_uses_the_list_inset() {
     let _sid = session(&mut a);
     a.open_fork(Some("msg_x".into()));
     let lines = render(&mut a, 100, 30);
-    // Large dialog at x=6: "Fork session" and the spinner at the list inset of 4, `esc` 4 in from the right.
-    let title = row(&lines, "Fork session");
-    assert_eq!(col(title, "Fork session"), 10);
+    // Large dialog at x=6: "Bifurcar sessão" and the spinner at the list inset of 4, `esc` 4 in from the right.
+    let title = row(&lines, "Bifurcar sessão");
+    assert_eq!(col(title, "Bifurcar sessão"), 10);
     assert_eq!(col(title, "esc") + 3, 90);
-    let y = lines.iter().position(|l| l.contains("Fork session")).unwrap();
+    let y = lines.iter().position(|l| l.contains("Bifurcar sessão")).unwrap();
     assert!(lines[y + 1].chars().skip(6).take(88).all(|c| c == ' '));
     // Animations are off in tests, so the spinner is `⋯`.
     assert_eq!(col(&lines[y + 2], "\u{22ef} Forking session\u{2026}"), 10, "{}", lines[y + 2]);
