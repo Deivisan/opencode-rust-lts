@@ -16,6 +16,11 @@
   (gate público verde, run `48133431006` e sucessores; ver esse documento). Deferrals
   documentados e intocados: **C6** (external artifact providers), **C7** (codec de
   suspend/resume do Code Mode), **T7** (rich-media playback).
+- **Idioma da interface:** toda a UI visível (TUI principal, `ocd mini` e CLI — help,
+  comandos, prompts, wizard, ACP) traduzida para PT-BR (batches A–F, 2026-12-09);
+  nomes de comandos/flags, ids, chaves de config, valores persistidos e strings de
+  protocolo permanecem como no upstream. O crate/binário de dev continua se chamando
+  `ocd` internamente; o binário de release é `OpenCode-Rodin`.
 - **Próximo passo: aguardar as próximas atualizações upstream.** O ciclo novo começa
   quando houver delta novo — nova tag do opencode (`v2.4.x`+) ou commits no `main` do ocd
   após `dbe2549`. Processo pronto em `docs/prompts/next-orchestrator.md` (triagem → batches
