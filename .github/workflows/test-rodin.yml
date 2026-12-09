@@ -23,7 +23,7 @@ jobs:
   test-arm:
     name: test (ubuntu-22.04-arm)
     runs-on: ubuntu-22.04-arm
-    timeout-minutes: 240
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
       - name: Install Rust
