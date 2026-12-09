@@ -239,7 +239,7 @@ fn copying_a_prompt_selection_expands_pastes_by_position() {
     // Both chips, in place.
     assert_eq!(copy(&mut a, x, second + 17), "first\nfirst\nfirst and second\nsecond\nsecond");
     // Part of a chip stays its label text.
-    assert_eq!(copy(&mut a, x + 5, x + 22), "ado ~3 linhas] and ");
+    assert_eq!(copy(&mut a, x + 5, x + 22), "do ~3 linhas] and ");
     // A selection reaching past the prompt's text falls back to the labels.
     assert_eq!(copy(&mut a, x - 1, second + 17), " first\nfirst\nfirst and second\nsecond\nsecond");
 }

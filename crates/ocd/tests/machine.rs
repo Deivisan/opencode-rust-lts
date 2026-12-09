@@ -148,7 +148,7 @@ fn the_commands_manage_machines_on_a_server_that_has_them() {
         run(&env, &["machine", "add", "gpu", "--server", &url]),
         failed("Máquina \"gpu\" já está pareada. Passe --replace para emitir uma nova string de entrada; quando o novo computador entrar, o que está pareado agora não conseguirá mais conectar.\n")
     );
-    assert_eq!(run(&env, &["machine", "remove", "nope", "--server", &url]), failed("No machine named \"nope\".\n"));
+    assert_eq!(run(&env, &["machine", "remove", "nope", "--server", &url]), failed("Nenhuma máquina chamada \"nope\".\n"));
 }
 
 #[test]
