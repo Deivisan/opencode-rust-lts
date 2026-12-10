@@ -1,8 +1,10 @@
-# Modus Operandi — verificação econômica e handoff do port 2.4.6 (rodin)
+# Modus Operandi — lei permanente de verificação e handoff do fork rodin
 
-Status: **vigente (2026-12-08)**. Este documento é a fonte única do *como* trabalhamos
-daqui pra frente. Complementa `AGENTS.md` (regras duras do repo), `docs/UPGRADE-2.4.6.md`
-(plano e estado dos batches) e `docs/UPSTREAM.md` (superfícies que nunca mudam).
+Status: **vigente, permanente (atualizado 2026-12-10)**. Este documento é a fonte
+única do *como* trabalhamos em **todo** ciclo do fork — não só no port 2.4.6 que o
+originou. Complementa `AGENTS.md` (regras duras do repo), `docs/HOST.md` (desenho do
+produto), `docs/UPSTREAM.md` (superfícies que nunca mudam) e o plano do ciclo vigente
+(`docs/UPGRADE-2.5.1.md`; o do ciclo anterior fica em `docs/UPGRADE-2.4.6.md`).
 
 ## 1. Por quê
 
@@ -168,9 +170,11 @@ corrigidas na revisão ponta a ponta (evidência em `docs/UPGRADE-2.4.6.md`,
 
 ## 9. Referências
 
+- `docs/HOST.md` — desenho do produto (binário como host do dispositivo) e gaps conhecidos.
 - `AGENTS.md` — modelo de subagentes, regras térmicas duras, superfícies intocáveis.
-- `docs/UPGRADE-2.4.6.md` — plano F/T/P/C, batches, deferrals (C6/C7/T7).
-- `docs/UPSTREAM.md` — matriz de compatibilidade `opencode`.
+- `docs/UPGRADE-2.5.1.md` — plano e estado do ciclo vigente (2.5.1).
+- `docs/UPGRADE-2.4.6.md` — ciclo anterior (plano F/T/P/C, batches, deferrals — C7 já integrado em 2026-12-10).
+- `docs/UPSTREAM.md` — matriz de compatibilidade `opencode` e política do fork.
 - `~/.local/bin/watch-rodin-run` — sondador de runs (não versionado; vive no device).
 - Upstream 2.4.6: `anomalyco/opencode` tag `v2.4.6` = `9f37636`; checkout de
   referência em `/tmp/opencode/p5-checkout` (blob sob demanda) e diffs em

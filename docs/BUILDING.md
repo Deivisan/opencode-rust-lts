@@ -186,7 +186,7 @@ manual dispatch):
 | `crates/oc-persistent-pty` | Client for the `opencode-pty` daemon |
 | `crates/oc-util` | Paths, logging, JSONC, file locks, tracing headers |
 | `assets/` | Verbatim upstream assets: prompts, themes, models.dev snapshot, OpenAPI document, SQL migrations |
-| `docs/` | These guides, the specifications (`spec/`), parity results, porting rules and status |
+| `docs/` | These guides, the specifications (`spec/`), parity results, porting rules and status — the product design is [HOST.md](HOST.md), the current cycle's plan is [UPGRADE-2.5.1.md](UPGRADE-2.5.1.md) |
 | `scripts/` | Install script, parity suite, mock provider, web UI and plugin helper builds, sandbox launcher |
 
 Most crates have a `README.md` with their API and any known differences from upstream.
