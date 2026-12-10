@@ -1,10 +1,12 @@
 # AGENTS.md — OpenCode Rodin (opencode-rust-lts)
 
 Fork LTS do ocd (opencode v2 em Rust) mantido por Deivisan para o POCO X7 Pro (`rodin`).
-O binário é o `OpenCode-Rodin` do device (TUI + `serve` + ACP). Leia também
-`docs/PORTING.md`, `docs/UPGRADE-2.4.6.md` (plano do port atual), `docs/UPSTREAM.md` e
-`docs/MODUS-OPERANDI.md` (lei operacional vigente: pirâmide de verificação
-checkpoint-local→Actions, watchers, sequência de handoff DeepSeek→orquestrador).
+O binário é o `OpenCode-Rodin` do device — **produto HOST**: o `serve --service` é a
+superfície primária (um serviço serve todos os clientes), TUI/`run`/ACP são clientes
+dele. Leia primeiro `docs/HOST.md` (desenho do produto) e `docs/STATE.md` (estado do
+port), depois `docs/PORTING.md`, `docs/UPGRADE-2.4.6.md` (plano do port atual),
+`docs/UPSTREAM.md` e `docs/MODUS-OPERANDI.md` (lei operacional vigente: pirâmide de
+verificação checkpoint-local→Actions, watchers, orquestrador dono ponta a ponta).
 
 ## Modelo dos subagentes (regra dura)
 
@@ -48,7 +50,7 @@ checkpoint-local→Actions, watchers, sequência de handoff DeepSeek→orquestra
 - **Subagentes só revisam e escrevem código.** Proibido rodar `cargo`/`rustc`/build/test local —
   compilações paralelas no aparelho levaram os núcleos a 93 °C. Permitido: ler/editar na worktree
   designada, grep, `git diff`, `rustfmt --check` em arquivo único.
-- **Builds e testes rodam no GitHub Actions** (`test-rodin.yml` por ref, `release-rodin.yml` por tag),
+- **Builds e testes rodam no GitHub Actions** (`test-rodin.yml`, `release-rodin.yml` e `tournament-rodin.yml` — todos `workflow_dispatch`, release recebe a tag como input; manter sempre a personalização rodin nos workflows: Arch-glibc arm64, `-C target-cpu=cortex-a725`, `mimalloc`, dispatch manual),
   disparados pelo agente principal. Paralelismo é no Actions, nunca local.
 - O agente principal integra e commita; subagentes **nunca commitam**.
 - **Uma worktree por batch** com `target/` próprio — nunca compartilhar `CARGO_TARGET_DIR` entre
@@ -66,7 +68,7 @@ checkpoint-local→Actions, watchers, sequência de handoff DeepSeek→orquestra
 
 - **Branch única: `lts/2.4.6`** (a “2.4.6 rodin”; renomeada de `lts/2.4.5` quando o binário virou 2.4.6). Nada de branches
   paralelas permanentes — temporária de batch é mergeada e apagada no ciclo.
-- Escopo do produto: **CLI/TUI no terminal + `serve` + ACP** (backend do OpenBot e de outros agentes).
+- Escopo do produto: **HOST do dispositivo** — o `serve --service` é a superfície primária (sessões/config/MCPs/permissões servidas a TUI, WebUI, app Android oficial, OpenBot, ACP e clientes externos nas interfaces confiáveis do dono); CLI/TUI/`run` são clientes dele ([HOST.md](docs/HOST.md)). Fork proprietário de uso próprio: sem PRs ao upstream; `anomalyco/opencode` = fonte de correção, `sphinxid/ocd` = fonte de peças garimpáveis em batches próprios, `cli-rs` = ponte futura até consolidar (consulta via `opencode3` no device).
   Desktop e o `cli-rs` experimental da Anomaly ficam fora (o `cli-rs` é só consulta; binário deles
   disponível no device como `opencode3`).
 - Design Rodin mantido: banner “OpenCode Rodin”, linhas de thinking estilo upstream, glyph `×` nas

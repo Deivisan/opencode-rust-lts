@@ -6,6 +6,9 @@ opencode **2.4.6** (upstream `9f37636`, tag `v2.4.6`). Branch única `lts/2.4.6`
 "Branch única, upstream e identidade" abaixo) = tag ocd `v0.5.5` (`6271af7`) + commits LTS deste fork; releases rodin são
 nomeadas pela versão do opencode (atual: `v2.4.6`), não pelo esquema 0.5.x do ocd. Objetivo: binário linux-arm64 otimizado para
 este aparelho, com server HTTP completo (app Android oficial) e ACP (editor).
+O modo `serve --service` é a superfície primária do produto — um serviço só
+serve todos os clientes do aparelho e das máquinas do dono; desenho, estado
+medido e gaps: [HOST.md](HOST.md).
 
 ## Hardware/kernel verificados no aparelho (2026-12-07)
 
