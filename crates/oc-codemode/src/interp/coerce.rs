@@ -66,6 +66,12 @@ pub fn obj_to_string(o: &Obj) -> JsStr {
             let s: Vec<String> = b.to_vec().iter().map(|x| x.to_string()).collect();
             JsStr::from(s.join(","))
         }
+        // psychoscript 0.15.0 (2.4.6): a function converts to its source text, as V8 does; a built-in, host or bound
+        // function to `function name() { [native code] }`. A program's own `toString` on it is still ignored.
+        ObjKind::Function(_) => match super::current_rt() {
+            Some(rt) => super::globals::function_source(&rt, o),
+            None => JsStr::from(format!("[object {}]", o.tag())),
+        },
         _ => JsStr::from(format!("[object {}]", o.tag())),
     }
 }
