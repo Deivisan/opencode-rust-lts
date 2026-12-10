@@ -1,0 +1,222 @@
+# Atualizando para o opencode 2.5.1 (port rodin)
+
+Status: **planejado, não iniciado (2026-12-10)** — triagem do diff upstream
+concluída; batches abaixo são o plano de implementação na branch canônica
+`lts/2.4.6`. Este arquivo é documento de trabalho em worktree temporária de
+planejamento; a integração final é sempre na `lts/2.4.6`, pelo orquestrador.
+
+Como foi planejado: triagem somente-leitura (2026-12-10) do compare
+`v2.4.6...v2.5.1` em `anomalyco/opencode` — **204 commits** em ~36 h
+(08→09/dez), `status: diverged`, `behind_by` 1 (o chore de release). O payload
+de arquivos do compare veio truncado em 300 arquivos (inútil para uma lista
+completa de arquivos), então este plano se apoia na distribuição de commits
+por área/tipo (§3 e Apêndice) e cada batch confere o seu diff no upstream na
+hora de executar — nenhum arquivo é afirmado aqui sem essa conferência.
+Distribuição por tipo: fix 80 · test 42 · feat 38 · refactor 23 · docs 16 ·
+chore 3 · data 1 · release 1. **~101 dos 204 commits não tocam o binário
+Rust** (46 de `cli-rs` fora de escopo, 42 test-flakes de harness TS, 16 docs).
+
+## 1. Status e pinos
+
+- **Upstream latest: opencode v2.5.1**, publicada em 09/dez 20:39Z.
+- **Nosso binário atual: v2.4.6-rodin.2** (`46802a3`), sobre o pin
+  **v2.4.6** (`9f37636`) — o ciclo anterior está fechado e publicado
+  (`docs/UPGRADE-2.4.6.md`).
+- **Branch canônica única: `lts/2.4.6`** (nome antigo; o conteúdo é o que
+  anda — nenhum rename de branch neste ciclo, salvo decisão do dono).
+- **Fontes (HOST.md §1):** `anomalyco/opencode` é a **fonte de correção** —
+  é contra ela que a paridade 2.5.1 se mede. `sphinxid/ocd` é **fonte de
+  peças** garimpáveis em batches próprios, com gates próprios; nada entra
+  por osmose.
+- Restrições rodin intactas durante todo o port: binário único, `mimalloc`,
+  build Arch-glibc/arm64 + `-C target-cpu=cortex-a725` só no job rodin via
+  Actions, banner "OpenCode Rodin", linhas de thinking estilo upstream,
+  glyph `×` nas abas, superfícies de compatibilidade `opencode` intocadas
+  (matriz em `docs/UPSTREAM.md`).
+
+## 2. Contexto do ciclo anterior
+
+- **C7 (Code Mode persistent sessions + psychoscript 0.15) já foi integrado
+  em 2026-12-10** (commits `0b0652f` etc. na `lts/2.4.6`). Este plano **não
+  o repete** — entra só o delta do 2.5.1 sobre ele.
+- O delta é o **psychoscript 0.16** (`b096e68`): entra no batch de Code Mode
+  (C0, §4) como **re-gravação de corpus** — mesma disciplina do 0.15 no
+  ciclo 2.4.6 (bytes de snapshot são gated por fingerprint por build).
+- Seguem deferidos do ciclo anterior, sem reabrir por inércia:
+  **C6** (external artifact providers), **rich-media playback** em TUI
+  (§5). O `cli-rs` segue fora (consulta via `opencode3` no device).
+
+## 3. Áreas e riscos
+
+Distribuição por área na triagem (detalhe por hash no Apêndice):
+
+| Área | Commits | Destaques | Risco / nota rodin |
+|---|---|---|---|
+| core | 47 | pool MCP remoto default (`#383873d`); LiteLLM+SSO (`#68347`); identities OIDC (`#68709`/`#7dd7f48`, token no header `#69406`); cluster Google AI Ultra (~8 commits); retry blob-hash (`#9966ca3`); managed config da machine (`#2b6d482`); wire-v3 RTT (`#d390594`); psychoscript 0.16 (`b096e68`) | **Alto e concentrado**: pool-default muda comportamento fora do opt-in (gate de medição, §6); OIDC exige revisão de segurança; Google Ultra portar **só o estado final** do cluster; wire-v3 cai em `oc-machine` **fora se iroh** (deferral mantido, §5) |
+| app | 25 | rebuild WebUI; New navigation; MCP Apps UI; Roles; preset | Rebuild é o último passo (T3) — antes, as fundações (config/OpenAPI) precisam existir para o rebuild não degradar em silêncio |
+| ai | 21 | Workers AI; Copilot (408/PDF/token); drop temperature; Bedrock sign; transcription/speech entry points; erros tipados; catálogo | Médio: entry points novos de áudio + erros tipados tocam `oc-ai`/`oc-core`; Copilot é lote próprio (P2) |
+| codemode | 10 | fetch redirect manual/error; search non-ASCII; execute desc ≤2048; sub-calls interrompidas; repl default local/dev (`b491132`) | **`b491132` NÃO aceitar**: repl segue opt-in como no 2.4.6; default novo em dev/local quebraria a postura do fork. Psychoscript 0.16 = re-gravar corpus (C0) |
+| tui | 6 | media viewer key capture; texto de `artifact_publish` | Baixo: espelhos pequenos em `oc-tui` (T1). Playback de mídia segue deferido (§5) |
+| server | 4 | paired sessions até a rotação de senha (`#0b5f9c8`) | Segurança de sessão pareada: portar junto ao lote de sessão/instruções (C1), conferindo o ciclo de vida do par |
+| client | 3 | revert por posição (twin TS `405dcf2`) | O twin TS vai para `oc-tui` via C1 — o `cli-rs` do mesmo par fica fora, como sempre |
+| secrets | **1 commit, 72 arquivos** (`#3f439e4`) | DB `env_secret` + API + evento + redact + injeção em shell + instructions + composer | **Decisão inteira (§6)**: ou porta o commit inteiro (M4) ou defere inteiro. Nada de port parcial — as partes se referenciam (redact protege o que a injeção expõe; evento anuncia o que a API grava) |
+| MCP Apps | `1eac5b2` (desktop, 38 arq.) + `e513f4a` (via Code Mode) | Fundação protocol/server/tool separável da UI desktop | Display em TUI sem iframe não existe → **WebUI-only** (§6). Fundação entra em M2; UI desktop fica no rebuild (T3) |
+| util | — (hardening) | cross-spawn 7.1.2 | Bump pontual nos sites de spawn; entra na onda de fundação (G1) |
+
+Leitura rodin do conjunto: o grosso do risco não está nos 80 fixes — está em
+**quatro decisões** (`#383873d` pool default, `#3f439e4` secrets inteiro,
+identities OIDC, MCP Apps display) e em **um cluster** (Google AI Ultra,
+~8 commits que se sobrescrevem: portar o estado final, não a história).
+
+## 4. Batches propostos
+
+Ordem de execução: fundação (G) → providers (P) → core/Code Mode (C) →
+decisões grandes (M) → TUI/rebuild (T) → bump. Um workflow por vez (§7).
+
+| # | Batch | Área | Esforço |
+|---|---|---|---|
+| G1 | Assets + codegen OpenAPI: recópia de `assets/openapi.json`, regen de `generated.rs`; ops novas respondem **500 até serem portadas**; bump de hardening cross-spawn 7.1.2 nos sites de spawn | oc-server/assets, oc-util/oc-tools | M |
+| G2 | DB: assets de migration (retry blob-hash `#9966ca3`); a migration `env_secret` (+1 id) **só entra se M4 for aprovado** (§6) — migration órfã sem o resto do commit não é port parcial defensável aqui | oc-storage | S |
+| G3 | Config/schema/flags: shapes novas (pool, LiteLLM, identities, secrets se M4) atrás dos gates; **gate do pool-default com medição no device** antes de qualquer default mudar | oc-config/oc-schema | M |
+| P1 | Wire micro-fixes em `oc-ai` (Bedrock sign, drop temperature e congêneres do lote ai) | oc-ai | S |
+| P2 | Copilot: 408/PDF/token | oc-ai/oc-core | M |
+| P3 | Google AI Ultra: **estado final** do cluster de ~8 commits (história intermediária não se porta) | oc-ai/oc-core | M |
+| P4 | LiteLLM (`#68347`); a parte SSO/identities compõe com M3 se o diff compartilhar a fundação | oc-ai/oc-config | M |
+| P5 | Transcription/speech: entry points novos | oc-ai/oc-core | M |
+| P6 | Erros tipados | oc-ai/oc-core | M |
+| P7 | Catálogo: snapshot `models.dev` novo (recópia + regen, sem pressa de schema) | oc-ai | S |
+| C0 | Code Mode: **psychoscript 0.16 (`b096e68`) como re-gravação de corpus**; fetch redirect manual/error; search non-ASCII; execute desc ≤2048; sub-calls interrompidas. **`b491132` (repl default local/dev) NÃO aceitar** — repl segue opt-in | oc-codemode/oc-core | M |
+| C1 | Sessão/instruções: textos de instrução do ciclo + **revert por posição** (twin TS `405dcf2` → `oc-tui`) + paired sessions até a rotação de senha (`#0b5f9c8`) | oc-core/oc-tui/oc-server | M |
+| M1 | Pool MCP remoto default (`#383873d`) — **só se o gate de G3 aprovar com número medido** (§6) | oc-core/oc-mcp | L |
+| M2 | MCP Apps fundação: protocol/server/tool separáveis (`e513f4a` via Code Mode); `ui://` **fora da lista do modelo, obrigatório junto** — recurso de UI nunca vira tool chamável pelo modelo | oc-mcp/oc-server/oc-codemode | L |
+| M3 | Identities OIDC (`#68709`/`#7dd7f48`, token no header `#69406`) — **revisão de segurança dedicada** antes de integrar | oc-core/oc-server | L |
+| M4 | Secrets (`#3f439e4`, 72 arquivos): DB `env_secret` + API + evento + redact + injeção em shell + instructions + composer — **portar inteiro ou deferir inteiro** (§6) | oc-storage/oc-server/oc-core/oc-tools/oc-tui | XL |
+| T1 | TUI espelhos: media viewer key capture; texto de `artifact_publish` | oc-tui | S |
+| T2 | Fundação Roles: config/OpenAPI para o rebuild não degradar (sem UI Rust de Roles neste ciclo) | oc-config/oc-server | M |
+| T3 | Rebuild WebUI: pin `9f37636` → **v2.5.1** em `scripts/build-web-ui.sh` + nos 4 workflows — **por último**, depois de G/M/T2, para o app reconstruído não degradar em silêncio contra ops 500 | web (archive) | S |
+| V1 | Bump de versão do workspace + goldens (versão/help/wizard) | workspace/ocd | S |
+
+Notas de ordenação:
+
+- **managed config da machine** (`#2b6d482`) e **wire-v3 RTT** (`#d390594`)
+  não ganham batch próprio: entram só na fatia single-machine/`oc-machine`
+  que não dependa de iroh (§5); o resto fica deferido com os deferrals.
+- Se M4 for deferido, G2 perde a migration `env_secret` e o +1 id — o retry
+  blob-hash segue sozinho, sem dependência da decisão.
+- Se o gate de G3 reprovar o pool-default, M1 vira deferral documentado e
+  o esforço volta para o lote — nenhum default muda sem número.
+
+## 5. Deferrals mantidos
+
+| Item | Postura neste ciclo |
+|---|---|
+| `cli-rs` (46 commits) | **Fora permanente.** É preview, não o binário de release do upstream; fica como consulta via `opencode3`. O preview `opencode-native` segue monitorado como **ponte futura** (HOST.md §1): se a Anomaly consolidar o Rust dela em release, reavaliamos — até lá, o produto Rust do device é este fork. Twins TS existentes continuam valendo (ex.: `405dcf2` → C1) |
+| Machines iroh / peer-links | **Fora**, como nos ciclos 2.4.5/2.4.6. Wire-v3 RTT (`#d390594`) só entra em `oc-machine` se a fatia for single-machine sem iroh; transporte peer-to-peer não se porta |
+| C6 — external artifact providers | **Deferido como feature** (Cloudflare/Vercel/S3 e congêneres), igual ao 2.4.6. Única exceção admitida: o retry `bbd424d` **se trivial** — se exigir tocar o resto do C6, defere junto |
+| rich_media playback | **Deferido.** Flag continua off em release; o que entra neste ciclo é só o espelho pequeno de T1 (key capture do viewer), sem playback/PiP em ratatui |
+
+## 6. Decisões em aberto (para o dono)
+
+1. **M4 secrets: portar inteiro ou deferir inteiro?** O commit `#3f439e4`
+   (72 arquivos) mistura DB `env_secret`, API, evento, redact, injeção em
+   shell, instructions e composer. Portar exige XL transversal com revisão
+   de segurança; deferir exige só documentar — mas deferir deixa o 2.5.1
+   rodin sem a superfície, e qualquer fatia isolada (ex.: só a API) criaria
+   um segredo que vaza para instructions/shell sem o redact correspondente.
+   Recomendação do plano: decidir antes de G2/G3 começarem, porque os dois
+   batches carregam a condicional.
+2. **Gate do pool-default (M1): qual número aprova?** O default novo de pool
+   MCP remoto (`#383873d`) é exatamente o tipo de mudança que este fork
+   existe para medir: PSS/startup e custo de conexões no device antes/depois.
+   G3 só fecha com o número medido; sem número, não há M1. Falta o dono
+   fixar o critério (teto de regressão aceitável) antes da medição.
+3. **MCP Apps display só na WebUI?** A fundação (protocol/server/tool) é
+   portável e separável, mas display em TUI sem iframe não tem equivalente
+   — a UI do `1eac5b2` (38 arquivos desktop) só existe no rebuild WebUI.
+   Proposta: fundação em Rust (M2, com `ui://` fora da lista do modelo),
+   display WebUI-only via T3, e a TUI apenas sinalizando que há UI
+   disponível no cliente web. Decisão do dono antes de M2.
+
+Decisões já tomadas neste plano (não reabrir sem fato novo): `b491132`
+(repl default local/dev) **não** se aceita — repl segue opt-in; cluster
+Google AI Ultra porta-se pelo **estado final**; pinos de workflow são
+sempre bumpados juntos dos 4 workflows de release + `scripts/build-web-ui.sh`.
+
+## 7. Verificação
+
+Pirâmide vigente (`docs/MODUS-OPERANDI.md` §2), sem exceção nova:
+
+1. **Parse-check** dos arquivos editados (ex.: `rustfmt --check` em arquivo
+   único) — subagentes só revisam/escrevem código; nada de cargo local em
+   paralelo.
+2. **Checkpoint local rápido por crate** (`cargo check -p <crate>`
+   incremental, < 60 s, um crate por vez) só para crates leves medidos
+   (`oc-config` ~13 s, `oc-util`/`oc-machine` ~8 s, `oc-ai` ~20 s);
+   **`oc-core` nunca é checkpoint local** (> 90 s mesmo incremental — foi o
+   vetor do incidente térmico) e só anda via Actions. Sensor térmico
+   (`thermal_zone0`): parar acima de ~55 °C.
+3. **Gate `test-rodin` via `workflow_dispatch` por batch** como juiz final,
+   um workflow por vez — `test-rodin`, `release-rodin` e
+   `tournament-rodin` são todos manuais, e a personalização rodin é
+   mantida sempre (Arch-glibc arm64, `-C target-cpu=cortex-a725`,
+   `mimalloc`, dispatch manual). Release só com tag, já no fim do ciclo.
+4. **Smoke no device** pós-integração (serve + sessão CRUD + medição de
+   PSS/startup) antes de afirmar ganho de qualquer batch — em especial o
+   número que fecha o gate de G3/M1.
+
+Uma worktree por batch com `target/` próprio; nunca compartilhar
+`CARGO_TARGET_DIR` entre worktrees. O orquestrador integra e commita;
+subagentes nunca commitam.
+
+## Apêndice — Triage data
+
+Fonte: triagem somente-leitura de 2026-12-10, compare `v2.4.6...v2.5.1` em
+`anomalyco/opencode`. 204 commits em ~36 h (08→09/dez 2026); `status:
+diverged`, `behind_by` 1 (chore de release); payload de arquivos truncado
+em 300 (inútil para lista completa de arquivos). Por tipo: fix 80 · test 42
+· feat 38 · refactor 23 · docs 16 · chore 3 · data 1 · release 1. ~101 dos
+204 não tocam o binário Rust (46 `cli-rs` fora de escopo, 42 test-flakes de
+harness TS, 16 docs).
+
+Área × commits × crates de destino (classificação da triagem; áreas podem
+se sobrepor nos itens transversais — secrets e MCP Apps):
+
+| Área | Commits | Crates / destino |
+|---|---|---|
+| core | 47 | `oc-core` (principal), `oc-config`/`oc-server`/`oc-machine` conforme o item; psychoscript em `oc-codemode` |
+| app | 25 | rebuild WebUI (upstream `packages/app`, sem crate Rust) + fundações em `oc-config`/`oc-server`/`oc-mcp` |
+| ai | 21 | `oc-ai` (+ `oc-core` no catálogo/erros) |
+| codemode | 10 | `oc-codemode` (+ `oc-core`) |
+| tui | 6 | `oc-tui` |
+| server | 4 | `oc-server` (+ `oc-core`) |
+| client | 3 | `oc-tui` (twin TS) / sessão em `oc-core` |
+| secrets | 1 (72 arquivos) | `oc-storage` (DB), `oc-server` (API/evento), `oc-core` (redact/instructions), `oc-tools` (injeção shell), `oc-tui` (composer) |
+| MCP Apps | 2 nomeados | `oc-mcp`/`oc-server`/`oc-codemode` (fundação) + rebuild WebUI (display) |
+| util | — (hardening) | `oc-util`/`oc-tools` (sites de spawn) |
+
+Commits de risco por hash (os que mudam decisão, default ou superfície):
+
+| Hash | Área | Por que é risco |
+|---|---|---|
+| `#383873d` | core | pool MCP remoto vira default — muda comportamento fora de opt-in; exige o gate de medição de G3 antes de M1 |
+| `#3f439e4` | secrets (72 arquivos) | `env_secret` ponta a ponta (DB+API+evento+redact+shell+instructions+composer); decisão inteiro-ou-nada (§6.1) |
+| `#68709`, `#7dd7f48` | core | identities OIDC — superfície de autenticação nova; revisão de segurança dedicada (M3) |
+| `#69406` | core | token OIDC trafegando no header — conferir vazamento em log/redact junto de M3 |
+| `#68347` | core/ai | LiteLLM+SSO — SSO compartilha fundação com identities; ordenar P4×M3 pelo diff real |
+| cluster Google AI Ultra (~8 commits) | core/ai | Commits intermediários se sobrescrevem; portar só o estado final (P3). Hashes não enumerados no resumo da triagem — conferir no diff do batch |
+| `#9966ca3` | core/storage | retry blob-hash — entra em G2 independente das decisões grandes |
+| `#2b6d482` | core/machine | managed config da machine — só a fatia single-machine é portável neste ciclo |
+| `#d390594` | core/machine | wire-v3 RTT — cai em `oc-machine`; **fora se depender de iroh** (§5) |
+| `#0b5f9c8` | server | paired sessions até a rotação de senha — ciclo de vida do pareamento (C1) |
+| `405dcf2` | client | revert por posição, twin TS → `oc-tui` (C1); o par `cli-rs` fica fora |
+| `b096e68` | codemode/core | psychoscript 0.16 — re-gravação de corpus no C0 |
+| `b491132` | codemode | repl default local/dev — **NÃO aceitar**; repl segue opt-in (C0) |
+| `1eac5b2` | MCP Apps (38 arq., desktop) | UI desktop grande; fundação separável vai para M2, display fica no rebuild WebUI |
+| `e513f4a` | MCP Apps via Code Mode | caminho Code Mode da fundação (M2) |
+| `bbd424d` | C6 (deferido) | retry de artifact provider — único item C6 admissível, **só se trivial** (§5) |
+
+Sem hash no resumo da triagem (conferir no diff do batch): Workers AI,
+Copilot 408/PDF/token, drop temperature, Bedrock sign, transcription/speech
+entry points, erros tipados, catálogo `models.dev`, New navigation, Roles,
+preset, fetch redirect manual/error, search non-ASCII, execute desc ≤2048,
+sub-calls interrompidas, media viewer key capture, cross-spawn 7.1.2.
