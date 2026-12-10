@@ -35,6 +35,33 @@ pub const SECOND: usize = KEY + KEY + TAG + (KEY + SIGNATURE) + TAG;
 pub const THIRD: usize = KEY + TAG + (KEY + SIGNATURE + 1 + KEY) + TAG;
 /// How long a handshake, and the hello after it, may take.
 pub const DEADLINE: Duration = Duration::from_secs(10);
+/// A file write or append carrying more than this yields the outbound lane to control, interactive and metadata
+/// traffic (2.4.6 `BULK_WRITE_THRESHOLD`).
+pub const BULK_WRITE_THRESHOLD: usize = 16 * 1024;
+
+/// Whether a message to the worker goes ahead of queued bulk writes: everything but an `fs` write or append of more
+/// than `BULK_WRITE_THRESHOLD` bytes (`prioritizeToWorker`).
+pub fn prioritize_to_worker(message: &Value) -> bool {
+    if message.get("type").and_then(Value::as_str) != Some("fs") {
+        return true;
+    }
+    if !matches!(message.get("call").and_then(Value::as_str), Some("write" | "append")) {
+        return true;
+    }
+    message.get("bytes").and_then(Value::as_str).is_none_or(|b| base64_len(b) <= BULK_WRITE_THRESHOLD)
+}
+
+/// The byte length of padded base64 text, without decoding it.
+fn base64_len(text: &str) -> usize {
+    let padding = text.bytes().rev().take_while(|b| *b == b'=').count().min(2);
+    (text.len() / 4 * 3 + [0, 0, 1, 2][text.len() % 4]).saturating_sub(padding)
+}
+
+/// Queues a message for the worker in its lane: see `prioritize_to_worker`.
+pub fn send_to_worker(outbox: &Outbox, message: &Value) {
+    let bytes = message.to_string().into_bytes();
+    if prioritize_to_worker(message) { outbox.send(bytes) } else { outbox.send_bulk(bytes) }
+}
 
 /// One failure for every refused handshake, saying nothing about which step refused it. `hello_refused` is set once
 /// a `hello-refused` hint was handed to the carrier, so the endpoint closes gracefully and lets the hint reach it.

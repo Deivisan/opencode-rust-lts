@@ -15,6 +15,8 @@ struct Worker {
     to_home: mpsc::UnboundedSender<Value>,
     from_home: mpsc::UnboundedReceiver<Vec<u8>>,
     ended: CancellationToken,
+    /// The home serving this connection, done once it stops.
+    served: tokio::task::JoinHandle<()>,
 }
 
 impl Worker {
@@ -30,6 +32,11 @@ impl Worker {
     /// Loses the connection.
     fn lose(&self) {
         self.ended.cancel();
+    }
+
+    /// Nothing more was sent to this worker.
+    fn quiet(&mut self) -> bool {
+        self.from_home.try_recv().is_err()
     }
 }
 
@@ -53,8 +60,8 @@ fn connect(machine: &Arc<Machine>, hello: Value) -> Worker {
         describe: None,
     };
     let m = machine.clone();
-    tokio::spawn(async move { m.connect(connection).await });
-    Worker { to_home, from_home, ended }
+    let served = tokio::spawn(async move { m.connect(connection).await });
+    Worker { to_home, from_home, ended, served }
 }
 
 async fn settle() {
@@ -546,4 +553,233 @@ async fn refuses_an_output_file_command_whose_name_starts_with_a_dash() {
     );
     let nothing = tokio::time::timeout(Duration::from_millis(200), worker.from_home.recv()).await;
     assert!(nothing.is_err(), "the refused spawn sent {nothing:?}");
+}
+
+fn stat(machine: &Arc<Machine>, path: &str) -> tokio::task::JoinHandle<Result<oc_machine::wire::FileInfo, FileError>> {
+    let machine = machine.clone();
+    let path = path.to_string();
+    tokio::spawn(async move { machine.stat(&path).await })
+}
+
+fn file(size: u64) -> Value {
+    json!({ "type": "file", "size": size, "mtimeMs": 1 })
+}
+
+/// A started process on the worker's connection, with its id.
+async fn started(machine: &Arc<Machine>, worker: &mut Worker, spawn: Spawn) -> (Arc<oc_machine::driver::Process>, String) {
+    let spawning = tokio::spawn({
+        let machine = machine.clone();
+        async move { machine.spawn(spawn).await }
+    });
+    let start = worker.next().await;
+    assert_eq!(start["type"], "start");
+    let id = start["id"].as_str().unwrap().to_string();
+    worker.send(json!({ "type": "started", "id": id, "pid": 100 }));
+    (Arc::new(spawning.await.unwrap().unwrap()), id)
+}
+
+fn unknown(error: &FileError) -> bool {
+    matches!(error, FileError::Failed { cause: Some(MachineError::Unknown { .. }), transient: true, .. })
+}
+
+#[tokio::test]
+async fn closes_remote_stdin_when_the_piped_input_fails_unless_told_not_to_end_it() {
+    for end_on_done in [true, false] {
+        let machine = Machine::new("gpu");
+        let mut worker = connect(&machine, hello("one", json!([]), json!({})));
+        settle().await;
+        let (process, id) = started(&machine, &mut worker, Spawn { stdin: true, ..echo() }).await;
+        let failing = futures::stream::iter(vec![Ok(b"head".to_vec()), Err("boom")]);
+        let piping = tokio::spawn({
+            let process = process.clone();
+            async move { process.pipe_stdin(failing, end_on_done).await }
+        });
+        let head = worker.next().await;
+        assert_eq!((head["type"].as_str(), head["data"].as_str()), (Some("stdin"), Some("aGVhZA==")));
+        worker.send(json!({ "type": "stdin", "id": id, "req": head["req"], "ok": true }));
+        if end_on_done {
+            let close = worker.next().await;
+            assert_eq!((close["type"].as_str(), &close["data"]), (Some("stdin"), &Value::Null));
+            worker.send(json!({ "type": "stdin", "id": id, "req": close["req"], "ok": true }));
+        }
+        assert_eq!(piping.await.unwrap(), Err("boom".into()));
+        settle().await;
+        assert!(worker.quiet());
+        worker.send(json!({ "type": "exit", "id": id, "bytes": 0, "code": 0 }));
+        assert_eq!(process.exit().await.unwrap().code, Some(0));
+    }
+}
+
+#[tokio::test]
+async fn drains_replies_owed_on_a_link_the_same_instance_replaced_while_new_calls_go_to_the_new_one() {
+    let machine = Machine::new("gpu");
+    let mut first = connect(&machine, hello("one", json!([]), json!({})));
+    settle().await;
+    let old = stat(&machine, "/old");
+    let old_req = first.next().await["req"].clone();
+    // The same worker instance switches transport while /old is still in flight on `first`.
+    let mut second = connect(&machine, hello("one", json!([]), json!({})));
+    settle().await;
+    assert!(machine.busy());
+    assert!(!old.is_finished());
+    assert!(!first.served.is_finished());
+    // New calls go to `second` at once.
+    let new = stat(&machine, "/new");
+    let call = second.next().await;
+    assert_eq!(call["path"], "/new");
+    second.send(json!({ "type": "fs", "req": call["req"], "ok": true, "result": file(7) }));
+    assert_eq!(new.await.unwrap().unwrap().size, 7);
+    // The reply for /old arrives on `first`: it settles, `first` ends, and `second` stays connected.
+    first.send(json!({ "type": "fs", "req": old_req, "ok": true, "result": file(42) }));
+    assert_eq!(old.await.unwrap().unwrap().size, 42);
+    assert!(!machine.busy());
+    first.served.await.unwrap();
+    assert!(!second.served.is_finished());
+    assert!(matches!(machine.status(), Status::Connected { .. }));
+}
+
+#[tokio::test]
+async fn settles_a_call_owed_on_a_draining_link_from_a_reply_on_the_current_one() {
+    let machine = Machine::new("gpu");
+    let mut first = connect(&machine, hello("one", json!([]), json!({})));
+    settle().await;
+    let old = stat(&machine, "/old");
+    let old_req = first.next().await["req"].clone();
+    let second = connect(&machine, hello("one", json!([]), json!({})));
+    settle().await;
+    second.send(json!({ "type": "fs", "req": old_req, "ok": true, "result": file(3) }));
+    assert_eq!(old.await.unwrap().unwrap().size, 3);
+    first.served.await.unwrap();
+    assert!(!second.served.is_finished());
+}
+
+#[tokio::test]
+async fn fails_a_call_owed_on_a_draining_link_once_that_link_is_lost() {
+    let machine = Machine::new("gpu");
+    let mut first = connect(&machine, hello("one", json!([]), json!({})));
+    settle().await;
+    let old = stat(&machine, "/old");
+    first.next().await;
+    let mut second = connect(&machine, hello("one", json!([]), json!({})));
+    settle().await;
+    let write = tokio::spawn({
+        let machine = machine.clone();
+        async move { machine.write("/work/on-new.txt", b"new".to_vec()).await }
+    });
+    let call = second.next().await;
+    second.send(json!({ "type": "fs", "req": call["req"], "ok": true, "result": null }));
+    write.await.unwrap().unwrap();
+    assert!(!old.is_finished());
+    first.lose();
+    assert!(unknown(&old.await.unwrap().unwrap_err()));
+    assert!(matches!(machine.status(), Status::Connected { .. }));
+}
+
+#[tokio::test(start_paused = true)]
+async fn fails_unanswered_calls_on_a_draining_link_after_five_seconds_without_disconnecting_the_current_one() {
+    let machine = Machine::new("gpu");
+    let mut first = connect(&machine, hello("one", json!([]), json!({})));
+    settle().await;
+    let old = stat(&machine, "/stuck");
+    first.next().await;
+    let mut second = connect(&machine, hello("one", json!([]), json!({})));
+    settle().await;
+    tokio::time::sleep(Duration::from_millis(4_900)).await;
+    assert!(!old.is_finished());
+    assert!(!first.served.is_finished());
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    assert!(unknown(&old.await.unwrap().unwrap_err()));
+    first.served.await.unwrap();
+    assert!(!second.served.is_finished());
+    assert!(matches!(machine.status(), Status::Connected { .. }));
+    // `second` goes on serving calls after `first` timed out.
+    let probe = stat(&machine, "/after");
+    let call = second.next().await;
+    second.send(json!({ "type": "fs", "req": call["req"], "ok": true, "result": file(1) }));
+    assert_eq!(probe.await.unwrap().unwrap().size, 1);
+}
+
+#[tokio::test]
+async fn fails_the_previous_links_calls_at_once_when_a_restarted_instance_connects() {
+    let machine = Machine::new("gpu");
+    let mut first = connect(&machine, hello("one", json!([]), json!({})));
+    settle().await;
+    let old = stat(&machine, "/old");
+    first.next().await;
+    let second = connect(&machine, hello("restarted", json!([]), json!({})));
+    assert!(unknown(&old.await.unwrap().unwrap_err()));
+    first.served.await.unwrap();
+    settle().await;
+    assert!(!second.served.is_finished());
+    assert!(!machine.busy());
+}
+
+#[tokio::test]
+async fn fails_a_process_the_same_instance_no_longer_lists_while_its_old_link_drains() {
+    let machine = Machine::new("gpu");
+    let mut first = connect(&machine, hello("one", json!([]), json!({})));
+    settle().await;
+    let (process, _) = started(&machine, &mut first, echo()).await;
+    let old = stat(&machine, "/old");
+    let old_req = first.next().await["req"].clone();
+    // A same-instance reconnect that does not list the running process: it is lost while `first` drains.
+    let _second = connect(&machine, hello("one", json!([]), json!({})));
+    let error = process.exit().await.unwrap_err();
+    assert_eq!(error, MachineError::ProcessLost { machine: "gpu".into(), reason: LostReason::Missing });
+    assert!(machine.busy());
+    first.send(json!({ "type": "fs", "req": old_req, "ok": true, "result": file(9) }));
+    assert_eq!(old.await.unwrap().unwrap().size, 9);
+    first.served.await.unwrap();
+    assert!(!machine.busy());
+}
+
+#[tokio::test]
+async fn sends_a_kill_again_on_the_new_connection_while_the_old_one_drains() {
+    let machine = Machine::new("gpu");
+    let mut first = connect(&machine, hello("one", json!([]), json!({})));
+    settle().await;
+    let (process, id) = started(&machine, &mut first, echo()).await;
+    let _old = stat(&machine, "/old");
+    first.next().await;
+    let killing = tokio::spawn({
+        let process = process.clone();
+        async move { process.kill(Some("SIGINT"), None).await }
+    });
+    assert_eq!(first.next().await, json!({ "type": "kill", "id": id, "signal": "SIGINT" }));
+    let mut second = connect(&machine, hello("one", json!([{ "id": id, "pid": 100, "bytes": 0, "state": "running" }]), json!({})));
+    let mut seen = vec![second.next().await, second.next().await];
+    seen.sort_by_key(|m| m["type"].as_str().unwrap().to_string());
+    assert_eq!(seen, [json!({ "type": "attach", "id": id, "from": 0 }), json!({ "type": "kill", "id": id, "signal": "SIGINT" })]);
+    assert!(!first.served.is_finished());
+    second.send(json!({ "type": "exit", "id": id, "bytes": 0, "code": null, "signal": "SIGINT" }));
+    killing.await.unwrap();
+}
+
+#[tokio::test]
+async fn a_stdin_write_owed_on_a_draining_link_blocks_a_new_one() {
+    let machine = Machine::new("gpu");
+    let mut first = connect(&machine, hello("one", json!([]), json!({})));
+    settle().await;
+    let (process, id) = started(&machine, &mut first, Spawn { stdin: true, ..echo() }).await;
+    let writing = tokio::spawn({
+        let process = process.clone();
+        async move { process.write_stdin(Some(b"a")).await }
+    });
+    let write = first.next().await;
+    assert_eq!(write["type"], "stdin");
+    let mut second = connect(&machine, hello("one", json!([{ "id": id, "pid": 100, "bytes": 0, "state": "running" }]), json!({})));
+    assert_eq!(second.next().await["type"], "attach");
+    assert_eq!(process.write_stdin(Some(b"b")).await, Err("stdin write already pending".into()));
+    first.send(json!({ "type": "stdin", "id": id, "req": write["req"], "ok": true }));
+    writing.await.unwrap().unwrap();
+    first.served.await.unwrap();
+    // Nothing owed any more: the next write goes out on `second`.
+    let next = tokio::spawn({
+        let process = process.clone();
+        async move { process.write_stdin(Some(b"c")).await }
+    });
+    let write = second.next().await;
+    assert_eq!(write["data"], "Yw==");
+    second.send(json!({ "type": "stdin", "id": id, "req": write["req"], "ok": true }));
+    next.await.unwrap().unwrap();
 }

@@ -323,3 +323,219 @@ async fn refuses_a_connection_that_proved_a_key_the_machine_no_longer_wears() {
     settle().await;
     assert_eq!(status_of(&machines, "gpu")["type"], "online");
 }
+
+/// A worker dialled in with `key` (and `secret`, to enrol) and served, before the home serves it as a machine.
+async fn dialed(machines: &Arc<Machines>, key: &Key, secret: Option<[u8; 32]>) -> (link::Served, worker::WorkerLink) {
+    let (h, w) = worker::memory_pair();
+    let serving = tokio::spawn({
+        let machines = machines.clone();
+        async move { serve(&machines, h, Fixed::default()).await }
+    });
+    let home: [u8; 32] = machines.identity().public_key().unwrap();
+    let worker = worker::connect(w, &home, key, secret.as_ref(), &Fixed::default()).await.expect("dialled");
+    worker.send(&worker::hello("/home/w", "one"));
+    (serving.await.unwrap().expect("served"), worker)
+}
+
+async fn paired(machines: &Arc<Machines>, id: &str, key: &Key, replace: bool) {
+    let printed = printed(&machines.invite(id, &[], replace).await.unwrap());
+    assert_eq!(machines.join(&printed.secret, &key.public).await, Ok(id.to_string()));
+}
+
+/// Both ends of a fresh Noise transport, rekeying as the link does.
+fn ciphers() -> ((frames::SendCipher, frames::ReceiveCipher), (frames::SendCipher, frames::ReceiveCipher)) {
+    let mut i = noise::Handshake::new(true, b"p", &noise::generate_keypair(), None);
+    let mut r = noise::Handshake::new(false, b"p", &noise::generate_keypair(), None);
+    r.read(&i.write(&[]).unwrap()).unwrap();
+    i.read(&r.write(&[]).unwrap()).unwrap();
+    r.read(&i.write(&[]).unwrap()).unwrap();
+    (frames::rekeying(i.split().unwrap(), frames::REKEY_INTERVAL), frames::rekeying(r.split().unwrap(), frames::REKEY_INTERVAL))
+}
+
+/// A carrier whose first send waits until it is let go, counting the sends that went through.
+struct Gated {
+    inner: Arc<MemoryCarrier>,
+    held: std::sync::atomic::AtomicBool,
+    started: tokio::sync::Notify,
+    release: tokio::sync::Semaphore,
+    sends: std::sync::atomic::AtomicUsize,
+}
+
+#[async_trait::async_trait]
+impl Carrier for Gated {
+    async fn send(&self, message: Vec<u8>) {
+        if self.held.swap(false, std::sync::atomic::Ordering::SeqCst) {
+            self.started.notify_one();
+            let _ = self.release.acquire().await.expect("open");
+        }
+        self.sends.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        self.inner.send(message).await;
+    }
+
+    async fn receive(&self) -> Result<Vec<u8>, frames::Closed> {
+        self.inner.receive().await
+    }
+}
+
+fn gated(inner: Arc<MemoryCarrier>) -> Arc<Gated> {
+    Arc::new(Gated {
+        inner,
+        held: true.into(),
+        started: tokio::sync::Notify::new(),
+        release: tokio::sync::Semaphore::new(0),
+        sends: 0.into(),
+    })
+}
+
+#[tokio::test]
+async fn sends_prioritized_messages_ahead_of_queued_normal_ones_keeping_each_lane_in_order() {
+    let (a, b) = worker::memory_pair();
+    let ((send, receive), (_, mut peer)) = ciphers();
+    let carrier = gated(a);
+    let opened = frames::open(carrier.clone(), send, receive);
+    opened.outbox.send_bulk(b"normal:1".to_vec());
+    carrier.started.notified().await;
+    opened.outbox.send_bulk(b"normal:2".to_vec());
+    opened.outbox.send(b"high:1".to_vec());
+    opened.outbox.send_bulk(b"normal:3".to_vec());
+    opened.outbox.send(b"high:2".to_vec());
+    carrier.release.add_permits(1);
+    let mut received = Vec::new();
+    for _ in 0..5 {
+        received.push(String::from_utf8(frames::read(b.as_ref(), &mut peer).await.unwrap()).unwrap());
+    }
+    assert_eq!(received, ["normal:1", "high:1", "high:2", "normal:2", "normal:3"]);
+}
+
+#[tokio::test]
+async fn drops_queued_messages_of_both_lanes_when_the_link_ends() {
+    let (a, _b) = worker::memory_pair();
+    let ((send, receive), _) = ciphers();
+    let carrier = gated(a);
+    let mut opened = frames::open(carrier.clone(), send, receive);
+    opened.outbox.send_bulk(b"normal:1".to_vec());
+    carrier.started.notified().await;
+    opened.outbox.send_bulk(b"normal:2".to_vec());
+    opened.outbox.send(b"high:1".to_vec());
+    opened.inbox.end();
+    assert_eq!(opened.inbox.next().await, None);
+    opened.outbox.send(b"high:after".to_vec());
+    opened.outbox.send_bulk(b"normal:after".to_vec());
+    carrier.release.add_permits(1);
+    for _ in 0..20 {
+        tokio::task::yield_now().await;
+    }
+    // Only the message already on its way went out.
+    assert_eq!(carrier.sends.load(std::sync::atomic::Ordering::SeqCst), 1);
+}
+
+#[tokio::test]
+async fn prioritizes_control_and_small_fs_messages_ahead_of_queued_bulk_writes_on_a_served_link() {
+    let machines = home(None);
+    machines.add("gpu").await.unwrap();
+    let key = Key::from_seed(&[9u8; 32]);
+    paired(&machines, "gpu", &key, false).await;
+    let (served, mut worker) = dialed(&machines, &key, None).await;
+    use base64::Engine;
+    let b64 = |n: usize, fill: u8| base64::engine::general_purpose::STANDARD.encode(vec![fill; n]);
+    let bulk1 = json!({ "type": "fs", "req": 1, "call": "write", "path": "/bulk1", "bytes": b64(20 * 1024, 1) });
+    let bulk2 = json!({ "type": "fs", "req": 2, "call": "append", "path": "/bulk2", "bytes": b64(20 * 1024, 2) });
+    let small = json!({ "type": "fs", "req": 3, "call": "write", "path": "/small", "bytes": b64(1024, 3) });
+    let stat = json!({ "type": "fs", "req": 4, "call": "stat", "path": "/probe" });
+    let control = json!({ "type": "release", "id": "ctrl" });
+    for message in [&bulk1, &bulk2, &small, &stat, &control] {
+        link::send_to_worker(&served.outbox, message);
+    }
+    let mut delivered = Vec::new();
+    for _ in 0..5 {
+        delivered.push(worker.next().await.expect("message"));
+    }
+    assert_eq!(delivered, [small, stat, control, bulk1, bulk2]);
+    // 16 KiB is still small; one byte more is bulk.
+    let write = |n: usize| json!({ "type": "fs", "req": 5, "call": "write", "path": "/x", "bytes": b64(n, 0) });
+    assert!(link::prioritize_to_worker(&write(link::BULK_WRITE_THRESHOLD)));
+    assert!(!link::prioritize_to_worker(&write(link::BULK_WRITE_THRESHOLD + 1)));
+    assert!(link::prioritize_to_worker(&json!({ "type": "stdin", "id": "p", "req": 6, "data": b64(60 * 1024, 0) })));
+}
+
+/// Every log line written while `run` runs, as text.
+async fn logged<F: std::future::Future<Output = ()>>(run: F) -> String {
+    #[derive(Clone, Default)]
+    struct Lines(Arc<parking_lot::Mutex<Vec<u8>>>);
+    impl std::io::Write for Lines {
+        fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+            self.0.lock().extend_from_slice(buf);
+            Ok(buf.len())
+        }
+        fn flush(&mut self) -> std::io::Result<()> {
+            Ok(())
+        }
+    }
+    let lines = Lines::default();
+    let writer = lines.clone();
+    let subscriber = tracing_subscriber::fmt().with_ansi(false).with_writer(move || writer.clone()).finish();
+    let guard = tracing::subscriber::set_default(subscriber);
+    run.await;
+    drop(guard);
+    String::from_utf8(lines.0.lock().clone()).unwrap()
+}
+
+#[tokio::test]
+async fn logs_a_warning_on_a_broken_or_undecodable_frame_but_not_on_a_closed_carrier() {
+    // A carrier that closes is how a link ends: nothing is logged.
+    let closed = logged(async {
+        let (a, b) = worker::memory_pair();
+        let ((send, receive), _) = ciphers();
+        let mut opened = frames::open(a, send, receive);
+        drop(b);
+        assert_eq!(opened.inbox.next().await, None);
+    })
+    .await;
+    assert_eq!(closed, "");
+
+    // A frame with an unknown tag.
+    let bad_frame = logged(async {
+        let (a, b) = worker::memory_pair();
+        let ((send, receive), (mut peer, _)) = ciphers();
+        let mut opened = frames::open(a, send, receive);
+        b.send(peer.encrypt(&[2, 65]).unwrap()).await;
+        assert_eq!(opened.inbox.next().await, None);
+    })
+    .await;
+    assert_eq!(bad_frame.matches("WARN").count(), 1, "{bad_frame}");
+    assert!(bad_frame.contains("Link frame read failed: BadFrame"), "{bad_frame}");
+
+    // A frame that does not decrypt.
+    let corrupt = logged(async {
+        let (a, b) = worker::memory_pair();
+        let ((send, receive), _) = ciphers();
+        let mut opened = frames::open(a, send, receive);
+        b.send(vec![0u8; 40]).await;
+        assert_eq!(opened.inbox.next().await, None);
+    })
+    .await;
+    assert_eq!(corrupt.matches("WARN").count(), 1, "{corrupt}");
+    assert!(corrupt.contains("BadMessage"), "{corrupt}");
+
+    // A whole message that is not one the worker sends ends the connection with a warning.
+    let undecodable = logged(async {
+        let (a, b) = worker::memory_pair();
+        let ((send, receive), (mut peer, _)) = ciphers();
+        let opened = frames::open(a, send, receive);
+        let machine = oc_machine::driver::Machine::new("gpu");
+        let hello = oc_machine::wire::Hello::decode(&worker::hello("/home/w", "one")).unwrap();
+        let connection = oc_machine::driver::Connection {
+            hello,
+            key: None,
+            outbox: opened.outbox,
+            inbound: oc_machine::driver::Inbound::Link(opened.inbox),
+            describe: None,
+        };
+        frames::write(b.as_ref(), &mut peer, b"hello").await.unwrap();
+        machine.connect(connection).await;
+    })
+    .await;
+    assert_eq!(undecodable.matches("WARN").count(), 1, "{undecodable}");
+    assert!(undecodable.contains("Link frame decode failed"), "{undecodable}");
+    assert!(undecodable.contains("bytes=5"), "{undecodable}");
+}
