@@ -57,11 +57,15 @@ Para cada batch/verificação:
 
 ## Ordem de trabalho sugerida
 
-O ciclo 2.4.6 está fechado (gate, release `v2.4.6` e instalação feitos). O próximo
-ciclo começa quando houver delta upstream novo — aguardar as próximas atualizações:
+O ciclo 2.4.6 está fechado (gate, release `v2.4.6-rodin.2` e instalação feitos). O
+delta do próximo ciclo **já existe** (atualizado em 2026-12-10): mainline
+`v2.5.1` (09/dez) e `main` do ocd em `0addc40` (catch-up 2.4.6 completo). O
+produto agora é o desenho HOST (`docs/HOST.md`) — o `serve --service` é a
+superfície primária, os demais modos são clientes dele.
 
-1. **Gatilho:** nova tag do opencode (`v2.4.x`+) ou commits novos no `main` do ocd
-   (`sphinxid/ocd`) após `dbe2549`. Triagem do diff entre tags (commits/arquivos)
+1. **Gatilho (cumprido):** consolidar `v2.4.6 → v2.5.1` — garimpo seletivo do
+   `main` do ocd (peças que faltam, ex.: C7) + via completa sobre o diff do
+   mainline. Triagem do diff entre tags (commits/arquivos)
    e plano de batches em um `docs/UPGRADE-<versão>.md` novo, no formato do
    `UPGRADE-2.4.6.md`.
 2. Batches por área (fundação → providers/MCP → core/jobs/Code Mode → TUI/CLI/ACP),

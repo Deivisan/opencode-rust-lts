@@ -9,7 +9,29 @@
 - [Update checks in the TUI](#update-checks-in-the-tui)
 - [Versions](#versions)
 
-## Install script
+## No POCO X7 Pro (rodin) — install the device build
+
+This fork's product is the rodin build from **this** repo's releases (Arch glibc
+arm64, `-C target-cpu=cortex-a725` — rodin-only, SIGILL elsewhere):
+
+```sh
+tar xzf opencode-rodin-<version>-linux-arm64.tar.gz
+install -m755 opencode-rodin-<version>-linux-arm64/OpenCode-Rodin ~/.local/bin/OpenCode-Rodin
+ln -sf OpenCode-Rodin ~/.local/bin/opencode   # the name every tool on the device already calls
+opencode service restart                      # the running service picks up the new binary
+```
+
+Verify the tarball against the release's `SHA256SUMS` first. Then turn it into the
+device host (fixed listen interfaces + service password): [HOST.md](HOST.md) §5.
+Note: `opencode upgrade` is deliberately blocked on the device (alias `ocup` in the
+DevSan shell) — it would replace the rodin binary with an upstream ocd release;
+the fork's own release channel is not wired into `upgrade` yet (see
+[UPSTREAM.md](UPSTREAM.md), branding phase 1).
+
+The sections below describe the **upstream ocd** installer, kept for reference. It
+installs `~/.local/bin/ocd` from `sphinxid/ocd` — that is not the device path.
+
+## Install script (upstream ocd)
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/sphinxid/ocd/main/scripts/install.sh | bash

@@ -15,10 +15,22 @@ buildado pelo GitHub Actions como `OpenCode-Rodin` e usado no device como o `ope
 
 - **Uma branch só: `lts/2.4.6`** — a “2.4.6 rodin” (renomeada de `lts/2.4.5` quando o binário virou 2.4.6). Todo trabalho entra como commits atômicos nela;
   branch temporária de experimento, se um dia existir, é mergeada e apagada no mesmo ciclo.
-- Pins atuais (2026-12-08): opencode **2.4.6** (`v2.4.6`, `9f37636`), rodin **v2.4.6** (releases rodin nomeadas pela versão do opencode, não 0.5.x);
-  `main` do ocd upstream segue em 2.4.5 (`dbe2549`). Notas do device: [LTS-RODIN.md](LTS-RODIN.md).
+- Pins atuais (2026-12-10): mainline **v2.5.1** (`v2.5.1`, 09/dez, 204 commits além da 2.4.6);
+  binário rodin instalado **v2.4.6-rodin.2** (`46802a3`) sobre o pin opencode **2.4.6** (`9f37636`) —
+  releases rodin nomeadas pela versão do opencode com sufixo `-rodin.N`, não 0.5.x;
+  `main` do ocd upstream em `0addc40` (catch-up 2.4.6 completo em 22 commits de 10/dez, **sem
+  release novo** — última tag segue `v0.5.5`, 07/dez). Notas do device: [LTS-RODIN.md](LTS-RODIN.md);
+  desenho do produto: [HOST.md](HOST.md).
 
-## Via rápida (ocd upstream → esta branch)
+## Via rápida (ocd upstream → esta branch) — histórica, não usar como caminho padrão
+
+> ⚠️ **Mudou em 2026-12-10:** com os dois lados tendo portado a 2.4.6 por conta
+> própria, o `merge-tree` desta branch contra `upstream/main` está **sujo
+> (96 conflitos medidos)** — merge cego não é mais o caminho. O caminho vigente
+> é reconciliação/garimpo seletivo em batches próprios sobre a nossa base
+> (ver "Política do fork" abaixo e HOST §8). O procedimento abaixo fica como
+> registro do ciclo em que o delta era pequeno, e o `merge-tree` continua útil
+> como **diagnóstico** de quanto os dois lados divergiram.
 
 É o caminho padrão e é rápido porque o delta Rodin sobre o ocd é pequeno
 (mimalloc, workflow Arch/cortex-a725, banner/thinking de UI, `OpenCode-Rodin` como nome do asset):
@@ -46,10 +58,31 @@ clone read-only do upstream fora do repo (`/tmp/opencode/src/opencode`), port em
 (fundação/APIs, storage, providers, MCP, TUI/CLI, Code Mode…), regras em [PORTING.md](PORTING.md),
 comparação lado a lado via `scripts/parity.py`.
 
-Estado em 2026-12-08: **`v2.4.6` já existe no mainline — 186 commits e 300 arquivos além da
-`v2.4.5`** (inclui trabalho de `packages/cli-rs`, que os catch-ups anteriores deixaram fora de escopo).
-Decisão pendente: esperar o release do ocd que a porte (via rápida) ou portar itens selecionados
-nós mesmos (via completa, começando por um `docs/UPGRADE-2.4.6.md`).
+Estado em 2026-12-10: a 2.4.6 foi portada **pelos dois lados** — por nós primeiro
+(08/dez, via completa) e pelo `sphinxid/ocd` depois (10/dez, 22 commits no `main`,
+sem release novo). O delta vivo agora é o mainline **`v2.4.6` → `v2.5.1` (204 commits,
+~300 arquivos)**, ainda não portado por ninguém. O próximo ciclo é via completa
+sobre esse delta (`docs/UPGRADE-2.5.1.md`), aproveitando seletivamente o que o
+`main` do ocd já tiver de novo (garimpo, nunca merge cego — ver política abaixo).
+O `packages/cli-rs` segue fora de escopo: preview oficial publicado à mão, não é
+o `opencode` de release (no device ele existe só como `opencode3`, referência).
+
+## Política do fork (decisão do dono, 2026-12-10)
+
+Este é um **fork proprietário, de uso próprio** — o produto é o binário como
+HOST do POCO X7 Pro ([HOST.md](HOST.md)), não uma contribuição ao upstream.
+Por decisão do dono:
+
+- **Sem PRs nem comunicação com o upstream** sobre o que fazemos aqui. O
+  `upstream-pr-draft` (PR #8 no ocd, sem resposta do mantenedor) foi arquivado
+  (`archive/upstream-pr-draft`) e o assunto, encerrado.
+- **Duas fontes, papéis distintos:** `anomalyco/opencode` é a fonte de
+  correção (versões e paridade); `sphinxid/ocd` é fonte de peças — o trabalho
+  dele entra aqui por **garimpo seletivo em batches próprios adaptados**
+  (com gates rodin), nunca por merge de ports paralelos da mesma versão.
+- **Até a Anomaly consolidar o Rust dela**, este fork é o produto Rust do
+  device (o `cli-rs` é preview, não release). Nosso pulo é manter o fork
+  sempre na versão vigente do mainline, com o tuning do aparelho.
 
 ## Branding: o que sai, o que fica
 

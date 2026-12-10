@@ -26,8 +26,9 @@ stands).
 ## Build the binary
 
 ```sh
-git clone https://github.com/sphinxid/ocd.git
-cd ocd
+git clone https://github.com/Deivisan/opencode-rust-lts.git
+cd opencode-rust-lts
+git checkout lts/2.4.6
 cargo build --release -p ocd
 ./target/release/ocd --version
 ```
@@ -47,16 +48,18 @@ The build works out its version from the git tags, the same way the release work
 
 | Checkout | `ocd --version` |
 |---|---|
-| Exactly at tag `v0.5.5` | `ocd v0.5.5+<commit> (opencode 2.4.5)`, the same as that release's binary |
-| Three commits after `v0.5.5` | `ocd v0.5.5+3.<commit> (opencode 2.4.5)` |
-| No `v*` tag | `ocd v20261121.124153+<commit> (opencode 2.4.5)`: the build time in UTC |
+| Exactly at tag `v2.4.6-rodin.2` | `OpenCode Rodin Rs v2.4.6-rodin.2+<commit> (opencode 2.4.6)`, the same as that release's binary |
+| Exactly at tag `v2.4.6` (pre-suffix releases) | `OpenCode Rodin Rs v2.4.6+<commit> (opencode 2.4.6)` |
+| No `v*` tag | the build time in UTC |
 | Not a git checkout | The build time and a random hash |
 
 - **Fetch tags first:** run `git fetch --tags` so the latest tag is there.
 - **Set it yourself:** build with `OCD_BUILD_VERSION`, for example
   `OCD_BUILD_VERSION=1.0.0+$(git rev-parse --short HEAD) cargo build --release -p ocd`.
-- **Tag format:** release tags must be `vMAJOR.MINOR.PATCH`, such as `v0.2.2`. `ocd upgrade` and the update check
-  ignore anything else.
+- **Tag format:** rodin release tags follow the opencode version with a fork suffix:
+  `v<opencode-version>-rodin.<n>`, such as `v2.4.6-rodin.2`. (`ocd upgrade` from upstream
+  only accepts `vMAJOR.MINOR.PATCH`; on the device `upgrade` is blocked by the `ocup`
+  alias anyway — see [UPSTREAM.md](UPSTREAM.md) branding phase 1.)
 
 ## Include the web UI
 
@@ -96,10 +99,13 @@ if the result differs from the committed file by a byte.
 
 ## Upstream pin
 
-`.github/workflows/release.yml` is the one place that names the upstream version ocd tracks: `UPSTREAM_COMMIT`
-(currently `9f37636`, tag `v2.4.6`) and `BUN_VERSION` (currently 1.4.4). The release builds its web UI from them,
-the `Plugin helper` workflow checks the committed `host.js` against them and `scripts/build-plugin-host.sh` reads
-them too. Moving to a new upstream release means changing them there and rebuilding `host.js`.
+`UPSTREAM_COMMIT` (currently `9f37636`, tag `v2.4.6`) and `BUN_VERSION` (currently 1.4.4) name the tracked
+upstream version. For this fork the device-facing workflows are the dispatch-only rodin ones
+(`release-rodin.yml`, `test-rodin.yml`, `tournament-rodin.yml`); the inherited `release.yml` /
+`release-glibc2.17.yml` carry the same pin. The web UI build (`scripts/build-web-ui.sh`) checks out that
+commit, and the `Plugin helper` workflow checks the committed `host.js` against it. Moving to a new upstream
+release means changing the pin in those workflows and rebuilding `host.js` — and, for the web UI, only after
+the Rust foundation for that version lands (see [HOST.md](HOST.md) §8.1).
 
 ## Testing
 
@@ -111,7 +117,7 @@ Some tests need the upstream checkout, the upstream binary or Bun 1.4.4. They fi
 by `OCD_SCRATCH`, and are skipped when it isn't set:
 
 ```
-$OCD_SCRATCH/src/opencode-2.4.5                   upstream checkout at the pin (`bun install` done)
+$OCD_SCRATCH/src/opencode-2.4.6                   upstream checkout at the pin (`bun install` done)
 $OCD_SCRATCH/up-dist/cli-linux-x64/bin/opencode   upstream binary built from that checkout
 $OCD_SCRATCH/bun144/bun-linux-x64/bun             Bun 1.4.4
 ```
@@ -133,12 +139,20 @@ python3 -B scripts/parity.py -q              # side-by-side comparison with upst
 
 ## Releases
 
-Push a three-part `v*` tag to publish a release:
+**Device releases (rodin) are dispatch-only** — pushing a tag publishes nothing by itself. Gate first, then
+dispatch the release with the existing tag as input:
 
 ```sh
-git tag v1.0.0
-git push origin v1.0.0
+git tag v2.4.6-rodin.3
+git push origin v2.4.6-rodin.3
+gh workflow run test-rodin.yml --ref lts/2.4.6        # gate (manual, ~25 min)
+gh workflow run release-rodin.yml --ref lts/2.4.6 -f tag=v2.4.6-rodin.3
 ```
+
+The workflows below are the inherited upstream-ocd release machinery (tag-triggered), kept for parity
+builds. They are not the device path, and their settings must not overwrite the rodin workflows, which
+always keep the device customization (Arch glibc arm64, `-C target-cpu=cortex-a725`, `mimalloc`,
+manual dispatch):
 
 | Workflow | What it does |
 |---|---|

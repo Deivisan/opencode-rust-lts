@@ -1,9 +1,11 @@
-# Using ocd
+# Using OpenCode Rodin
 
 [← README](../README.md)
 
-ocd behaves like opencode 2.2.5, so [opencode's documentation](https://opencode.ai/docs) applies too. This page
-covers what's specific to ocd.
+OpenCode Rodin behaves like opencode 2.4.6, so [opencode's documentation](https://opencode.ai/docs) applies too. This page
+covers what's specific to Rodin. On the device the binary is `OpenCode-Rodin` and `opencode` is a symlink to it;
+`ocd` below is only the internal dev-crate name. The product design (one service hosting the whole device) is
+[HOST.md](HOST.md).
 
 - [Commands](#commands)
 - [The background service](#the-background-service)
@@ -32,14 +34,23 @@ covers what's specific to ocd.
 
 ## The background service
 
-The TUI starts a background server, which keeps running after you quit, as upstream's does. Later `ocd` runs and
-web UI tabs connect to it instantly.
+The shared background service is the host of the device: sessions, credentials, MCPs and permissions live there,
+and every client (TUI, `run`, WebUI, the Android app, OpenBot, ACP, other machines) connects to it. First end-user
+command autostarts it if none is running; later runs attach instantly. See [HOST.md](HOST.md) for the full design.
 
-- **Address:** port 49374 (28894 on Windows), like upstream 2.1.
-- **Stop it:** `ocd service stop`.
-- **Never start it:** `ocd service set disabled true`. Every `ocd` then behaves like `--standalone`.
-- **Restart it:** after copying a new binary in place, run `ocd service restart`. The installer and `ocd upgrade`
-  restart it for you.
+- **Address:** port 49374 (28894 on Windows) by default on loopback. To serve the owner's other machines, persist
+  a wider bind: `opencode service set hostname 0.0.0.0` + `opencode service set port 4096` +
+  `opencode service set password …`, then `opencode service restart`. (Setting `OPENCODE_PASSWORD` via
+  `service set env` does **not** change the service credential — HOST §4/G4.)
+- **Configure it:** `opencode service set|get|unset <hostname|port|password|cors|env|disabled|remote>`.
+  `service set` stops the service first; the value applies at the next start. Never print `service get password`.
+- **Stop it:** `opencode service stop`.
+- **Never start it:** `opencode service set disabled true`. Every command then behaves like `--standalone`
+  (a private per-client server).
+- **Restart it:** after copying a new binary in place, run `opencode service restart`.
+- **Caveats for automation:** a plain foreground `serve` generates a fresh password per boot (use `--service`
+  as the host); a one-off `run` with no service running spawns a private server instead of leaving one behind
+  (HOST gaps G2/G3). `acp` always spawns its own private server (G10).
 
 ## Try it safely
 
@@ -57,6 +68,7 @@ Every upstream `OPENCODE_*` variable works as it does upstream. These are specif
 
 | Variable | Purpose |
 |---|---|
+| `OPENCODE_PASSWORD` / `OPENCODE_SERVER_PASSWORD` | Server password for the plain/`--stdio` server modes and for clients connecting with `--server`. In `--service` mode the credential is the service config `password` field (`service set password`) — see [HOST.md](HOST.md) §4 |
 | `OCD_BUN_PATH` (or `OPENCODE_BUN_PATH`) | Use this Bun binary for plugins and AI SDK packages instead of downloading one |
 | `OCD_BUN_MIRROR` | Download Bun from this mirror |
 | `OCD_PLUGIN_HOST_JS` | Use this plugin helper bundle instead of the embedded one |
