@@ -263,6 +263,34 @@ fn classifies_request_byte_limits_as_payload_too_large() {
     assert_eq!(error.classification(), Some(FailureClassification::PayloadTooLarge));
 }
 
+/// 2.5.1 (#69149): Copilot's 408 `user_request_timeout` (and its "use a smaller request size" hint) is
+/// payload-too-large, but a plain 408 stays retryable provider-internal.
+#[test]
+fn classifies_copilot_408_user_request_timeout_as_payload_too_large() {
+    let message = "Timed out reading request body. Try again, or use a smaller request size.";
+    let failures = [
+        classify_provider_failure(ProviderFailure {
+            message: message.into(),
+            raw_body: Some(json!({"error": {"message": message, "code": "user_request_timeout"}}).to_string()),
+            status: Some(408),
+            ..Default::default()
+        }),
+        classify_provider_failure(ProviderFailure {
+            message: "Request Timeout".into(),
+            raw_body: Some(json!({"error": {"message": "Request Timeout", "code": "user_request_timeout"}}).to_string()),
+            status: Some(408),
+            ..Default::default()
+        }),
+        classify_provider_failure(ProviderFailure { message: message.into(), status: Some(408), ..Default::default() }),
+    ];
+    for error in &failures {
+        assert_eq!(error.tag(), "InvalidRequest");
+        assert_eq!(error.classification(), Some(FailureClassification::PayloadTooLarge));
+    }
+    let plain = classify_provider_failure(ProviderFailure { message: "Request Timeout".into(), status: Some(408), ..Default::default() });
+    assert_eq!(plain.tag(), "ProviderInternal");
+}
+
 /// 2.4.6 (#68824): media count rejections classify as media-limit at undefined/400/413/422, without matching
 /// single-file or generation limits.
 #[test]

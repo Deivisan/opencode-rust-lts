@@ -276,7 +276,13 @@ fn lower_user(message: &Message, l: &mut Lowering) -> Result<Value, AIError> {
     Ok(json!({"role": "user", "content": content}))
 }
 
-fn lower_assistant(message: &Message, configured: Option<&str>, require_reasoning: bool, l: &mut Lowering) -> Result<Object, AIError> {
+fn lower_assistant(
+    message: &Message,
+    configured: Option<&str>,
+    require_reasoning: bool,
+    require_assistant_content: bool,
+    l: &mut Lowering,
+) -> Result<Object, AIError> {
     let mut content: Vec<Value> = vec![];
     let mut reasoning: Vec<&ReasoningPart> = vec![];
     let mut tool_calls: Vec<Value> = vec![];
@@ -353,7 +359,7 @@ fn lower_assistant(message: &Message, configured: Option<&str>, require_reasonin
     let content_value = if content.iter().any(|c| c.get("cache_control").is_some()) {
         Value::Array(content)
     } else if content.is_empty() && !tool_calls.is_empty() {
-        Value::Null
+        if require_assistant_content { Value::String(String::new()) } else { Value::Null }
     } else {
         Value::String(content.iter().map(|c| c["text"].as_str().unwrap_or("").to_string()).collect())
     };
@@ -435,6 +441,7 @@ fn lower_messages(request: &LLMRequest, l: &mut Lowering, hook: Option<&Assistan
     });
     let configured = compat.reasoning_field.clone();
     let require_assistant_after_tool = compat.require_assistant_after_tool.unwrap_or(l.mistral);
+    let require_assistant_content = compat.require_assistant_content.unwrap_or(false);
     let mut pending: Vec<Value> = vec![];
 
     fn bridge(messages: &mut Vec<Value>, enabled: bool) {
@@ -496,7 +503,7 @@ fn lower_messages(request: &LLMRequest, l: &mut Lowering, hook: Option<&Assistan
             }
             Role::Assistant => {
                 flush(&mut messages, &mut pending, require_assistant_after_tool);
-                let mut lowered = lower_assistant(message, configured.as_deref(), require_reasoning, l)?;
+                let mut lowered = lower_assistant(message, configured.as_deref(), require_reasoning, require_assistant_content, l)?;
                 if let Some(hook) = hook {
                     hook(message, &mut lowered);
                 }

@@ -408,6 +408,8 @@ static PAYLOAD_PATTERNS: Lazy<Vec<Regex>> = Lazy::new(|| {
         r"(?i)\brequest size exceeds the limit of\b",
         r"(?i)\bexceeds the body size limit\b",
         r"(?i)\brequest exceeds the maximum (?:size|number of bytes)\b",
+        // GitHub Copilot answers a body it can't read in time with HTTP 408 user_request_timeout and this hint.
+        r"(?i)\buse a smaller request size\b",
     ]
     .iter()
     .map(|p| re(p))
@@ -714,7 +716,7 @@ pub fn classify_provider_failure(input: ProviderFailure) -> AIError {
     // 413s still classify as context-overflow.
     if status != Some(429)
         && !throttling
-        && (codes.iter().any(|c| c == "request_too_large") || is_payload_too_large(&text))
+        && (codes.iter().any(|c| c == "request_too_large" || c == "user_request_timeout") || is_payload_too_large(&text))
     {
         return make(ErrorKind::InvalidRequest {
             parameter: None,

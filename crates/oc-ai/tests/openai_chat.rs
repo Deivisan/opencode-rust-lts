@@ -80,6 +80,30 @@ async fn openai_body_defaults() {
     assert_eq!(keys, vec!["model", "messages", "tools", "tool_choice", "stream", "stream_options", "max_completion_tokens", "store", "prompt_cache_key", "reasoning_effort"]);
 }
 
+/// 2.5.1 (#69016): sampling knobs the model marks unsupported are dropped after merging, not sent.
+#[tokio::test]
+async fn drops_sampling_options_the_model_marks_unsupported() {
+    let model = openai("gpt-5.5")
+        .with_temperature(Some(false))
+        .with_top_p(Some(false))
+        .with_top_k(Some(false))
+        .with_defaults(ModelDefaults {
+            generation: Some(GenerationOptions { temperature: Some(0.5), ..Default::default() }),
+            ..Default::default()
+        });
+    let mut req = LLMRequest::new(model).prompt("Say hello.");
+    req.generation = Some(GenerationOptions { max_tokens: Some(30.0), top_p: Some(0.9), top_k: Some(40.0), ..Default::default() });
+    let body = compile_body(&req).await.unwrap();
+    assert!(body.get("temperature").is_none(), "{body}");
+    assert!(body.get("top_p").is_none(), "{body}");
+    assert_eq!(body["max_completion_tokens"], 30);
+    // `top_k` is dropped at resolve time too (base OpenAI Chat does not send it at all).
+    let resolved = oc_ai::compile::resolve_request_options(&req);
+    let generation = resolved.generation.as_ref().unwrap();
+    assert_eq!((generation.temperature, generation.top_p, generation.top_k), (None, None, None));
+    assert_eq!(generation.max_tokens, Some(30.0));
+}
+
 #[tokio::test]
 async fn tool_history_without_tools_sends_empty_array_and_ids() {
     let mut req = LLMRequest::new(compat_model("mistral", "https://x.test/v1", "mistral-large", Compatibility::default()));
@@ -114,6 +138,67 @@ async fn tool_history_without_tools_sends_empty_array_and_ids() {
     assert_eq!(messages[1]["content"], serde_json::Value::Null);
     assert_eq!(messages[2], json!({"role": "tool", "tool_call_id": "callabcde", "content": "ok"}));
     assert_eq!(messages[3], json!({"role": "assistant", "content": "Done."}));
+}
+
+/// 2.5.1 (#69017): Workers AI (direct, and through the gateway's `workers-ai/` prefix) replays tool-call-only
+/// assistant messages with empty string content, not `null`; other gateway models keep `null`.
+#[tokio::test]
+async fn workers_ai_replays_tool_call_only_assistant_with_empty_content() {
+    let package = |name: &str, id: &str, settings: Value| {
+        oc_ai::providers::language_model(&format!("@opencode/ai/providers/{name}"), id, settings.as_object().unwrap()).unwrap()
+    };
+    let workers = package("cloudflare-workers-ai", "@cf/qwen/qwen3.8-27b", json!({"accountId": "test-account", "apiKey": "test-token"}));
+    let gateway = package(
+        "cloudflare-ai-gateway",
+        "workers-ai/@cf/openai/gpt-oss-120b",
+        json!({"accountId": "test-account", "gatewayId": "test-gateway", "apiKey": "test-token"}),
+    );
+    let messages = vec![
+        Message::user_text("Weather?"),
+        Message::assistant(vec![ContentPart::ToolCall(ToolCallPart {
+            id: "call_1".into(),
+            name: "weather".into(),
+            namespace: None,
+            input: json!({}),
+            provider_executed: None,
+            cache: None,
+            metadata: None,
+            provider_metadata: None,
+        })]),
+        Message::tool(ToolResultPart {
+            id: "call_1".into(),
+            name: "weather".into(),
+            namespace: None,
+            result: ToolResultValue::text("sunny"),
+            provider_executed: None,
+            cache: None,
+            metadata: None,
+            provider_metadata: None,
+        }),
+    ];
+    let content = |model: LanguageModel| {
+        let mut req = LLMRequest::new(model);
+        req.messages = messages.clone();
+        req
+    };
+    let cases: Vec<(LanguageModel, Value)> = vec![
+        (workers.clone(), json!("")),
+        (gateway, json!("")),
+        (
+            package(
+                "cloudflare-ai-gateway",
+                "xai/grok-4.6",
+                json!({"accountId": "test-account", "gatewayId": "test-gateway", "apiKey": "test-token"}),
+            ),
+            Value::Null,
+        ),
+    ];
+    for (model, expected) in cases {
+        let body = compile_body(&content(model)).await.unwrap();
+        assert_eq!(body["messages"][1]["content"], expected);
+    }
+    // The direct Workers AI model carries the flag itself.
+    assert_eq!(workers.compatibility.as_ref().and_then(|c| c.require_assistant_content), Some(true));
 }
 
 #[tokio::test]

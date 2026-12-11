@@ -179,6 +179,9 @@ pub fn language_model(info: &ModelInfo, bridge: Arc<dyn AiSdkBridge>) -> Languag
         defaults: None,
         compatibility: info.compatibility.clone(),
         freeform: info.capabilities.freeform.clone().unwrap_or_default(),
+        temperature: info.capabilities.temperature,
+        top_p: None,
+        top_k: None,
     }
 }
 

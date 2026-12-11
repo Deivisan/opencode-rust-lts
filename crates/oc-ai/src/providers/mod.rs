@@ -964,6 +964,16 @@ fn vercel(model_id: &str, s: &mut Settings, name: &str) -> Result<LanguageModel>
     Ok(if compatibility == Compatibility::default() { m } else { with_compat(m, compatibility) })
 }
 
+/// Workers AI validates assistant `content` as a string and rejects the `null` that OpenAI Chat sends on a replayed
+/// tool-call-only message. The AI Gateway routes Workers AI models under a `workers-ai/` prefix.
+fn workers_ai_compatibility() -> Compatibility {
+    Compatibility { require_assistant_content: Some(true), ..Default::default() }
+}
+
+fn gateway_compatibility(model_id: &str) -> Compatibility {
+    if model_id.starts_with("workers-ai/") { workers_ai_compatibility() } else { Compatibility::default() }
+}
+
 fn cloudflare_gateway(model_id: &str, s: &mut Settings) -> Result<LanguageModel> {
     let account = s.string("accountId");
     let api_key = s.string("apiKey");
@@ -1044,7 +1054,9 @@ fn cloudflare_gateway(model_id: &str, s: &mut Settings) -> Result<LanguageModel>
     }
     let route = rest_defaults(oc::route().id("cloudflare-ai-gateway-chat").provider(provider), rest_headers.clone()).base_url(Some(rest_base)).auth(auth::bearer(credential));
     let id = model_id.strip_prefix("workers-ai/").unwrap_or(model_id);
-    model(route, id)
+    let m = model(route, id)?;
+    let compatibility = gateway_compatibility(model_id);
+    Ok(if compatibility == Compatibility::default() { m } else { with_compat(m, compatibility) })
 }
 
 fn cloudflare_workers(model_id: &str, s: &mut Settings) -> Result<LanguageModel> {
@@ -1069,7 +1081,8 @@ fn cloudflare_workers(model_id: &str, s: &mut Settings) -> Result<LanguageModel>
         .apply(route)
         .base_url(Some(base))
         .auth(bearer(api_key, &["CLOUDFLARE_API_KEY", "CLOUDFLARE_WORKERS_AI_TOKEN", "CLOUDFLARE_API_TOKEN"]));
-    model(route, model_id)
+    let m = model(route, model_id)?;
+    Ok(with_compat(m, workers_ai_compatibility()))
 }
 
 #[cfg(test)]

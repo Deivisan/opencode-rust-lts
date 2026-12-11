@@ -296,7 +296,17 @@ impl Route {
         if self.endpoint.base_url.as_deref().map(|b| b.is_empty()).unwrap_or(true) {
             return Err(ProviderConfigurationError::new(provider.clone(), format!("{provider}/{} needs a baseURL", self.api_name())));
         }
-        Ok(LanguageModel { id: id.into(), provider, route: Arc::new(self), defaults: None, compatibility: None, freeform: vec![] })
+        Ok(LanguageModel {
+            id: id.into(),
+            provider,
+            route: Arc::new(self),
+            defaults: None,
+            compatibility: None,
+            freeform: vec![],
+            temperature: None,
+            top_p: None,
+            top_k: None,
+        })
     }
 }
 
@@ -336,6 +346,13 @@ pub struct LanguageModel {
     /// `capabilities.tools.freeform`: the formats the model takes freeform tools in. Empty (the default): freeform
     /// tools go out as JSON tools.
     pub freeform: Vec<crate::types::FreeformFormat>,
+    /// `capabilities.temperature`: `Some(false)` when the model rejects a sampling temperature (the catalog says
+    /// so); `resolve_request_options` drops the knob instead of failing the request. Unset: keep it.
+    pub temperature: Option<bool>,
+    /// `capabilities.topP`: `Some(false)` drops `top_p` the same way.
+    pub top_p: Option<bool>,
+    /// `capabilities.topK`: `Some(false)` drops `top_k` the same way.
+    pub top_k: Option<bool>,
 }
 
 impl LanguageModel {
@@ -349,6 +366,21 @@ impl LanguageModel {
     /// The model with these freeform formats (`capabilities.tools.freeform`).
     pub fn with_freeform(mut self, formats: Vec<crate::types::FreeformFormat>) -> Self {
         self.freeform = formats;
+        self
+    }
+    /// `capabilities.temperature`: whether the model accepts a sampling temperature.
+    pub fn with_temperature(mut self, temperature: Option<bool>) -> Self {
+        self.temperature = temperature;
+        self
+    }
+    /// `capabilities.topP`: whether the model accepts `top_p`.
+    pub fn with_top_p(mut self, top_p: Option<bool>) -> Self {
+        self.top_p = top_p;
+        self
+    }
+    /// `capabilities.topK`: whether the model accepts `top_k`.
+    pub fn with_top_k(mut self, top_k: Option<bool>) -> Self {
+        self.top_k = top_k;
         self
     }
     pub fn with_defaults(mut self, defaults: ModelDefaults) -> Self {
