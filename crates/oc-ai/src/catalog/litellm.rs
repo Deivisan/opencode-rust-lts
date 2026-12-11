@@ -95,7 +95,7 @@ pub fn configured(sections: &[Value]) -> Configured {
         }
     }
     Configured {
-        base_url: string("baseURL"),
+        base_url: string("baseURL").filter(|url| !url.is_empty()),
         api_key: string("apiKey").filter(|key| !key.is_empty()),
         headers,
         env_names,
@@ -210,13 +210,18 @@ pub fn group(deployments: &[Deployment]) -> Vec<Discovered> {
         }
         let all = |supports: &dyn Fn(&DeploymentInfo) -> Option<bool>| infos.iter().all(|info| supports(info) == Some(true));
         let first = infos[0];
+        // A price below zero or not finite is not a price: the deployment is listed without cost.
+        let priced = |v: f64| v.is_finite() && v >= 0.0;
         let cost = match (first.input_cost_per_token, first.output_cost_per_token) {
-            (Some(input), Some(output)) => Some(Cost {
+            (Some(input), Some(output)) if priced(input) && priced(output) => Some(Cost {
                 tier: None,
                 input: price(input),
                 output: price(output),
                 // Without a cache price, cached tokens are priced as input so a cost is never understated.
-                cache: CostCache { read: price(first.cache_read_input_token_cost.unwrap_or(input)), write: price(first.cache_creation_input_token_cost.unwrap_or(input)) },
+                cache: CostCache {
+                    read: price(first.cache_read_input_token_cost.filter(|v| priced(*v)).unwrap_or(input)),
+                    write: price(first.cache_creation_input_token_cost.filter(|v| priced(*v)).unwrap_or(input)),
+                },
             }),
             _ => None,
         };

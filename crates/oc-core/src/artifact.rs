@@ -1267,6 +1267,10 @@ impl<'a> Service<'a> {
                     .read(&self.cx(), id, receipt.as_ref())
                     .await
                     .map_err(|f| f.into_error(&existing.provider))?;
+                // Provider data is untrusted: normalize every serving path (a hostile listing must not reach the
+                // snapshot as `..` or an absolute path); any bad path rejects the refresh (review 2026-12-11).
+                let read: Vec<(String, Vec<u8>)> =
+                    read.into_iter().map(|(path, bytes)| normalize_path(&path).map(|path| (path, bytes))).collect::<Result<_, _>>()?;
                 // A host serves only public assets, so the live copy replaces those and keeps artifact.json and server
                 // files.
                 let manifest = existing.manifest_parsed();
@@ -1790,6 +1794,9 @@ fn replace_directory_files(base: &Path, files: &[(String, Vec<u8>)]) -> std::io:
     let result = (|| {
         std::fs::create_dir_all(&staging)?;
         for (rel, bytes) in files {
+            // The single write sink: normalize every relative path here too, so a hostile provider listing can
+            // never escape the staging directory (review 2026-12-11, traversal CRITICAL).
+            let rel = normalize_path(rel).map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidInput, e.message().to_string()))?;
             let mut dest = staging.clone();
             for part in rel.split('/') {
                 dest.push(part);

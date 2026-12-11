@@ -379,13 +379,19 @@ pub async fn read(db: &oc_storage::Database, location: &str, id: &str) -> Result
     let mut entries: Vec<(String, String, Option<String>)> = Vec::new();
     for file in listing.get("files").and_then(Value::as_array).ok_or_else(expected)? {
         let path = file.get("path").and_then(Value::as_str).ok_or_else(expected)?;
+        // A Console listing is untrusted input: keep every path relative and inside the artifact, and keep the
+        // blob id URL-safe so it cannot walk the Console API (review 2026-12-11, traversal CRITICAL).
+        let path = crate::artifact::normalize_path(path).map_err(|e| e.message().to_string())?;
         let sha = file.get("sha256").and_then(Value::as_str).ok_or_else(expected)?;
+        if sha.is_empty() || !sha.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_') {
+            return Err(expected());
+        }
         let text = match file.get("text") {
             None => None,
             Some(Value::String(text)) => Some(text.clone()),
             Some(_) => return Err(expected()),
         };
-        entries.push((path.to_string(), sha.to_string(), text));
+        entries.push((path, sha.to_string(), text));
     }
     // As JavaScript prints the number.
     let revision = if revision.fract() == 0.0 && revision.abs() < 1e21 { format!("{}", revision as i64) } else { format!("{revision}") };

@@ -104,15 +104,20 @@ fn meta_string(metadata: &Map<String, Value>, key: &str) -> Option<Option<String
     }
 }
 
-/// `decodeSignIn`: the five endpoints as strings, the rest optional strings.
+/// A required string that must not be empty (a corrupt metadata block degrades to `needs_auth`).
+fn meta_required(metadata: &Map<String, Value>, key: &str) -> Option<String> {
+    metadata.get(key).and_then(Value::as_str).filter(|v| !v.is_empty()).map(str::to_string)
+}
+
+/// `decodeSignIn`: the five endpoints as non-empty strings, the rest optional strings.
 pub fn decode_sign_in(metadata: Option<&Metadata>) -> Option<SignIn> {
     let metadata = metadata?;
     Some(SignIn {
-        base_url: meta_string(metadata, "baseURL")??.to_string(),
-        client_id: meta_string(metadata, "clientID")??,
-        token_endpoint: meta_string(metadata, "tokenEndpoint")??,
-        revocation_endpoint: meta_string(metadata, "revocationEndpoint")??,
-        resource: meta_string(metadata, "resource")??,
+        base_url: meta_required(metadata, "baseURL")?,
+        client_id: meta_required(metadata, "clientID")?,
+        token_endpoint: meta_required(metadata, "tokenEndpoint")?,
+        revocation_endpoint: meta_required(metadata, "revocationEndpoint")?,
+        resource: meta_required(metadata, "resource")?,
         user_id: meta_string(metadata, "userID")?,
         team_id: meta_string(metadata, "teamID")?,
         team_name: meta_string(metadata, "teamName")?,
@@ -156,7 +161,7 @@ pub struct LiteLLMBrowser {
     pub ctx: FlowContext,
     /// Posts never follow redirects (`redirect: "manual"` upstream): a 307/308 would replay the code, verifier or
     /// refresh token to wherever it points.
-    pub post_http: reqwest::Client,
+    pub post_http: Option<reqwest::Client>,
     pub env: EnvSource,
     pub preset: BaseUrlPreset,
 }
@@ -168,7 +173,11 @@ impl LiteLLMBrowser {
 
     /// With an explicit POST client (tests serve the proxy over loopback with their own client).
     pub fn with_post_client(ctx: FlowContext, post_http: reqwest::Client, env: EnvSource, preset: BaseUrlPreset) -> Self {
-        Self { ctx, post_http, env, preset }
+        Self { ctx, post_http: Some(post_http), env, preset }
+    }
+
+    fn post_client(&self) -> FlowResult<reqwest::Client> {
+        self.post_http.clone().ok_or_else(|| FlowError::new("Could not create the HTTP client for the LiteLLM sign-in"))
     }
 
     /// The proxy root this sign-in targets: the configured/environment preset, then the form answer, then the
@@ -184,8 +193,10 @@ impl LiteLLMBrowser {
     }
 }
 
-fn no_redirect_client() -> reqwest::Client {
-    oc_util::http::client_builder().redirect(reqwest::redirect::Policy::none()).build().expect("reqwest client")
+fn no_redirect_client() -> Option<reqwest::Client> {
+    // `None` when the HTTP stack can't be built (e.g. a broken TLS setup on the device): the flow then fails
+    // at use with a FlowError instead of panicking the shared server task (#review 2026-12-11).
+    oc_util::http::client_builder().redirect(reqwest::redirect::Policy::none()).build().ok()
 }
 
 fn options() -> CallbackPageOptions<'static> {
@@ -487,8 +498,9 @@ impl OAuthMethod for LiteLLMBrowser {
         let port = bound.port;
         bound.serve(handler, scope);
         let redirect = format!("http://127.0.0.1:{port}/callback");
+        let post_http = self.post_client()?;
         let registered = post(
-            &self.post_http,
+            &post_http,
             &self.ctx.user_agent,
             &contract.registration_endpoint,
             PostBody::Json(json!({
@@ -532,7 +544,7 @@ impl OAuthMethod for LiteLLMBrowser {
             team_id: None,
             team_name: None,
         };
-        let post_http = self.post_http.clone();
+        let post_http = self.post_client()?;
         let user_agent = self.ctx.user_agent.clone();
         let ctx = self.ctx.clone();
         let callback = async move {
@@ -576,8 +588,9 @@ impl OAuthMethod for LiteLLMBrowser {
         let Some(sign) = decode_sign_in(value.metadata.as_ref()) else {
             return Err(FlowError::new(renewal_refused_message("the sign-in is missing its LiteLLM details")));
         };
+        let post_http = self.post_client()?;
         tokens(
-            &self.post_http,
+            &post_http,
             &self.ctx.user_agent,
             &sign,
             &[
@@ -611,7 +624,8 @@ impl OAuthMethod for LiteLLMBrowser {
             ("token_type_hint", "refresh_token"),
             ("client_id", sign.client_id.as_str()),
         ];
-        let exchange = post(&self.post_http, &self.ctx.user_agent, &sign.revocation_endpoint, PostBody::Form(&form));
+        let post_http = self.post_client()?;
+        let exchange = post(&post_http, &self.ctx.user_agent, &sign.revocation_endpoint, PostBody::Form(&form));
         tokio::time::timeout(REVOKE_TIMEOUT, exchange).await.map_err(|_| FlowError::new("TimeoutError"))?.map_err(FlowError::from)?;
         Ok(())
     }

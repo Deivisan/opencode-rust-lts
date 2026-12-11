@@ -560,6 +560,11 @@ impl Models {
             let litellm_enabled = oc_config::flag::enabled(entries.as_deref().unwrap_or(&[]), "litellm")
                 && host.as_ref().is_none_or(|plugins| plugins.litellm_enabled(key));
             self.register_builtin_integrations(&state, &snapshots, &[], litellm_enabled);
+            if !litellm_enabled && let Some(plugins) = host.as_ref() {
+                // Drop the runtime too: this aborts the 10-minute refresh timer and the credential.switched
+                // subscription of the location (its Drop), so nothing keeps hitting the proxy.
+                plugins.litellm.close(key);
+            }
         }
         state.integrations.clone()
     }
@@ -585,7 +590,8 @@ impl Models {
         };
         crate::integrations::register(integrations, &environment);
         // opencode.provider.litellm (#68347): the browser sign-in, re-registered each build so its form follows
-        // the preset `register` just resolved. Nothing registers while the flag is off.
+        // the preset `register` just resolved. With the flag off, a live location is turned back off: no methods
+        // and no sign-in implementation (review 2026-12-11, ALTO — flag must be a kill-switch on the HOST).
         if litellm_enabled {
             crate::integrations::register_litellm(
                 integrations,
@@ -593,6 +599,8 @@ impl Models {
                 oc_ai::credentials::process_env(),
                 state.litellm_preset.clone(),
             );
+        } else {
+            crate::integrations::unregister_litellm(integrations);
         }
         state.oauth.call_once(|| {
             // chatgpt.ts:218-237: the saved client of the `openai` integration's active connection.

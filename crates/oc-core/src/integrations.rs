@@ -365,6 +365,17 @@ pub fn register_litellm(integrations: &Integrations, ctx: FlowContext, env: EnvS
     integrations.register_oauth(Arc::new(oc_ai::credentials::flows::litellm::LiteLLMBrowser::new(ctx, env, preset)));
 }
 
+/// Turns the LiteLLM integration back off on a live location (the flag went off): the browser sign-in and the
+/// key/env methods stop being offered, so no new discovery or authorize runs (review 2026-12-11, ALTO).
+pub fn unregister_litellm(integrations: &Integrations) {
+    integrations.remove_method("litellm", key(None, None));
+    integrations.remove_method("litellm", env(&[]));
+    integrations.remove_method(
+        "litellm",
+        oc_ai::credentials::integration::Method::Oauth { id: "browser".into(), label: String::new(), form: None },
+    );
+}
+
 /// Profile names from the AWS config and credentials files (amazon-bedrock.ts:26-47): sorted, deduplicated.
 fn aws_profiles(environment: &Environment) -> Vec<String> {
     let files = [

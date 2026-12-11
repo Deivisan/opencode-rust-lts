@@ -692,7 +692,14 @@ impl Backend for Engine {
             files: oc_core::artifact::text_files(oc_core::artifact::js_entries(body.files)),
             entry: body.entry,
             provider: body.provider.map(|p| oc_tools::util::js::trim(&p).to_string()),
-            visibility: body.visibility.and_then(|v| oc_core::artifact::Visibility::parse(v.as_str())),
+            // Invalid visibility fails the request instead of falling back to a provider default (review 2026-12-11).
+            visibility: match body.visibility {
+                Some(raw) => Some(
+                    oc_core::artifact::Visibility::parse(&raw)
+                        .ok_or_else(|| ApiError::invalid_request(format!("Invalid visibility: {raw}")).with_field("visibility"))?,
+                ),
+                None => None,
+            },
             session_id: body.session_id,
         };
         let info = oc_core::artifact::Service::new(&self.app, &loc.location).create(input).await.map_err(artifact_error)?;

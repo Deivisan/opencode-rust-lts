@@ -331,9 +331,11 @@ impl LiteLLM {
         };
         // A refused renewal (see the SSO flow) asks for a fresh sign-in; anything else clears the status that a
         // previous refusal set. The models stay as they were either way below.
+        let mut refused = false;
         if let Some(connection) = &connection {
             let status = match &resolved {
                 Err(IntegrationError::Authorization(message)) if renewal_refusal(message).is_some() => {
+                    refused = true;
                     Some(ConnectionStatus::needs_auth(message.clone(), None))
                 }
                 _ => None,
@@ -342,7 +344,9 @@ impl LiteLLM {
         }
         let credential = match resolved {
             Ok(credential) => credential,
-            Err(_) => return Loaded { connection: connection_key, state: location.state.read().clone(), poll: true },
+            // A refused renewal is final: don't keep re-posting the dead refresh token every interval; a new
+            // sign-in (`switched`) restarts polling.
+            Err(_) => return Loaded { connection: connection_key, state: location.state.read().clone(), poll: !refused },
         };
         let configured = location.configured.read().clone();
         let headers = location.headers.read().clone().unwrap_or_default();

@@ -429,6 +429,14 @@ impl Tool for ArtifactTool {
             Kind4::Create => {
                 let (files, _) = source(&input, &ctx).await?;
                 let title = opt_string(&input, "title").unwrap_or_default();
+                // An invalid visibility is a validation error, never a silent fallback to the provider default
+                // (which can be `public`) — review 2026-12-11, ALTO.
+                let visibility = match opt_string(&input, "visibility") {
+                    Some(raw) => Some(super::Visibility::parse(&raw).ok_or_else(|| {
+                        failure(Error::invalid(format!("Invalid visibility: {}", oc_tools::util::js::quote(&raw)), "visibility"))
+                    })?),
+                    None => None,
+                };
                 let info = service
                     .create_with(
                         CreateInput {
@@ -436,7 +444,7 @@ impl Tool for ArtifactTool {
                             files,
                             entry: opt_string(&input, "entry"),
                             provider: opt_string(&input, "provider"),
-                            visibility: opt_string(&input, "visibility").and_then(|v| super::Visibility::parse(&v)),
+                            visibility,
                             session_id: Some(ctx.session_id.clone()),
                         },
                         publish(&ctx, title, false),
