@@ -870,7 +870,7 @@ impl Integrations {
         let Some(entry) = registry.get(integration_id) else { return Vec::new() };
         let mut out: Vec<SharedSignIn> = Vec::new();
         for method in &entry.methods {
-            let Some(Method::Oauth { id, .. }) = method else { continue };
+            let Method::Oauth { id, .. } = method else { continue };
             let Some(implementation) = entry.oauth.get(id) else { continue };
             let storage_id = implementation.credential_integration_id();
             if storage_id == integration_id || out.iter().any(|s| s.storage_id == storage_id) {
