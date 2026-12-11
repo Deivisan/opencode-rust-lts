@@ -233,11 +233,10 @@ falta, em ordem de reuso:
    no oc-core portando só os comportamentos (destination pinning,
    permissão `artifact_publish`, tools com `directory`), ou adotar o módulo
    tipado `oc-storage/artifact.rs` como refactor dedicado.
-6. **Code Mode sessions (C7, XL):** `session.rs`/`snapshot.rs` não existem
-   aqui; interp/parser byte-idênticos à base, psychoscript segue 0.11.
-   Ordem interna: `2b287bc` (fixtures + `coerce.rs`) → `df1da61` (sessões
-   persistentes) → `aa39e2a` (codec snapshot), como batch próprio com bateria
-   de fixtures. As tabelas `codemode_repl_*` e a flag já existem no fork.
+6. **Code Mode sessions (C7) — FEITO (2026-12-10):** `session.rs`/`snapshot.rs`
+   integrados (`0b0652f`, psychoscript 0.15) e atualizados a 0.16 (`d838ef1`:
+   `std:`, `Host.getter` lazy, `cancelCell`). Segue adiado daqui: sessão/snapshot
+   0.16 (`trim`, `bindings`, FORMAT 5, string-table) e o REPL (opt-in, off).
 
 Para o ciclo **2.5.1** (triagem 2026-12-10: 204 commits, ~101 não tocam o
 binário — `cli-rs` 46 fora de escopo, flakes de teste 42, docs 16): os riscos

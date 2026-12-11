@@ -42,8 +42,10 @@ verificação checkpoint-local→Actions, watchers, orquestrador dono ponta a po
   Terminal-Bench 2.1 90,6. Ember 1.1: multimodal completo (áudio/vídeo), foco em agentes/tool-use e
   custo/tarefa na fronteira de Pareto; fechado (API). Para este harness (tools + ACP + sessões
   longas + subagentes), Ember é a escolha; DeepSeek seria a alternativa forte de código puro.
-- **Ordem vigente do dono (2026-12-08):** não spawnar subagentes novos até ele liberar.
-  Subagentes já em voo terminam o batch e reportam; o agente principal integra pelo Actions.
+- **Subagentes liberados (ordem do dono, 2026-12-11):** usar à vontade para batches de
+  código e reviews (sempre `opencode/muse-ember-1.1-free`); eles terminam o batch e
+  reportam, o agente principal integra e commita. A ordem antiga de "não spawnar"
+  (2026-12-08) está revogada.
 
 ## Regras operacionais (aprendidas com um incidente térmico)
 

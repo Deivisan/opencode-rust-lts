@@ -1,8 +1,9 @@
 # Atualizando para o opencode 2.5.1 (port rodin)
 
-Status: **em execução (2026-12-10)** — triagem concluída e fundação iniciada;
-batches abaixo são o plano de implementação na branch canônica `lts/2.4.6`
-(a integração é sempre nela, pelo orquestrador). Estado por batch:
+Status: **código-completo, aguardando gate e decisões (2026-12-11)** — os batches
+abaixo estão integrados na branch canônica **`lts/2.5.1`** (renomeada de `lts/2.4.6`
+no fechamento do ciclo); falta o gate verde, o rebuild da WebUI (T3, travado nas
+decisões M2/M4) e a release `v2.5.1-rodin.1`. Estado por batch:
 
 - **G1 — FEITO** (`4d344c4`): `assets/openapi.json` recopiado do v2.5.1
   (**212 ops / 612 schemas**; era 207/598), `generated.rs` regenerado
