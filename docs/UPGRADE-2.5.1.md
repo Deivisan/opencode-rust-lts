@@ -367,3 +367,17 @@ discovery aceita `http://` de issuer configurado (mesmo regime do MCP OAuth; exi
 endurecimento futuro), `config.get` expõe `client_secret` a cliente HOST autenticado (risco
 aceito §2.2), token `id` opaco sem `exp` é rejeitado (fail-closed), e o método
 `identity::headers()` ainda duplica o routing do `resolve.rs` (coberto por testes dos dois lados).
+
+## 11. T3 — WebUI 2.5.1 (2026-12-11)
+
+- **Pin bumpado** de `9f37636` (v2.4.6) para **`d98c6c1` (v2.5.1)** no
+  `scripts/build-web-ui.sh` e nos 4 workflows (`release.yml`, `release-glibc2.17.yml`,
+  `release-rodin.yml`, `tournament-rodin.yml`), com os docs (`BUILDING`, `MODUS-OPERANDI`).
+  O `packageManager` do upstream 2.5.1 é `bun@1.4.4` — o mesmo do workflow.
+- **Segurança do rebuild com M4 deferido:** verificado no app 2.5.1 que `env_secrets`
+  (tela de secrets) e `mcp_apps` (display) são **gateados pela flag que o servidor
+  reporta**; sem as flags (`experimental.flag.get`), as seções ficam ocultas e nenhuma
+  op ausente é chamada — sem degradação silenciosa como temida no plano.
+- **Validação:** release de teste `v2.5.1-rodin.3-uitest` (`48877032535`) com o job
+  `web-ui` SUCCESS (archive 2.5.1) e binário instalado no device; a UI nova é servida
+  no HOST (`index-mjZ1NlsZ.js`, 1,12 MB, HTTP 200). Release final `v2.5.1-rodin.3`.
