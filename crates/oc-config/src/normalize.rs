@@ -9,8 +9,8 @@ use serde_json::{Map, Value, json};
 use crate::decode::{Decode, deep_equal, encode, js_numbers, non_negative_int, positive_int, record};
 use crate::legacy;
 use crate::schema::{
-    Agent, Command, Compaction, Enterprise, Experimental, Formatter, IdleTimeout, FormatterEntry, Lsp, LspEntry, McpServer,
-    McpTimeout, Media, ModelSelection, Plugin, Policy, Provider, Reference, Share, ToolOutput, UpdatePolicy,
+    Agent, Command, Compaction, Enterprise, Experimental, Formatter, Identity, IdleTimeout, FormatterEntry, Lsp, LspEntry,
+    McpServer, McpTimeout, Media, ModelSelection, Plugin, Policy, Provider, Reference, Share, ToolOutput, UpdatePolicy,
     Warming, Watcher, WebSearch, Worktree,
 };
 use oc_schema::types::PermissionRule;
@@ -63,6 +63,10 @@ pub const MSG_UNSUPPORTED_VARIANT: &str = "omitted unsupported legacy model vari
 /// 2.4.1 (#65296): `experimental.automations` and `experimental.schedules` became the top-level `automations`.
 pub const MSG_REMOVED_AUTOMATIONS: &str = "Use the top-level automations setting. Automations are enabled by default.";
 pub const MSG_ENABLED_ONLY_MCP: &str = "omitted enabled-only legacy MCP entry";
+/// 2.5.1 M3.1 (option B): a `type: "command"` identity would run a local program to mint a token; this
+/// fork does not port that, so the entry is omitted with this diagnostic and never executed.
+pub const MSG_UNSUPPORTED_IDENTITY_COMMAND: &str =
+    "omitted unsupported identity command: identity command is not supported in this fork (option B); use type oidc";
 
 /// Result of [`normalize`].
 #[derive(Debug, Clone, PartialEq)]
@@ -392,6 +396,21 @@ pub fn normalize(input: &Value) -> NormalizeResult {
     });
     let present = is_record(input.get("provider")) || is_record(input.get("providers"));
     merge_map(&mut encoded, "providers", legacy_providers, to_obj(native_providers), present, &mut d);
+
+    // identities (2.5.1 M3.1, option B: OIDC only — `command` is diagnosed and omitted, never run)
+    let identities = decode_map(input.get("identities"), &p(&["identities"]), &mut d, |v, path, d| {
+        if record(v).and_then(|o| o.get("type")).and_then(Value::as_str) == Some("command") {
+            d.push(Diagnostic {
+                kind: DiagnosticKind::Unsupported,
+                path,
+                message: MSG_UNSUPPORTED_IDENTITY_COMMAND,
+            });
+            return None;
+        }
+        decode_encoded::<Identity>(v, path, d)
+    });
+    let present = is_record(input.get("identities"));
+    merge_map(&mut encoded, "identities", Obj::new(), to_obj(identities), present, &mut d);
 
     // permissions
     let tool_rules = migrate_tools(input.get("tools"), &mut d);

@@ -197,6 +197,15 @@ impl ConnectionStatus {
     }
 }
 
+/// `Connection.CredentialInfo.experimental`.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub struct ConnectionInfoExperimental {
+    /// The `identities` entry this credential's sign-in is shared with, when set (2.5.1 M3.1: type only,
+    /// `None` until M3.2 wires the shared sign-in).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub identity: Option<String>,
+}
+
 /// `Connection.Info`.
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(tag = "type", rename_all = "lowercase")]
@@ -208,6 +217,8 @@ pub enum ConnectionInfo {
         method: String,
         #[serde(default)]
         status: Option<ConnectionStatus>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        experimental: Option<ConnectionInfoExperimental>,
     },
     Env {
         name: String,
@@ -227,21 +238,27 @@ impl ConnectionInfo {
 
     fn without_status(&self) -> Self {
         match self {
-            Self::Credential { id, label, method, .. } => {
-                Self::Credential { id: id.clone(), label: label.clone(), method: method.clone(), status: None }
-            }
+            Self::Credential { id, label, method, experimental, .. } => Self::Credential {
+                id: id.clone(),
+                label: label.clone(),
+                method: method.clone(),
+                status: None,
+                experimental: experimental.clone(),
+            },
             Self::Env { name, .. } => Self::Env { name: name.clone(), status: None },
         }
     }
 
     pub fn to_json(&self) -> Value {
         let mut out = Map::new();
+        let mut experimental = None;
         let status = match self {
-            Self::Credential { id, label, method, status } => {
+            Self::Credential { id, label, method, status, experimental: exp } => {
                 out.insert("type".into(), json!("credential"));
                 out.insert("id".into(), json!(id));
                 out.insert("label".into(), json!(label));
                 out.insert("method".into(), json!(method));
+                experimental = exp.as_ref();
                 status
             }
             Self::Env { name, status } => {
@@ -252,6 +269,9 @@ impl ConnectionInfo {
         };
         if let Some(status) = status {
             out.insert("status".into(), serde_json::to_value(status).unwrap_or(Value::Null));
+        }
+        if let Some(experimental) = experimental {
+            out.insert("experimental".into(), serde_json::to_value(experimental).unwrap_or(Value::Null));
         }
         Value::Object(out)
     }
@@ -781,6 +801,7 @@ impl Integrations {
                 label: c.label.clone(),
                 method: c.value.kind().into(),
                 status: None,
+                experimental: None,
             })
             .collect();
         for method in methods {
@@ -812,8 +833,8 @@ impl Integrations {
                     match statuses.get(&Self::status_key(&reference.id, &connection)).cloned() {
                         None => connection,
                         Some(status) => match connection {
-                            ConnectionInfo::Credential { id, label, method, .. } => {
-                                ConnectionInfo::Credential { id, label, method, status: Some(status) }
+                            ConnectionInfo::Credential { id, label, method, experimental, .. } => {
+                                ConnectionInfo::Credential { id, label, method, experimental, status: Some(status) }
                             }
                             ConnectionInfo::Env { name, .. } => ConnectionInfo::Env { name, status: Some(status) },
                         },

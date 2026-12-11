@@ -219,6 +219,10 @@ pub struct RemoteConfig {
     pub headers: Option<IndexMap<String, String>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub oauth: Option<OAuthSetting>,
+    /// Name of an entry in `identities` whose token this server sends (2.5.1 M3.1 schema-only; the
+    /// token source is wired in M3.4). Requires the `identities` flag.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub identity: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub disabled: Option<bool>,
     /// Expose this server's tools through Code Mode. Defaults to true.
@@ -476,6 +480,7 @@ pub fn migrate_v1_server(value: &Value) -> Option<ServerConfig> {
                 url,
                 headers: string_map("headers"),
                 oauth,
+                identity: obj.get("identity").and_then(Value::as_str).map(String::from),
                 disabled,
                 codemode: None,
                 timeout,

@@ -26,7 +26,8 @@ pub mod wellknown;
 
 pub use integration::{
     AttemptMode, AttemptStatus, AttemptTime, AuthorizeResult, CommandAttemptStatus, ConnectionInfo,
-    ConnectionStatus, IntegrationError, IntegrationInfo, Integrations, Method, OAuthCallback, OAuthMethod,
+    ConnectionInfoExperimental, ConnectionStatus, IntegrationError, IntegrationInfo, Integrations, Method, OAuthCallback,
+    OAuthMethod,
 };
 pub use kv::{KvStore, MemoryKv};
 pub use store::{CreateCredential, CredentialEvent, CredentialStore, CredentialUpdate, MemoryCredentialStore};

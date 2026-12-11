@@ -622,6 +622,9 @@ pub fn providers(entries: &[Entry]) -> IndexMap<String, Provider> {
             current.body = merge_overlay(json_map(&current.body).as_ref(), json_map(&item.body).as_ref())
                 .map(|m| m.into_iter().collect());
         }
+        if item.identity.is_some() {
+            current.identity = item.identity.clone();
+        }
         for (model_id, config) in item.models.iter().flatten() {
             let models = current.models.get_or_insert_with(IndexMap::new);
             let model = models.entry(model_id.clone()).or_default();

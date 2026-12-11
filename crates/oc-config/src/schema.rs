@@ -822,6 +822,10 @@ pub struct McpRemote {
     pub headers: Option<StringRecord>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub oauth: Option<McpOAuthSetting>,
+    /// Name of an entry in `identities` whose token this server sends (2.5.1, M3.1 schema-only; the token
+    /// source is wired in M3.4). Requires the `identities` flag.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub identity: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub disabled: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -883,6 +887,7 @@ impl Decode for McpServer {
                 url: req(o, "url")?,
                 headers: opt(o, "headers")?,
                 oauth: opt(o, "oauth")?,
+                identity: opt(o, "identity")?,
                 disabled: opt(o, "disabled")?,
                 codemode: opt(o, "codemode")?,
                 timeout: opt(o, "timeout")?,
@@ -906,6 +911,94 @@ impl Decode for Mcp {
     fn decode(value: &Value) -> Option<Self> {
         let o = record(value)?;
         Some(Mcp { timeout: opt(o, "timeout")?, servers: opt(o, "servers")? })
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Identity (`config/identity.ts`, 2.5.1 M3.1 — schema only, option B: OIDC, no `command`)
+// ---------------------------------------------------------------------------------------------
+
+literal_enum!(
+    /// `Config.Identity.Token`: which token to send, `"access"` (the default) or `"id"`, the OpenID
+    /// Connect ID token, for gateways that validate ID tokens.
+    IdentityToken { Access = "access", Id = "id" }
+);
+
+/// `Config.Identity.Oidc`: a company sign-in (OpenID Connect) a provider or remote MCP server names.
+/// Schema only in M3.1: discovery, PKCE and token refresh land in M3.2/M3.3 behind the `identities` flag.
+#[derive(Debug, Clone, PartialEq, Default, Serialize)]
+pub struct IdentityOidc {
+    /// Name of the sign-in, such as Acme SSO. Providers offer it as "Sign in with <name>" in /connect.
+    pub name: String,
+    /// OpenID Connect issuer URL. Its endpoints are discovered from /.well-known/openid-configuration.
+    pub issuer: String,
+    /// Client ID registered with the identity provider.
+    pub client_id: String,
+    /// Client secret, for identity providers that require one. A public client with PKCE is preferred.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub client_secret: Option<String>,
+    /// Scope to request. Defaults to "openid". Include offline_access (or the provider's equivalent) to
+    /// renew tokens without signing in again.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub scope: Option<String>,
+    /// Which token to send; unset means `access`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub token: Option<IdentityToken>,
+    /// Port for the sign-in callback on 127.0.0.1, for identity providers that register a fixed redirect.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub callback_port: Option<u16>,
+    /// Redirect URI registered with the identity provider. Defaults to http://127.0.0.1:<port>/callback.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub redirect_uri: Option<String>,
+}
+
+impl IdentityOidc {
+    /// The token kind to send: the configured `token`, or `access` when unset (the upstream default).
+    pub fn effective_token(&self) -> IdentityToken {
+        self.token.unwrap_or(IdentityToken::Access)
+    }
+}
+
+impl Decode for IdentityOidc {
+    fn decode(value: &Value) -> Option<Self> {
+        let o = record(value)?;
+        Some(IdentityOidc {
+            name: req(o, "name")?,
+            issuer: req(o, "issuer")?,
+            client_id: req(o, "client_id")?,
+            client_secret: opt(o, "client_secret")?,
+            scope: opt(o, "scope")?,
+            token: opt(o, "token")?,
+            callback_port: opt_with(o, "callback_port", port)?,
+            redirect_uri: opt(o, "redirect_uri")?,
+        })
+    }
+}
+
+/// `Config.Identity.Info`. Option B (M3.1): only `oidc` decodes; a `command` identity is omitted in
+/// `normalize` with a named diagnostic (never executed — see `crate::normalize`).
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(tag = "type", rename_all = "lowercase")]
+pub enum Identity {
+    Oidc(IdentityOidc),
+}
+
+impl Identity {
+    /// The OIDC definition (the only variant in this fork for now).
+    pub fn oidc(&self) -> &IdentityOidc {
+        match self {
+            Identity::Oidc(oidc) => oidc,
+        }
+    }
+}
+
+impl Decode for Identity {
+    fn decode(value: &Value) -> Option<Self> {
+        let o = record(value)?;
+        match o.get("type")?.as_str()? {
+            "oidc" => IdentityOidc::decode(value).map(Identity::Oidc),
+            _ => None,
+        }
     }
 }
 
@@ -1702,6 +1795,10 @@ pub struct Provider {
     pub headers: Option<StringRecord>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub body: Option<JsonRecord>,
+    /// ID of an entry in `identities` whose token is sent as `Authorization: Bearer <token>` (2.5.1,
+    /// M3.1 schema-only; consumption lands in M3.3). Requires the `identities` flag.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub identity: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub models: Option<IndexMap<String, ProviderModel>>,
 }
@@ -1718,6 +1815,7 @@ impl Decode for Provider {
             settings: opt(o, "settings")?,
             headers: opt(o, "headers")?,
             body: opt(o, "body")?,
+            identity: opt(o, "identity")?,
             models: opt(o, "models")?,
         })
     }
@@ -1828,6 +1926,10 @@ pub struct Experimental {
     /// Flag: the browser stream tunnel (2.4.3; accepted, not ported yet).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub browser_stream_tunnel: Option<bool>,
+    /// Flag: let providers and remote MCP servers name an identity from `identities` and send its token
+    /// (2.5.1 M3; schema in M3.1, consumption in M3.2+).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub identities: Option<bool>,
     /// Flag: rich media in the TUI (2.4.6; accepted, subset not ported yet).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub rich_media: Option<bool>,
@@ -1881,6 +1983,7 @@ impl Experimental {
             "sqlite_fts" => self.sqlite_fts,
             "litellm" => self.litellm,
             "browser_stream_tunnel" => self.browser_stream_tunnel,
+            "identities" => self.identities,
             "rich_media" => self.rich_media,
             _ => None,
         }
@@ -1912,6 +2015,7 @@ impl Decode for Experimental {
             sqlite_fts: opt(o, "sqlite_fts")?,
             litellm: opt(o, "litellm")?,
             browser_stream_tunnel: opt(o, "browser_stream_tunnel")?,
+            identities: opt(o, "identities")?,
             rich_media: opt(o, "rich_media")?,
             machine_relays: opt(o, "machine_relays")?,
             video_generate: opt(o, "video_generate")?,
@@ -2108,6 +2212,10 @@ pub struct Info {
     pub warming: Option<Warming>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub providers: Option<IndexMap<String, Provider>>,
+    /// Named ways to get a token from a company identity provider, which providers and remote MCP
+    /// servers name in `identity` (2.5.1 M3.1, option B: OIDC only). Requires the `identities` flag.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub identities: Option<IndexMap<String, Identity>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub experimental: Option<Experimental>,
 }
@@ -2146,6 +2254,7 @@ impl Decode for Info {
             worktree: opt(o, "worktree")?,
             warming: opt(o, "warming")?,
             providers: opt(o, "providers")?,
+            identities: opt(o, "identities")?,
             experimental: opt(o, "experimental")?,
         })
     }
@@ -2171,6 +2280,8 @@ deserialize_via_decode!(
     ProviderModel,
     McpServer,
     McpTimeout,
+    Identity,
+    IdentityOidc,
     Reference,
     Plugin,
     Policy,

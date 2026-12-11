@@ -1135,6 +1135,7 @@ fn normalize_inner(input: &Object, mut date_costs: Option<&mut Vec<DateCost>>) -
             }),
             headers: None,
             body: None,
+            experimental: None,
         };
         let defaults = ProviderDefaults { package: &package, base_url: base_url.as_deref() };
         let mut models = vec![];

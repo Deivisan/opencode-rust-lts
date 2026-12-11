@@ -287,6 +287,18 @@ pub struct ProviderInfo {
     pub headers: Option<HeaderMap>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub body: Option<Object>,
+    /// `Provider.Info.experimental` (2.5.1 M3.1: type only, `None` until the shared sign-in is wired in
+    /// M3.2/M3.3).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub experimental: Option<ProviderInfoExperimental>,
+}
+
+/// `Provider.Info.experimental`.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub struct ProviderInfoExperimental {
+    /// The `identities` entry this provider's sign-in is shared with, when set.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub identity: Option<String>,
 }
 
 impl ProviderInfo {
@@ -303,6 +315,7 @@ impl ProviderInfo {
             settings: None,
             headers: None,
             body: None,
+            experimental: None,
         }
     }
 
