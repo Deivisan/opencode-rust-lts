@@ -376,7 +376,7 @@ mod tests {
     use oc_config::schema::{IdentityOidc, Info, Provider};
     use serde_json::json;
     use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-    use tokio_util::CancellationToken;
+    use tokio_util::sync::CancellationToken;
 
     fn oidc(issuer: &str, token: Option<&str>) -> Identity {
         Identity::Oidc(IdentityOidc {
