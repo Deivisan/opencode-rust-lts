@@ -246,6 +246,7 @@ mod tests {
                 phase: None,
                 delivery: delivery.map(Into::into),
                 recovery: None,
+                timeout: None,
             },
             "transport",
         )
@@ -314,6 +315,7 @@ mod tests {
                 phase: None,
                 delivery: None,
                 recovery: None,
+                timeout: None,
             },
             "timed out",
         );

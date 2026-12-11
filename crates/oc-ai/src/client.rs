@@ -2,14 +2,14 @@
 //! (`route/client.ts`).
 
 use crate::compile::prepare_request;
-use crate::error::{AIError, HttpContext, TransportOperation};
+use crate::error::{AIError, CutOffStop, HttpContext, TimeoutScope, TransportOperation};
 use crate::protocols::{route_label, StreamParser};
 use crate::response::{LLMResponse, ResponseState};
 use crate::route::framing::{Frame, Framer};
 use crate::protocols::open_responses_channel::{ChannelOptions, PreparedChannel};
 use crate::route::transport::{self, HttpHook, HttpMiddleware, PreparedRequest, Timeouts};
 use crate::route::websocket::{ChannelConnect, ChannelExchange, ChannelExecution, ChannelExecutor, FrameStream};
-use crate::types::{LLMEvent, LLMRequest};
+use crate::types::{FinishReason, LLMEvent, LLMRequest};
 use futures::{Stream, StreamExt};
 use std::pin::Pin;
 use std::sync::Arc;
@@ -643,6 +643,40 @@ impl Client {
         }
         state.complete().ok_or_else(|| AIError::incomplete_stream(&label, "The provider response ended unexpectedly."))
     }
+
+    /// `ai.text` (2.5.1, #69259): one model call returning just the answer's text. An answer cut off by the
+    /// output limit or a content filter fails with an `AnswerCutOff` error (details `output-limit` /
+    /// `content-filter`, `partial` holding the text that arrived), since the plain string cannot carry the
+    /// finish reason.
+    pub async fn text(&self, request: LLMRequest, cancel: CancellationToken) -> Result<String, AIError> {
+        let max_tokens = request.max_tokens;
+        let response = self.generate(request, cancel).await?;
+        let answer = response.text();
+        let finish = &response.finish_reason;
+        let limit = max_tokens.map_or_else(String::new, |limit| format!(" (maxTokens {limit})"));
+        match finish.normalized {
+            FinishReason::Length => Err(AIError::answer_cut_off(
+                format!("The model stopped at its output limit before finishing{limit}"),
+                CutOffStop::OutputLimit,
+                answer,
+                finish.raw.clone(),
+                finish.detail(),
+                max_tokens,
+            )),
+            FinishReason::ContentFilter => Err(AIError::answer_cut_off(
+                match finish.detail() {
+                    Some(detail) => format!("A content filter stopped the model before it finished: {detail}"),
+                    None => "A content filter stopped the model before it finished".to_string(),
+                },
+                CutOffStop::ContentFilter,
+                answer,
+                finish.raw.clone(),
+                finish.detail(),
+                None,
+            )),
+            _ => Ok(answer),
+        }
+    }
 }
 
 /// Per-call options (`StreamOptions`).
@@ -717,7 +751,7 @@ fn body_stream(
                 match chunk_timeout {
                     Some(limit) => match tokio::time::timeout(limit, body.next()).await {
                         Ok(v) => Ok(v),
-                        Err(_) => Err(AIError::transport(TransportOperation::Read, "Timed out waiting for response data", Some("Timeout"), Some(&http.url)).with_http(Some(http.clone()))),
+                        Err(_) => Err(AIError::transport_timeout(TransportOperation::Read, "Timed out waiting for response data", Some(&http.url), TimeoutScope::Chunk).with_http(Some(http.clone()))),
                     },
                     None => Ok(body.next().await),
                 }
@@ -734,7 +768,7 @@ fn body_stream(
                     return;
                 }
                 _ = total => {
-                    yield Err(AIError::transport(TransportOperation::Read, "Timed out waiting for the response to complete", Some("Timeout"), Some(&http.url)).with_http(Some(http.clone())));
+                    yield Err(AIError::transport_timeout(TransportOperation::Read, "Timed out waiting for the response to complete", Some(&http.url), TimeoutScope::Total).with_http(Some(http.clone())));
                     return;
                 }
                 item = next => item,

@@ -266,6 +266,23 @@ async fn content_after_the_finish_reason_keeps_streaming() {
     assert_eq!(usage.as_ref().unwrap().input_tokens, Some(5));
 }
 
+/// openai-chat.test.ts (2.5.1, #69281): a streamed refusal stays ordinary assistant text and finishes as
+/// content-filter with raw "refusal", whatever finish_reason says.
+#[tokio::test]
+async fn streamed_refusal_finishes_as_content_filter() {
+    let req = LLMRequest::new(openai("gpt-x"));
+    let body = concat!(
+        "data: {\"choices\":[{\"delta\":{\"role\":\"assistant\",\"refusal\":\"I can't\"}}]}\n\n",
+        "data: {\"choices\":[{\"delta\":{\"refusal\":\" help with that.\"}}]}\n\n",
+        "data: {\"choices\":[{\"delta\":{},\"finish_reason\":\"stop\"}]}\n\n",
+        "data: [DONE]\n\n"
+    );
+    let events = decode_ok(&req, body.as_bytes());
+    assert_eq!(text_of(&events), "I can't help with that.");
+    let LLMEvent::Finish { reason, .. } = events.last().unwrap() else { panic!() };
+    assert_eq!((reason.normalized, reason.raw.as_deref()), (FinishReason::ContentFilter, Some("refusal")));
+}
+
 /// "preserves metadata-only reasoning arriving after the finish reason"
 #[tokio::test]
 async fn metadata_only_reasoning_after_the_finish_reason() {

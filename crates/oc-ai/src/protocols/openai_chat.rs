@@ -1076,6 +1076,9 @@ impl ChatParser {
         }
         if let Some(r) = dstr("refusal") {
             self.lifecycle.text_delta(&mut events, "text-0", r, None);
+            if !r.is_empty() {
+                self.lifecycle.refused();
+            }
         }
         let count = tool_deltas.len();
         for (position, tool) in tool_deltas.iter().enumerate() {

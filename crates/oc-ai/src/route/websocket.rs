@@ -150,6 +150,7 @@ pub fn transport_error(message: impl Into<String>, operation: TransportOperation
             phase: input.phase.map(Into::into),
             delivery: input.delivery.map(Into::into),
             recovery: None,
+            timeout: None,
         },
         message,
     );

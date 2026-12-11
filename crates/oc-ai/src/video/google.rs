@@ -155,7 +155,7 @@ impl VideoProtocol for GoogleInteractionsVideo {
             errors.iter().filter_map(|e| e.get("message").and_then(Value::as_str).map(str::trim).filter(|m| !m.is_empty()).map(String::from)).collect();
         let blocked = codes.iter().any(|c| c == "CONTENT_BLOCKED" || content_filtered(c));
         if status == State::Ended(Reason::Cancelled) {
-            return Err(ended(&IDENTITY, response, Reason::Cancelled, format!("{} interaction {token} was cancelled", IDENTITY.name), Failure::ProviderInternal));
+            return Err(ended(&IDENTITY, response, Reason::Cancelled, token, format!("{} interaction {token} was cancelled", IDENTITY.name), Failure::ProviderInternal));
         }
         if status == State::Ended(Reason::Failed) {
             let message = format!(
@@ -167,7 +167,7 @@ impl VideoProtocol for GoogleInteractionsVideo {
             if blocked {
                 return Err(IDENTITY.content_policy(response, message));
             }
-            return Err(ended(&IDENTITY, response, Reason::Failed, message, super::failure(FAILURE, codes.first().map(String::as_str))));
+            return Err(ended(&IDENTITY, response, Reason::Failed, token, message, super::failure(FAILURE, codes.first().map(String::as_str))));
         }
         let contents: Vec<Value> = decoded
             .get("steps")

@@ -535,22 +535,35 @@ pub async fn open(
     }
 }
 
-/// `output.pending(id)`: a result read before the generation finished, which is caller misuse.
+/// `output.unfinished(running, id)`: a result read before the generation finished, which is caller misuse. Since
+/// 2.5.1 (#69276) this is the typed `JobIncomplete` outcome, not an `InvalidRequest`.
 pub fn pending(identity: &Identity, response: &MediaResponse, id: &str) -> AIError {
-    AIError::new(
-        ErrorKind::InvalidRequest { parameter: None, classification: None },
-        format!("{} generation {id} has not finished; await it before reading the result", identity.name),
-    )
-    .with_body(response.text())
-    .with_http(Some(response.http.clone()))
+    identity.unfinished(response, crate::error::JobIncompleteState::Running, id, None)
 }
 
-/// `output.ended(reason, message, failure)`: a generation that ended in `error` without output. `failed` carries the
-/// provider's classification; `cancelled` and `expired` mean the result will never exist.
-pub fn ended(identity: &Identity, response: &MediaResponse, reason: Reason, message: impl Into<String>, failure: Failure) -> AIError {
+/// `output.failed(message, failure)` / `output.unfinished(cancelled|expired, id, detail?)`: a generation that
+/// ended without output. `failed` carries the provider's classification; `cancelled` and `expired` mean the result
+/// will never exist, typed as `JobIncomplete` since 2.5.1 (#69276) with the protocol's own message kept.
+pub fn ended(
+    identity: &Identity,
+    response: &MediaResponse,
+    reason: Reason,
+    id: &str,
+    message: impl Into<String>,
+    failure: Failure,
+) -> AIError {
     match reason {
         Reason::Failed => identity.failed(response, message, failure),
-        _ => AIError::invalid_request(message).with_body(response.text()).with_http(Some(response.http.clone())),
+        Reason::Cancelled | Reason::Expired => {
+            let state = if reason == Reason::Cancelled {
+                crate::error::JobIncompleteState::Cancelled
+            } else {
+                crate::error::JobIncompleteState::Expired
+            };
+            AIError::job_incomplete(state, id, message)
+                .with_body(response.text())
+                .with_http(Some(response.http.clone()))
+        }
     }
 }
 

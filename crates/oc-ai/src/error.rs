@@ -67,6 +67,64 @@ pub enum TransportOperation {
     Write,
 }
 
+/// `TimeoutScope` (2.5.1, #69285): which HTTP limit elapsed for a `Transport` `code: "Timeout"` failure
+/// (`headers` / `chunk` / `total`), or a caller-supplied job-poll deadline (`poll`, the `Timeout` reason).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum TimeoutScope {
+    Headers,
+    Chunk,
+    Total,
+    Poll,
+}
+
+impl TimeoutScope {
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            Self::Headers => "headers",
+            Self::Chunk => "chunk",
+            Self::Total => "total",
+            Self::Poll => "poll",
+        }
+    }
+}
+
+/// `AnswerCutOff.stop` (2.5.1, #69259): why a model stopped before finishing its answer.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum CutOffStop {
+    OutputLimit,
+    ContentFilter,
+}
+
+impl CutOffStop {
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            Self::OutputLimit => "output-limit",
+            Self::ContentFilter => "content-filter",
+        }
+    }
+}
+
+/// `JobIncomplete.state` (2.5.1, #69276): a queued job that has no result yet or will never have one.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum JobIncompleteState {
+    Running,
+    Cancelled,
+    Expired,
+}
+
+impl JobIncompleteState {
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            Self::Running => "running",
+            Self::Cancelled => "cancelled",
+            Self::Expired => "expired",
+        }
+    }
+}
+
 /// Error reason, mirroring `AIErrorReason` tags.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(tag = "_tag")]
@@ -118,6 +176,28 @@ pub enum ErrorKind {
         delivery: Option<String>,
         #[serde(skip_serializing_if = "Option::is_none")]
         recovery: Option<String>,
+        /// Which HTTP limit elapsed, when `code` is `"Timeout"` (2.5.1, #69285).
+        #[serde(skip_serializing_if = "Option::is_none")]
+        timeout: Option<TimeoutScope>,
+    },
+    /// The model stopped before finishing its answer, at its output limit or a content filter (2.5.1, #69259).
+    /// Only a plain-text call (`Client::text`, upstream's `ai.text`) fails with it, since its string cannot carry
+    /// `finish.reason`; `partial` is the text that arrived.
+    AnswerCutOff {
+        stop: CutOffStop,
+        partial: String,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        raw: Option<String>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        detail: Option<String>,
+        #[serde(rename = "maxTokens", skip_serializing_if = "Option::is_none")]
+        max_tokens: Option<f64>,
+    },
+    /// `result()` read a queued job that is still running, or was cancelled or expired (2.5.1, #69276).
+    JobIncomplete {
+        state: JobIncompleteState,
+        #[serde(rename = "jobId")]
+        job_id: String,
     },
     InvalidProviderOutput {
         /// Only `"incomplete-stream"`.
@@ -145,6 +225,8 @@ impl ErrorKind {
             Self::ContentPolicy => "ContentPolicy",
             Self::ProviderInternal { .. } => "ProviderInternal",
             Self::Transport { .. } => "Transport",
+            Self::AnswerCutOff { .. } => "AnswerCutOff",
+            Self::JobIncomplete { .. } => "JobIncomplete",
             Self::InvalidProviderOutput { .. } => "InvalidProviderOutput",
             Self::UnknownProvider => "UnknownProvider",
             Self::Timeout { .. } => "Timeout",
@@ -251,9 +333,45 @@ impl AIError {
                 phase: None,
                 delivery: None,
                 recovery: None,
+                timeout: None,
             },
             message,
         )
+    }
+
+    /// A transport failure at one of the executor's HTTP limits (`code: "Timeout"` with its `timeout` scope,
+    /// 2.5.1 #69285).
+    pub fn transport_timeout(operation: TransportOperation, message: impl Into<String>, url: Option<&str>, scope: TimeoutScope) -> Self {
+        Self::new(
+            ErrorKind::Transport {
+                transport: TransportType::Http,
+                operation,
+                code: Some("Timeout".into()),
+                url: url.map(Into::into),
+                phase: None,
+                delivery: None,
+                recovery: None,
+                timeout: Some(scope),
+            },
+            message,
+        )
+    }
+
+    /// `AnswerCutOff` (2.5.1, #69259): a plain-text answer cut off by the output limit or a content filter.
+    pub fn answer_cut_off(
+        message: impl Into<String>,
+        stop: CutOffStop,
+        partial: impl Into<String>,
+        raw: Option<String>,
+        detail: Option<String>,
+        max_tokens: Option<f64>,
+    ) -> Self {
+        Self::new(ErrorKind::AnswerCutOff { stop, partial: partial.into(), raw, detail, max_tokens }, message)
+    }
+
+    /// `JobIncomplete` (2.5.1, #69276): `result()` read a job that is still running, or was cancelled or expired.
+    pub fn job_incomplete(state: JobIncompleteState, job_id: impl Into<String>, message: impl Into<String>) -> Self {
+        Self::new(ErrorKind::JobIncomplete { state, job_id: job_id.into() }, message)
     }
 
     pub fn classification(&self) -> Option<FailureClassification> {
@@ -325,6 +443,242 @@ impl AIError {
             }
             ErrorKind::Transport { operation, .. } => *operation == TransportOperation::Read,
             _ => false,
+        }
+    }
+
+    /// HTTP status of the failed response, when the failure came from one (`AIError.status`).
+    pub fn status(&self) -> Option<u16> {
+        self.http.as_ref().map(|h| h.status)
+    }
+
+    /// The provider's error code from the response body or `x-amzn-errortype`, or the transport's system error
+    /// code (`AIError.code`).
+    pub fn code(&self) -> Option<String> {
+        if let ErrorKind::Transport { code: Some(code), .. } = &self.kind {
+            return Some(code.clone());
+        }
+        let from_body = self.body.as_deref().and_then(|body| provider_codes_str(body).into_iter().next());
+        from_body.or_else(|| {
+            self.http
+                .as_ref()
+                .and_then(|http| http.headers.get("x-amzn-errortype"))
+                .map(|value| aws_error_type_str(value))
+        })
+    }
+
+    /// `retryAfterMs` as the details report it: a rate limit's own value, else its `rateLimit` details; a quota
+    /// or provider-internal reason's own value. (The public [`AIError::retry_after_ms`] stays scoped to the
+    /// retryable reasons, as before.)
+    fn details_retry_after_ms(&self) -> Option<f64> {
+        match &self.kind {
+            ErrorKind::RateLimit { retry_after_ms, rate_limit } => {
+                retry_after_ms.or_else(|| rate_limit.as_ref().and_then(|details| details.retry_after_ms))
+            }
+            ErrorKind::QuotaExceeded { retry_after_ms } | ErrorKind::ProviderInternal { retry_after_ms } => {
+                *retry_after_ms
+            }
+            _ => None,
+        }
+    }
+
+    /// `AIError.details` (2.5.1): what went wrong, as plain data discriminated by `kind`. Since #69285 an
+    /// `InvalidProviderOutput` that doesn't decode is `invalid-output` (sending again won't fix it) while an
+    /// `incomplete-stream` one stays `provider`; a `Timeout` reason reports scope `poll` and a transport timeout
+    /// reports the executor limit that elapsed, when known.
+    pub fn details(&self) -> AIErrorDetails {
+        let report = ProviderReport { status: self.status(), code: self.code() };
+        match &self.kind {
+            ErrorKind::RateLimit { .. } => {
+                AIErrorDetails::RateLimit { report, retry_after_ms: self.details_retry_after_ms() }
+            }
+            ErrorKind::QuotaExceeded { .. } => {
+                AIErrorDetails::QuotaExceeded { report, retry_after_ms: self.details_retry_after_ms() }
+            }
+            ErrorKind::InvalidRequest { parameter, classification } => match classification {
+                Some(FailureClassification::ContextOverflow) => AIErrorDetails::ContextOverflow { report },
+                Some(FailureClassification::PayloadTooLarge) => AIErrorDetails::PayloadTooLarge { report },
+                Some(FailureClassification::MediaLimit) => AIErrorDetails::MediaLimit { report },
+                Some(FailureClassification::InvalidReasoning) => AIErrorDetails::InvalidReasoning { report },
+                None => AIErrorDetails::InvalidRequest { report, parameter: parameter.clone() },
+            },
+            ErrorKind::Authentication => AIErrorDetails::Auth { report },
+            ErrorKind::ContentPolicy => AIErrorDetails::ContentFilter { report, partial: None, raw: None, detail: None },
+            ErrorKind::ProviderInternal { .. } => {
+                AIErrorDetails::Provider { report, retry_after_ms: self.details_retry_after_ms() }
+            }
+            // A stream that ended early may finish when sent again; output that doesn't decode won't.
+            ErrorKind::InvalidProviderOutput { classification, route } => {
+                if classification.as_deref() == Some("incomplete-stream") {
+                    AIErrorDetails::Provider { report, retry_after_ms: None }
+                } else {
+                    AIErrorDetails::InvalidOutput { report, route: route.clone() }
+                }
+            }
+            ErrorKind::UnknownProvider => AIErrorDetails::Provider { report, retry_after_ms: None },
+            ErrorKind::Timeout { timeout_ms } => {
+                AIErrorDetails::Timeout { scope: Some(TimeoutScope::Poll), timeout_ms: *timeout_ms }
+            }
+            // The executor reports its request and response deadlines as a transport failure with code `Timeout`.
+            ErrorKind::Transport { code, timeout, .. } => {
+                if code.as_deref() == Some("Timeout") {
+                    AIErrorDetails::Timeout { scope: *timeout, timeout_ms: None }
+                } else {
+                    AIErrorDetails::Network { code: self.code() }
+                }
+            }
+            ErrorKind::UnsupportedOperation { operation, .. } => {
+                AIErrorDetails::Unsupported { operation: operation.clone() }
+            }
+            ErrorKind::AnswerCutOff { stop, partial, raw, detail, max_tokens } => match stop {
+                CutOffStop::OutputLimit => AIErrorDetails::OutputLimit {
+                    partial: partial.clone(),
+                    raw: raw.clone(),
+                    detail: detail.clone(),
+                    max_tokens: *max_tokens,
+                },
+                CutOffStop::ContentFilter => AIErrorDetails::ContentFilter {
+                    report,
+                    partial: Some(partial.clone()),
+                    raw: raw.clone(),
+                    detail: detail.clone(),
+                },
+            },
+            ErrorKind::JobIncomplete { state, job_id } => {
+                AIErrorDetails::JobIncomplete { state: *state, job_id: job_id.clone() }
+            }
+            ErrorKind::NoRoute { .. } => AIErrorDetails::Provider { report, retry_after_ms: None },
+        }
+    }
+}
+
+/// `ProviderReport`: fields of a failure the provider reported, in a failed response or a mid-stream error event.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
+pub struct ProviderReport {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub status: Option<u16>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub code: Option<String>,
+}
+
+/// `AIErrorDetails` (2.5.1): what went wrong, as plain data. Narrow on [`AIErrorDetails::kind`] to read the
+/// fields that kind of failure carries.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(tag = "kind", rename_all = "kebab-case")]
+pub enum AIErrorDetails {
+    RateLimit {
+        #[serde(flatten)]
+        report: ProviderReport,
+        #[serde(rename = "retryAfterMs", skip_serializing_if = "Option::is_none")]
+        retry_after_ms: Option<f64>,
+    },
+    QuotaExceeded {
+        #[serde(flatten)]
+        report: ProviderReport,
+        #[serde(rename = "retryAfterMs", skip_serializing_if = "Option::is_none")]
+        retry_after_ms: Option<f64>,
+    },
+    ContextOverflow {
+        #[serde(flatten)]
+        report: ProviderReport,
+    },
+    PayloadTooLarge {
+        #[serde(flatten)]
+        report: ProviderReport,
+    },
+    MediaLimit {
+        #[serde(flatten)]
+        report: ProviderReport,
+    },
+    InvalidReasoning {
+        #[serde(flatten)]
+        report: ProviderReport,
+    },
+    InvalidRequest {
+        #[serde(flatten)]
+        report: ProviderReport,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        parameter: Option<String>,
+    },
+    Auth {
+        #[serde(flatten)]
+        report: ProviderReport,
+    },
+    /// Blocked by the provider's content policy; from a plain-text call, a filter stopped the answer partway
+    /// and `partial` holds what arrived.
+    ContentFilter {
+        #[serde(flatten)]
+        report: ProviderReport,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        partial: Option<String>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        raw: Option<String>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        detail: Option<String>,
+    },
+    /// A plain-text answer hit the output token limit before finishing; `partial` holds what arrived.
+    OutputLimit {
+        partial: String,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        raw: Option<String>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        detail: Option<String>,
+        #[serde(rename = "maxTokens", skip_serializing_if = "Option::is_none")]
+        max_tokens: Option<f64>,
+    },
+    /// The provider failed: a server error, an overload, a stream that ended early or an unrecognized error.
+    Provider {
+        #[serde(flatten)]
+        report: ProviderReport,
+        #[serde(rename = "retryAfterMs", skip_serializing_if = "Option::is_none")]
+        retry_after_ms: Option<f64>,
+    },
+    /// The provider answered with output that doesn't decode; sending again won't fix it.
+    InvalidOutput {
+        #[serde(flatten)]
+        report: ProviderReport,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        route: Option<String>,
+    },
+    Timeout {
+        #[serde(skip_serializing_if = "Option::is_none")]
+        scope: Option<TimeoutScope>,
+        #[serde(rename = "timeoutMs", skip_serializing_if = "Option::is_none")]
+        timeout_ms: Option<f64>,
+    },
+    Network {
+        #[serde(skip_serializing_if = "Option::is_none")]
+        code: Option<String>,
+    },
+    Unsupported {
+        operation: String,
+    },
+    JobIncomplete {
+        state: JobIncompleteState,
+        #[serde(rename = "jobId")]
+        job_id: String,
+    },
+}
+
+impl AIErrorDetails {
+    /// `AIErrorKind`: the `kind` tag of these details.
+    pub fn kind(&self) -> &'static str {
+        match self {
+            Self::RateLimit { .. } => "rate-limit",
+            Self::QuotaExceeded { .. } => "quota-exceeded",
+            Self::ContextOverflow { .. } => "context-overflow",
+            Self::PayloadTooLarge { .. } => "payload-too-large",
+            Self::MediaLimit { .. } => "media-limit",
+            Self::InvalidReasoning { .. } => "invalid-reasoning",
+            Self::InvalidRequest { .. } => "invalid-request",
+            Self::Auth { .. } => "auth",
+            Self::ContentFilter { .. } => "content-filter",
+            Self::OutputLimit { .. } => "output-limit",
+            Self::Provider { .. } => "provider",
+            Self::InvalidOutput { .. } => "invalid-output",
+            Self::Timeout { .. } => "timeout",
+            Self::Network { .. } => "network",
+            Self::Unsupported { .. } => "unsupported",
+            Self::JobIncomplete { .. } => "job-incomplete",
         }
     }
 }
@@ -1115,6 +1469,120 @@ mod tests {
         assert!(classify("x", Some(429), None).is_retryable());
         assert!(!classify("x", Some(401), None).is_retryable());
         assert!(AIError::incomplete_stream("r", "x").is_retryable());
+    }
+
+    // provider-error.test.ts (2.5.1, #69285/#69259/#69276): provider kinds split by retryability, timeouts name
+    // their scope, and the new reasons report their details.
+    #[test]
+    fn details_split_provider_kinds_and_name_timeout_scopes() {
+        let transport_timeout = |scope: Option<TimeoutScope>| {
+            let mut error = AIError::transport(TransportOperation::Read, "x", Some("Timeout"), None);
+            if let ErrorKind::Transport { timeout, .. } = &mut error.kind {
+                *timeout = scope;
+            }
+            error
+        };
+        let cases: Vec<(AIError, AIErrorDetails, bool)> = vec![
+            (
+                AIError::provider_internal("x"),
+                AIErrorDetails::Provider { report: ProviderReport::default(), retry_after_ms: None },
+                true,
+            ),
+            (
+                AIError::unknown_provider("x"),
+                AIErrorDetails::Provider { report: ProviderReport::default(), retry_after_ms: None },
+                true,
+            ),
+            (
+                AIError::incomplete_stream("r", "x"),
+                AIErrorDetails::Provider { report: ProviderReport::default(), retry_after_ms: None },
+                true,
+            ),
+            (
+                AIError::invalid_output("openai-chat", "x"),
+                AIErrorDetails::InvalidOutput {
+                    report: ProviderReport::default(),
+                    route: Some("openai-chat".into()),
+                },
+                false,
+            ),
+            (
+                transport_timeout(Some(TimeoutScope::Headers)),
+                AIErrorDetails::Timeout { scope: Some(TimeoutScope::Headers), timeout_ms: None },
+                true,
+            ),
+            (
+                transport_timeout(Some(TimeoutScope::Chunk)),
+                AIErrorDetails::Timeout { scope: Some(TimeoutScope::Chunk), timeout_ms: None },
+                true,
+            ),
+            (
+                transport_timeout(Some(TimeoutScope::Total)),
+                AIErrorDetails::Timeout { scope: Some(TimeoutScope::Total), timeout_ms: None },
+                true,
+            ),
+            (
+                transport_timeout(None),
+                AIErrorDetails::Timeout { scope: None, timeout_ms: None },
+                true,
+            ),
+            (
+                AIError::new(ErrorKind::Timeout { timeout_ms: Some(1000.0) }, "x"),
+                AIErrorDetails::Timeout { scope: Some(TimeoutScope::Poll), timeout_ms: Some(1000.0) },
+                false,
+            ),
+            (
+                AIError::answer_cut_off(
+                    "The model stopped at its output limit before finishing (maxTokens 3)",
+                    CutOffStop::OutputLimit,
+                    "Hel",
+                    Some("max_tokens".into()),
+                    None,
+                    Some(3.0),
+                ),
+                AIErrorDetails::OutputLimit {
+                    partial: "Hel".into(),
+                    raw: Some("max_tokens".into()),
+                    detail: None,
+                    max_tokens: Some(3.0),
+                },
+                false,
+            ),
+            (
+                AIError::answer_cut_off(
+                    "A content filter stopped the model before it finished",
+                    CutOffStop::ContentFilter,
+                    "Hel",
+                    Some("content_filter".into()),
+                    None,
+                    None,
+                ),
+                AIErrorDetails::ContentFilter {
+                    report: ProviderReport::default(),
+                    partial: Some("Hel".into()),
+                    raw: Some("content_filter".into()),
+                    detail: None,
+                },
+                false,
+            ),
+            (
+                AIError::job_incomplete(JobIncompleteState::Cancelled, "job-1", "generation was cancelled"),
+                AIErrorDetails::JobIncomplete { state: JobIncompleteState::Cancelled, job_id: "job-1".into() },
+                false,
+            ),
+        ];
+        for (error, expected, retryable) in &cases {
+            assert_eq!(&error.details(), expected, "{error:?}");
+            assert_eq!(error.is_retryable(), *retryable, "{error:?}");
+        }
+        // The transport_timeout constructor stamps the scope on the reason itself.
+        let error = AIError::transport_timeout(TransportOperation::Read, "x", Some("https://example.test"), TimeoutScope::Chunk);
+        assert_eq!(error.details(), AIErrorDetails::Timeout { scope: Some(TimeoutScope::Chunk), timeout_ms: None });
+        assert_eq!(AIError::job_incomplete(JobIncompleteState::Running, "j", "x").tag(), "JobIncomplete");
+        assert_eq!(
+            AIError::answer_cut_off("x", CutOffStop::OutputLimit, "", None, None, None).tag(),
+            "AnswerCutOff"
+        );
     }
 
     #[test]

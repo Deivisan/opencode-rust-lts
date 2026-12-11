@@ -2,7 +2,7 @@
 //! `session/to-session-error.ts`; spec §7.4). No retries happen inside stream calls; the session runner uses
 //! these helpers per logical step.
 
-use crate::error::{AIError, ErrorKind};
+use crate::error::{AIError, CutOffStop, ErrorKind};
 use serde_json::{Map, Value, json};
 
 /// Message of the InvalidProviderOutput raised when a stream completes with finish reason `unknown`.
@@ -179,6 +179,12 @@ pub fn session_error_type(error: &AIError) -> &'static str {
         ErrorKind::NoRoute { .. } => "provider.no-route",
         ErrorKind::UnknownProvider => "provider.unknown",
         ErrorKind::Timeout { .. } => "provider.timeout",
+        // `toSessionError` (2.5.1): an AnswerCutOff reads as its stop, a JobIncomplete as an invalid request.
+        ErrorKind::AnswerCutOff { stop, .. } => match stop {
+            CutOffStop::ContentFilter => "provider.content-filter",
+            CutOffStop::OutputLimit => "output-limit",
+        },
+        ErrorKind::JobIncomplete { .. } => "provider.invalid-request",
     }
 }
 

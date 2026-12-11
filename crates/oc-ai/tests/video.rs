@@ -359,7 +359,7 @@ mod xai {
     async fn fails_a_result_read_before_the_job_finishes() {
         let body = json!({ "status": "pending", "progress": 40 });
         let error = result_error(model, "req_1", &body).await;
-        assert_eq!(error.tag(), "InvalidRequest");
+        assert_eq!(error.tag(), "JobIncomplete");
         assert_eq!(error.message, "xAI Video generation req_1 has not finished; await it before reading the result");
     }
 
@@ -382,7 +382,7 @@ mod xai {
             (failed("permission_denied", "Team lacks access."), "Authentication", "xAI Video generation failed (permission_denied): Team lacks access."),
             (failed("service_unavailable", "Overloaded."), "ProviderInternal", "xAI Video generation failed (service_unavailable): Overloaded."),
             (failed("constructor", "Future code."), "ProviderInternal", "xAI Video generation failed (constructor): Future code."),
-            (json!({ "status": "expired" }), "InvalidRequest", "xAI Video request req_1 expired"),
+            (json!({ "status": "expired" }), "JobIncomplete", "xAI Video request req_1 expired"),
         ];
         for (body, tag, message) in cases {
             let error = result_error(model, "req_1", &body).await;
@@ -707,7 +707,7 @@ mod minimax {
     #[tokio::test]
     async fn fails_a_result_read_before_the_task_finishes() {
         let error = result_error(h3, "task_1", &task(json!({ "status": "running" }))).await;
-        assert_eq!(error.tag(), "InvalidRequest");
+        assert_eq!(error.tag(), "JobIncomplete");
         assert!(error.message.contains("has not finished"), "{}", error.message);
     }
 
@@ -725,7 +725,7 @@ mod minimax {
             (failed("2013", "invalid params"), "InvalidRequest", "MiniMax Video generation failed (2013): invalid params"),
             (failed("1008", "insufficient balance"), "QuotaExceeded", "MiniMax Video generation failed (1008): insufficient balance"),
             (failed("constructor", "future"), "ProviderInternal", "MiniMax Video generation failed (constructor): future"),
-            (task(json!({ "status": "cancelled" })), "InvalidRequest", "MiniMax Video task task_1 was cancelled"),
+            (task(json!({ "status": "cancelled" })), "JobIncomplete", "MiniMax Video task task_1 was cancelled"),
             (task(json!({ "status": "succeeded" })), "InvalidProviderOutput", "MiniMax Video completed without a video URL"),
         ];
         for (body, tag, message) in cases {
@@ -944,7 +944,7 @@ mod openrouter {
     async fn fails_a_result_read_before_the_job_finishes() {
         let server = reply(json!({ "id": ID, "status": "in_progress" })).await;
         let error = result(&model(&server.base), ID).await.unwrap_err();
-        assert_eq!(error.tag(), "InvalidRequest");
+        assert_eq!(error.tag(), "JobIncomplete");
         assert!(error.message.contains("has not finished"), "{}", error.message);
     }
 
@@ -954,8 +954,8 @@ mod openrouter {
         let cases = [
             ("failed", "Upstream timed out", "ProviderInternal", "OpenRouter Video generation failed: Upstream timed out"),
             ("failed", "Content policy violation", "ContentPolicy", "OpenRouter Video generation failed: Content policy violation"),
-            ("expired", "Job exceeded maximum time to live", "InvalidRequest", "OpenRouter Video job gen-vid-1-abc expired: Job exceeded maximum time to live"),
-            ("cancelled", "Job was cancelled", "InvalidRequest", "OpenRouter Video job gen-vid-1-abc cancelled: Job was cancelled"),
+            ("expired", "Job exceeded maximum time to live", "JobIncomplete", "OpenRouter Video job gen-vid-1-abc expired: Job exceeded maximum time to live"),
+            ("cancelled", "Job was cancelled", "JobIncomplete", "OpenRouter Video job gen-vid-1-abc cancelled: Job was cancelled"),
         ];
         for (s, e, tag, message) in cases {
             let server = reply(json!({ "id": ID, "status": s, "error": e })).await;
@@ -1273,7 +1273,7 @@ mod seedance {
             let server = reply(json!({ "id": "cgt-1", "status": s })).await;
             errors.push(result(&model(&server.base), ID).await.unwrap_err());
         }
-        assert_eq!(errors.iter().map(AIError::tag).collect::<Vec<_>>(), ["InvalidRequest", "InvalidRequest"]);
+        assert_eq!(errors.iter().map(AIError::tag).collect::<Vec<_>>(), ["JobIncomplete", "JobIncomplete"]);
         assert_eq!(errors[0].message, "Seedance Video generation cgt-1 has not finished; await it before reading the result");
     }
 
@@ -1301,8 +1301,8 @@ mod seedance {
                 "ContentPolicy",
                 "Seedance Video generation failed (InputImageSensitiveContentDetected.PrivacyInformation): Real person.",
             ),
-            (json!({ "status": "cancelled" }), "InvalidRequest", "Seedance Video task cgt-1 was cancelled"),
-            (json!({ "status": "expired" }), "InvalidRequest", "Seedance Video task cgt-1 expired"),
+            (json!({ "status": "cancelled" }), "JobIncomplete", "Seedance Video task cgt-1 was cancelled"),
+            (json!({ "status": "expired" }), "JobIncomplete", "Seedance Video task cgt-1 expired"),
             (json!({ "status": "succeeded", "content": {} }), "InvalidProviderOutput", "Seedance Video completed without a video URL"),
         ];
         for (body, tag, message) in cases {
@@ -1569,7 +1569,7 @@ mod google {
     async fn fails_a_result_read_before_the_interaction_finishes() {
         let server = reply(started()).await;
         let error = result(&model(&server.base), ID).await.unwrap_err();
-        assert_eq!(error.tag(), "InvalidRequest");
+        assert_eq!(error.tag(), "JobIncomplete");
         assert_eq!(error.message, "Google Interactions Video generation v1_abc has not finished; await it before reading the result");
     }
 
@@ -1593,7 +1593,7 @@ mod google {
                 "Google Interactions Video generation failed (SAFETY): Blocked.",
             ),
             (json!({ "id": "v1_abc", "status": "failed" }), "ProviderInternal", "Google Interactions Video generation failed"),
-            (json!({ "id": "v1_abc", "status": "cancelled" }), "InvalidRequest", "Google Interactions Video interaction v1_abc was cancelled"),
+            (json!({ "id": "v1_abc", "status": "cancelled" }), "JobIncomplete", "Google Interactions Video interaction v1_abc was cancelled"),
             (
                 json!({ "id": "v1_abc", "status": "completed", "steps": [], "errors": [{ "code": "PROHIBITED_CONTENT", "message": "No." }] }),
                 "ContentPolicy",

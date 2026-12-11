@@ -153,10 +153,10 @@ impl VideoProtocol for XAIVideo {
                     code.as_ref().map(|c| format!(" ({c})")).unwrap_or_default(),
                     message.as_ref().map(|m| format!(": {m}")).unwrap_or_default()
                 );
-                return Err(ended(&IDENTITY, response, Reason::Failed, text, super::failure(FAILURE, code.as_deref())));
+                return Err(ended(&IDENTITY, response, Reason::Failed, token, text, super::failure(FAILURE, code.as_deref())));
             }
             State::Ended(_) => {
-                return Err(ended(&IDENTITY, response, Reason::Expired, format!("{} request {token} expired", IDENTITY.name), Failure::ProviderInternal));
+                return Err(ended(&IDENTITY, response, Reason::Expired, token, format!("{} request {token} expired", IDENTITY.name), Failure::ProviderInternal));
             }
             State::Completed => {}
         }

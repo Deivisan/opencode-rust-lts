@@ -17,7 +17,10 @@ pub mod video;
 pub mod decision;
 
 pub use client::{Client, Compiled, LLMStream, StreamDriver, StreamOptions};
-pub use error::{AIError, ErrorKind, HttpContext, ProviderConfigurationError, ProviderError};
+pub use error::{
+    AIError, AIErrorDetails, CutOffStop, ErrorKind, HttpContext, JobIncompleteState, ProviderConfigurationError,
+    ProviderError, TimeoutScope,
+};
 pub use media::{MediaAsset, MediaSource};
 pub use response::{LLMResponse, ResponseState};
 pub use route::{Endpoint, LanguageModel, Route};

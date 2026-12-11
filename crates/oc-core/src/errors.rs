@@ -119,6 +119,12 @@ pub fn from_ai(e: &AIError) -> SessionError {
         ErrorKind::NoRoute { .. } => "provider.no-route",
         ErrorKind::UnknownProvider => "provider.unknown",
         ErrorKind::Timeout { .. } => "provider.timeout",
+        // `toSessionError` (2.5.1): an AnswerCutOff reads as its stop, a JobIncomplete as an invalid request.
+        ErrorKind::AnswerCutOff { stop, .. } => match stop {
+            oc_ai::error::CutOffStop::ContentFilter => "provider.content-filter",
+            oc_ai::error::CutOffStop::OutputLimit => "output-limit",
+        },
+        ErrorKind::JobIncomplete { .. } => "provider.invalid-request",
     };
     let message = e
         .body

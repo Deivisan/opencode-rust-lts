@@ -206,13 +206,13 @@ impl VideoProtocol for SeedanceVideo {
                     return Err(self.identity.content_policy(response, message));
                 }
                 let category = code.as_deref().map(|c| c.split('.').next().unwrap_or(c));
-                return Err(ended(&self.identity, response, Reason::Failed, message, super::failure(FAILURE, category)));
+                return Err(ended(&self.identity, response, Reason::Failed, token, message, super::failure(FAILURE, category)));
             }
             State::Ended(Reason::Cancelled) => {
-                return Err(ended(&self.identity, response, Reason::Cancelled, format!("{name} task {token} was cancelled"), Failure::ProviderInternal));
+                return Err(ended(&self.identity, response, Reason::Cancelled, token, format!("{name} task {token} was cancelled"), Failure::ProviderInternal));
             }
             State::Ended(_) => {
-                return Err(ended(&self.identity, response, Reason::Expired, format!("{name} task {token} expired"), Failure::ProviderInternal));
+                return Err(ended(&self.identity, response, Reason::Expired, token, format!("{name} task {token} expired"), Failure::ProviderInternal));
             }
             State::Completed => {}
         }

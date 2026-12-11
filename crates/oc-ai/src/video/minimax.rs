@@ -50,7 +50,7 @@ fn code_string(code: &Value) -> Option<String> {
     }
 }
 
-fn failed(identity: &Identity, response: &MediaResponse, name: &str, code: Option<String>, detail: Option<String>) -> AIError {
+fn failed(identity: &Identity, response: &MediaResponse, name: &str, id: &str, code: Option<String>, detail: Option<String>) -> AIError {
     let message = format!(
         "{name} generation failed{}{}",
         code.as_ref().map(|c| format!(" ({c})")).unwrap_or_default(),
@@ -64,7 +64,7 @@ fn failed(identity: &Identity, response: &MediaResponse, name: &str, code: Optio
             return identity.quota_exceeded(response, message);
         }
     }
-    ended(identity, response, Reason::Failed, message, super::failure(FAILURE, code.as_deref()))
+    ended(identity, response, Reason::Failed, id, message, super::failure(FAILURE, code.as_deref()))
 }
 
 /// H3 takes URLs, data URIs and `mm_file://{file_id}` references to MiniMax files.
@@ -190,10 +190,10 @@ impl VideoProtocol for MiniMaxVideo {
             State::Running => return Err(pending(&IDENTITY, response, token)),
             State::Ended(Reason::Failed) => {
                 let error = task.get("error").cloned().unwrap_or(Value::Null);
-                return Err(failed(&IDENTITY, response, &IDENTITY.name, error.get("code").and_then(code_string), opt_str(&error, "message")));
+                return Err(failed(&IDENTITY, response, &IDENTITY.name, token, error.get("code").and_then(code_string), opt_str(&error, "message")));
             }
             State::Ended(_) => {
-                return Err(ended(&IDENTITY, response, Reason::Cancelled, format!("{} task {token} was cancelled", IDENTITY.name), Failure::ProviderInternal));
+                return Err(ended(&IDENTITY, response, Reason::Cancelled, token, format!("{} task {token} was cancelled", IDENTITY.name), Failure::ProviderInternal));
             }
             State::Completed => {}
         }

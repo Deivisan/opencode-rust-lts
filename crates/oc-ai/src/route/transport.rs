@@ -1,7 +1,7 @@
 //! HTTP JSON transport (`route/transport/http.ts`, `route/executor.ts`).
 
 use super::{auth, normalize_headers, set_query, Headers};
-use crate::error::{http_failure, http_status_message, AIError, HttpContext, TransportOperation};
+use crate::error::{http_failure, http_status_message, AIError, HttpContext, TimeoutScope, TransportOperation};
 use crate::json::{encode, is_record};
 use crate::types::{HttpTimeout, LLMRequest, RequestEncoding, DEFAULT_CHUNK_TIMEOUT_MS, DEFAULT_HTTP_TIMEOUT_MS};
 use async_trait::async_trait;
@@ -180,6 +180,9 @@ pub struct Timeouts {
     pub header: Option<Duration>,
     pub chunk: Option<Duration>,
     pub total: Option<Duration>,
+    /// Which limit elapses first at the header wait (`headers`, or `total` when the whole-request budget is
+    /// shorter than the header limit; 2.5.1 #69285).
+    pub header_scope: TimeoutScope,
 }
 
 impl Timeouts {
@@ -191,12 +194,19 @@ impl Timeouts {
     /// response headers and 900 s between response chunks; the whole-request budget has no default.
     pub fn from_http(http: Option<&crate::types::HttpOptions>) -> Self {
         let total = http.and_then(|h| h.timeout).and_then(|t| t.millis()).map(|ms| Duration::from_millis(ms as u64));
-        let header = duration(http.and_then(|h| h.header_timeout), DEFAULT_HTTP_TIMEOUT_MS);
-        let header = match (header, total) {
+        let header_limit = duration(http.and_then(|h| h.header_timeout), DEFAULT_HTTP_TIMEOUT_MS);
+        // A whole-request budget shorter than the header limit is the one that elapses first; with the header
+        // limit disabled it counts as infinite, so any finite total wins.
+        let header_scope = match (total, header_limit) {
+            (Some(t), Some(h)) if t < h => TimeoutScope::Total,
+            (Some(_), None) => TimeoutScope::Total,
+            _ => TimeoutScope::Headers,
+        };
+        let header = match (header_limit, total) {
             (Some(h), Some(t)) => Some(h.min(t)),
             (h, t) => h.or(t),
         };
-        Self { header, chunk: duration(http.and_then(|h| h.chunk_timeout), DEFAULT_CHUNK_TIMEOUT_MS), total }
+        Self { header, chunk: duration(http.and_then(|h| h.chunk_timeout), DEFAULT_CHUNK_TIMEOUT_MS), total, header_scope }
     }
 }
 
@@ -397,11 +407,11 @@ pub async fn execute_with(
         Some(limit) => match tokio::time::timeout(limit, send).await {
             Ok(r) => r,
             Err(_) => {
-                return Err(AIError::transport(
+                return Err(AIError::transport_timeout(
                     TransportOperation::Request,
                     "Timed out waiting for response headers",
-                    Some("Timeout"),
                     Some(&prepared.url),
+                    timeouts.header_scope,
                 ));
             }
         },

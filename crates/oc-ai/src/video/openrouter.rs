@@ -139,11 +139,11 @@ impl VideoProtocol for OpenRouterVideo {
                 if error.as_ref().is_some_and(|e| MODERATED.is_match(e)) {
                     return Err(IDENTITY.content_policy(response, message));
                 }
-                return Err(ended(&IDENTITY, response, Reason::Failed, message, Failure::ProviderInternal));
+                return Err(ended(&IDENTITY, response, Reason::Failed, token, message, Failure::ProviderInternal));
             }
             State::Ended(reason) => {
                 let message = format!("{} job {token} {}{}", IDENTITY.name, reason.as_str(), error.as_ref().map(|e| format!(": {e}")).unwrap_or_default());
-                return Err(ended(&IDENTITY, response, reason, message, Failure::ProviderInternal));
+                return Err(ended(&IDENTITY, response, reason, token, message, Failure::ProviderInternal));
             }
             State::Completed => {}
         }

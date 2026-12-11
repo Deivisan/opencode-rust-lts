@@ -258,6 +258,31 @@ impl Identity {
         e
     }
 
+    /// `output.unfinished(status, id, detail?)` (2.5.1, #69276): `result()` read a job that is still running,
+    /// or was cancelled or expired, so it has no output. The error keeps the body and HTTP context.
+    pub fn unfinished(
+        &self,
+        response: &MediaResponse,
+        state: crate::error::JobIncompleteState,
+        id: &str,
+        detail: Option<&str>,
+    ) -> AIError {
+        let ended = match state {
+            crate::error::JobIncompleteState::Running => "has not finished; await it before reading the result",
+            crate::error::JobIncompleteState::Cancelled => "was cancelled",
+            crate::error::JobIncompleteState::Expired => "expired",
+        };
+        let detail_suffix = detail.map_or_else(String::new, |detail| format!(": {detail}"));
+        let mut error = AIError::job_incomplete(
+            state,
+            id,
+            format!("{} generation {id} {ended}{detail_suffix}", self.name),
+        );
+        error.body = Some(response.text());
+        error.http = Some(response.http.clone());
+        error
+    }
+
     /// `output.contentPolicy`.
     pub fn content_policy(&self, response: &MediaResponse, message: impl Into<String>) -> AIError {
         let mut e = AIError::new(ErrorKind::ContentPolicy, message);
@@ -430,7 +455,7 @@ pub async fn execute(client: &reqwest::Client, call: &MediaCall) -> Result<Media
         Some(limit) => match tokio::time::timeout(limit, send).await {
             Ok(response) => response,
             Err(_) => {
-                return Err(AIError::transport(TransportOperation::Request, "Timed out waiting for response headers", Some("Timeout"), Some(&call.url)));
+                return Err(AIError::transport_timeout(TransportOperation::Request, "Timed out waiting for response headers", Some(&call.url), call.timeouts.header_scope));
             }
         },
         None => send.await,
@@ -467,21 +492,21 @@ async fn read_body(
     started: tokio::time::Instant,
     http: &HttpContext,
 ) -> Result<bytes::Bytes, AIError> {
-    let timeout = |message: &str| {
-        AIError::transport(TransportOperation::Read, message, Some("Timeout"), Some(&http.url)).with_http(Some(http.clone()))
+    let timeout = |message: &str, scope: crate::error::TimeoutScope| {
+        AIError::transport_timeout(TransportOperation::Read, message, Some(&http.url), scope).with_http(Some(http.clone()))
     };
     let deadline = timeouts.total.map(|t| started + t);
     let mut body = bytes::BytesMut::new();
     loop {
         let next = async {
             match timeouts.chunk {
-                Some(limit) => tokio::time::timeout(limit, response.chunk()).await.map_err(|_| timeout("Timed out waiting for response data")),
+                Some(limit) => tokio::time::timeout(limit, response.chunk()).await.map_err(|_| timeout("Timed out waiting for response data", crate::error::TimeoutScope::Chunk)),
                 None => Ok(response.chunk().await),
             }
         };
         let item = match deadline {
             Some(deadline) => tokio::select! {
-                _ = tokio::time::sleep_until(deadline) => return Err(timeout("Timed out waiting for the response to complete")),
+                _ = tokio::time::sleep_until(deadline) => return Err(timeout("Timed out waiting for the response to complete", crate::error::TimeoutScope::Total)),
                 item = next => item?,
             },
             None => next.await?,

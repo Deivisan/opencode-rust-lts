@@ -123,6 +123,25 @@ async fn stream_state_machine() {
     assert_eq!((u.non_cached_input_tokens, u.reasoning_tokens, u.total_tokens), (Some(8), Some(3), Some(15)));
 }
 
+/// openai-responses.test.ts (2.5.1, #69281): standard refusal content stays ordinary assistant text and
+/// finishes as content-filter with raw "refusal".
+#[tokio::test]
+async fn streamed_refusal_finishes_as_content_filter() {
+    let req = LLMRequest::new(model("gpt-5"));
+    let sse = concat!(
+        "data: {\"type\":\"response.output_item.added\",\"output_index\":0,\"item\":{\"type\":\"message\",\"id\":\"msg_refusal\",\"content\":[]}}\n\n",
+        "data: {\"type\":\"response.refusal.delta\",\"item_id\":\"msg_refusal\",\"output_index\":0,\"content_index\":0,\"delta\":\"I can't\"}\n\n",
+        "data: {\"type\":\"response.refusal.delta\",\"item_id\":\"msg_refusal\",\"output_index\":0,\"content_index\":0,\"delta\":\" help with that.\"}\n\n",
+        "data: {\"type\":\"response.refusal.done\",\"item_id\":\"msg_refusal\",\"output_index\":0,\"content_index\":0,\"refusal\":\"I can't help with that.\"}\n\n",
+        "data: {\"type\":\"response.output_item.done\",\"output_index\":0,\"item\":{\"type\":\"message\",\"id\":\"msg_refusal\",\"phase\":\"final_answer\",\"content\":[{\"type\":\"refusal\",\"refusal\":\"I can't help with that.\"}]}}\n\n",
+        "data: {\"type\":\"response.completed\",\"response\":{\"id\":\"resp_1\"}}\n\n",
+    );
+    let events = decode_ok(&req, sse.as_bytes());
+    assert_eq!(text_of(&events), "I can't help with that.");
+    let LLMEvent::Finish { reason, .. } = events.last().unwrap() else { panic!() };
+    assert_eq!((reason.normalized, reason.raw.as_deref()), (FinishReason::ContentFilter, Some("refusal")));
+}
+
 #[tokio::test]
 async fn hosted_tools_and_errors() {
     let req = LLMRequest::new(model("gpt-5"));

@@ -1,6 +1,6 @@
 //! Step/text/reasoning block lifecycle (`protocols/utils/lifecycle.ts`).
 
-use crate::types::{FinishReasonDetails, LLMEvent, ProviderMetadata, Usage};
+use crate::types::{FinishReason, FinishReasonDetails, LLMEvent, ProviderMetadata, Usage};
 use indexmap::IndexSet;
 
 #[derive(Debug, Default, Clone)]
@@ -8,11 +8,20 @@ pub struct Lifecycle {
     pub step_started: bool,
     pub text: IndexSet<String>,
     pub reasoning: IndexSet<String>,
+    /// The provider flagged the response as a structured refusal (2.5.1, #69281); see [`Lifecycle::refused`].
+    pub refused: bool,
 }
 
 impl Lifecycle {
     pub fn new() -> Self {
         Self::default()
+    }
+
+    /// Mark the response as a structured refusal, such as OpenAI's `refusal` field; its text stays ordinary text.
+    /// This is the one place a refusal decides the finish: [`Lifecycle::finish`] reports a `stop` as
+    /// `content-filter` with raw `refusal`, so a refused answer never reads as a complete one.
+    pub fn refused(&mut self) {
+        self.refused = true;
     }
 
     pub fn step_start(&mut self, events: &mut Vec<LLMEvent>) {
@@ -108,6 +117,11 @@ impl Lifecycle {
     ) {
         self.step_start(events);
         self.close_open_blocks(events);
+        let reason = if self.refused && reason.normalized == FinishReason::Stop {
+            FinishReasonDetails { normalized: FinishReason::ContentFilter, raw: Some("refusal".into()), ..reason }
+        } else {
+            reason
+        };
         events.push(LLMEvent::StepFinish {
             index: 0,
             reason: reason.clone(),
@@ -116,5 +130,6 @@ impl Lifecycle {
         });
         events.push(LLMEvent::Finish { reason, usage, provider_metadata });
         self.step_started = false;
+        self.refused = false;
     }
 }
