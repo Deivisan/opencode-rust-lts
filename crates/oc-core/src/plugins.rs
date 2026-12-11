@@ -64,7 +64,9 @@ pub const BUILTIN_PLUGINS: [&str; 105] = [
     "opencode.provider.digitalocean",
     "opencode.provider.github.copilot",
     "opencode.provider.gitlab",
-    // 2.4.5: Sign in with Google (AI Ultra), local builds only (`google_ai_plan`); nothing in a release build.
+    // 2.4.5: Sign in with Google (AI Ultra), local builds only back then; 2.5.1 removed the `google_ai_plan` flag
+    // so the sign-in is on by default upstream (its OAuth/copy logic is ported in `oc_ai::error`, the plugin itself
+    // is not yet).
     "opencode.provider.google-ai-plan",
     "opencode.provider.google.vertex",
     "opencode.provider.kilo",

@@ -68,10 +68,6 @@ pub const REGISTRY: &[(&str, &str)] = &[
         "Build an SQLite full-text index of session titles and message text in the background, and enable the opencode.session.search and opencode.session.read tools. The index covers every session in the database and starts while any loaded location enables it; SQLite keeps it current from then on, also after this is turned off.",
     ),
     (
-        "google_ai_plan",
-        "Offer Sign in with Google (AI Ultra), which runs Gemini models on the user's Google AI plan instead of an API key.",
-    ),
-    (
         "browser_stream_tunnel",
         "Stream remote desktop browser TCP traffic over one prewarmed, ticket-authenticated binary WebSocket per live browser attachment instead of per-chunk RPC.",
     ),
@@ -88,7 +84,7 @@ pub const UI: &[&str] = &["full_codemode"];
 pub const OPT_IN_ONLY: &[&str] = &["todo", "codemode_repl"];
 
 /// `ConfigFlag.localOnly`: flags that stay off outside local and dev builds, whatever `OPENCODE_FLAGS` or config say.
-pub const LOCAL_ONLY: &[&str] = &["opencode_api", "google_ai_plan"];
+pub const LOCAL_ONLY: &[&str] = &["opencode_api"];
 
 /// The description of `experimental.<key>` in the config schema (`ConfigExperimental.Info`): the registry's, with
 /// the build-default note on flags that are neither opt-in-only nor local-only.
@@ -203,7 +199,7 @@ mod tests {
     }
 
     /// `every(state, local)`: every flag in `state`, except `todo`, which is opt-in only, so the build defaults and
-    /// both wildcards leave it off, and the local-only `opencode_api` and `google_ai_plan`, given separately (off by
+    /// both wildcards leave it off, and the local-only `opencode_api`, given separately (off by
     /// default).
     fn every_with(enabled: bool, source: Source, api: State) -> IndexMap<&'static str, State> {
         REGISTRY
@@ -249,18 +245,17 @@ mod tests {
                 "mcp_skills",
                 "compaction_jobs",
                 "sqlite_fts",
-                "google_ai_plan",
                 "browser_stream_tunnel",
                 "rich_media"
             ]
         );
         assert_eq!(resolve(&[], "latest", None).keys().copied().collect::<Vec<_>>(), REGISTRY.iter().map(|(k, _)| *k).collect::<Vec<_>>());
-        // 2.4.6 retires `model_speeds`; 2.4.5 retires `recommended_api` (its behaviour is the default); 2.4.1 retires `automations`, `video_generate`, `mcp_events` and the `schedules` alias; 2.3.1 retired
+        // 2.5.1 retires `google_ai_plan` (the Google AI Ultra sign-in is on by default upstream); 2.4.6 retires `model_speeds`; 2.4.5 retires `recommended_api` (its behaviour is the default); 2.4.1 retires `automations`, `video_generate`, `mcp_events` and the `schedules` alias; 2.3.1 retired
         // `background_compaction` and `shell_timeout_background`, 2.3.0 `codemode_vm`.
-        for gone in ["model_speeds", "recommended_api", "automations", "video_generate", "mcp_events", "schedules", "background_compaction", "shell_timeout_background", "codemode_vm"] {
+        for gone in ["google_ai_plan", "model_speeds", "recommended_api", "automations", "video_generate", "mcp_events", "schedules", "background_compaction", "shell_timeout_background", "codemode_vm"] {
             assert!(!resolve(&[], "dev", Some(gone)).contains_key(gone), "{gone}");
         }
-        for gone in ["model_speeds", "recommended_api", "automations", "video_generate", "mcp_events", "schedules", "nope"] {
+        for gone in ["google_ai_plan", "model_speeds", "recommended_api", "automations", "video_generate", "mcp_events", "schedules", "nope"] {
             assert_eq!(resolve_key(&[], "dev", Some(gone), gone), None, "{gone}");
         }
     }
@@ -279,10 +274,7 @@ mod tests {
         assert_eq!(schema_description("todo").unwrap(), REGISTRY[0].1);
         assert!(schema_description("opencode_api").unwrap().ends_with("unavailable in releases."));
         assert!(!schema_description("opencode_api").unwrap().contains("Defaults to"));
-        assert_eq!(
-            schema_description("google_ai_plan").unwrap(),
-            "Offer Sign in with Google (AI Ultra), which runs Gemini models on the user's Google AI plan instead of an API key."
-        );
+        assert_eq!(schema_description("google_ai_plan"), None);
         for key in ["codemode_agents", "mcp_skills", "compaction_jobs", "browser_stream_tunnel"] {
             assert!(schema_description(key).unwrap().ends_with(" Defaults to on in local and dev builds and off in releases."), "{key}");
         }
@@ -336,20 +328,15 @@ mod tests {
         }
     }
 
-    /// 2.4.5's `google_ai_plan` is local-only, like `opencode_api`: on by default in local and dev builds, never on in
-    /// a release build, whatever the environment or config say.
+    /// 2.5.1 retires 2.4.5's local-only `google_ai_plan` flag: the Google AI Ultra sign-in is on by default
+    /// upstream, so the key is unknown however it is given.
     #[test]
-    fn google_ai_plan_is_local_only() {
+    fn google_ai_plan_flag_is_retired() {
         let key = "google_ai_plan";
-        assert_eq!(LOCAL_ONLY, ["opencode_api", "google_ai_plan"]);
-        assert_eq!(get(&[], "local", None, key), (true, "default"));
-        assert_eq!(get(&[], "dev", Some(&format!("-{key}")), key), (false, "env"));
-        for channel in ["beta", "latest", "my-branch"] {
-            assert_eq!(get(&[], channel, Some(key), key), (false, "default"), "{channel}");
-            assert_eq!(get(&[], channel, Some("all"), key), (false, "default"), "{channel}");
-            assert_eq!(get(&[doc(json!({ key: true }))], channel, None, key), (false, "default"), "{channel}");
-            assert_eq!(get(&[doc(json!({ "all_flags": true }))], channel, None, key), (false, "default"), "{channel}");
-        }
+        assert_eq!(LOCAL_ONLY, ["opencode_api"]);
+        assert!(!resolve(&[], "local", None).contains_key(key));
+        assert_eq!(resolve_key(&[], "local", Some(key), key), None);
+        assert_eq!(resolve_key(&[doc(json!({ key: true }))], "dev", None, key), None);
     }
 
     /// The flags 2.4.3 adds are ordinary: off in a release build unless named or turned on by a wildcard.

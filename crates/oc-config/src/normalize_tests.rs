@@ -1256,20 +1256,20 @@ fn v2_4_3_experimental_flag_keys() {
     );
 }
 
-/// 2.4.5 drops `recommended_api` from the registry (an unknown key now, dropped without a diagnostic) and adds the
-/// local-only `google_ai_plan` after `sqlite_fts`.
+/// 2.4.5 drops `recommended_api` from the registry (an unknown key now, dropped without a diagnostic); 2.5.1
+/// retires `google_ai_plan` the same way (the Google AI Ultra sign-in is on by default upstream).
 #[test]
 fn v2_4_5_experimental_flag_keys() {
     let (encoded, d) = normalized(json!({ "experimental": {
         "browser_stream_tunnel": false, "google_ai_plan": true, "sqlite_fts": true, "recommended_api": true,
     } }));
     assert!(d.is_empty(), "{d:?}");
-    let expected = r#"{"sqlite_fts":true,"google_ai_plan":true,"browser_stream_tunnel":false}"#;
+    let expected = r#"{"sqlite_fts":true,"browser_stream_tunnel":false}"#;
     assert_eq!(serde_json::to_string(&encoded["experimental"]).unwrap(), expected);
     let info = Info::decode(&encoded).unwrap();
     assert_eq!(serde_json::to_string(&info.experimental).unwrap(), expected);
     let experimental = info.experimental.unwrap();
-    assert_eq!(["google_ai_plan", "recommended_api"].map(|k| experimental.flag(k)), [Some(true), None]);
+    assert_eq!(["google_ai_plan", "recommended_api"].map(|k| experimental.flag(k)), [None, None]);
 }
 
 /// 2.4.1 `experimental` keys (`normalization.test.ts`): every registered flag as a boolean, `all_flags`,

@@ -1814,9 +1814,6 @@ pub struct Experimental {
     /// Flag: the SQLite full-text index of sessions (2.4.1; accepted, not ported yet).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub sqlite_fts: Option<bool>,
-    /// Local-only flag: Sign in with Google (AI Ultra) (2.4.5; never on in an ocd build).
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub google_ai_plan: Option<bool>,
     /// Flag: the browser stream tunnel (2.4.3; accepted, not ported yet).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub browser_stream_tunnel: Option<bool>,
@@ -1869,7 +1866,6 @@ impl Experimental {
             "mcp_skills" => self.mcp_skills,
             "compaction_jobs" => self.compaction_jobs,
             "sqlite_fts" => self.sqlite_fts,
-            "google_ai_plan" => self.google_ai_plan,
             "browser_stream_tunnel" => self.browser_stream_tunnel,
             "rich_media" => self.rich_media,
             _ => None,
@@ -1898,7 +1894,6 @@ impl Decode for Experimental {
             mcp_skills: opt(o, "mcp_skills")?,
             compaction_jobs: opt(o, "compaction_jobs")?,
             sqlite_fts: opt(o, "sqlite_fts")?,
-            google_ai_plan: opt(o, "google_ai_plan")?,
             browser_stream_tunnel: opt(o, "browser_stream_tunnel")?,
             rich_media: opt(o, "rich_media")?,
             machine_relays: opt(o, "machine_relays")?,

@@ -939,6 +939,140 @@ pub fn http_failure(
     })
 }
 
+// Google AI Ultra plan copy (`core/src/plugin/provider/google-ai-plan.ts`, final 2.5.1 state): the plan plugin
+// rewrites its 400/402/403/429 answers into Google's wording before they reach the classifier above. The plugin
+// itself (OAuth + http hooks) is not ported yet; these pure helpers carry its final-state copy and allowance
+// logic so the port lands verbatim, and the sign-in gate is gone with the retired `google_ai_plan` flag
+// (`oc_config::flag`, 2.5.1 turns the sign-in on upstream).
+
+/// `plan` / `name` / `label` of the Google AI Ultra plan sign-in.
+pub const GOOGLE_AI_ULTRA_PLAN: &str = "Google AI Ultra";
+/// `plansURL`: where the plan is sold (2.5.1 replaces the one.google.com link the message used to echo).
+pub const GOOGLE_AI_PLANS_URL: &str = "https://ai.dev/ultra";
+/// `guideURL`: Google's guide to using the plan in other apps, linked from the allowance message (2.5.1).
+pub const GOOGLE_AI_GUIDE_URL: &str = "https://ai.dev/connect";
+/// The expired sign-in message (`refresh`): since 2.5.1 it names `/connect`, like the other plan errors.
+pub const GOOGLE_AI_SIGN_IN_EXPIRED: &str = "Your Google AI Ultra plan sign-in expired. Run /connect to sign in with Google again.";
+
+/// `burst`: a per-minute limit, worded so a quota classifier keeps it retryable.
+pub const GOOGLE_AI_BURST: &str = "Google is limiting requests right now. Retrying shortly.";
+
+/// `unavailable`: a model or feature the plan doesn't include. Retrying never helps.
+pub fn google_ai_unavailable() -> String {
+    format!("This model or feature isn't available on the {GOOGLE_AI_ULTRA_PLAN} plan. Switch to another Gemini model or use a Gemini API key.")
+}
+
+/// One `google.rpc.QuotaFailure` violation (`quotaId` / `quotaValue`, the value already stringified as upstream's
+/// `String(quotaValue)` reads it).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct GoogleQuotaViolation {
+    pub quota_id: Option<String>,
+    pub quota_value: Option<String>,
+}
+
+static GOOGLE_ALLOWANCE_ID: Lazy<Regex> = Lazy::new(|| re(r"Month|Per30Days|Week|PerDay"));
+static GOOGLE_ALLOWANCE_MESSAGE: Lazy<Regex> = Lazy::new(|| re(r"(?i)reached (?:your monthly|today's) .*?(?:allowance|limit)"));
+static GOOGLE_SANITIZED_LIMIT: Lazy<Regex> =
+    Lazy::new(|| re(r"(?i)rate limit exceeded(?: for model \S+)? \((?:limit: (\d+) )?(?:tokens|requests|usage|allowance) per (?:month|day)\)"));
+static GOOGLE_UPGRADE_TIER: Lazy<Regex> = Lazy::new(|| re(r"(?i)please upgrade your tier"));
+static GOOGLE_RETRY_IN_MESSAGE: Lazy<Regex> = Lazy::new(|| re(r"(?i)please retry in"));
+static GOOGLE_UNSUPPORTED: Lazy<Regex> =
+    Lazy::new(|| re(r"(?i)not supported for per-user quota|(?:isn't|aren't) supported for this request"));
+static GOOGLE_REGION: Lazy<Regex> = Lazy::new(|| re(r"(?i)location is not supported|not available in your current location"));
+static GOOGLE_CONFIG_ERROR: Lazy<Regex> = Lazy::new(|| re(r"(?i)scope|SERVICE_DISABLED|serviceusage|oauth client is not authorized"));
+
+/// `describeLimit`: Google's three 429s — a model or feature the plan doesn't include (zero quota, or an upgrade
+/// request with no retry time), the monthly allowance (its message, a non-minute quota, or a reset 5+ minutes
+/// away) and a per-minute burst. Google may send a short default Retry-After with the allowance, so only 5+
+/// minutes counts as a reset time. The monthly allowance is shared by every model, so its message never suggests
+/// switching models or upgrading.
+pub fn google_describe_limit(message: &str, violations: &[GoogleQuotaViolation], wait: f64) -> String {
+    let allowance_id = |id: &str| GOOGLE_ALLOWANCE_ID.is_match(id);
+    let allowance = GOOGLE_ALLOWANCE_MESSAGE.is_match(message);
+    let sanitized = GOOGLE_SANITIZED_LIMIT.captures(message);
+    let sanitized_limit = sanitized.as_ref().and_then(|captures| captures.get(1)).map(|limit| limit.as_str());
+    let violation = violations.iter().find(|item| item.quota_id.as_deref().is_some_and(allowance_id)).or_else(|| violations.first());
+    let upgrade_only = GOOGLE_UPGRADE_TIER.is_match(message) && !GOOGLE_RETRY_IN_MESSAGE.is_match(message) && wait <= 0.0;
+    if sanitized_limit == Some("0")
+        || (!allowance && (violation.and_then(|item| item.quota_value.as_deref()) == Some("0") || upgrade_only))
+    {
+        return google_ai_unavailable();
+    }
+    if !allowance && sanitized.is_none() && !violation.and_then(|item| item.quota_id.as_deref()).is_some_and(allowance_id) && wait < 300.0 {
+        return GOOGLE_AI_BURST.to_string();
+    }
+    let reset = if wait >= 300.0 { format!(" It resets in {}.", google_duration(wait)) } else { String::new() };
+    format!(
+        "You've reached your monthly {GOOGLE_AI_ULTRA_PLAN} allowance in third-party apps.{reset} Switch to a Gemini API key (https://aistudio.google.com/apikey) or wait for it to reset. Learn more: {GOOGLE_AI_GUIDE_URL}"
+    )
+}
+
+/// `describe` for the non-429 plan errors (400/402/403): the unsupported and region copy, nothing for scope /
+/// disabled-API / client configuration problems, and the eligibility copy with the plan link otherwise.
+pub fn google_describe(status: u16, message: &str, body: &str) -> Option<String> {
+    if status == 400 {
+        if GOOGLE_UNSUPPORTED.is_match(message) {
+            return Some(google_ai_unavailable());
+        }
+        return GOOGLE_REGION.is_match(message)
+            .then(|| "Gemini API access isn't available in your region. See https://ai.google.dev/gemini-api/docs/available-regions.".to_string());
+    }
+    // Scope, disabled-API and client errors are configuration problems, not plan eligibility.
+    // The reason can sit in error.details, so check the whole body.
+    if GOOGLE_CONFIG_ERROR.is_match(body) {
+        return None;
+    }
+    Some(format!(
+        "Your Google account doesn't have an eligible {GOOGLE_AI_ULTRA_PLAN} plan. Upgrade to {GOOGLE_AI_ULTRA_PLAN} at {GOOGLE_AI_PLANS_URL} or use a Gemini API key."
+    ))
+}
+
+/// `retryAfter`: seconds or an HTTP date, relative to `now_ms` (epoch milliseconds).
+pub fn google_retry_after(value: &str, now_ms: i64) -> f64 {
+    if let Ok(seconds) = value.trim().parse::<f64>() {
+        if seconds.is_finite() {
+            return seconds;
+        }
+    }
+    chrono::DateTime::parse_from_rfc2822(value.trim()).map_or(0.0, |date| ((date.timestamp_millis() - now_ms) as f64 / 1000.0).max(0.0))
+}
+
+static GOOGLE_DURATION_PART_OR_RETRY: Lazy<Regex> =
+    Lazy::new(|| re(r"(?i)^((?:\d+(?:\.\d+)?[hms])+)$|retry in ((?:\d+(?:\.\d+)?[hms])+)"));
+static GOOGLE_DURATION_PART: Lazy<Regex> = Lazy::new(|| re(r"(?i)(\d+(?:\.\d+)?)([hms])"));
+
+/// `retryIn`: Google can put the reset time in RetryInfo (`"19104s"`) or the message (`"Please retry in 5h18m24s"`).
+pub fn google_retry_in(text: &str) -> f64 {
+    let trimmed = text.trim();
+    let captures = GOOGLE_DURATION_PART_OR_RETRY.captures(trimmed);
+    let value = captures.as_ref().and_then(|c| c.get(1).or_else(|| c.get(2))).map(|m| m.as_str());
+    let Some(value) = value else { return 0.0 };
+    GOOGLE_DURATION_PART
+        .captures_iter(value)
+        .map(|part| {
+            let amount: f64 = part[1].as_str().parse().unwrap_or_default();
+            amount
+                * match part[2].to_ascii_lowercase().as_str() {
+                    "h" => 3600.0,
+                    "m" => 60.0,
+                    _ => 1.0,
+                }
+        })
+        .sum()
+}
+
+/// `duration` (`Math.max(1, Math.round(seconds / 60))` minutes, spelled `3d 5h`, `5h 18m` or `15m`).
+pub fn google_duration(seconds: f64) -> String {
+    let total = (seconds / 60.0).round().max(1.0) as i64;
+    if total >= 1440 {
+        format!("{}d {}h", total / 1440, (total % 1440) / 60)
+    } else if total >= 60 {
+        format!("{}h {}m", total / 60, total % 60)
+    } else {
+        format!("{total}m")
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1056,5 +1190,73 @@ mod tests {
         let e = http_failure("quota".into(), Some("https://example.test"), Some(429), &h, Some(body.into()));
         assert!(matches!(e.kind, ErrorKind::QuotaExceeded { retry_after_ms: Some(ms) } if ms == 30_000.0));
         assert_eq!(e.retry_after_ms(), None);
+    }
+
+    // provider-google-ai-plan.test.ts (2.5.1 final state): the monthly allowance, its reset spellings, the
+    // per-minute burst that stays retryable, and the unsupported/eligibility copy with the plan links.
+    #[test]
+    fn google_ai_ultra_allowance_copy() {
+        let violation = |id: &str, value: &str| GoogleQuotaViolation { quota_id: Some(id.into()), quota_value: Some(value.into()) };
+
+        // The monthly allowance is shared by every model: no retry suggestion, no model switch, no upgrade link.
+        let monthly = google_describe_limit(
+            "You've reached your monthly Google AI Ultra allowance in third-party apps. Switch to a Gemini API key (https://aistudio.google.com/apikey) or wait for it to reset.",
+            &[],
+            277_200.0,
+        );
+        assert_eq!(
+            monthly,
+            "You've reached your monthly Google AI Ultra allowance in third-party apps. It resets in 3d 5h. Switch to a Gemini API key (https://aistudio.google.com/apikey) or wait for it to reset. Learn more: https://ai.dev/connect"
+        );
+        // A short default Retry-After isn't a reset time.
+        let unknown_reset = google_describe_limit("You've reached your monthly Google AI Ultra allowance in third-party apps.", &[], 30.0);
+        assert!(!unknown_reset.contains("It resets in"), "{unknown_reset}");
+        assert!(unknown_reset.contains("monthly Google AI Ultra allowance"), "{unknown_reset}");
+        // A long Retry-After alone, or a non-minute quota, also means the allowance.
+        assert!(google_describe_limit("Resource exhausted.", &[], 3600.0).contains("It resets in 1h 0m."));
+        let quota = google_describe_limit(
+            "Resource exhausted.",
+            &[violation("TokensPer30DaysPerUser", "1000")],
+            google_retry_in("19104s"),
+        );
+        assert!(quota.contains("It resets in 5h 18m."), "{quota}");
+        // A sanitized allowance message names a tier upgrade too, but with a retry time in the message.
+        let message = "Rate limit exceeded for model gemini-4-hydrogen (tokens per month). Please retry in 5h18m24s or upgrade your tier at https://ai.dev/rate-limit.";
+        let sanitized = google_describe_limit(message, &[], google_retry_in(message));
+        assert!(sanitized.contains("monthly Google AI Ultra allowance"), "{sanitized}");
+        assert!(sanitized.contains("It resets in 5h 18m."), "{sanitized}");
+        // A per-minute burst stays the retryable copy.
+        assert_eq!(google_describe_limit("Quota exceeded for quota metric", &[], 0.0), GOOGLE_AI_BURST);
+
+        // A model or feature the plan doesn't include: zero quota, a zero sanitized limit, or upgrade-only.
+        for copy in [
+            google_describe_limit("Resource exhausted.", &[violation("GenerateRequestsPerMinutePerUser", "0")], 0.0),
+            google_describe_limit("Rate limit exceeded (limit: 0 tokens per month).", &[], 0.0),
+            google_describe_limit("This feature needs more quota. Please upgrade your tier.", &[], 0.0),
+        ] {
+            assert!(copy.contains("isn't available on the Google AI Ultra plan"), "{copy}");
+            assert!(!copy.contains("ai.dev/ultra"), "{copy}");
+        }
+
+        // Plan errors link the plan page; scope/service configuration problems say nothing.
+        let plan = google_describe(403, "Using your Google AI plan requires an active subscription: https://one.google.com/ai", "").unwrap();
+        assert!(plan.contains("Upgrade to Google AI Ultra at https://ai.dev/ultra"), "{plan}");
+        assert!(!plan.contains("one.google.com"), "{plan}");
+        assert_eq!(google_describe(403, "Request had insufficient authentication scopes.", r#"{"error":{"message":"insufficient OTHER scope"}}"#), None);
+        let unavailable = google_ai_unavailable();
+        assert_eq!(google_describe(400, "This model is not supported for per-user quota", "").as_deref(), Some(unavailable.as_str()));
+        let region = google_describe(400, "User location is not supported for the API use.", "").unwrap();
+        assert!(region.contains("available-regions"), "{region}");
+
+        // Retry-After seconds or HTTP date; RetryInfo and message durations.
+        assert_eq!(google_retry_after("19104", 0), 19104.0);
+        assert_eq!(google_retry_after("Wed, 21 Oct 2015 07:28:00 GMT", 1445412420_000), 60.0);
+        assert_eq!(google_retry_after("garbage", 0), 0.0);
+        assert_eq!(google_retry_in("Please retry in 5h18m24s"), 19104.0);
+        assert_eq!(google_retry_in("nope"), 0.0);
+        assert_eq!(google_duration(277_200.0), "3d 5h");
+        assert_eq!(google_duration(3600.0), "1h 0m");
+        assert_eq!(google_duration(900.0), "15m");
+        assert!(GOOGLE_AI_SIGN_IN_EXPIRED.contains("Run /connect to sign in with Google again."));
     }
 }

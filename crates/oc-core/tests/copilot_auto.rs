@@ -28,6 +28,10 @@ struct Api {
     picks: Mutex<Vec<(u16, Value)>>,
     user_fails: Mutex<bool>,
     base: Mutex<String>,
+    /// `/meta` answer status; 200 serves the tier list below, anything else that status.
+    meta_status: Mutex<u16>,
+    /// Serve only the Auto-only `routed` model (no chat fallback, no discount).
+    only_routed: Mutex<bool>,
 }
 
 fn remote(id: &str, extra: Value) -> Value {
@@ -54,11 +58,33 @@ async fn serve(api: Arc<Api>) -> String {
     async fn models(State(api): State<Arc<Api>>, headers: HeaderMap) -> Json<Value> {
         let auth = headers.get("authorization").and_then(|v| v.to_str().ok()).map(String::from);
         api.requests.lock().push(("GET /models".into(), auth, Value::Null));
+        if *api.only_routed.lock() {
+            return Json(json!({"data": [
+                remote("routed", json!({"auto": true, "billing": {"restricted_to": ["free"]}})),
+            ]}));
+        }
         Json(json!({"data": [
             remote("routed", json!({"billing": {"auto_discount": 0.1}})),
             remote("other", json!({"billing": {"auto_discount": 0.1}, "supported_endpoints": ["/v1/messages"]})),
             remote("fallback", json!({"is_chat_fallback": true})),
         ]}))
+    }
+    async fn meta(State(api): State<Arc<Api>>, headers: HeaderMap) -> (StatusCode, Json<Value>) {
+        let auth = headers.get("authorization").and_then(|v| v.to_str().ok()).map(String::from);
+        api.requests.lock().push(("GET /meta".into(), auth, Value::Null));
+        let status = *api.meta_status.lock();
+        if status != 200 {
+            return (StatusCode::from_u16(status).unwrap_or(StatusCode::NOT_FOUND), Json(json!({})));
+        }
+        (
+            StatusCode::OK,
+            Json(json!({"auto": {"tiers": [
+                {"id": "efficiency", "type": "auto", "status": {"enabled": true}},
+                {"id": "balance", "type": "auto", "status": {"enabled": false}},
+                {"id": "intelligence", "type": "auto", "status": {"enabled": true}},
+                {"id": "manual", "type": "manual", "status": {"enabled": true}},
+            ]}})),
+        )
     }
     async fn auto(State(api): State<Arc<Api>>, headers: HeaderMap, Json(body): Json<Value>) -> (StatusCode, Json<Value>) {
         let auth = headers.get("authorization").and_then(|v| v.to_str().ok()).map(String::from);
@@ -71,6 +97,8 @@ async fn serve(api: Arc<Api>) -> String {
         .route("/copilot_internal/user", get(user))
         .route("/live/models", get(models))
         .route("/stored/models", get(models))
+        .route("/live/meta", get(meta))
+        .route("/stored/meta", get(meta))
         .route("/live/auto", post(auto))
         .with_state(api.clone());
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -140,6 +168,16 @@ async fn resolve(env: &Env, kind: Kind, session: &str) -> String {
     plugin_request::resolve_model(&env.plugins, KEY, session, "build", kind, &auto()).await.unwrap().id
 }
 
+/// `resolve` with an Auto tier variant (`Some("default")` routes untiered, like upstream).
+async fn resolve_tier(env: &Env, session: &str, tier: Option<&str>) -> Result<String, String> {
+    let model = ModelRef { id: "auto".into(), provider_id: "github-copilot".into(), variant: tier.map(String::from) };
+    plugin_request::resolve_model(&env.plugins, KEY, session, "build", Kind::Primary, &model).await.map(|m| m.id).map_err(|e| e.to_string())
+}
+
+fn auto_bodies(api: &Api) -> Vec<Value> {
+    api.requests.lock().iter().filter(|r| r.0 == "POST /auto").map(|r| r.2.clone()).collect()
+}
+
 async fn session_token(env: &Env, model: &str) -> Option<String> {
     let resolved = env.models.catalog_at(&[], Some(KEY)).await.unwrap().resolve("github-copilot", model, None, None).unwrap();
     let mut req = oc_ai::LLMRequest::new(resolved.language_model.clone());
@@ -172,7 +210,7 @@ async fn copilot_auto_routes_each_session_and_keeps_the_pick_until_compaction() 
     // Free plans hide every model from the picker; Auto is the one they can select.
     assert!(!copilot.models["routed"].enabled);
     let paths: Vec<String> = api.requests.lock().iter().map(|r| r.0.clone()).collect();
-    assert_eq!(paths, ["GET /copilot_internal/user", "GET /models"]);
+    assert_eq!(paths, ["GET /copilot_internal/user", "GET /models", "GET /meta"]);
     assert_eq!(api.requests.lock()[0].1.as_deref(), Some("Bearer gho_first"));
 
     // Titles use Copilot's utility model, so they never route.
@@ -213,5 +251,115 @@ async fn the_stored_endpoint_serves_when_the_account_lookup_fails() {
     let copilot = catalog.record("github-copilot").expect("copilot");
     assert_eq!(copilot.models["auto"].settings.as_ref().unwrap()["baseURL"], json!(format!("{base}/stored")));
     let paths: Vec<String> = api.requests.lock().iter().map(|r| r.0.clone()).collect();
-    assert_eq!(paths, ["GET /copilot_internal/user", "GET /models"]);
+    assert_eq!(paths, ["GET /copilot_internal/user", "GET /models", "GET /meta"]);
+}
+
+// 2.5.1 (#63093): account-enabled Auto tiers are the auto model's variants, a tier change routes again, and a
+// failed route after compaction keeps the last pick while its token is valid.
+#[tokio::test]
+async fn copilot_auto_tiers_route_again_when_the_tier_changes() {
+    let api = Arc::new(Api::default());
+    *api.meta_status.lock() = 200;
+    *api.only_routed.lock() = true;
+    let base = serve(api.clone()).await;
+    let env = setup(&api, &base).await;
+    sign_in(&env, "gho_first", &base).await;
+    let routed = json!({"session_token": "tier-token", "expires_at": 4_000_000_000u64, "selected_model": {"id": "routed"}});
+    *api.picks.lock() = vec![
+        (200, routed.clone()),
+        (200, routed.clone()),
+        (200, routed.clone()),
+        (200, routed.clone()),
+        (503, json!({})),
+        (503, json!({})),
+        (503, json!({})),
+        (503, json!({})),
+    ];
+
+    let catalog = env.models.catalog_at(&[], Some(KEY)).await.unwrap();
+    let copilot = catalog.record("github-copilot").expect("copilot");
+    assert!(copilot.models.contains_key("routed") && copilot.models.contains_key("auto") && copilot.models.len() == 2);
+    let tiers: Vec<&str> = copilot.models["auto"].variants.iter().map(|v| v.id.as_str()).collect();
+    assert_eq!(tiers, ["efficiency", "intelligence"]);
+
+    assert_eq!(resolve_tier(&env, "ses_1", Some("efficiency")).await.unwrap(), "routed");
+    assert_eq!(resolve_tier(&env, "ses_1", Some("efficiency")).await.unwrap(), "routed");
+    assert_eq!(auto_bodies(&api), [json!({"prompt": "", "tier": "efficiency"})]);
+    assert_eq!(session_token(&env, "routed").await.as_deref(), Some("tier-token"));
+
+    assert_eq!(resolve_tier(&env, "ses_1", Some("intelligence")).await.unwrap(), "routed");
+    assert_eq!(auto_bodies(&api).len(), 2);
+    assert_eq!(resolve_tier(&env, "ses_1", None).await.unwrap(), "routed");
+    assert_eq!(auto_bodies(&api).len(), 3);
+    assert_eq!(resolve_tier(&env, "ses_1", Some("default")).await.unwrap(), "routed");
+    assert_eq!(auto_bodies(&api).len(), 3);
+
+    let rejected = resolve_tier(&env, "ses_1", Some("balance")).await.unwrap_err();
+    assert!(rejected.contains("not enabled for this account"), "{rejected}");
+    assert_eq!(auto_bodies(&api).len(), 3);
+
+    assert_eq!(resolve_tier(&env, "ses_1", Some("intelligence")).await.unwrap(), "routed");
+    assert_eq!(auto_bodies(&api).len(), 4);
+
+    // After compaction, a failed route keeps the last pick while its token is valid and the next request retries.
+    env.plugins.copilot.compacted(KEY, "ses_1");
+    assert_eq!(resolve_tier(&env, "ses_1", Some("intelligence")).await.unwrap(), "routed");
+    assert_eq!(resolve_tier(&env, "ses_1", Some("intelligence")).await.unwrap(), "routed");
+    assert_eq!(auto_bodies(&api).len(), 6);
+
+    // With no pick to keep, a tier failure and an untiered failure (an Auto-only model needs the router) surface.
+    let failed = resolve_tier(&env, "ses_2", Some("intelligence")).await.unwrap_err();
+    assert!(failed.contains("could not select tier 'intelligence'"), "{failed}");
+    let untiered = resolve_tier(&env, "ses_2", None).await.unwrap_err();
+    assert!(untiered.contains("Copilot Auto could not select a model"), "{untiered}");
+    assert_eq!(auto_bodies(&api).len(), 8);
+    assert_eq!(auto_bodies(&api)[2], json!({"prompt": ""}));
+}
+
+// 2.5.1 (#63093): until the account's tiers are known, the standard ones are offered and left to the router.
+#[tokio::test]
+async fn copilot_auto_offers_standard_tiers_until_meta_answers() {
+    let api = Arc::new(Api::default());
+    *api.meta_status.lock() = 403;
+    *api.only_routed.lock() = true;
+    let base = serve(api.clone()).await;
+    let env = setup(&api, &base).await;
+    sign_in(&env, "gho_first", &base).await;
+    *api.picks.lock() = vec![(200, json!({"session_token": "tier-token", "expires_at": 4_000_000_000u64, "selected_model": {"id": "routed"}}))];
+
+    let catalog = env.models.catalog_at(&[], Some(KEY)).await.unwrap();
+    let copilot = catalog.record("github-copilot").expect("copilot");
+    let tiers: Vec<&str> = copilot.models["auto"].variants.iter().map(|v| v.id.as_str()).collect();
+    assert_eq!(tiers, ["efficiency", "balance", "intelligence"]);
+    assert_eq!(resolve_tier(&env, "ses_1", Some("balance")).await.unwrap(), "routed");
+    assert_eq!(auto_bodies(&api), [json!({"prompt": "", "tier": "balance"})]);
+}
+
+// 2.5.1 (#69152): a key credential (COPILOT_GITHUB_TOKEN) loads the account's model list and tiers like OAuth.
+#[tokio::test]
+async fn copilot_loads_the_model_list_for_a_key_connection() {
+    let api = Arc::new(Api::default());
+    *api.meta_status.lock() = 200;
+    let base = serve(api.clone()).await;
+    let env = setup(&api, &base).await;
+    let store = env.models.integrations.store();
+    store
+        .create(CreateCredential {
+            id: None,
+            integration_id: "github-copilot".into(),
+            value: CredentialValue::key("env-token"),
+            label: None,
+            activate: Some(true),
+        })
+        .await
+        .unwrap();
+
+    let catalog = env.models.catalog_at(&[], Some(KEY)).await.unwrap();
+    let copilot = catalog.record("github-copilot").expect("copilot");
+    assert_eq!(copilot.models["auto"].settings.as_ref().unwrap()["baseURL"], json!(format!("{base}/live")));
+    // The models.dev-only models are gone: the account's list replaces the inventory.
+    assert!(copilot.models.get("gpt-5.4").is_none());
+    let requests = api.requests.lock();
+    assert!(requests.iter().any(|r| r.0 == "GET /models" && r.1.as_deref() == Some("Bearer env-token")));
+    assert!(requests.iter().any(|r| r.0 == "GET /meta" && r.1.as_deref() == Some("Bearer env-token")));
 }
