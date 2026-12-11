@@ -109,7 +109,7 @@ decisões grandes (M) → TUI/rebuild (T) → bump. Um workflow por vez (§7).
 | M3 | Identities OIDC (`#68709`/`#7dd7f48`, token no header `#69406`) — **revisão de segurança dedicada** antes de integrar | oc-core/oc-server | L |
 | M4 | Secrets (`#3f439e4`, 72 arquivos): DB `env_secret` + API + evento + redact + injeção em shell + instructions + composer — **portar inteiro ou deferir inteiro** (§6) | oc-storage/oc-server/oc-core/oc-tools/oc-tui | XL |
 | T1 | ✅ `e96b7b0` — `artifact_publish` mostra destino/visibilidade (PT-BR, `1b864fa`); preview de imagem captura o teclado (`23ae73e`+`8832927` adaptados: não temos MediaViewer fullscreen — leader pré-aberta não completa comando atrás, wheel não rola, `shift+←/→` não pagina, navegar fecha; 6 testes novos) | oc-tui | S |
-| T2 | Fundação Roles: config/OpenAPI para o rebuild não degradar (sem UI Rust de Roles neste ciclo) | oc-config/oc-server | M |
+| T2 | ✅ `e9d797b` — fundação Roles: `Patch.agents` generalizado (Record por agente; `null`=limpar; legado V1 `agent.<id>`/`mode.<id>` editado in-place; poda ao pristine; `small_model` só p/ title) + backend mapeia todas as entradas; flags `model_promotions`/`model_speeds` no registry (promotions ordinária, speeds opt-in-only); preset é client-side no app. **Adiado**: produção de speeds/promoções no catálogo (oc-ai) — chaves já round-trippam | oc-config/oc-backend | M |
 | T3 | Rebuild WebUI: pin `9f37636` → **v2.5.1** em `scripts/build-web-ui.sh` + nos 4 workflows — **por último**, depois de G/M/T2, para o app reconstruído não degradar em silêncio contra ops 500 | web (archive) | S |
 | V1 | Bump de versão do workspace + goldens (versão/help/wizard) | workspace/ocd | S |
 
