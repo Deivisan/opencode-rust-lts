@@ -71,9 +71,19 @@ impl AiSdkBridge for LocationBridge {
         // The identity placeholder strip rides on this call's hook: the routed `Authorization`
         // (when the model carries one) is read fresh from the model being streamed.
         let authorization = identity_authorization(&call.model);
+        // Review 2026-12-11 (ALTO): an identity resolution must always strip the placeholder, even
+        // when the location has no `session.http` plugin (the default) — otherwise the sidecar sends
+        // `apiKey: "opencode-identity-bearer"` straight to the gateway and the routed bearer is lost.
+        let identity = authorization.is_some()
+            || call.model.pointer("/settings/apiKey").and_then(Value::as_str)
+                == Some(oc_ai::catalog::resolve::IDENTITY_KEY);
         Box::pin(async move {
             let host = plugins.host_or_create().clone();
-            let http = call.hook.map(|hook| Arc::new(HookBridge { hook, authorization: authorization.clone() }) as Arc<dyn AisdkHttp>);
+            let http: Option<Arc<dyn AisdkHttp>> = match (call.hook, identity) {
+                (Some(hook), _) => Some(Arc::new(HookBridge { hook, authorization: authorization.clone() })),
+                (None, true) => Some(Arc::new(HookBridge { hook: Arc::new(PassthroughHook), authorization: authorization.clone() })),
+                (None, false) => None,
+            };
             let parts = host
                 .aisdk_stream(AisdkStreamRequest { location, model: call.model, options: call.options, http, enabled })
                 .await
@@ -93,6 +103,23 @@ impl AiSdkBridge for LocationBridge {
 struct HookBridge {
     hook: Arc<dyn HttpHook>,
     authorization: Option<String>,
+}
+
+/// A hook that changes nothing: installed so an identity AI SDK resolution always strips the
+/// placeholder from the wire, even when the location has no `session.http` plugin.
+struct PassthroughHook;
+
+#[async_trait]
+impl HttpHook for PassthroughHook {
+    async fn request(&self, request: WireRequest) -> Result<WireRequest, String> {
+        Ok(request)
+    }
+    async fn response(&self, _request: &WireRequest, response: WireResponse) -> Result<WireResponse, String> {
+        Ok(response)
+    }
+    fn wants_response(&self) -> bool {
+        false
+    }
 }
 
 /// The routed `Authorization` of an identity model (`settings.apiKey` is the placeholder), read

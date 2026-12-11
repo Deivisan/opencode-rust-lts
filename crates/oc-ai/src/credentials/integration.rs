@@ -1044,6 +1044,12 @@ impl Integrations {
         let Some(implementation) = self.implementation_for(&credential.integration_id, &oauth.method_id) else {
             return Ok(Some(credential.value));
         };
+        // Review 2026-12-11 (MÉDIO): a shared sign-in credential (2.5.1 identities) is bound to its
+        // issuer/client by construction. A generic resolve must refuse a mismatched or refused one
+        // instead of handing its token to any caller (the flow's owns/rejected check, not just on refresh).
+        if let Some(problem) = implementation.shared_connection_status(&credential.value) {
+            return Err(IntegrationError::authorization(problem.message));
+        }
         if !implementation.can_refresh() {
             return Ok(Some(credential.value));
         }

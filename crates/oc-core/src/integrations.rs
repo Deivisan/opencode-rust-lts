@@ -452,6 +452,10 @@ pub fn register_identity_sign_ins(
             if let Some(name) = &sign_in.provider_name {
                 integrations.update(&sign_in.provider_id, |r| r.name = name.clone());
             }
+            // A provider that signs in through an identity does not offer its own key/env
+            // methods (upstream suppresses the provider's own integration; review 2026-12-11).
+            integrations.remove_method(&sign_in.provider_id, &key(None, None));
+            integrations.remove_method(&sign_in.provider_id, &env(&[]));
             integrations.register_oauth_first(Arc::new(oc_ai::credentials::flows::identity::IdentityOidcFlow::new(
                 ctx.clone(),
                 env.clone(),
@@ -777,18 +781,20 @@ mod tests {
         integrations.register_method("acme-ai", Method::Key { label: None, form: None });
         let env = Arc::new(|_: &str| None);
         register_identity_sign_ins(&integrations, FlowContext::new("opencode/test"), env.clone(), &sign_ins, true);
-        // The shared sign-in is offered first, under the provider's configured name.
+        // The shared sign-in is the only method: the provider's own key is suppressed (upstream).
         assert_eq!(
             methods(&integrations, "acme-ai"),
             json!([
                 {"id": "oidc", "type": "oauth", "label": "Sign in with Acme SSO"},
-                {"type": "key"},
             ])
         );
         assert_eq!(integrations.refs().iter().find(|r| r.id == "acme-ai").map(|r| r.name.as_str()), Some("Acme AI"));
         // Re-registering (every catalog build) keeps the slot; the flag off removes the method live.
         register_identity_sign_ins(&integrations, FlowContext::new("opencode/test"), env.clone(), &sign_ins, true);
-        assert_eq!(methods(&integrations, "acme-ai").as_array().unwrap().len(), 2);
+        assert_eq!(methods(&integrations, "acme-ai").as_array().unwrap().len(), 1);
+        // The next catalog build registers the provider's own methods again; with the flag off the
+        // sign-in is removed and the key is what remains (2.4.6 behaviour).
+        integrations.register_method("acme-ai", Method::Key { label: None, form: None });
         register_identity_sign_ins(&integrations, FlowContext::new("opencode/test"), env, &sign_ins, false);
         assert_eq!(methods(&integrations, "acme-ai"), json!([{"type": "key"}]));
     }

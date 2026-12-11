@@ -554,7 +554,22 @@ impl Engine {
         self.home_memory_check(&next);
         let key = next.directory.display().to_string();
         let mcp = self.mcps.lock().await.get(&key).cloned();
-        if let Some(mcp) = mcp {
+        // Review 2026-12-11 (ALTO): the identity source is fixed for a manager's life, so a flag flip
+        // or an issuer/client rotation must rebuild the manager (and its shared sign-in) now —
+        // otherwise MCP servers keep sending a stale identity token across config reloads.
+        let identity_changed = match &previous {
+            Some(prev) => {
+                oc_config::flag::enabled(&prev.entries, "identities")
+                    != oc_config::flag::enabled(&next.entries, "identities")
+                    || crate::identity::configured(&prev.entries) != crate::identity::configured(&next.entries)
+            }
+            None => false,
+        };
+        if identity_changed {
+            if let Some(old) = self.mcps.lock().await.remove(&key) {
+                old.shutdown().await;
+            }
+        } else if let Some(mcp) = mcp {
             mcp.set_servers(crate::mcp::servers(&self.app.plugins, &next).await).await;
         }
         self.app.bus.publish(

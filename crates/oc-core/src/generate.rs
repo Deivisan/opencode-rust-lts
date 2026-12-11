@@ -332,6 +332,22 @@ impl Engine {
         else {
             return Err(missing(&catalog, model, kind.as_str()));
         };
+        // Review 2026-12-11 (ALTO): a provider that names an identity must never fall back to its own
+        // configured key on the media paths. The chat resolver routes the identity token; media does
+        // not yet, so fail closed instead (no credential of the provider ever reaches its baseURL).
+        if let Some(named) = crate::identity::resolve_named(
+            &location.entries,
+            &selected.provider_id,
+            oc_config::flag::enabled(&location.entries, "identities"),
+        ) {
+            return Err(GenerateError::Unavailable {
+                message: format!(
+                    "provider \"{}\" names identity \"{}\"; media generation with identities is not supported (no fallback to its own key)",
+                    selected.provider_id, named
+                ),
+                service: None,
+            });
+        }
         let credential = self.models.credential(Some(&location.key), &catalog, &selected.provider_id).await;
         oc_ai::catalog::resolve::resolve_media(
             catalog.provider(&selected.provider_id),

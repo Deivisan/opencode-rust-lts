@@ -375,8 +375,24 @@ impl LiteLLM {
         let request_headers = location.headers.read().clone().unwrap_or_default();
         // Chat also fills `{identity:<id>}` in header values with that identity's token (only the
         // named identity, as everywhere); discovery sends the filled headers, fetched once above.
+        // Review 2026-12-11 (MÉDIO): the token never rides in two places (#69406) — with a
+        // referencing header it stays there and no `Authorization` is added; without one it goes in
+        // `Authorization` and the provider's own auth headers are dropped.
+        let referencing = named.as_ref().is_some_and(|named| crate::identity::referenced(&request_headers).contains(named));
         let headers = match (&named, &credential) {
-            (Some(named), Some(CredentialValue::Key { key, .. })) => crate::identity::fill(&request_headers, named, key),
+            (Some(named), Some(CredentialValue::Key { key, .. })) => {
+                let filled = crate::identity::fill(&request_headers, named, key);
+                if referencing {
+                    filled
+                } else {
+                    filled
+                        .into_iter()
+                        .filter(|(name, _)| {
+                            !name.eq_ignore_ascii_case("authorization") && !name.eq_ignore_ascii_case("x-api-key")
+                        })
+                        .collect()
+                }
+            }
             _ => request_headers.clone(),
         };
         // Config overlays the provider's settings after this plugin, so it also wins for discovery.
@@ -391,6 +407,7 @@ impl LiteLLM {
             return Loaded { connection: connection_key, state: None, poll: false };
         };
         let api_key = match &credential {
+            Some(CredentialValue::Key { key, .. }) if named.is_some() && referencing => None,
             Some(CredentialValue::Key { key, .. }) => Some(key.clone()),
             Some(CredentialValue::Oauth { access, .. }) => Some(access.clone()),
             _ => self.request_api_key(&configured),
