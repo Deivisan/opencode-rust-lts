@@ -14,7 +14,10 @@ use super::globals::create_error_value;
 use super::limits::MAX_VALUE_DEPTH;
 use super::{describe_value, Rt, Site};
 use crate::host::{CallResult, ExtensionInvocation, HostCall, HostFunction, HostKey, HostProperty, HostValue};
-use crate::object::{define, define_accessor, define_data, get, has, keys, BytesData, Getter, MapData, Obj, ObjKind, HIDDEN};
+use crate::object::{
+    define, define_accessor, define_accessor_enumerable, define_data, get, has, keys, BytesData, Getter, MapData, Obj,
+    ObjKind, HIDDEN,
+};
 use crate::value::{PropKey, Sym, Value};
 
 const UNCROSSED: [&str; 4] = ["stack", "constructor", "toString", "__proto__"];
@@ -319,10 +322,23 @@ fn from_host_with(rt: &Rt, value: &HostValue, label: &str, depth: usize, install
                 };
                 match property {
                     HostProperty::Value(v) => define_data(&copied, key, next(v, &path)?),
-                    HostProperty::Getter(read) => {
+                    // A lazy getter (psychoscript 0.16.0 `Host.getter`): the read waits for host work it starts
+                    // (`Pending` blocks too, as upstream's promise-as-work), then the settled value crosses in, or
+                    // its failure is thrown at the read.
+                    HostProperty::Getter { read, enumerable } => {
                         let read = read.clone();
-                        let getter: Getter = std::rc::Rc::new(move |_| from_host(&super::rt(), &read(), &path, 0));
-                        define_accessor(&copied, key, Some(getter), None);
+                        let getter: Getter = std::rc::Rc::new(move |_| {
+                            let rt = super::rt();
+                            let settled = match read() {
+                                HostCall::Ready(r) => r,
+                                HostCall::Pending(work) | HostCall::Block(work) => rt.runner.block_on(&rt, work)?,
+                            };
+                            match settled {
+                                Ok(v) => from_host(&rt, &v, &path, 0),
+                                Err(reason) => Err(cross(&rt, &reason, &path)),
+                            }
+                        });
+                        define_accessor_enumerable(&copied, key, Some(getter), None, *enumerable);
                     }
                     HostProperty::Promise(work) => {
                         let work = work.clone();

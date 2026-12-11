@@ -290,5 +290,8 @@
 {"code":"let log = []; try { new (5)(log.push(\"a\")) } catch (e) { return [log, e.message] }","result":{"ok":true,"value":[["a"],"The called value is not a constructor."],"toolCalls":[]}},
 {"code":"return { 1n: 2, [3n]: 4 }","result":{"ok":true,"value":{"1":2,"3":4},"toolCalls":[]}},
 {"code":"const r = /a/g; let reads = 0; Object.defineProperty(r, \"constructor\", { get() { reads++; return RegExp } }); return [RegExp(r) === r, reads]","result":{"ok":true,"value":[true,1],"toolCalls":[]}},
-{"code":"const r = /a/g; Object.defineProperty(r, \"constructor\", { value: Object }); return [RegExp(r) === r, String(RegExp(r))]","result":{"ok":true,"value":[false,"/a/g"],"toolCalls":[]}}
+{"code":"const r = /a/g; Object.defineProperty(r, \"constructor\", { value: Object }); return [RegExp(r) === r, String(RegExp(r))]","result":{"ok":true,"value":[false,"/a/g"],"toolCalls":[]}},
+{"code":"require(\"std:foo\")","result":{"ok":false,"error":{"kind":"ExecutionFailure","message":"Error: Cannot import \"std:foo\": this runtime doesn't provide it.\n    at <program>:1:1","location":{"line":1,"column":1}},"toolCalls":[]}},
+{"code":"try { require(\"std:foo\") } catch (e) { return [e.name, e.message] }","result":{"ok":true,"value":["Error","Cannot import \"std:foo\": this runtime doesn't provide it."],"toolCalls":[]}},
+{"code":"try { require(\"std:\") } catch (e) { return e.message }","result":{"ok":true,"value":"Cannot import \"std:\": packages can't be installed here.","toolCalls":[]}}
 ]

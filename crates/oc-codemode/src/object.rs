@@ -890,9 +890,20 @@ pub fn define_data(target: &Obj, key: impl Into<PropKey>, value: Value) {
 
 /// A built-in's native accessor.
 pub fn define_accessor(target: &Obj, key: impl Into<PropKey>, get: Option<Getter>, set: Option<Setter>) {
+    define_accessor_enumerable(target, key, get, set, false);
+}
+
+/// [`define_accessor`] with the slot's enumerability (psychoscript 0.16's `defineAccessorHalf` for a host getter).
+pub fn define_accessor_enumerable(
+    target: &Obj,
+    key: impl Into<PropKey>,
+    get: Option<Getter>,
+    set: Option<Setter>,
+    enumerable: bool,
+) {
     target.0.props.borrow_mut().insert(
         key.into(),
-        Slot::Accessor { get: get.map(Half::Native), set: set.map(Half::Native), enumerable: false, configurable: true },
+        Slot::Accessor { get: get.map(Half::Native), set: set.map(Half::Native), enumerable, configurable: true },
     );
 }
 

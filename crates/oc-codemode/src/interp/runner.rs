@@ -458,9 +458,20 @@ impl Runner {
             kept
         };
         *self.inbox.borrow_mut() = kept;
+        // Attribute the cancellations to the cell they end (psychoscript 0.16.0 `cancelCell`): they run under its
+        // tag, and the unhandled rejections they record for it are reaped — the cell has ended, so they are neither
+        // its warnings (already taken) nor a sibling cell's.
+        let previous = tag();
+        if let Some(t) = tag {
+            set_tag(t);
+        }
         for cancel in cancels {
             cancel();
         }
+        if tag.is_some() {
+            set_tag(previous);
+        }
+        self.unhandled.borrow_mut().retain(|_, (t, _)| tag.is_some_and(|tag| tag != *t));
     }
 
     /// The rejections of cell `tag` no handler observed, in creation order; they are reported once.

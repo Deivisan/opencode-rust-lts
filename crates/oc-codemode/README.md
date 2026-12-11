@@ -306,14 +306,16 @@ execution is interrupted (2.5.1, #68000: interrupted is a row status of its own,
 
   All 4 926 are identical but the 14 gap cases. 621 results differed from the earlier recordings in 2.4.5: the failure
   text (`Type: message` with `    at` stack lines, tool and host failures as `Error: message` located at the call,
-  `Uncaught <value>`), and what `tests/psychoscript_0_15_0.rs` covers; 2.4.6 changed 7 more, where a function turns
+  `Uncaught <value>`), and what `tests/psychoscript_0_16_0.rs` covers; 2.4.6 changed 7 more, where a function turns
   into a string (`[object Function]` before, its source text now). The older replay corpora (`upstream*/`, the
   test262 sample) and the other recordings that predate 2.4.5 are compared with 2.4.5's rewordings mapped back
   (`common::json_eq`); records whose result 2.4.1, 2.4.3, 2.4.5 or 2.4.6 changed otherwise are in the skip lists,
   naming the file that holds the new result.
-- `tests/psychoscript_0_15_0.rs` — what the moves to `psychoscript` 0.11.0 (2.4.5) and 0.15.0 (2.4.6) changed, in
-  programs written for them (the package ships no tests) with 2.4.6's results (`tests/fixtures/psychoscript-0.15.0.json`,
-  `-binary.json` and `-limits.json`, from the same recorder and runtime): the failure text and stacks, the value depth
+- `tests/psychoscript_0_16_0.rs` — what the moves to `psychoscript` 0.11.0 (2.4.5), 0.15.0 (2.4.6) and 0.16.0
+  (2.5.1) changed, in programs written for them (the package ships no tests) with 2.5.1's results
+  (`tests/fixtures/psychoscript-0.16.0.json`, `-binary.json` and `-limits.json`, from the same recorder and runtime;
+  the 0.16.0 files are the 0.15.0 ones renamed — 0.16.0's language diff leaves their programs' results unchanged —
+  plus 0.16.0's `std:` module cases): the failure text and stacks, the value depth
   of 256, the default `sort()`, `copyWithin`, `JSON.parse` of a parsed value, the BigInt size limit, the iterator tags,
   `Function.prototype.toString`, `ArrayBuffer` and `DataView` with the views over them, and the string limit as text
   is built. Output too long to record (BigInt literals past the limit, console lines near the string limit) is built
@@ -321,7 +323,10 @@ execution is interrupted (2.5.1, #68000: interrupted is a row status of its own,
   converts to a string as its source text (`String(fn)`, a template, `join`, an Error's message, a computed key), a
   built-in, extension or bound function as `function name() { [native code] }`, a tool reference still as
   `[object Object]`, an own `toString`, `valueOf` or `Symbol.toPrimitive` on a function ignored, and the binary
-  operators still refusing a function.
+  operators still refusing a function. The test also checks 0.16.0's host getter (upstream `Host.getter`): read
+  lazily on every access, enumerable by default, waiting for the host work it starts, its failure thrown at the
+  read. 0.16.0's session changes (`trim`, `bindings()` size hints and `lastUsedCell`, snapshot headers, the codec)
+  are not ported here; the session recordings stay at 0.15.0 (`tests/repl_0_15_0.rs`).
 - `tests/upstream_2_2.rs` — the cases upstream added in 2.2: promise jobs in V8 order (29 cases), stalled awaits,
   tool results settling like I/O, located parse errors, the nesting-depth failure, timeouts inside built-in work,
   promise-like `search` results, `for...in` over inherited keys, generator receiver checks, and extension `before`

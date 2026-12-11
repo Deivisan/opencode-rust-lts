@@ -140,8 +140,10 @@ pub enum HostValue {
     /// Crossing into the program throws `<label> produced <description>, which the program cannot hold.`
     Unrepresentable(String),
     /// A live host object (upstream builds these for a streaming `fetch` response): properties in order, each a
-    /// value copied once, or an accessor read from the host on every access (non-enumerable, like upstream's
-    /// `defineAccessor`); a key may be `Symbol.asyncIterator`. Crossing in, it becomes an ordinary object.
+    /// value copied once, or an accessor read from the host on every access (see [`HostProperty::Getter`]); a key
+    /// may be `Symbol.asyncIterator`. Crossing in, it becomes an ordinary object. This is the carrier for a lazy
+    /// getter property (psychoscript 0.16's `Host.getter`): a getter cannot sit inside an [`HostValue::Object`]'s
+    /// copied fields or a function's own properties, so the object holding one crosses as a `Live`.
     Live(Vec<(HostKey, HostProperty)>),
 }
 
@@ -156,10 +158,29 @@ pub enum HostKey {
 #[derive(Clone)]
 pub enum HostProperty {
     Value(HostValue),
-    Getter(Arc<dyn Fn() -> HostValue + Send + Sync>),
+    /// A lazy getter (psychoscript 0.16.0's `Host.getter`): `read` runs only when the program reads the property,
+    /// on every read, and the property's value is what it settles to — a ready value, or host work the read waits
+    /// for (`Block`, and `Pending` too: upstream wraps a getter's promise as blocking work, so the read suspends
+    /// until it settles and yields the value, never a promise). A failure is thrown into the program at the read.
+    /// `enumerable` is the property's enumerability (upstream's default is `true`); in the program the getter
+    /// reads as `get <key>` of length 0, like any native accessor.
+    Getter { read: Arc<dyn Fn() -> HostCall + Send + Sync>, enumerable: bool },
     /// A promise made on the first read (from this host work) and the same one on every later read: a reader's
     /// `closed` (2.4.3).
     Promise(Arc<dyn Fn() -> BoxFuture<'static, Result<HostValue, HostValue>> + Send + Sync>),
+}
+
+impl HostProperty {
+    /// A lazy getter property, enumerable: upstream `Host.getter(f)` (psychoscript 0.16.0). `f` is called with no
+    /// arguments on every read (this port's host functions take no call context) and returns a [`HostCall`].
+    pub fn getter(f: impl Fn() -> HostCall + Send + Sync + 'static) -> Self {
+        HostProperty::getter_enumerable(f, true)
+    }
+
+    /// A lazy getter property with upstream `Host.getter(f, { enumerable })`'s enumerability.
+    pub fn getter_enumerable(f: impl Fn() -> HostCall + Send + Sync + 'static, enumerable: bool) -> Self {
+        HostProperty::Getter { read: Arc::new(f), enumerable }
+    }
 }
 
 impl fmt::Debug for HostValue {
@@ -194,7 +215,7 @@ impl fmt::Debug for HostValue {
                 .entries(props.iter().map(|(k, p)| {
                     let value = match p {
                         HostProperty::Value(v) => format!("{v:?}"),
-                        HostProperty::Getter(_) => "<getter>".to_string(),
+                        HostProperty::Getter { .. } => "<getter>".to_string(),
                         HostProperty::Promise(_) => "<promise>".to_string(),
                     };
                     (k, value)

@@ -603,7 +603,10 @@ fn whole_value(kind: Whole, bytes: Vec<u8>) -> Result<HostValue, HostValue> {
 fn stream_value(body: &Arc<Body>) -> HostValue {
     let locked = {
         let body = body.clone();
-        HostProperty::Getter(Arc::new(move || HostValue::Bool(body.state().lock.is_some())))
+        HostProperty::Getter {
+            read: Arc::new(move || HostCall::Ready(Ok(HostValue::Bool(body.state().lock.is_some())))),
+            enumerable: false,
+        }
     };
     let cancel = {
         let body = body.clone();
@@ -816,7 +819,10 @@ fn live_response(meta: Arc<Meta>, body: Arc<Body>) -> HostValue {
     };
     let used = {
         let body = body.clone();
-        HostProperty::Getter(Arc::new(move || HostValue::Bool(!null_body && body.state().used)))
+        HostProperty::Getter {
+            read: Arc::new(move || HostCall::Ready(Ok(HostValue::Bool(!null_body && body.state().used)))),
+            enumerable: false,
+        }
     };
     let clone = {
         let (meta, body) = (meta.clone(), body.clone());

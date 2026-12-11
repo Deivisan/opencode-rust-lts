@@ -1,5 +1,5 @@
 //! What the Code Mode language changed with the `psychoscript` package since 0.3.0, in programs written for it (the
-//! package ships no tests), with the results upstream 2.4.6's Code Mode (`psychoscript` 0.15.0) gives.
+//! package ships no tests), with the results upstream 2.5.1's Code Mode (`psychoscript` 0.16.0) gives.
 //!
 //! opencode 2.4.5's move to 0.11.0: failures read like a JavaScript stack (`Type: message` and
 //! `    at name (<program>:L:C)` lines, with `at async` frames for the awaiting callers), tool and host failures as
@@ -7,25 +7,34 @@
 //! located the same way; the value depth of 256; the default `sort()` ordering numbers by value and refusing plain
 //! objects; `copyWithin` by the specification; `JSON.parse` of a parsed value; the BigInt size limit of 2^20 - 64
 //! bits; the iterator tags; `Set.prototype.keys` as `values`; and `Function.prototype.toString` giving a function's
-//! source text (`tests/fixtures/psychoscript-0.15.0.json`, and `-binary.json` and `-limits.json` for ArrayBuffer and
+//! source text (`tests/fixtures/psychoscript-0.16.0.json`, and `-binary.json` and `-limits.json` for ArrayBuffer and
 //! DataView, and the string limit).
 //!
 //! opencode 2.4.6's move to 0.15.0: a function converts to a string as its source text wherever a string is made
 //! from it (`String(fn)`, a template, `join`, an Error's message, a computed key), a built-in, host or bound function
 //! as `function name() { [native code] }`, and a program's own `toString` on a function is still ignored
-//! (`psychoscript-0.15.0-function-source.json`). The rest of 0.15.0 is the persistent session (`tests/repl_*.rs`).
+//! (`psychoscript-0.16.0-function-source.json`). The rest of 0.15.0 is the persistent session (`tests/repl_*.rs`).
 //!
-//! `tests/recorder/cases-2.4.6.ts` regenerates the recordings, run against 2.4.6's `packages/codemode`, in the
+//! opencode 2.5.1's move to 0.16.0 (#69309): a `std:*` specifier is a runtime module, like `node:` and `bun:` —
+//! `std:` alone still falls through as a package (the last three cases of `psychoscript-0.16.0.json`); and a host
+//! getter (upstream `Host.getter`; here a `Live` object's `HostProperty::Getter`) is read lazily on every access,
+//! waits for the host work it starts (`Block` and `Pending` alike, never yielding a promise), is enumerable by
+//! default, and throws its failure at the read. The rest of 0.16.0 is the persistent session (`session.trim()`,
+//! `bindings()`' deeper size hints and `lastUsedCell`, snapshot header keys and run ids, the codec's string table),
+//! which this batch does not port: the session recordings stay at 0.15.0 (`tests/repl_0_15_0.rs`).
+//!
+//! `tests/recorder/cases-2.4.6.ts` regenerates the recordings, run against 2.5.1's `packages/codemode`, in the
 //! runtime of `language::runtime`. Every result must be identical, except the cases with a `gap` note, which must
-//! still differ.
+//! still differ. (The 0.16.0 recordings above are the 0.15.0 ones renamed, their programs unchanged in result by
+//! 0.16.0's language diff, plus the `std:` cases.)
 
 mod common;
 #[path = "common/language.rs"]
 mod language;
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn results_match_psychoscript_0_15_0() {
-    language::check("psychoscript-0.15.0.json").await;
+async fn results_match_psychoscript_0_16_0() {
+    language::check("psychoscript-0.16.0.json").await;
 }
 
 /// A function made into a string: arrows, async and generator functions, classes, methods, accessors and computed
@@ -34,22 +43,22 @@ async fn results_match_psychoscript_0_15_0() {
 /// binary operators still refuse a function.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn functions_convert_to_their_source() {
-    language::check("psychoscript-0.15.0-function-source.json").await;
+    language::check("psychoscript-0.16.0-function-source.json").await;
 }
 
 /// `ArrayBuffer` and `DataView`, Uint8Array and Buffer views over an ArrayBuffer, a view's `buffer`, and how they
 /// decode, clone, cross to the host and show in the console (psychoscript's `stdlib/typed-array.js`).
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn binary_data_matches_psychoscript_0_15_0() {
-    language::check("psychoscript-0.15.0-binary.json").await;
+async fn binary_data_matches_psychoscript_0_16_0() {
+    language::check("psychoscript-0.16.0-binary.json").await;
 }
 
 /// The string limit (`Invalid string length`) checked as text is built: an array's `join` and `toString` over shared
 /// sub-arrays (a nested array counting as one character), each `console` argument and the parts of a shown object, and
 /// `console.table`'s cells.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn string_limits_match_psychoscript_0_15_0() {
-    language::check("psychoscript-0.15.0-limits.json").await;
+async fn string_limits_match_psychoscript_0_16_0() {
+    language::check("psychoscript-0.16.0-limits.json").await;
 }
 
 /// Console output just under the string limit is still shown, whole. The logs are too long to keep in the recording,
@@ -114,4 +123,77 @@ async fn bigint_literals_past_the_size_limit_fail_the_program() {
         let result = runtime.execute(&code).await.to_json();
         assert_eq!(result, expected, "{}...", &code[..40]);
     }
+}
+
+/// A host getter (psychoscript 0.16.0 `Host.getter`): read lazily on every access, enumerable unless told
+/// otherwise, waiting for the host work it starts — `Block` and `Pending` alike, never yielding a promise — and
+/// throwing its failure at the read. In this port the getter lives on a `Live` object (`HostProperty::Getter`),
+/// and its program-visible function is `get <key>` of length 0.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn host_getters_read_lazily_and_wait_for_their_work() {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    use oc_codemode::codemode::CodeMode;
+    use oc_codemode::host::{Extension, GlobalsExtension, HostCall, HostKey, HostProperty, HostValue, NoTools};
+
+    let reads = std::sync::Arc::new(AtomicUsize::new(0));
+    let counted = reads.clone();
+    let lazy = HostValue::Live(vec![
+        (
+            HostKey::String("answer".into()),
+            HostProperty::getter(move || {
+                counted.fetch_add(1, Ordering::SeqCst);
+                HostCall::Ready(Ok(HostValue::Number(42.0)))
+            }),
+        ),
+        (
+            HostKey::String("hidden".into()),
+            HostProperty::getter_enumerable(|| HostCall::Ready(Ok(HostValue::Number(1.0))), false),
+        ),
+        (
+            HostKey::String("slow".into()),
+            HostProperty::getter(|| HostCall::Block(Box::pin(async { Ok(HostValue::Number(7.0)) }))),
+        ),
+        (
+            HostKey::String("later".into()),
+            HostProperty::getter(|| HostCall::Pending(Box::pin(async { Ok(HostValue::Number(8.0)) }))),
+        ),
+        (
+            HostKey::String("boom".into()),
+            HostProperty::getter(|| HostCall::Ready(Err(HostValue::error("TypeError", "nope")))),
+        ),
+    ]);
+    let extension: std::sync::Arc<dyn Extension> =
+        std::sync::Arc::new(GlobalsExtension { name: "host".into(), globals: vec![("lazy".into(), lazy)], modules: Vec::new() });
+    let runtime = CodeMode::new(
+        Vec::new(),
+        std::sync::Arc::new(NoTools),
+        vec![extension],
+        oc_codemode::codemode::ExecutionLimits { timeout_ms: Some(5000.0), ..Default::default() },
+    )
+    .unwrap();
+    let value = |v: serde_json::Value| serde_json::json!({ "ok": true, "value": v, "toolCalls": [] });
+    let cases = [
+        ("lazy.answer + lazy.answer", value(serde_json::json!(84))),
+        ("Object.keys(lazy)", value(serde_json::json!(["answer", "slow", "later", "boom"]))),
+        ("[lazy.slow, lazy.later, typeof lazy.slow]", value(serde_json::json!([7, 8, "number"]))),
+        (
+            "try { lazy.boom } catch (e) { return [e.name, e.message] }",
+            value(serde_json::json!(["TypeError", "nope"])),
+        ),
+        (
+            "const d = Object.getOwnPropertyDescriptor(lazy, 'answer'); return [d.enumerable, d.configurable, typeof d.get, d.get.name, d.get.length]",
+            value(serde_json::json!([true, true, "function", "get answer", 0])),
+        ),
+        (
+            "[Object.getOwnPropertyDescriptor(lazy, 'hidden').enumerable, lazy.hidden]",
+            value(serde_json::json!([false, 1])),
+        ),
+    ];
+    for (code, expected) in cases {
+        let result = runtime.execute(code).await.to_json();
+        assert_eq!(result, expected, "{code}");
+    }
+    // Only the two `answer` reads ran the getter; naming properties does not.
+    assert_eq!(reads.load(Ordering::SeqCst), 2);
 }
