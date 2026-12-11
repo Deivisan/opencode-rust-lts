@@ -1,5 +1,5 @@
 //! MCP connection pooling (`packages/core/src/mcp/pool.ts`, `McpPool`): one connection to a server shared by every
-//! Location in this process that configures it identically (`pool: true`).
+//! Location in this process that configures it identically (remote servers by default, local servers on `pool: true`).
 //!
 //! Each start joins the connection other Locations hold under the same key, or opens it, and each stop lets go of
 //! it; the last to let go closes it. A server that negotiates the legacy protocol, or that answers but refuses or
@@ -749,8 +749,11 @@ impl ElicitationHandler for Cancel {
     async fn complete(&self, _server: &str, _elicitation_id: &str) {}
 }
 
-/// `pooled` in `makeEntry`: whether a Location shares this server. Local servers run on the Location's execution
-/// plane, so only Locations on the host share them (ocd Locations always are).
+/// `pooled` in `makeEntry`: whether a Location shares this server. Remote servers share unless they opt out
+/// (`pool: false`); the new default already enters through [`ServerConfig::pool`]. Local servers run on this
+/// Location's execution plane, so only Locations on the host share them, and only when they opt in
+/// (`pool: true`; ocd Locations always are on the host — see the `environment.local` divergence on
+/// [`ServerConfig::pool`]). A `legacy` server never shares.
 pub fn pooled(config: &ServerConfig) -> bool {
     config.pool() && config.protocol() != Some(Protocol::Legacy)
 }
@@ -840,6 +843,7 @@ mod tests {
     }
 
     /// Every connection negotiates `auto` unless configured otherwise; only a `legacy` one is never pooled.
+    /// Remote servers pool by default (upstream `383873d1b`); local servers only on opt-in.
     #[test]
     fn pools_every_protocol_but_legacy() {
         let unset = remote(json!({"type": "remote", "url": "https://x", "pool": true}));
@@ -851,7 +855,17 @@ mod tests {
         let key_of = |config: &ServerConfig| key(&KeyInput { config, cwd: None, credential: None, client_info: None, skills: false, apps: false });
         // An unset protocol is `auto`, so both share a connection (#66914).
         assert_eq!(key_of(&auto), key_of(&unset));
+        // Remote without `pool` pools by default; `pool: false` opts out, and `legacy` never pools either way.
         let plain = remote(json!({"type": "remote", "url": "https://x"}));
-        assert!(!pooled(&plain));
+        assert!(pooled(&plain));
+        let opted_out = remote(json!({"type": "remote", "url": "https://x", "pool": false}));
+        assert!(!pooled(&opted_out));
+        let legacy_default = remote(json!({"type": "remote", "url": "https://x", "protocol": "legacy"}));
+        assert!(!pooled(&legacy_default));
+        // Local servers keep the opt-in: unset does not pool, `pool: true` does.
+        let local_plain = remote(json!({"type": "local", "command": ["server"]}));
+        assert!(!pooled(&local_plain));
+        let local_pooled = remote(json!({"type": "local", "command": ["server"], "pool": true}));
+        assert!(pooled(&local_pooled));
     }
 }

@@ -234,7 +234,7 @@ pub struct RemoteConfig {
     pub protocol: Option<Protocol>,
     /// Share one connection to this server across every directory that configures it identically, instead of one
     /// per directory. Only connections that negotiate the 2026-07-28 revision are shared; an unset "protocol"
-    /// becomes "auto", and "legacy" never shares. Defaults to false.
+    /// becomes "auto", and "legacy" never shares. Defaults to true.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pool: Option<bool>,
 }
@@ -311,11 +311,15 @@ impl ServerConfig {
         }
     }
 
-    /// `pool === true`.
+    /// Whether this server shares one connection across Locations: remote servers pool by default
+    /// (`pool != false`, upstream `383873d1b`), local servers only on opt-in (`pool == true`). Upstream
+    /// also gates local sharing on `environment.local === true`; this fork has no such field (its Locations
+    /// always run on the host plane, and the device build is release), so local pooling stays opt-in here
+    /// instead of defaulting on the host plane. `legacy` never shares (see `pool::pooled`).
     pub fn pool(&self) -> bool {
         match self {
             Self::Local(c) => c.pool == Some(true),
-            Self::Remote(c) => c.pool == Some(true),
+            Self::Remote(c) => c.pool != Some(false),
         }
     }
 

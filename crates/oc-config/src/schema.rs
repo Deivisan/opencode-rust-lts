@@ -834,8 +834,7 @@ pub struct McpRemote {
     pub timeout: Option<McpTimeout>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub protocol: Option<McpProtocol>,
-    /// Share one connection between locations with the same server settings (2.2.7 opt-in; accepted, ocd connects
-    /// per location).
+    /// Share one connection between locations with the same server settings. Defaults to true.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub pool: Option<bool>,
 }

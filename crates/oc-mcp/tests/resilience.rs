@@ -664,7 +664,8 @@ impl Legacy {
             codemode: None,
             timeout: Some(TimeoutConfig { startup: Some(10_000), catalog: None, execution: Some(10_000) }),
             protocol: None,
-            pool: pool.then_some(true),
+            // Explicit both ways: unset now pools a remote server by default.
+            pool: Some(pool),
         });
         config.set_protocol(protocol);
         config

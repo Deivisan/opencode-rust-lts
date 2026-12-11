@@ -394,8 +394,9 @@ async fn connects_each_location_on_its_own_without_pool() {
     let server = modern::serve_http(Options::default()).await;
     let pool = McpPool::new();
     let (_root, d0, _) = directories();
+    // `pool: false`: a remote server pools by default now, so opt out explicitly.
     let config: ServerConfig =
-        serde_json::from_value(json!({"type": "remote", "url": server.url, "oauth": false, "protocol": "2026-07-28"})).unwrap();
+        serde_json::from_value(json!({"type": "remote", "url": server.url, "oauth": false, "pool": false, "protocol": "2026-07-28"})).unwrap();
     let a = open("resources", config.clone(), &pool, &d0).await;
     let b = open("resources", config, &pool, &d0).await;
     assert_eq!(a.status("resources"), Some(Status::Connected));
@@ -434,7 +435,8 @@ async fn a_shared_reconnect_joins_the_open_connection_and_announces_its_lists() 
         let config = if shared {
             remote(&server.url, json!({}))
         } else {
-            serde_json::from_value(json!({"type": "remote", "url": server.url, "oauth": false, "protocol": "2026-07-28"})).unwrap()
+            // `pool: false`: the unshared arm stays direct now that remote pooling is the default.
+            serde_json::from_value(json!({"type": "remote", "url": server.url, "oauth": false, "pool": false, "protocol": "2026-07-28"})).unwrap()
         };
         let pool = McpPool::new();
         let (_root, d0, d1) = directories();
@@ -523,7 +525,7 @@ async fn asks_every_holder_about_an_elicitation_no_request_claims_and_takes_the_
     let pool = McpPool::new();
     let (_root, d0, d1) = directories();
     let config: ServerConfig =
-        serde_json::from_value(json!({"type": "remote", "url": server.url, "oauth": false, "protocol": "2026-07-28"})).unwrap();
+        serde_json::from_value(json!({"type": "remote", "url": server.url, "oauth": false, "pool": true, "protocol": "2026-07-28"})).unwrap();
     let key = oc_mcp::pool::key(&oc_mcp::pool::KeyInput { config: &config, cwd: None, credential: None, client_info: None, skills: false, apps: false });
     // Each holder knows the server by its own name; the connection carries the first one's.
     let holder = |directory: &Path, name: &str, handler: Arc<Recorder>| {
@@ -591,8 +593,9 @@ async fn answers_no_roots_on_a_shared_connection() {
     let server = modern::serve_http(Options::default()).await;
     let pool = McpPool::new();
     let (_root, d0, _) = directories();
+    // `pool: false`: this connection is the Location's own (it declares roots), not the shared one.
     let own_config: ServerConfig =
-        serde_json::from_value(json!({"type": "remote", "url": server.url, "oauth": false, "protocol": "2026-07-28"})).unwrap();
+        serde_json::from_value(json!({"type": "remote", "url": server.url, "oauth": false, "pool": false, "protocol": "2026-07-28"})).unwrap();
     let own = open("resources", own_config, &pool, &d0).await;
     let roots = own.manager.call_tool("resources", "roots", None, None).await.unwrap();
     assert_eq!(roots.structured, Some(json!({"kind": "roots", "roots": [{"uri": oc_mcp::connection::file_url(&d0)}]})));
@@ -729,7 +732,8 @@ async fn reopens_a_list_change_listen_the_server_ended_and_keeps_delivering_tool
     let manager = McpManager::new(ManagerOptions { directory: d0.clone(), ..Default::default() });
     let mut config = remote(&server.url, json!({}));
     if let ServerConfig::Remote(remote) = &mut config {
-        remote.pool = None;
+        // `pool: false`: unset now pools a remote server by default.
+        remote.pool = Some(false);
     }
     manager.set_servers(IndexMap::from([("fixture".to_string(), config)])).await;
     manager.wait_ready("fixture").await.unwrap();
