@@ -64,7 +64,7 @@ async fn start(on: bool) -> H {
     std::fs::create_dir_all(&project).unwrap();
     let config = if on { json!({"experimental": {"artifacts": true}}) } else { json!({}) };
     std::fs::write(project.join("opencode.json"), config.to_string()).unwrap();
-    let app = App::new(global(&root.join("g")), oc_storage::Database::memory().unwrap(), "2.4.6");
+    let app = App::new(global(&root.join("g")), oc_storage::Database::memory().unwrap(), "2.5.1");
     let location = Arc::new(Location::load(&app.global, &app.bus, &project).await.unwrap());
     H { app, location, project, root, _tmp: tmp }
 }

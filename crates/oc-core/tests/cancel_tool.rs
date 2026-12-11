@@ -155,7 +155,7 @@ fn manual_global(root: &Path) -> oc_util::Global {
 #[tokio::test]
 async fn a_quiet_session_cancel_interrupts_a_blocked_script_instead_of_hanging() {
     let root = tempfile::tempdir().unwrap();
-    let app = App::new(manual_global(root.path()), Database::memory().unwrap(), "2.4.6");
+    let app = App::new(manual_global(root.path()), Database::memory().unwrap(), "2.5.1");
     std::fs::create_dir_all(root.path().join("out")).unwrap();
     let (started_tx, started_rx) = tokio::sync::oneshot::channel::<()>();
     let handle = tokio::spawn(oc_core::codemode_job::run(
@@ -189,7 +189,7 @@ async fn a_quiet_session_cancel_interrupts_a_blocked_script_instead_of_hanging()
 #[tokio::test]
 async fn a_caller_cancel_delivers_the_cancelled_notice() {
     let root = tempfile::tempdir().unwrap();
-    let app = App::new(manual_global(root.path()), Database::memory().unwrap(), "2.4.6");
+    let app = App::new(manual_global(root.path()), Database::memory().unwrap(), "2.5.1");
     std::fs::create_dir_all(root.path().join("out")).unwrap();
     let session = app
         .sessions

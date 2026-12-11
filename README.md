@@ -119,7 +119,7 @@ side-by-side comparison with upstream runs on Linux x86_64.
 git clone https://github.com/Deivisan/opencode-rust-lts.git && cd opencode-rust-lts
 git checkout lts/2.4.6                # the single canonical branch ("2.4.6 rodin")
 cargo build --release -p ocd          # needs Rust 1.88+ and a C compiler; the crate is still named ocd
-./target/release/ocd --version        # OpenCode Rodin Rs v2.4.6+<sha> (opencode 2.4.6)
+./target/release/ocd --version        # OpenCode Rodin Rs v2.5.1+<sha> (opencode 2.5.1)
 ```
 
 For the device itself, prefer the Actions build (`release-rodin.yml`, Arch glibc + Cortex-A725 + mimalloc) over a
