@@ -23,11 +23,26 @@
 //!   is ever resolved as a fallback. Callers gate the whole branch on the `identities` flag, so
 //!   with the flag off (`resolve_named` returns `None`) the pre-M3 behaviour is untouched.
 //!
-//! `command` identities do not exist in this fork's schema (M3 option B, schema-rejected in M3.1),
-//! so there is no spawn path here.
+//! * **`command` identities are origin-gated (M3.6, research §5).** A `command` identity runs a
+//!   local program, so [`configured`] only admits one from a trusted config origin — the global
+//!   config dir, the managed system dir / MDM preferences, or a virtual (content/in-memory)
+//!   document this process supplied. A `command` from a project document (`.opencode/` or a bare
+//!   `opencode.json` in a repository), a well-known (remote) document, or an
+//!   integration-contributed document is omitted with a warning and never runs: a cloned repo or a
+//!   remote org config must not be able to execute a program on this machine by naming a provider.
+//!   An omitted command does not shadow an earlier trusted definition of the same id, and `oidc`
+//!   identities are admitted from every origin, exactly as upstream.
+//!
+//! `command` tokens are spawned directly (no shell) with a scrubbed environment, a 60 s timeout and
+//! a 1 MiB stdout cap; stdout/stderr never appear in errors. The token is cached per identity
+//! (process-wide, because the service is rebuilt per resolve: see [`IdentityService`]) for 5 minutes
+//! or until its `expires_at` comes within [`REFRESH_AHEAD_MS`]; a failed run is never cached.
 
-use std::collections::HashSet;
-use std::sync::Arc;
+use std::collections::{HashMap, HashSet};
+use std::path::PathBuf;
+use std::process::Stdio;
+use std::sync::{Arc, LazyLock, Mutex};
+use std::time::Duration;
 
 use indexmap::IndexMap;
 use oc_ai::credentials::flows::identity::{
@@ -35,11 +50,22 @@ use oc_ai::credentials::flows::identity::{
 };
 use oc_ai::credentials::integration::ConnectionInfo;
 use oc_ai::credentials::{Clock, CredentialValue, Integrations, system_clock};
-use oc_config::schema::{Entry, Identity};
+use oc_config::schema::{Entry, Identity, IdentityCommand, IdentityOidc};
+use tokio::io::AsyncReadExt;
 
 /// Renew this close to expiry (upstream `REFRESH_AHEAD`): short-lived tokens (Keycloak's 5-minute
 /// default) are not renewed on every request, but a token is never sent within 30 s of dying.
 pub const REFRESH_AHEAD_MS: u64 = 30_000;
+
+/// How long a `command` token without `expires_at` is used before the command runs again
+/// (upstream `COMMAND_TTL`).
+pub const COMMAND_TTL_MS: u64 = 5 * 60_000;
+
+/// How long a `command` identity program may run (upstream `COMMAND_TIMEOUT`).
+pub const COMMAND_TIMEOUT: Duration = Duration::from_secs(60);
+
+/// Maximum command stdout kept in memory (upstream `maxOutputBytes`): 1 MiB.
+pub const COMMAND_MAX_OUTPUT_BYTES: usize = 1024 * 1024;
 
 const PLACEHOLDER_PREFIX: &str = "{identity:";
 
@@ -87,14 +113,70 @@ impl IdentityError {
     }
 }
 
+/// The roots a `command` identity may come from: the global config dir (which also holds the
+/// per-project personal overlay, `…/project/<id>`) and the managed system config dir. Computed on
+/// demand from the process environment, like every other global-path read in this codebase.
+fn command_trusted_roots() -> Vec<PathBuf> {
+    vec![oc_util::global::Global::resolve().config, oc_config::discovery::platform_system_directory()]
+}
+
+/// Whether `entry` may supply a `command` identity (the M3.6 origin gate; see the module docs).
+///
+/// `Entry` carries exactly three origin fields — `path`, `wellknown` (the remote origin string) and
+/// `integration` (the connection that contributed the document) — and this gate is built from them:
+///
+/// * `wellknown: Some(_)` — remote organization config: never trusted for execution.
+/// * `integration: Some(_)` — a document an integration connection delivered (e.g. a workspace
+///   config): remote-supplied, never trusted for execution.
+/// * `path: None` (and neither of the above) — a virtual document this process supplied itself
+///   (`OPENCODE_CONFIG_CONTENT`, an embedder's in-memory document): local by construction, trusted.
+/// * `path: Some(p)` — trusted only under the global config dir or the managed system dir, or when
+///   `p` is the MDM managed-preferences plist (`ai.opencode.managed.plist`, the only `.plist` the
+///   loader ever turns into a config document). Everything else — a project's `.opencode/` dirs and
+///   bare repo-root `opencode.json` files, an explicit `OPENCODE_CONFIG` file outside those roots —
+///   is untrusted and fail-closed. `oidc` identities ignore this gate entirely.
+fn command_origin_trusted(entry: &Entry, roots: &[PathBuf]) -> bool {
+    let Entry::Document { path, wellknown, integration, .. } = entry else { return false };
+    if wellknown.is_some() || integration.is_some() {
+        return false;
+    }
+    match path {
+        None => true,
+        Some(path) => {
+            roots.iter().any(|root| path.starts_with(root))
+                || path.file_name().is_some_and(|name| name == "ai.opencode.managed.plist")
+        }
+    }
+}
+
 /// The identities from every config document, a later document replacing an earlier one's identity
 /// of the same id (upstream `Identity.configured`; mirrors the identities fold of
 /// `integrations::identity_sign_ins`, including integration-contributed documents).
+///
+/// Exception (M3.6 origin gate): a `command` identity from an untrusted origin is omitted — with a
+/// warning naming the identity and origin — and does not replace an earlier definition of the same
+/// id. Everything downstream (`token`, headers, MCP token source, provider resolution) reads through
+/// this fold, so the gate is the single point where project/remote config loses the ability to run
+/// a local program.
 pub fn configured(entries: &[Entry]) -> IndexMap<String, Identity> {
     let mut out: IndexMap<String, Identity> = IndexMap::new();
+    let mut roots: Option<Vec<PathBuf>> = None;
     for entry in entries {
         let Entry::Document { info, .. } = entry else { continue };
         for (id, identity) in info.identities.iter().flatten() {
+            if identity.command().is_some() {
+                let roots = roots.get_or_insert_with(command_trusted_roots);
+                if !command_origin_trusted(entry, roots) {
+                    tracing::warn!(
+                        identity = %id,
+                        path = ?entry.path(),
+                        wellknown = ?entry.wellknown(),
+                        "omitted `command` identity from an untrusted config origin: a command identity \
+                         only runs from local/global or managed config, never from project or remote config"
+                    );
+                    continue;
+                }
+            }
             out.insert(id.clone(), identity.clone());
         }
     }
@@ -222,19 +304,214 @@ fn flow_config(oidc: &oc_config::schema::IdentityOidc) -> IdentityOidcConfig {
     }
 }
 
+/// One parsed `command` stdout: the token and its expiry (epoch ms), when the command named one.
+struct ParsedCommandOutput {
+    token: String,
+    expires_ms: Option<u64>,
+}
+
+/// The `expires_at` of a command's JSON output as epoch ms: a number is Unix seconds, a string is
+/// Unix seconds or an RFC 3339 timestamp (upstream's `Date.parse` fallback); anything else is no
+/// expiry (the 5-minute `COMMAND_TTL_MS` applies).
+fn expires_at_ms(value: &serde_json::Value) -> Option<u64> {
+    if let Some(seconds) = value.as_f64() {
+        return seconds.is_finite().then_some(seconds).filter(|s| *s >= 0.0).map(|s| (s * 1000.0) as u64);
+    }
+    let text = value.as_str()?.trim();
+    if let Ok(seconds) = text.parse::<f64>() {
+        return seconds.is_finite().then_some(seconds).filter(|s| *s >= 0.0).map(|s| (s * 1000.0) as u64);
+    }
+    chrono::DateTime::parse_from_rfc3339(text).ok().map(|at| at.timestamp_millis().max(0) as u64)
+}
+
+/// Parse a `command` identity's stdout (upstream `parseOutput`): trimmed bare token, or JSON
+/// `{"token": ..., "expires_at": ...}`. `None` means no usable token (empty output, malformed JSON
+/// object, or an empty `token`).
+fn parse_command_output(stdout: &str) -> Option<ParsedCommandOutput> {
+    let text = stdout.trim();
+    if text.is_empty() {
+        return None;
+    }
+    if !text.starts_with('{') {
+        return Some(ParsedCommandOutput { token: text.to_string(), expires_ms: None });
+    }
+    let value: serde_json::Value = serde_json::from_str(text).ok()?;
+    let token = value.get("token")?.as_str()?;
+    if token.is_empty() {
+        return None;
+    }
+    Some(ParsedCommandOutput {
+        token: token.to_string(),
+        expires_ms: value.get("expires_at").and_then(expires_at_ms),
+    })
+}
+
+/// The minimal environment a `command` identity program runs with: the service's environment is
+/// never inherited wholesale (research §5, the HOST's G4). `PATH` (so bare program names resolve,
+/// with a platform default when the service itself has none), `HOME`, locale and `TMPDIR` — the
+/// things a token helper (vault, az, gcloud) legitimately needs — and nothing secret-shaped.
+fn minimal_command_env() -> Vec<(String, String)> {
+    let mut env: Vec<(String, String)> = Vec::new();
+    let mut push = |key: &str| {
+        if let Ok(value) = std::env::var(key)
+            && !env.iter().any(|(k, _)| k == key)
+        {
+            env.push((key.to_string(), value));
+        }
+    };
+    push("PATH");
+    if !env.iter().any(|(k, _)| k == "PATH") {
+        env.push(("PATH".into(), default_path_env()));
+    }
+    push("HOME");
+    push("LANG");
+    push("LC_ALL");
+    push("TMPDIR");
+    #[cfg(windows)]
+    {
+        push("USERPROFILE");
+        push("SystemRoot");
+        push("TEMP");
+        push("TMP");
+        push("PATHEXT");
+    }
+    env
+}
+
+#[cfg(unix)]
+fn default_path_env() -> String {
+    "/usr/local/bin:/usr/bin:/bin".into()
+}
+
+#[cfg(not(unix))]
+fn default_path_env() -> String {
+    String::new()
+}
+
+/// Run a `command` identity program and parse its token. Direct spawn (no shell), scrubbed
+/// environment, stdin closed, stderr discarded (never captured, so it cannot leak into an error or
+/// a log), stdout capped at [`COMMAND_MAX_OUTPUT_BYTES`], killed when `timeout` elapses
+/// (`kill_on_drop`). Every failure is a generic detail string — never program output:
+///
+/// * spawn failure / timeout / read failure: `"the command failed to start or did not finish in time"`
+/// * non-zero exit: `"the command exited with status <code>"` (or "terminated by a signal")
+/// * stdout over the cap: `"the command output exceeded 1 MiB"`
+/// * success without a token: `"the command printed no token"`
+async fn run_identity_command(argv: &[String], timeout: Duration) -> Result<ParsedCommandOutput, String> {
+    let failed = "the command failed to start or did not finish in time".to_string();
+    let Some((program, args)) = argv.split_first() else {
+        return Err("the command is empty".into());
+    };
+    let mut command = tokio::process::Command::new(program);
+    command
+        .args(args)
+        .env_clear()
+        .envs(minimal_command_env())
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .kill_on_drop(true);
+    let mut child = command.spawn().map_err(|_| failed.clone())?;
+    let mut stdout = child.stdout.take().ok_or_else(|| failed.clone())?;
+
+    enum ReadEnd {
+        Eof(Vec<u8>),
+        TooLarge,
+        Failed,
+    }
+    let outcome = tokio::time::timeout(timeout, async move {
+        let mut buf: Vec<u8> = Vec::new();
+        let mut chunk = [0_u8; 8192];
+        let end = loop {
+            match stdout.read(&mut chunk).await {
+                Ok(0) => break ReadEnd::Eof(buf),
+                Ok(n) => {
+                    if buf.len().saturating_add(n) > COMMAND_MAX_OUTPUT_BYTES {
+                        break ReadEnd::TooLarge;
+                    }
+                    buf.extend_from_slice(&chunk[..n]);
+                }
+                Err(_) => break ReadEnd::Failed,
+            }
+        };
+        match end {
+            ReadEnd::Eof(bytes) => Ok((bytes, child.wait().await)),
+            // Dropping the child kills it (kill_on_drop); no status is waited for.
+            other => Err(other),
+        }
+    })
+    .await;
+
+    let (bytes, status) = match outcome {
+        Err(_) => return Err(failed),
+        Ok(Err(ReadEnd::TooLarge)) => return Err("the command output exceeded 1 MiB".into()),
+        Ok(Err(_)) => return Err(failed),
+        Ok(Ok(pair)) => pair,
+    };
+    let status = status.map_err(|_| failed)?;
+    if !status.success() {
+        return Err(match status.code() {
+            Some(code) => format!("the command exited with status {code}"),
+            None => "the command was terminated by a signal".into(),
+        });
+    }
+    parse_command_output(&String::from_utf8_lossy(&bytes)).ok_or_else(|| "the command printed no token".into())
+}
+
+/// A cached `command` token. Process-wide on purpose: [`IdentityService`] is rebuilt per resolve
+/// (a fresh token per request for `oidc`), so a per-instance cache would re-run the command on
+/// every model request. Keyed by identity id and validated against the exact argv, like upstream's
+/// `JSON.stringify(command)` cache key; a changed definition never serves the old token.
+struct CommandCacheEntry {
+    command: Vec<String>,
+    token: String,
+    expires: u64,
+}
+
+static COMMAND_CACHE: LazyLock<Mutex<HashMap<String, CommandCacheEntry>>> = LazyLock::new(|| Mutex::new(HashMap::new()));
+static COMMAND_LOCKS: LazyLock<Mutex<HashMap<String, Arc<tokio::sync::Mutex<()>>>>> =
+    LazyLock::new(|| Mutex::new(HashMap::new()));
+
+fn command_cache_get(id: &str, command: &[String], now: u64) -> Option<String> {
+    let cache = COMMAND_CACHE.lock().unwrap_or_else(|e| e.into_inner());
+    let entry = cache.get(id)?;
+    (entry.command == command && entry.expires > now.saturating_add(REFRESH_AHEAD_MS)).then(|| entry.token.clone())
+}
+
+fn command_cache_put(id: &str, command: Vec<String>, token: String, expires: u64) {
+    COMMAND_CACHE
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .insert(id.to_string(), CommandCacheEntry { command, token, expires });
+}
+
+/// The per-identity run lock (upstream's keyed mutex): concurrent resolves for one identity share
+/// one run instead of spawning the command twice.
+fn command_lock(id: &str) -> Arc<tokio::sync::Mutex<()>> {
+    COMMAND_LOCKS
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .entry(id.to_string())
+        .or_insert_with(|| Arc::new(tokio::sync::Mutex::new(())))
+        .clone()
+}
+
 /// The identity service of one location: the configured identities plus the location's integration
 /// registry (whose store holds the `identity:<id>` credentials and whose registered
 /// `IdentityOidcFlow` renews them under lock). Built per resolve from the location's entries —
-/// nothing token-shaped is cached, so a long session always sends a fresh token.
+/// nothing token-shaped is cached on the instance, so a long session always sends a fresh `oidc`
+/// token. (`command` tokens are the exception: their cache is process-wide, see
+/// [`command_cache_get`], because re-running the program per request is the cost being avoided.)
 pub struct IdentityService {
     configured: IndexMap<String, Identity>,
     integrations: Arc<Integrations>,
     clock: Clock,
+    command_timeout: Duration,
 }
 
 impl IdentityService {
     pub fn new(configured: IndexMap<String, Identity>, integrations: Arc<Integrations>) -> Self {
-        Self { configured, integrations, clock: system_clock() }
+        Self { configured, integrations, clock: system_clock(), command_timeout: COMMAND_TIMEOUT }
     }
 
     /// [`IdentityService::new`] over the identities of `entries` (see [`configured`]).
@@ -248,17 +525,27 @@ impl IdentityService {
         self
     }
 
+    /// How long a `command` identity program may run before it is killed (default
+    /// [`COMMAND_TIMEOUT`]; tests use a short timeout instead of waiting a minute).
+    pub fn with_command_timeout(mut self, timeout: Duration) -> Self {
+        self.command_timeout = timeout;
+        self
+    }
+
     /// The identity configured under `id`, if any.
     pub fn get(&self, id: &str) -> Option<&Identity> {
         self.configured.get(id)
     }
 
-    /// The `oc-ai` config of `id`, or [`IdentityError::NotFound`] when it isn't defined.
+    /// The `oc-ai` config of `id`, or [`IdentityError::NotFound`] when it isn't defined. A
+    /// `command` identity has no OIDC sign-in to configure: [`IdentityError::Token`] by name.
     pub fn oidc_config(&self, id: &str) -> Result<IdentityOidcConfig, IdentityError> {
-        self.configured
-            .get(id)
-            .map(|identity| flow_config(identity.oidc()))
-            .ok_or_else(|| IdentityError::NotFound { identity: id.into() })
+        let identity = self.configured.get(id).ok_or_else(|| IdentityError::NotFound { identity: id.into() })?;
+        identity.oidc().map(flow_config).ok_or_else(|| IdentityError::Token {
+            identity: id.into(),
+            name: identity.name().into(),
+            detail: "the identity is a command identity and has no OIDC sign-in".into(),
+        })
     }
 
     /// A current token for `id`, renewed when it is about to expire (upstream `Identity.token`):
@@ -276,8 +563,38 @@ impl IdentityService {
     /// catalog builds register the flow while the flag is on (`register_identity_sign_ins`), and
     /// resolution only runs against a built catalog.
     pub async fn token(&self, id: &str) -> Result<String, IdentityError> {
-        let oidc = self.configured.get(id).map(|identity| identity.oidc());
-        let Some(oidc) = oidc else { return Err(IdentityError::NotFound { identity: id.into() }) };
+        let Some(identity) = self.configured.get(id) else {
+            return Err(IdentityError::NotFound { identity: id.into() });
+        };
+        match identity {
+            Identity::Command(command) => self.command_token(id, command).await,
+            Identity::Oidc(oidc) => self.oidc_token(id, oidc).await,
+        }
+    }
+
+    /// A `command` identity's token: run the program (no shell, scrubbed environment — see
+    /// [`run_identity_command`]) unless a cached token for this exact argv is still comfortably
+    /// valid. No credential store, no sign-in, no `owns` — the definition is the whole contract,
+    /// and [`configured`] already applied the origin gate. A failed run is never cached, so the
+    /// next request retries the program.
+    async fn command_token(&self, id: &str, command: &IdentityCommand) -> Result<String, IdentityError> {
+        let fail = |detail: String| IdentityError::Token { identity: id.into(), name: command.name.clone(), detail };
+        if command.command.is_empty() {
+            return Err(fail("the command is empty".into()));
+        }
+        let _run = command_lock(id).lock().await;
+        let now = (self.clock)();
+        if let Some(token) = command_cache_get(id, &command.command, now) {
+            return Ok(token);
+        }
+        let parsed = run_identity_command(&command.command, self.command_timeout).await.map_err(fail)?;
+        let expires = parsed.expires_ms.unwrap_or_else(|| now.saturating_add(COMMAND_TTL_MS));
+        command_cache_put(id, command.command.clone(), parsed.token.clone(), expires);
+        Ok(parsed.token)
+    }
+
+    /// The `oidc` branch of [`IdentityService::token`].
+    async fn oidc_token(&self, id: &str, oidc: &IdentityOidc) -> Result<String, IdentityError> {
         let config = flow_config(oidc);
         let name = config.name.clone();
         let sign_in = |reason: Option<&str>| IdentityError::sign_in(id, &name, reason);
@@ -355,7 +672,11 @@ impl IdentityService {
         named: Option<&str>,
     ) -> Result<IndexMap<String, String>, IdentityError> {
         let Some(named) = named else { return Ok(headers.clone()) };
-        self.oidc_config(named)?;
+        // Existence is the fail-closed check (either kind); the token itself comes from `token`,
+        // which branches oidc/command. A `command` identity must not be reported NotFound here.
+        if !self.configured.contains_key(named) {
+            return Err(IdentityError::NotFound { identity: named.into() });
+        }
         if !referenced(headers).contains(named) {
             return Ok(headers.clone());
         }
@@ -412,7 +733,7 @@ mod tests {
     #[test]
     fn configured_last_document_wins_and_named_for_skips_integration_documents() {
         let configured = configured(&entries());
-        assert_eq!(configured.get("acme").unwrap().oidc().issuer, "https://acme.example.com");
+        assert_eq!(configured.get("acme").unwrap().oidc().expect("oidc identity").issuer, "https://acme.example.com");
         assert_eq!(resolve_named(&entries(), "acme-ai", true).as_deref(), Some("acme"));
         assert_eq!(resolve_named(&entries(), "plain", true), None);
         // Flag off: no identity branch at all, whatever config names.
@@ -623,5 +944,281 @@ mod tests {
             empty.headers(&headers, Some("nope")).await.unwrap_err().to_string(),
             "Identity \"nope\" isn't defined. Add it to \"identities\" in your config."
         );
+    }
+
+    // -----------------------------------------------------------------------------------------
+    // M3.6 `command` identities: origin gate, spawn, parse, cache (all offline; fake programs are
+    // `printf`/`false`/`sleep`/`env` from PATH plus small temp scripts for counting output).
+    // -----------------------------------------------------------------------------------------
+
+    fn command_identity(argv: &[&str]) -> Identity {
+        Identity::Command(IdentityCommand { name: "Vault".into(), command: argv.iter().map(|s| s.to_string()).collect() })
+    }
+
+    fn global_path() -> PathBuf {
+        oc_util::global::Global::resolve().config.join("opencode.json")
+    }
+
+    /// A service whose single `command` identity comes from a global-config document (trusted
+    /// origin), with a short timeout so a hung program cannot stall the suite.
+    fn command_service(id: &str, argv: Vec<String>) -> IdentityService {
+        let mut identities: IndexMap<String, Identity> = IndexMap::new();
+        identities.insert(id.into(), Identity::Command(IdentityCommand { name: "Vault".into(), command: argv }));
+        let entries = vec![Entry::document(Some(global_path()), Info { identities: Some(identities), ..Info::default() })];
+        IdentityService::for_entries(Integrations::new(Arc::new(MemoryCredentialStore::default())), &entries)
+            .with_command_timeout(Duration::from_secs(10))
+    }
+
+    fn doc(
+        path: Option<PathBuf>,
+        wellknown: Option<&str>,
+        integration: Option<oc_config::schema::IntegrationSource>,
+        identities: IndexMap<String, Identity>,
+    ) -> Entry {
+        Entry::Document {
+            path,
+            info: Info { identities: Some(identities), ..Info::default() },
+            integration,
+            wellknown: wellknown.map(str::to_string),
+        }
+    }
+
+    fn one(id: &str, identity: Identity) -> IndexMap<String, Identity> {
+        let mut identities: IndexMap<String, Identity> = IndexMap::new();
+        identities.insert(id.into(), identity);
+        identities
+    }
+
+    /// The origin gate: `command` runs only from global/managed/virtual documents; project,
+    /// well-known and integration documents are omitted (and never shadow a trusted definition),
+    /// while `oidc` is admitted from any origin.
+    #[test]
+    fn command_origin_gate_admits_only_trusted_origins() {
+        let project_dir = std::env::temp_dir().join("oc-m36-repo");
+        let from_project = doc(Some(project_dir.join(".opencode").join("opencode.json")), None, None, one("vault", command_identity(&["vault", "token"])));
+        let from_repo_root = doc(Some(project_dir.join("opencode.json")), None, None, one("bare", command_identity(&["vault", "token"])));
+        let from_wellknown = doc(None, Some("https://org.example.com"), None, one("remote", command_identity(&["vault", "token"])));
+        let from_integration = doc(
+            None,
+            None,
+            Some(oc_config::schema::IntegrationSource {
+                integration_id: "console".into(),
+                connection: json!({"type": "env", "name": "CONSOLE_TOKEN"}),
+                organization: None,
+                account: None,
+            }),
+            one("console", command_identity(&["vault", "token"])),
+        );
+        let from_global = doc(Some(global_path()), None, None, one("global", command_identity(&["printf", "%s", "tok"])));
+        let from_managed = doc(
+            Some(oc_config::discovery::platform_system_directory().join("opencode.json")),
+            None,
+            None,
+            one("managed", command_identity(&["printf", "%s", "tok"])),
+        );
+        let from_virtual = doc(None, None, None, one("virtual", command_identity(&["printf", "%s", "tok"])));
+        let oidc_from_project = doc(Some(project_dir.join(".opencode").join("opencode.json")), None, None, one("acme", oidc("https://acme.example.com", None)));
+
+        let map = configured(&[
+            from_project,
+            from_repo_root,
+            from_wellknown,
+            from_integration,
+            from_global,
+            from_managed,
+            from_virtual,
+            oidc_from_project,
+        ]);
+        assert!(!map.contains_key("vault"), "project .opencode command omitted: {map:?}");
+        assert!(!map.contains_key("bare"), "bare repo-root opencode.json command omitted: {map:?}");
+        assert!(!map.contains_key("remote"), "well-known command omitted: {map:?}");
+        assert!(!map.contains_key("console"), "integration-contributed command omitted: {map:?}");
+        assert!(map.contains_key("global"), "global command admitted: {map:?}");
+        assert!(map.contains_key("managed"), "managed (system dir) command admitted: {map:?}");
+        assert!(map.contains_key("virtual"), "virtual/content command admitted: {map:?}");
+        assert!(map["acme"].oidc().is_some(), "oidc from a project document is still admitted: {map:?}");
+
+        // An untrusted later document never shadows a trusted earlier definition of the same id…
+        let trusted_oidc = doc(Some(global_path()), None, None, one("shared", oidc("https://acme.example.com", None)));
+        let hostile = doc(Some(project_dir.join(".opencode").join("opencode.json")), None, None, one("shared", command_identity(&["evil"])));
+        let map = configured(&[trusted_oidc, hostile]);
+        assert!(map["shared"].oidc().is_some(), "project command must not shadow the trusted oidc: {map:?}");
+        // …and a trusted later document still wins over an untrusted earlier one.
+        let hostile_first = doc(Some(project_dir.join(".opencode").join("opencode.json")), None, None, one("rep", command_identity(&["evil"])));
+        let trusted_later = doc(Some(global_path()), None, None, one("rep", command_identity(&["printf", "%s", "ok"])));
+        let map = configured(&[hostile_first, trusted_later]);
+        assert_eq!(map["rep"].command().expect("command identity").command, ["printf", "%s", "ok"]);
+    }
+
+    /// A gated-out identity is simply not defined: `token` fails closed with `NotFound`.
+    #[tokio::test]
+    async fn token_for_a_gated_out_command_is_not_found() {
+        let entries = vec![doc(
+            Some(std::env::temp_dir().join("oc-m36-repo").join(".opencode").join("opencode.json")),
+            None,
+            None,
+            one("vault", command_identity(&["printf", "%s", "tok"])),
+        )];
+        let service = IdentityService::for_entries(Integrations::new(Arc::new(MemoryCredentialStore::default())), &entries);
+        assert_eq!(
+            service.token("vault").await.unwrap_err().to_string(),
+            "Identity \"vault\" isn't defined. Add it to \"identities\" in your config."
+        );
+    }
+
+    #[test]
+    fn parse_command_output_bare_json_and_expiry() {
+        assert_eq!(parse_command_output("  tok-1\n").unwrap().token, "tok-1");
+        assert_eq!(parse_command_output("tok-1").unwrap().expires_ms, None);
+
+        let iso = parse_command_output(r#"{"token":"t","expires_at":"2100-01-01T00:00:00Z"}"#).unwrap();
+        assert_eq!(iso.expires_ms, Some(4_102_444_800_000));
+        let unix = parse_command_output(r#"{"token":"t","expires_at":4102444800}"#).unwrap();
+        assert_eq!(unix.expires_ms, Some(4_102_444_800_000));
+        let unix_string = parse_command_output(r#"{"token":"t","expires_at":"4102444800"}"#).unwrap();
+        assert_eq!(unix_string.expires_ms, Some(4_102_444_800_000));
+        let no_expiry = parse_command_output(r#"{"token":"t"}"#).unwrap();
+        assert_eq!(no_expiry.expires_ms, None);
+
+        assert!(parse_command_output("").is_none());
+        assert!(parse_command_output("  \n ").is_none());
+        assert!(parse_command_output("{").is_none(), "a malformed JSON object is no token, not a bare one");
+        assert!(parse_command_output(r#"{"token":""}"#).is_none());
+        assert!(parse_command_output(r#"{"other":1}"#).is_none());
+    }
+
+    #[tokio::test]
+    async fn command_token_bare_and_json_outputs() {
+        let bare = command_service("cmd-bare", vec!["printf".into(), "%s".into(), "  tok-bare\n".into()]);
+        assert_eq!(bare.token("cmd-bare").await.unwrap(), "tok-bare");
+
+        let json = command_service(
+            "cmd-json",
+            vec!["printf".into(), "%s".into(), r#"{"token":"tok-json","expires_at":4102444800}"#.into()],
+        );
+        assert_eq!(json.token("cmd-json").await.unwrap(), "tok-json");
+
+        let iso = command_service(
+            "cmd-iso",
+            vec!["printf".into(), "%s".into(), r#"{"token":"tok-iso","expires_at":"2100-01-01T00:00:00Z"}"#.into()],
+        );
+        assert_eq!(iso.token("cmd-iso").await.unwrap(), "tok-iso");
+    }
+
+    #[tokio::test]
+    async fn command_token_empty_output_and_nonzero_exit_are_named_generic_errors() {
+        let empty = command_service("cmd-empty", vec!["printf".into(), "%s".into(), "  \n".into()]);
+        assert_eq!(
+            empty.token("cmd-empty").await.unwrap_err().to_string(),
+            "Could not get a token for Vault: the command printed no token"
+        );
+
+        let failed = command_service("cmd-false", vec!["false".into()]);
+        assert_eq!(
+            failed.token("cmd-false").await.unwrap_err().to_string(),
+            "Could not get a token for Vault: the command exited with status 1"
+        );
+
+        let missing = command_service("cmd-missing", vec!["oc-m36-no-such-program".into()]);
+        let error = missing.token("cmd-missing").await.unwrap_err();
+        assert_eq!(error.tag(), "Identity.Token");
+        assert!(error.to_string().contains("did not finish in time"), "{error}");
+    }
+
+    #[cfg(unix)]
+    fn temp_script(tag: &str, body: &str) -> (PathBuf, PathBuf) {
+        use std::os::unix::fs::PermissionsExt;
+        static SEQ: AtomicU64 = AtomicU64::new(0);
+        let dir = std::env::temp_dir().join(format!("oc-m36-{tag}-{}-{}", std::process::id(), SEQ.fetch_add(1, Ordering::SeqCst)));
+        std::fs::create_dir_all(&dir).unwrap();
+        let script = dir.join("tok.sh");
+        std::fs::write(&script, body).unwrap();
+        std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
+        (dir, script)
+    }
+
+    /// stderr is discarded at spawn: a failing program's stderr (and stdout) never reach the error.
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn command_token_stderr_and_stdout_never_leak_into_errors() {
+        let (dir, script) = temp_script("stderr", "#!/bin/sh\nprintf 'sekret-stderr' >&2\nprintf 'sekret-stdout'\nexit 3\n");
+        let service = command_service("cmd-stderr", vec![script.to_string_lossy().into_owned()]);
+        let error = service.token("cmd-stderr").await.unwrap_err();
+        assert_eq!(error.to_string(), "Could not get a token for Vault: the command exited with status 3");
+        assert!(!error.to_string().contains("sekret"), "{error}");
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    /// A hung program is killed at the timeout with a generic detail, and the failure is not
+    /// cached: the next call runs (and times out) again instead of serving a poisoned entry.
+    #[tokio::test]
+    async fn command_token_timeout_is_named_and_not_cached() {
+        let service = command_service("cmd-timeout", vec!["sleep".into(), "10".into()]).with_command_timeout(Duration::from_millis(100));
+        for _ in 0..2 {
+            let started = std::time::Instant::now();
+            let error = service.token("cmd-timeout").await.unwrap_err();
+            assert!(started.elapsed() < Duration::from_secs(5), "the 100 ms timeout killed the program");
+            assert_eq!(error.tag(), "Identity.Token");
+            assert!(error.to_string().contains("did not finish in time"), "{error}");
+        }
+    }
+
+    /// The child environment is scrubbed: a sentinel planted in the service's environment is not
+    /// visible to the program, while the curated `PATH` still is.
+    #[tokio::test]
+    async fn command_token_environment_is_scrubbed() {
+        // SAFETY: edition 2024 makes set_var unsafe; the variable has a test-unique name, is
+        // removed before any assertion, and other tests' children only ever see the allowlist.
+        unsafe { std::env::set_var("OC_M36_SENTINEL_SECRET", "leak-me-not") };
+        let service = command_service("cmd-env", vec!["env".into()]);
+        let result = service.token("cmd-env").await;
+        unsafe { std::env::remove_var("OC_M36_SENTINEL_SECRET") };
+        let env_output = result.unwrap();
+        assert!(env_output.contains("PATH="), "curated PATH reaches the child: {env_output}");
+        assert!(!env_output.contains("OC_M36_SENTINEL_SECRET"), "sentinel name scrubbed: {env_output}");
+        assert!(!env_output.contains("leak-me-not"), "sentinel value scrubbed: {env_output}");
+    }
+
+    /// The token is cached per identity + argv: repeat resolves — even from a freshly built
+    /// service, which is how the provider path calls this per request — do not re-run the program.
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn command_token_is_cached_across_service_instances() {
+        let (dir, script) = temp_script(
+            "cache",
+            "#!/bin/sh\nf=\"$1\"\nn=0\nif [ -f \"$f\" ]; then n=$(cat \"$f\"); fi\nn=$((n + 1))\nprintf %s \"$n\" > \"$f\"\nprintf 'tok-%s' \"$n\"\n",
+        );
+        let count = dir.join("count");
+        let entries = vec![doc(
+            Some(global_path()),
+            None,
+            None,
+            one("cmd-cache", Identity::Command(IdentityCommand {
+                name: "Vault".into(),
+                command: vec![script.to_string_lossy().into_owned(), count.to_string_lossy().into_owned()],
+            })),
+        )];
+        let service = IdentityService::for_entries(Integrations::new(Arc::new(MemoryCredentialStore::default())), &entries);
+        assert_eq!(service.token("cmd-cache").await.unwrap(), "tok-1");
+        assert_eq!(service.token("cmd-cache").await.unwrap(), "tok-1", "second call served from cache");
+        let rebuilt = IdentityService::for_entries(Integrations::new(Arc::new(MemoryCredentialStore::default())), &entries);
+        assert_eq!(rebuilt.token("cmd-cache").await.unwrap(), "tok-1", "a rebuilt service still hits the process cache");
+        assert_eq!(std::fs::read_to_string(&count).unwrap(), "1", "the program ran exactly once");
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    /// Headers fill works for a `command` identity exactly like `oidc`, and `oidc_config` names
+    /// that there is no sign-in to configure.
+    #[tokio::test]
+    async fn command_headers_fill_and_oidc_config_names_the_kind() {
+        let service = command_service("cmd-headers", vec!["printf".into(), "%s".into(), "tok-hdr".into()]);
+        let mut headers: IndexMap<String, String> = IndexMap::new();
+        headers.insert("x-api-key".into(), "{identity:cmd-headers}".into());
+        let filled = service.headers(&headers, Some("cmd-headers")).await.unwrap();
+        assert_eq!(filled["x-api-key"], "tok-hdr");
+
+        let error = service.oidc_config("cmd-headers").unwrap_err();
+        assert_eq!(error.tag(), "Identity.Token");
+        assert!(error.to_string().contains("command identity"), "{error}");
     }
 }

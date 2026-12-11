@@ -914,7 +914,7 @@ impl Decode for Mcp {
 }
 
 // ---------------------------------------------------------------------------------------------
-// Identity (`config/identity.ts`, 2.5.1 M3.1 — schema only, option B: OIDC, no `command`)
+// Identity (`config/identity.ts`, 2.5.1: M3.1 OIDC schema; M3.6 restricted `command`)
 // ---------------------------------------------------------------------------------------------
 
 literal_enum!(
@@ -974,19 +974,56 @@ impl Decode for IdentityOidc {
     }
 }
 
-/// `Config.Identity.Info`. Option B (M3.1): only `oidc` decodes; a `command` identity is omitted in
-/// `normalize` with a named diagnostic (never executed — see `crate::normalize`).
+/// `Config.Identity.Command` (2.5.1 M3.6, option A restrita): a local program that prints a token —
+/// either the bare token, or JSON with `token` and an optional `expires_at` (ISO 8601 or Unix seconds).
+/// It runs on the machine running the server, with no shell and a scrubbed environment, and only when it
+/// comes from a trusted config origin (local/global or managed — never project or well-known; the gate
+/// lives in `oc_core::identity::configured`). There is no sign-in and no stored credential.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct IdentityCommand {
+    /// Name shown in messages, such as Acme SSO.
+    pub name: String,
+    /// Program and arguments that print a token. Executed directly (no shell) by the identity service.
+    pub command: Vec<String>,
+}
+
+impl Decode for IdentityCommand {
+    fn decode(value: &Value) -> Option<Self> {
+        let o = record(value)?;
+        Some(IdentityCommand { name: req(o, "name")?, command: req(o, "command")? })
+    }
+}
+
+/// `Config.Identity.Info` (2.5.1): an `oidc` sign-in, or a `command` token source (M3.6).
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(tag = "type", rename_all = "lowercase")]
 pub enum Identity {
     Oidc(IdentityOidc),
+    Command(IdentityCommand),
 }
 
 impl Identity {
-    /// The OIDC definition (the only variant in this fork for now).
-    pub fn oidc(&self) -> &IdentityOidc {
+    /// The OIDC definition, when this is an `oidc` identity.
+    pub fn oidc(&self) -> Option<&IdentityOidc> {
         match self {
-            Identity::Oidc(oidc) => oidc,
+            Identity::Oidc(oidc) => Some(oidc),
+            Identity::Command(_) => None,
+        }
+    }
+
+    /// The command definition, when this is a `command` identity.
+    pub fn command(&self) -> Option<&IdentityCommand> {
+        match self {
+            Identity::Oidc(_) => None,
+            Identity::Command(command) => Some(command),
+        }
+    }
+
+    /// Display name of the identity, whatever its kind (error messages and sign-in labels).
+    pub fn name(&self) -> &str {
+        match self {
+            Identity::Oidc(oidc) => &oidc.name,
+            Identity::Command(command) => &command.name,
         }
     }
 }
@@ -996,6 +1033,7 @@ impl Decode for Identity {
         let o = record(value)?;
         match o.get("type")?.as_str()? {
             "oidc" => IdentityOidc::decode(value).map(Identity::Oidc),
+            "command" => IdentityCommand::decode(value).map(Identity::Command),
             _ => None,
         }
     }
@@ -2217,7 +2255,8 @@ pub struct Info {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub providers: Option<IndexMap<String, Provider>>,
     /// Named ways to get a token from a company identity provider, which providers and remote MCP
-    /// servers name in `identity` (2.5.1 M3.1, option B: OIDC only). Requires the `identities` flag.
+    /// servers name in `identity` (2.5.1 OIDC; M3.6 also `command`, origin-gated at use). Requires the
+    /// `identities` flag.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub identities: Option<IndexMap<String, Identity>>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -2286,6 +2325,7 @@ deserialize_via_decode!(
     McpTimeout,
     Identity,
     IdentityOidc,
+    IdentityCommand,
     Reference,
     Plugin,
     Policy,

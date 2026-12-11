@@ -128,7 +128,7 @@ impl IdentityTokensAdapter {
     ) -> Self {
         let names = crate::identity::configured(entries)
             .iter()
-            .map(|(id, identity)| (id.clone(), identity.oidc().name.clone()))
+            .map(|(id, identity)| (id.clone(), identity.name().to_string()))
             .collect();
         Self::new(Arc::new(crate::identity::IdentityService::for_entries(integrations, entries)), names)
     }
@@ -143,7 +143,7 @@ impl IdentityTokens for IdentityTokensAdapter {
         self.names
             .get(id)
             .cloned()
-            .or_else(|| self.service.get(id).map(|identity| identity.oidc().name.clone()))
+            .or_else(|| self.service.get(id).map(|identity| identity.name().to_string()))
     }
 }
 
@@ -337,23 +337,27 @@ fn register_integrations_inner(
         let own_oauth = || Method::Oauth { id: id.clone(), label: name.clone(), form: None };
         let identity_method = || Method::Oauth { id: IDENTITY_METHOD_ID.into(), label: String::new(), form: None };
 
-        // The shared sign-in this server gets, when identities are known, on, and defined here.
+        // The shared sign-in this server gets, when identities are known, on, and defined here as
+        // `oidc`. A `command` identity (M3.6) needs no sign-in: it falls through to the
+        // undefined-identity branch below, which offers nothing while the identity token source
+        // (the command) does the work.
         let sign_in = match (configured, enabled, identity_of.get(&name)) {
-            (Some(configured), true, Some(identity_id)) => configured.get(identity_id).map(|identity| {
-                let oidc = identity.oidc();
-                (
-                    identity_id.clone(),
-                    oc_ai::credentials::flows::identity::IdentityOidcConfig {
-                        name: oidc.name.clone(),
-                        issuer: oidc.issuer.clone(),
-                        client_id: oidc.client_id.clone(),
-                        client_secret: oidc.client_secret.clone(),
-                        scope: oidc.scope.clone(),
-                        token: oidc.token.map(|t| t.as_str().to_string()),
-                        callback_port: oidc.callback_port,
-                        redirect_uri: oidc.redirect_uri.clone(),
-                    },
-                )
+            (Some(configured), true, Some(identity_id)) => configured.get(identity_id).and_then(|identity| {
+                identity.oidc().map(|oidc| {
+                    (
+                        identity_id.clone(),
+                        oc_ai::credentials::flows::identity::IdentityOidcConfig {
+                            name: oidc.name.clone(),
+                            issuer: oidc.issuer.clone(),
+                            client_id: oidc.client_id.clone(),
+                            client_secret: oidc.client_secret.clone(),
+                            scope: oidc.scope.clone(),
+                            token: oidc.token.map(|t| t.as_str().to_string()),
+                            callback_port: oidc.callback_port,
+                            redirect_uri: oidc.redirect_uri.clone(),
+                        },
+                    )
+                })
             }),
             _ => None,
         };

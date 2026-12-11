@@ -393,14 +393,20 @@ pub struct IdentitySignIn {
 /// (upstream `Identity.providers`), while a later document may redefine an identity
 /// (`Identity.configured`). Providers naming an undefined identity get no sign-in (fail-closed in
 /// M3.3's token resolution, never a fallback credential). MCP targets are not registered here — that
-/// consumption is M3.4. Command identities do not exist in this fork's schema (M3 option B).
+/// consumption is M3.4. `command` identities (M3.6) are skipped: they need no sign-in (upstream
+/// `config/plugin/identity.ts`: "Command identities need no sign-in"), so no `oidc` method is ever
+/// registered for a provider (or MCP server, in M3.4's twin) that names one — its token comes from
+/// the identity service instead.
 pub fn identity_sign_ins(entries: &[oc_config::schema::Entry]) -> Vec<IdentitySignIn> {
     use oc_config::schema::Entry;
-    let mut identities: indexmap::IndexMap<String, &oc_config::schema::IdentityOidc> = indexmap::IndexMap::new();
+    // Every kind folds (later document wins per id, like `Identity.configured`): a later `command`
+    // redefinition of an `oidc` id must shadow it here too, or a stale sign-in would be registered
+    // for a definition the identity service no longer resolves as `oidc`.
+    let mut identities: indexmap::IndexMap<String, &oc_config::schema::Identity> = indexmap::IndexMap::new();
     for entry in entries {
         let Entry::Document { info, .. } = entry else { continue };
         for (id, identity) in info.identities.iter().flatten() {
-            identities.insert(id.clone(), identity.oidc());
+            identities.insert(id.clone(), identity);
         }
     }
     let mut providers: indexmap::IndexMap<String, (String, Option<String>)> = indexmap::IndexMap::new();
@@ -415,7 +421,8 @@ pub fn identity_sign_ins(entries: &[oc_config::schema::Entry]) -> Vec<IdentitySi
     providers
         .into_iter()
         .filter_map(|(provider_id, (identity_id, provider_name))| {
-            let oidc = identities.get(&identity_id)?;
+            // `command` (or undefined) identities get no sign-in: `?` on the oidc view skips them.
+            let oidc = identities.get(&identity_id).and_then(|identity| identity.oidc())?;
             Some(IdentitySignIn {
                 provider_id,
                 provider_name,
@@ -797,5 +804,45 @@ mod tests {
         integrations.register_method("acme-ai", Method::Key { label: None, form: None });
         register_identity_sign_ins(&integrations, FlowContext::new("opencode/test"), env, &sign_ins, false);
         assert_eq!(methods(&integrations, "acme-ai"), json!([{"type": "key"}]));
+    }
+
+    /// M3.6: a provider naming a `command` identity gets no sign-in method (there is nothing to
+    /// sign in to — the token comes from running the program), and a later `command` redefinition
+    /// of an `oidc` id shadows the earlier sign-in instead of leaving a stale one registered.
+    #[test]
+    fn identity_sign_ins_skips_command_identities() {
+        use oc_config::schema::{Entry, Identity, IdentityCommand, IdentityOidc, Info, Provider};
+        let oidc = Identity::Oidc(IdentityOidc {
+            name: "Acme SSO".into(),
+            issuer: "https://acme.example.com".into(),
+            client_id: "client-1".into(),
+            client_secret: None,
+            scope: None,
+            token: None,
+            callback_port: None,
+            redirect_uri: None,
+        });
+        let command = Identity::Command(IdentityCommand { name: "Vault".into(), command: vec!["vault".into(), "token".into()] });
+        let mut identities: indexmap::IndexMap<String, Identity> = indexmap::IndexMap::new();
+        identities.insert("vault".into(), command.clone());
+        identities.insert("acme".into(), oidc.clone());
+        let mut providers: indexmap::IndexMap<String, Provider> = indexmap::IndexMap::new();
+        providers.insert("vault-ai".into(), Provider { identity: Some("vault".into()), ..Provider::default() });
+        providers.insert("acme-ai".into(), Provider { identity: Some("acme".into()), ..Provider::default() });
+        let entries = vec![Entry::document(None, Info { providers: Some(providers), identities: Some(identities), ..Info::default() })];
+
+        let sign_ins = identity_sign_ins(&entries);
+        assert_eq!(sign_ins.len(), 1, "only the oidc provider gets a sign-in: {sign_ins:?}");
+        assert_eq!(sign_ins[0].provider_id, "acme-ai");
+        assert_eq!(sign_ins[0].identity_id, "acme");
+
+        // A later document redefining `acme` as a command removes its sign-in too.
+        let mut redefined: indexmap::IndexMap<String, Identity> = indexmap::IndexMap::new();
+        redefined.insert("acme".into(), command);
+        let entries = vec![
+            entries.into_iter().next().unwrap(),
+            Entry::document(None, Info { identities: Some(redefined), ..Info::default() }),
+        ];
+        assert!(identity_sign_ins(&entries).is_empty(), "command redefinition shadows the oidc sign-in");
     }
 }
