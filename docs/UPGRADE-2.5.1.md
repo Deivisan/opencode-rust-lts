@@ -302,3 +302,30 @@ fechadas assim, com o plano de execução correspondente:
 Ordem do ciclo: M3.1→M3.5, M2 (fundação) e M1 (por último, com a medição), cada
 batch com parse-check + gate `test-rodin`; um workflow por vez e personalização
 rodin sempre.
+
+## 9. Estado do ciclo rodin.2 (2026-12-11, tarde)
+
+- **Gate 22 (`48760202463`, `c564c31`) SUCCESS** — suíte completa verde com M3.1–M3.5,
+  M2a/M2b, M1 e os fixes. Gates 20/21 vermelhos foram corrigidos: rota de flags passou
+  a reportar `mcp_apps` (`b6d7137`), `trim` de teste do `identity` com `as_ref`
+  (`2c8e88f`/`91b6f67`), routing `#69406` removendo `Authorization`/`x-api-key`
+  próprios quando a identity nomeia (`292fb77` — bug pego pelos testes), e
+  `tokio_util::sync::CancellationToken` (`c564c31`).
+- **M3 (identities) completo:** M3.1 schema, M3.2 flow OIDC + sign-in compartilhado
+  (`identity:<id>`, 1 conta, `rejected`→needs_auth), M3.3 IdentityService + resolução
+  (token fresco por resolve, fill só da nomeada, placeholder AI SDK nunca no fio,
+  ramo identity do LiteLLM), M3.4 consumo MCP (`IdentityTokens` injetado, bearer por
+  request, sem pool/saved, reconnect por `identity:<id>`), M3.5 TUI (add/rename
+  escondidos; sign-out "saiu de <identity> em tudo"). Flag `identities` off no release.
+- **M2 (MCP Apps) fundação:** extensão `io.modelcontextprotocol/ui`, `mcp_apps` na
+  lista de UI flags, `app_view`/visibility, metadata `mcpApp`, `ui://` fora do modelo,
+  rotas `experimental.mcp.app.{resource,call}` com permissão. Display WebUI-only (T3).
+- **M1 (pool-default) implementado e em medição:** o remoto compartilha por default
+  (`pool != false`), local segue opt-in; build de produção na tag temporária
+  `v2.5.1-rodin.2-m1test` (`48764257854`) para o gate de medição do §8.4 contra o
+  `v2.5.1-rodin.1` (startup ≤ +5%, PSS idle ≤ +20 MB; senão, pool-default vira opt-in).
+- **M4 secrets e T3 (WebUI 2.5.1) deferidos** para o ciclo do M4 (§8.1/§8.5).
+
+Cuidado ao medir: o script restaura o binário original ao sair e reinicia o serviço;
+rodá-lo com o app/cliente aberto derruba a sessão do daemon (o `--version` confirma o
+binário ativo antes/depois).
