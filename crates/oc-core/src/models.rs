@@ -1037,7 +1037,11 @@ impl Models {
             if litellm {
                 let configured = catalog::litellm::configured(&sections);
                 let headers = catalog.provider(catalog::litellm::PROVIDER_ID).and_then(|p| p.headers.clone());
-                rebuild |= plugins_host.litellm.register(&key, integrations, configured, headers).await;
+                // M3.3: the identity service behind the same flag the sign-ins were registered
+                // under; `configured.identity` names it (see `litellm::register`).
+                let identity =
+                    identities_enabled.then(|| crate::identity::IdentityService::for_entries(integrations.clone(), entries));
+                rebuild |= plugins_host.litellm.register(&key, integrations, configured, headers, identity).await;
             }
             if !rebuild {
                 return store(revisions, catalog);
@@ -1070,6 +1074,42 @@ impl Models {
         options
     }
 
+    /// The identity `provider_id` names at location `key` while the `identities` flag is on
+    /// (M3.3): the config fold of the location's entries — the same source the shared sign-in
+    /// registration uses (`integrations::identity_sign_ins`). `ProviderInfo.experimental.identity`
+    /// is not consulted: catalog builds do not fill it yet, and the entries fold is the authority
+    /// the sign-in was registered from. Location-less resolutions (no plugin location) have no
+    /// entries and never take the identity branch.
+    fn identity_named(&self, key: Option<&str>, provider_id: &str) -> Option<String> {
+        let key = key?;
+        let entries = self.plugins.read().clone()?.entries(key)?;
+        crate::identity::resolve_named(&entries, provider_id, oc_config::flag::enabled(&entries, "identities"))
+    }
+
+    /// A fresh identity token for `provider_id` at `key` (M3.3): `None` when the provider names
+    /// no identity (the pre-M3 path, credential and all); the identity's current token otherwise,
+    /// renewed under the refresh lock inside the identity service. Errors are fail-closed by
+    /// construction — an undefined identity or an unusable sign-in never falls back to the
+    /// provider's own credential. Fetched on every resolve, never cached, so long sessions send
+    /// fresh tokens without a config reload.
+    async fn identity_auth(
+        &self,
+        key: Option<&str>,
+        provider_id: &str,
+    ) -> Result<Option<catalog::resolve::IdentityAuth>, crate::identity::IdentityError> {
+        let Some(key) = key else { return Ok(None) };
+        let Some(plugins) = self.plugins.read().clone() else { return Ok(None) };
+        let Some(entries) = plugins.entries(key) else { return Ok(None) };
+        let Some(named) =
+            crate::identity::resolve_named(&entries, provider_id, oc_config::flag::enabled(&entries, "identities"))
+        else {
+            return Ok(None)
+        };
+        let service = crate::identity::IdentityService::for_entries(self.integrations_for(Some(key)), &entries);
+        let token = service.token(&named).await?;
+        Ok(Some(catalog::resolve::IdentityAuth { named, token }))
+    }
+
     /// `ModelResolver.resolveModel`: [`Catalog::resolve_with`] plus the AI SDK package load.
     pub async fn resolve_model(
         &self,
@@ -1080,6 +1120,24 @@ impl Models {
         variant: Option<&str>,
         credential: Option<&CredentialValue>,
     ) -> Result<ResolvedModel, catalog::resolve::ResolveError> {
+        // Identity branch (M3.3, upstream `prepare`): when the provider names an identity, its
+        // token (fresh per resolve) replaces every key and the provider's own credential is not
+        // resolved at all — `credential` is ignored here even when a caller fetched one.
+        // `resolve_selected` avoids that fetch; direct callers (`generate`) are covered by the
+        // ignore. Errors surface as a configuration error carrying the identity message
+        // ("Sign in to … in /connect", "Identity \"…\" isn't defined").
+        if let Some(identity) = self.identity_auth(key, provider_id).await.map_err(|e| catalog::resolve::ResolveError::ModelConfiguration {
+            provider_id: provider_id.to_string(),
+            model_id: model_id.to_string(),
+            package: String::new(),
+            detail: e.to_string(),
+        })? {
+            let mut options = self.resolve_options(key);
+            options.identity = Some(identity);
+            let resolved = catalog.resolve_with(provider_id, model_id, variant, None, &options)?;
+            resolved.initialize().await?;
+            return Ok(resolved);
+        }
         let resolved = catalog.resolve_with(provider_id, model_id, variant, credential, &self.resolve_options(key))?;
         resolved.initialize().await?;
         Ok(resolved)
@@ -1131,7 +1189,14 @@ impl Models {
         if r != selected && (r.provider_id != selected.provider_id || catalog.model(&r.provider_id, &r.id).is_none()) {
             return Err(ModelError::Unavailable(r.provider_id.clone(), r.id.clone()).into());
         }
-        let credential = self.credential(key, catalog, &r.provider_id).await;
+        // Identity providers (M3.3) never resolve their own connection — not even to fetch a
+        // credential that `resolve_model` would ignore: fail-closed means the own key's refresh
+        // path is not exercised either. `resolve_model` resolves the identity token instead.
+        let credential = if self.identity_named(key, &r.provider_id).is_some() {
+            None
+        } else {
+            self.credential(key, catalog, &r.provider_id).await
+        };
         // The requested variant stays in the resolved ref (`"default"` included, as a switched session
         // model carries it); `withVariant` treats `"default"` as no overlay.
         self.resolve_model(key, catalog, &r.provider_id, &r.id, r.variant.as_deref(), credential.as_ref())

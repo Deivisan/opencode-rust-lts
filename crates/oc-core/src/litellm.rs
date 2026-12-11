@@ -13,9 +13,10 @@
 //! when its inputs change; here the same change is picked up by the next catalog build, whose fingerprint already
 //! covers the config sections and the connection, and `register` re-runs the load then.
 //!
-//! The identity branch (a provider naming an identity sends that identity's token) is the M3 batch, not ported
-//! yet: `requestAuth`'s identity and the `{identity:<id>}` header fill are absent, as is catalog `settings.apiKey`
-//! (the configured settings are the same source).
+//! The identity branch (M3.3): a provider naming an identity sends that identity's token as the discovery
+//! key (and fills `{identity:<id>}` in discovery headers), with the cache fingerprint using
+//! `identity:<id>` instead of the secret. Without a named identity — or with the `identities` flag off —
+//! the connection/config paths above are untouched.
 
 use std::collections::HashMap;
 use std::sync::{Arc, Weak};
@@ -42,6 +43,9 @@ struct Location {
     configured: RwLock<Configured>,
     /// Effective request headers: the catalog provider's once built, else the configured ones (`requestAuth`).
     headers: RwLock<Option<IndexMap<String, String>>>,
+    /// The location's identity service while the `identities` flag is on (M3.3): its presence is
+    /// the flag gate for the identity branch, mirroring upstream's `requestAuth` identity.
+    identity: RwLock<Option<Arc<crate::identity::IdentityService>>>,
     state: RwLock<Option<State>>,
     /// `lock`: one `apply` at a time.
     applying: tokio::sync::Mutex<()>,
@@ -109,6 +113,7 @@ impl LiteLLM {
                     integrations: integrations.clone(),
                     configured: RwLock::new(Configured::default()),
                     headers: RwLock::new(None),
+                    identity: RwLock::new(None),
                     state: RwLock::new(None),
                     applying: tokio::sync::Mutex::new(()),
                     loading: Mutex::new(None),
@@ -150,11 +155,13 @@ impl LiteLLM {
         integrations: &Arc<Integrations>,
         configured: Configured,
         catalog_headers: Option<IndexMap<String, String>>,
+        identity: Option<crate::identity::IdentityService>,
     ) -> bool {
         let location = self.location(key, integrations);
         let effective_headers = catalog_headers.clone().or_else(|| configured.headers.clone());
         *location.configured.write() = configured;
         *location.headers.write() = effective_headers;
+        *location.identity.write() = identity.map(Arc::new);
         if let Ok(runtime) = tokio::runtime::Handle::try_current() {
             self.subscribe(&runtime);
         }
@@ -180,16 +187,20 @@ impl LiteLLM {
             .or_else(|| configured.api_key.clone())
     }
 
-    /// `inputs`: the proxy root, the connection key and fingerprints of the API key and headers (upstream also
-    /// folds in the named identity, which is M3).
+    /// `inputs`: the proxy root, the named identity (M3.3), the connection key and fingerprints of the API
+    /// key and headers.
     async fn inputs(&self, location: &Location) -> String {
         let configured = location.configured.read().clone();
         let headers = location.headers.read().clone().unwrap_or_default();
         let connection = location.integrations.active(PROVIDER_ID).await.ok().flatten();
         let api_key = self.request_api_key(&configured);
+        // Upstream folds `request.identity` into the inputs: naming (or un-naming) an identity
+        // reloads discovery even when root, connection and keys are unchanged.
+        let identity = effective_named(&configured, location.identity.read().is_some()).unwrap_or_default();
         let headers_json = serde_json::to_string(&headers).unwrap_or_default();
         [
             resolve_root(configured.base_url.as_deref()).unwrap_or_default(),
+            identity,
             connection_key(connection.as_ref()).unwrap_or_default(),
             crate::shared_cache::fingerprint(api_key.as_deref().unwrap_or("")),
             crate::shared_cache::fingerprint(&headers_json),
@@ -325,14 +336,27 @@ impl LiteLLM {
         let integrations = &location.integrations;
         let connection = integrations.active(PROVIDER_ID).await.ok().flatten();
         let connection_key = connection.as_ref().map(|c| c.key());
-        let resolved = match &connection {
-            Some(c) => integrations.resolve(c).await,
-            None => Ok(None),
+        let configured = location.configured.read().clone();
+        let identity_service = location.identity.read().clone();
+        let named = effective_named(&configured, identity_service.is_some());
+        // A provider that names an identity sends that identity's token instead, as chat does: the
+        // connection is not resolved and its status is not touched, and a token error keeps the
+        // current models (below) without falling back to the connection's key.
+        let resolved = match (&named, &identity_service) {
+            (Some(named), Some(service)) => service
+                .token(named)
+                .await
+                .map(|token| Some(CredentialValue::key(token)))
+                .map_err(|e| IntegrationError::authorization(e.to_string())),
+            _ => match &connection {
+                Some(c) => integrations.resolve(c).await,
+                None => Ok(None),
+            },
         };
         // A refused renewal (see the SSO flow) asks for a fresh sign-in; anything else clears the status that a
         // previous refusal set. The models stay as they were either way below.
         let mut refused = false;
-        if let Some(connection) = &connection {
+        if named.is_none() && let Some(connection) = &connection {
             let status = match &resolved {
                 Err(IntegrationError::Authorization(message)) if renewal_refusal(message).is_some() => {
                     refused = true;
@@ -348,8 +372,13 @@ impl LiteLLM {
             // sign-in (`switched`) restarts polling.
             Err(_) => return Loaded { connection: connection_key, state: location.state.read().clone(), poll: !refused },
         };
-        let configured = location.configured.read().clone();
-        let headers = location.headers.read().clone().unwrap_or_default();
+        let request_headers = location.headers.read().clone().unwrap_or_default();
+        // Chat also fills `{identity:<id>}` in header values with that identity's token (only the
+        // named identity, as everywhere); discovery sends the filled headers, fetched once above.
+        let headers = match (&named, &credential) {
+            (Some(named), Some(CredentialValue::Key { key, .. })) => crate::identity::fill(&request_headers, named, key),
+            _ => request_headers.clone(),
+        };
         // Config overlays the provider's settings after this plugin, so it also wins for discovery.
         let credential_base = credential
             .as_ref()
@@ -366,13 +395,11 @@ impl LiteLLM {
             Some(CredentialValue::Oauth { access, .. }) => Some(access.clone()),
             _ => self.request_api_key(&configured),
         };
-        // A sign-in's token changes on every renewal, but the user it names stays the same.
-        let secret = if matches!(credential, Some(CredentialValue::Oauth { .. })) {
-            "sign-in".to_string()
-        } else {
-            crate::shared_cache::fingerprint(api_key.as_deref().unwrap_or(""))
-        };
-        let headers_json = serde_json::to_string(&headers).unwrap_or_default();
+        // A sign-in's or identity's token changes on every renewal, but the user it names stays the same.
+        let secret = discovery_secret(named.as_deref(), &credential, api_key.as_deref());
+        // The fingerprint covers the headers as configured (upstream `request.headers`), not the
+        // filled ones: a renewed token must not churn the discovery cache key.
+        let headers_json = serde_json::to_string(&request_headers).unwrap_or_default();
         let key = format!(
             "litellm:{}:{}:{}:{}",
             connection_key.clone().unwrap_or_else(|| "settings".into()),
@@ -472,4 +499,53 @@ async fn get_json(
         response.json().await.map_err(|e| LoadError::new(e.to_string(), false))
     };
     tokio::time::timeout(Duration::from_secs(15), exchange).await.map_err(|_| LoadError::new("TimeoutError", true))?
+}
+
+/// `requestAuth`'s identity (upstream): the configured name, only while the identity service is
+/// present (the `identities` flag on at this location). With the flag off the provider keeps its
+/// own connection, exactly as chat resolution does.
+fn effective_named(configured: &Configured, has_service: bool) -> Option<String> {
+    has_service.then(|| configured.identity.clone()).flatten()
+}
+
+/// The discovery cache key's secret part (upstream `load`): `identity:<id>` while an identity
+/// sends the token (renewals must not churn the key, and the secret itself never enters the key),
+/// `sign-in` for an OAuth connection, else the fingerprint of the key in use.
+fn discovery_secret(named: Option<&str>, credential: &Option<CredentialValue>, api_key: Option<&str>) -> String {
+    if let Some(named) = named {
+        return format!("identity:{named}");
+    }
+    if matches!(credential, Some(CredentialValue::Oauth { .. })) {
+        return "sign-in".into();
+    }
+    crate::shared_cache::fingerprint(api_key.unwrap_or(""))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn oauth() -> Option<CredentialValue> {
+        Some(CredentialValue::Oauth { method_id: "browser".into(), refresh: "r".into(), access: "a".into(), expires: 1, metadata: None })
+    }
+
+    /// M3.3: with a named identity the discovery secret is `identity:<id>` — never the token,
+    /// never the configured key — and without one the pre-M3 rules are unchanged.
+    #[test]
+    fn discovery_secret_prefers_the_identity_name() {
+        let key = Some(CredentialValue::key("identity-tok"));
+        assert_eq!(discovery_secret(Some("acme"), &key, Some("identity-tok")), "identity:acme");
+        assert_eq!(discovery_secret(Some("acme"), &None, Some("configured-key")), "identity:acme");
+        assert_eq!(discovery_secret(None, &oauth(), Some("identity-tok")), "sign-in");
+        assert_eq!(discovery_secret(None, &key, Some("k")), crate::shared_cache::fingerprint("k"));
+        assert_eq!(discovery_secret(None, &None, None), crate::shared_cache::fingerprint(""));
+    }
+
+    #[test]
+    fn effective_named_requires_the_service() {
+        let configured = Configured { identity: Some("acme".into()), ..Configured::default() };
+        assert_eq!(effective_named(&configured, true).as_deref(), Some("acme"));
+        assert_eq!(effective_named(&configured, false), None, "flag off: the configured name alone never engages identity");
+        assert_eq!(effective_named(&Configured::default(), true), None);
+    }
 }

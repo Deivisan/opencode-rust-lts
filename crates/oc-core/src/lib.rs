@@ -42,6 +42,7 @@ pub mod handoff;
 pub mod history;
 pub mod home_memory;
 pub mod host;
+pub mod identity;
 pub mod inbox;
 pub mod litellm;
 pub mod local_providers;

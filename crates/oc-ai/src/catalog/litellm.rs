@@ -3,8 +3,9 @@
 //! `packages/core/src/plugin/provider/litellm.ts`). The HTTP load is in core's `litellm` module; the SSO sign-in
 //! is in [`crate::credentials::flows::litellm`].
 //!
-//! The identity branch of upstream's plugin (a provider naming an identity sends that identity's token) belongs to
-//! the identities batch (M3), not ported yet: discovery here authenticates with the connection and config only.
+//! The identity branch of upstream's plugin (a provider naming an identity sends that identity's token) is
+//! M3.3: [`Configured`] carries the named identity, and core's runtime (`oc_core::litellm`) sends its token as
+//! the discovery key. Without a named identity, discovery authenticates with the connection and config only.
 
 use indexmap::IndexMap;
 use serde_json::Value;
@@ -65,8 +66,7 @@ pub struct State {
     pub models: Vec<Discovered>,
 }
 
-/// What the location's config documents say about the `litellm` provider (`readConfigured` upstream, minus the
-/// identity the M3 batch owns).
+/// What the location's config documents say about the `litellm` provider (`readConfigured` upstream).
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Configured {
     /// `settings.baseURL` as written (resolved where it is used).
@@ -76,6 +76,10 @@ pub struct Configured {
     pub headers: Option<HeaderMap>,
     /// Environment variable names from every document's `providers.litellm.env`.
     pub env_names: Vec<String>,
+    /// The identity the last document naming one names for this provider (`identity` in
+    /// `providers.litellm`; M3.3). The token itself is resolved by core's identity service —
+    /// gated on the `identities` flag there, never here.
+    pub identity: Option<String>,
 }
 
 /// `readConfigured`: settings folded over the documents, headers merged (`Provider.mergeHeaders`), env lists joined.
@@ -84,6 +88,9 @@ pub fn configured(sections: &[Value]) -> Configured {
     let string = |key: &str| settings.as_ref().and_then(|s| s.get(key)).and_then(Value::as_str).map(str::to_string);
     let mut headers: Option<HeaderMap> = None;
     let mut env_names = Vec::new();
+    // `items.findLast(item.identity)`: the last document that names an identity wins; documents
+    // naming none leave it alone.
+    let mut identity: Option<String> = None;
     for section in sections {
         let Some(provider) = section.get(PROVIDER_ID) else { continue };
         if let Some(raw) = provider.get("headers").and_then(Value::as_object) {
@@ -93,12 +100,16 @@ pub fn configured(sections: &[Value]) -> Configured {
         if let Some(env) = provider.get("env").and_then(Value::as_array) {
             env_names.extend(env.iter().filter_map(Value::as_str).map(str::to_string));
         }
+        if let Some(named) = provider.get("identity").and_then(Value::as_str).filter(|v| !v.is_empty()) {
+            identity = Some(named.to_string());
+        }
     }
     Configured {
         base_url: string("baseURL").filter(|url| !url.is_empty()),
         api_key: string("apiKey").filter(|key| !key.is_empty()),
         headers,
         env_names,
+        identity,
     }
 }
 
@@ -455,15 +466,18 @@ mod tests {
     #[test]
     fn configured_folds_settings_headers_and_env() {
         let sections = vec![
-            json!({"litellm": {"settings": {"baseURL": "http://a.test", "apiKey": "k1"}, "headers": {"X-Tenant": "one"}, "env": ["MY_KEY"]}}),
-            json!({"litellm": {"settings": {"baseURL": "http://b.test/v1"}, "headers": {"x-tenant": "two", "X-Other": "x"}, "env": ["OTHER_KEY"]}}),
+            json!({"litellm": {"settings": {"baseURL": "http://a.test", "apiKey": "k1"}, "headers": {"X-Tenant": "one"}, "env": ["MY_KEY"], "identity": "vault"}}),
+            json!({"litellm": {"settings": {"baseURL": "http://b.test/v1"}, "headers": {"x-tenant": "two", "X-Other": "x"}, "env": ["OTHER_KEY"], "identity": "acme"}}),
+            json!({"litellm": {"settings": {"baseURL": "http://c.test"}}}),
             json!({"other": {"settings": {"baseURL": "http://ignored.test"}}}),
         ];
         let configured = configured(&sections);
-        assert_eq!(configured.base_url.as_deref(), Some("http://b.test/v1"));
+        assert_eq!(configured.base_url.as_deref(), Some("http://c.test"));
         assert_eq!(configured.api_key.as_deref(), Some("k1"));
         assert_eq!(configured.headers.as_ref().unwrap().get("x-tenant").map(String::as_str), Some("two"));
         assert_eq!(configured.headers.as_ref().unwrap().get("X-Other").map(String::as_str), Some("x"));
         assert_eq!(configured.env_names, ["MY_KEY", "OTHER_KEY"]);
+        // findLast: the last document naming an identity wins; a later document naming none keeps it.
+        assert_eq!(configured.identity.as_deref(), Some("acme"));
     }
 }

@@ -3,7 +3,8 @@
 use super::registry::Catalog;
 use super::types::{
     headers_to_object, is_aisdk, merge_headers, merge_overlay, model_settings, native_settings, omit, package_name,
-    encoding, timeout, timeouts, Activation, Capabilities, Cost, Limit, ModelInfo, ProviderInfo, BUILTIN_PACKAGES,
+    encoding, timeout, timeouts, Activation, Capabilities, Cost, HeaderMap, Limit, ModelInfo, ProviderInfo,
+    BUILTIN_PACKAGES,
 };
 use crate::credentials::CredentialValue;
 use crate::error::ProviderConfigurationError;
@@ -98,6 +99,22 @@ impl PackageLoader for NativePackages {
 pub type EnvFn = Arc<dyn Fn(&str) -> Option<String> + Send + Sync>;
 pub type CompactionSupportFn = Arc<dyn Fn(&Route) -> bool + Send + Sync>;
 
+/// The key an AI SDK package gets for a provider that sends an identity's token instead
+/// (upstream `AISDK.IDENTITY_KEY`): the package puts it wherever it sends its key, and the bridge
+/// transport removes it there (see `oc_core::aisdk`), so the placeholder never reaches the wire.
+pub const IDENTITY_KEY: &str = "opencode-identity-bearer";
+
+/// A resolved identity token for this one resolution (upstream `Identity.token` in
+/// `ModelResolver.prepare`): the caller fetched it fresh (renewing under the refresh lock when
+/// due), so a long session never sends a token frozen at catalog-build time. `named` is the
+/// identity the provider names; only that identity's `{identity:<named>}` placeholders are
+/// filled, and the provider's own credential is ignored entirely (fail-closed, no fallback).
+#[derive(Debug, Clone, PartialEq)]
+pub struct IdentityAuth {
+    pub named: String,
+    pub token: String,
+}
+
 /// Resolution dependencies (`ModelResolver.Dependencies`).
 #[derive(Clone, Default)]
 pub struct ResolveOptions {
@@ -109,6 +126,9 @@ pub struct ResolveOptions {
     pub native_compaction: Option<CompactionSupportFn>,
     /// AI SDK bridge for `aisdk:` packages (upstream `loadAISDK`); without it they are unsupported.
     pub aisdk: Option<Arc<dyn crate::aisdk::AiSdkBridge>>,
+    /// Identity token routing for this resolution (2.5.1 M3.3): set by the caller when the
+    /// provider names an identity behind the `identities` flag. See [`IdentityAuth`].
+    pub identity: Option<IdentityAuth>,
 }
 
 impl ResolveOptions {
@@ -212,6 +232,54 @@ pub fn with_variant(model: &ModelInfo, variant: Option<&str>) -> Result<ModelInf
 
 static PLACEHOLDER: Lazy<Regex> = Lazy::new(|| Regex::new(r"\$\{([^}]+)\}").unwrap());
 
+/// `{identity:<id>}` in header values (upstream `Identity`'s `PLACEHOLDER`). The pure routing
+/// helpers below mirror `oc_core::identity::{referenced, fill, bearer}` — `oc-ai` cannot depend on
+/// `oc-core`, so the two implementations are kept in parity by tests on both sides (#69406).
+static IDENTITY_PLACEHOLDER: Lazy<Regex> = Lazy::new(|| Regex::new(r"\{identity:([^}]+)\}").unwrap());
+
+/// The identities `headers` reference as `{identity:<id>}`.
+pub fn identity_referenced(headers: &HeaderMap) -> std::collections::HashSet<String> {
+    headers
+        .values()
+        .flatMap(|value| IDENTITY_PLACEHOLDER.captures_iter(value).map(|c| c[1].to_string()).collect::<Vec<_>>())
+        .collect()
+}
+
+/// Replaces every `{identity:<named>}` with the raw `token`; placeholders naming any other
+/// identity stay literal (hardening over upstream, which filled every referenced identity).
+pub fn identity_fill(headers: &HeaderMap, named: &str, token: &str) -> HeaderMap {
+    headers
+        .iter()
+        .map(|(key, value)| {
+            let filled = IDENTITY_PLACEHOLDER.replace_all(value, |captures: &regex::Captures<'_>| {
+                if &captures[1] == named { token.to_string() } else { captures[0].to_string() }
+            });
+            (key.clone(), filled.into_owned())
+        })
+        .collect()
+}
+
+/// Sends `token` as the bearer token, replacing any `Authorization` header (any casing).
+pub fn identity_bearer(headers: &HeaderMap, token: &str) -> HeaderMap {
+    let mut out: HeaderMap =
+        headers.iter().filter(|(k, _)| !k.eq_ignore_ascii_case("authorization")).map(|(k, v)| (k.clone(), v.clone())).collect();
+    out.insert("Authorization".into(), format!("Bearer {token}"));
+    out
+}
+
+/// The headers of an identity resolution (upstream `prepare` + fix #69406): the token goes only
+/// into a header that references the named identity when there is one; otherwise it goes in
+/// `Authorization: Bearer …`, replacing any configured `Authorization` — never both.
+fn identity_routed_headers(headers: Option<&HeaderMap>, identity: &IdentityAuth) -> HeaderMap {
+    let base = headers.cloned().unwrap_or_default();
+    let filled = identity_fill(&base, &identity.named, &identity.token);
+    if identity_referenced(&base).contains(&identity.named) {
+        filled
+    } else {
+        identity_bearer(&filled, &identity.token)
+    }
+}
+
 fn unresolved(model: &ModelInfo, base_url: &str) -> Option<ResolveError> {
     let mut variables: Vec<String> = vec![];
     for capture in PLACEHOLDER.captures_iter(base_url) {
@@ -296,6 +364,10 @@ pub fn from_catalog_model(
     credential: Option<&CredentialValue>,
     options: &ResolveOptions,
 ) -> Result<LanguageModel, ResolveError> {
+    // Fail-closed: an identity resolution never applies the provider's own credential, even if a
+    // caller passes one alongside `options.identity` (the token rides in the routed headers, and
+    // the package key is the placeholder/`false` set by `resolve_model`'s identity prepare).
+    let credential = if options.identity.is_some() { None } else { credential };
     let mut resolved = model.clone();
     if resolved.settings.as_ref().and_then(|s| s.get("apiKey")) == Some(&Value::String(String::new())) {
         if let Some(settings) = resolved.settings.as_mut() {
@@ -412,6 +484,10 @@ pub fn from_catalog_model(
             route: runtime.route.id.clone(),
         });
     }
+    // No package auth on an identity resolution: the routed headers already carry (or deliberately
+    // omit) the token, and a package-built auth would duplicate it — or fall back to an env key
+    // the provider is not supposed to use while it names an identity.
+    let runtime = if options.identity.is_some() { runtime.map_route(|route| route.auth(auth::none())) } else { runtime };
     Ok(runtime)
 }
 
@@ -724,8 +800,31 @@ pub fn resolve_model(
         provider.and_then(|p| p.settings.as_ref()),
         model_settings(selected_variant.settings.as_ref()).as_ref(),
     );
+    // Identity prepare (upstream `ModelResolver.prepare`, 2.5.1 M3.3): the token the caller
+    // resolved fresh for the identity this provider names replaces any configured key. The
+    // routed headers carry it (only in a referencing header, else `Authorization: Bearer`), and
+    // the package gets no key of its own: the AI SDK placeholder (its transport strips it and
+    // sends the routed headers) or `false` (native packages build no auth; `from_catalog_model`
+    // additionally forces route auth off). The provider's own credential is dropped here too.
+    let credential = if let Some(identity) = &options.identity {
+        runtime_info.headers = Some(identity_routed_headers(runtime_info.headers.as_ref(), identity));
+        let settings = runtime_info.settings.get_or_insert_with(Object::new);
+        for key in ["apiKey", "authToken", "accessToken"] {
+            settings.shift_remove(key);
+        }
+        let key = if is_aisdk(runtime_info.package.as_deref()) {
+            Value::String(IDENTITY_KEY.into())
+        } else {
+            Value::Bool(false)
+        };
+        settings.insert("apiKey".into(), key);
+        None
+    } else {
+        credential
+    };
     let model = from_catalog_model(&runtime_info, credential, options)?;
-    let keyless = provider.map(|p| p.activation == Activation::Enabled).unwrap_or(false)
+    let keyless = options.identity.is_none()
+        && provider.map(|p| p.activation == Activation::Enabled).unwrap_or(false)
         && credential.is_none()
         && !has_configured_auth(&runtime_info)
         && uses_api_key_auth(runtime_info.package.as_deref());
@@ -750,4 +849,118 @@ pub fn resolve_model(
         chunk_timeout: timeout(provider.and_then(|p| p.setting("chunkTimeout"))),
         cache: runtime_info.settings.as_ref().and_then(|s| s.get("cache")).and_then(Value::as_object).cloned(),
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::aisdk::{AiSdkBridge, BridgeError, PartStream, StreamCall, bridge_of};
+    use futures::future::BoxFuture;
+    use serde_json::json;
+
+    struct StubBridge;
+
+    impl AiSdkBridge for StubBridge {
+        fn load(&self, _model: Value) -> BoxFuture<'static, Result<(), Option<String>>> {
+            Box::pin(async { Ok(()) })
+        }
+        fn stream(&self, _call: StreamCall) -> BoxFuture<'static, Result<PartStream, BridgeError>> {
+            Box::pin(async { Err(BridgeError::Host("stub".into())) })
+        }
+    }
+
+    fn auth() -> IdentityAuth {
+        IdentityAuth { named: "acme".into(), token: "identity-tok".into() }
+    }
+
+    fn headers(pairs: &[(&str, &str)]) -> HeaderMap {
+        pairs.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect()
+    }
+
+    fn header<'a>(headers: &'a HeaderMap, name: &str) -> Option<&'a str> {
+        headers.iter().find(|(k, _)| k.eq_ignore_ascii_case(name)).map(|(_, v)| v.as_str())
+    }
+
+    fn model(package: &str, headers: HeaderMap) -> ModelInfo {
+        let mut model = ModelInfo::default_for("acme-ai", "m1");
+        model.package = Some(package.into());
+        model.settings = Some(json!({ "baseURL": "http://gateway.test/v1", "apiKey": "own-secret" }).as_object().unwrap().clone());
+        model.headers = Some(headers);
+        model
+    }
+
+    fn options(identity: Option<IdentityAuth>) -> ResolveOptions {
+        ResolveOptions { aisdk: Some(Arc::new(StubBridge)), identity, ..ResolveOptions::default() }
+    }
+
+    fn own() -> CredentialValue {
+        CredentialValue::key("own-secret")
+    }
+
+    /// #69406 routing at the header level: a referencing header carries the token alone (no
+    /// duplicated `Authorization`), another identity's placeholder stays literal, and without a
+    /// reference the bearer replaces any configured `Authorization` exactly once.
+    #[test]
+    fn routed_headers_send_the_token_once() {
+        let referencing = identity_routed_headers(
+            Some(&headers(&[
+                ("x-portkey-api-key", "{identity:acme}"),
+                ("x-other", "{identity:vault}"),
+                ("authorization", "Bearer own-secret"),
+            ])),
+            &auth(),
+        );
+        assert_eq!(header(&referencing, "x-portkey-api-key"), Some("identity-tok"));
+        assert_eq!(header(&referencing, "x-other"), Some("{identity:vault}"));
+        assert_eq!(header(&referencing, "authorization"), None, "no duplicated bearer next to the referencing header");
+
+        let bearer_headers = identity_routed_headers(Some(&headers(&[("authorization", "Bearer own-secret"), ("x-plain", "v")])), &auth());
+        let authorizations: Vec<&String> = bearer_headers.keys().filter(|k| k.eq_ignore_ascii_case("authorization")).collect();
+        assert_eq!(authorizations.len(), 1);
+        assert_eq!(header(&bearer_headers, "authorization"), Some("Bearer identity-tok"));
+        assert_eq!(header(&bearer_headers, "x-plain"), Some("v"));
+    }
+
+    /// Native resolution with an identity: the provider's own credential and configured key are
+    /// ignored (fail-closed), the referencing header carries the token, and no `Authorization`
+    /// rides along; without a reference only the identity bearer does.
+    #[test]
+    fn native_identity_resolution_ignores_the_own_credential() {
+        let provider = ProviderInfo::empty("acme-ai");
+        let model = model(
+            "@opencode/ai/providers/openai-compatible",
+            headers(&[("x-portkey-api-key", "{identity:acme}"), ("authorization", "Bearer own-secret")]),
+        );
+        let resolved = resolve_model(Some(&provider), &model, None, Some(&own()), &options(Some(auth()))).unwrap();
+        let sent = resolved.language_model.route.defaults.http.as_ref().and_then(|h| h.headers.as_ref()).expect("routed headers");
+        assert_eq!(header(sent, "x-portkey-api-key"), Some("identity-tok"));
+        assert_eq!(header(sent, "authorization"), None);
+        assert!(!sent.values().any(|v| v.contains("own-secret")), "the own key never reaches the wire: {sent:?}");
+
+        let model = model("@opencode/ai/providers/openai-compatible", headers(&[("authorization", "Bearer own-secret")]));
+        let resolved = resolve_model(Some(&provider), &model, None, Some(&own()), &options(Some(auth()))).unwrap();
+        let sent = resolved.language_model.route.defaults.http.as_ref().and_then(|h| h.headers.as_ref()).expect("routed headers");
+        assert_eq!(header(sent, "authorization"), Some("Bearer identity-tok"));
+        assert!(!sent.values().any(|v| v.contains("own-secret")), "{sent:?}");
+    }
+
+    /// AI SDK resolution with an identity: the package receives the placeholder key (never the
+    /// real token, never the provider's own key) and the routed headers; stripping the
+    /// placeholder is the bridge transport's job (`oc_core::aisdk`).
+    #[test]
+    fn aisdk_identity_resolution_uses_the_placeholder_key() {
+        let provider = ProviderInfo::empty("acme-ai");
+        let model = model("aisdk:@ai-sdk/perplexity", headers(&[("x-api-key", "{identity:acme}")]));
+        let resolved = resolve_model(Some(&provider), &model, None, Some(&own()), &options(Some(auth()))).unwrap();
+        let (_, info) = bridge_of(&resolved.language_model).expect("aisdk route");
+        assert_eq!(info["settings"]["apiKey"], json!(IDENTITY_KEY));
+        assert_eq!(info["headers"]["x-api-key"], json!("identity-tok"));
+        let wire = info.to_string();
+        assert!(!wire.contains("own-secret"), "the own key is dropped: {wire}");
+        assert!(!wire.contains("identity-tok\"") || wire.contains("x-api-key"), "token only in the routed header: {wire}");
+        for (key, value) in info["headers"].as_object().unwrap() {
+            assert!(!key.eq_ignore_ascii_case("authorization"), "no duplicated bearer: {key}={value}");
+            assert!(!value.as_str().unwrap_or_default().contains(IDENTITY_KEY), "placeholder is a key, not a header: {value}");
+        }
+    }
 }
