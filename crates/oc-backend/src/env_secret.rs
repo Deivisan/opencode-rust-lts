@@ -264,7 +264,10 @@ mod tests {
 
         fn remove_by_id(&self, id: &str) -> bool {
             self.removed.lock().unwrap_or_else(|e| e.into_inner()).push(id.into());
-            self.items.lock().unwrap_or_else(|e| e.into_inner()).retain(|s| s.id != id)
+            let mut items = self.items.lock().unwrap_or_else(|e| e.into_inner());
+            let before = items.len();
+            items.retain(|s| s.id != id);
+            items.len() != before
         }
     }
 
