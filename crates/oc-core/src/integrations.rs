@@ -376,6 +376,103 @@ pub fn unregister_litellm(integrations: &Integrations) {
     );
 }
 
+/// One provider's shared identity sign-in, resolved from the config documents (`Identity.providers` +
+/// `Identity.configured` upstream): the provider that names the identity, the identity's id, and its
+/// `oidc` definition converted for `oc-ai` (which does not depend on `oc-config`).
+#[derive(Debug, Clone, PartialEq)]
+pub struct IdentitySignIn {
+    pub provider_id: String,
+    /// The provider's configured `name`, when set (upstream names the integration after it).
+    pub provider_name: Option<String>,
+    pub identity_id: String,
+    pub config: oc_ai::credentials::flows::identity::IdentityOidcConfig,
+}
+
+/// The providers config names an `oidc` identity for, with the definition each names: later documents
+/// win per identity and per provider; integration-contributed documents' providers are left out
+/// (upstream `Identity.providers`), while a later document may redefine an identity
+/// (`Identity.configured`). Providers naming an undefined identity get no sign-in (fail-closed in
+/// M3.3's token resolution, never a fallback credential). MCP targets are not registered here — that
+/// consumption is M3.4. Command identities do not exist in this fork's schema (M3 option B).
+pub fn identity_sign_ins(entries: &[oc_config::schema::Entry]) -> Vec<IdentitySignIn> {
+    use oc_config::schema::Entry;
+    let mut identities: indexmap::IndexMap<String, &oc_config::schema::IdentityOidc> = indexmap::IndexMap::new();
+    for entry in entries {
+        let Entry::Document { info, .. } = entry else { continue };
+        for (id, identity) in info.identities.iter().flatten() {
+            identities.insert(id.clone(), identity.oidc());
+        }
+    }
+    let mut providers: indexmap::IndexMap<String, (String, Option<String>)> = indexmap::IndexMap::new();
+    for entry in entries {
+        let Entry::Document { info, integration: None, .. } = entry else { continue };
+        for (id, provider) in info.providers.iter().flatten() {
+            if let Some(identity) = &provider.identity {
+                providers.insert(id.clone(), (identity.clone(), provider.name.clone()));
+            }
+        }
+    }
+    providers
+        .into_iter()
+        .filter_map(|(provider_id, (identity_id, provider_name))| {
+            let oidc = identities.get(&identity_id)?;
+            Some(IdentitySignIn {
+                provider_id,
+                provider_name,
+                identity_id,
+                config: oc_ai::credentials::flows::identity::IdentityOidcConfig {
+                    name: oidc.name.clone(),
+                    issuer: oidc.issuer.clone(),
+                    client_id: oidc.client_id.clone(),
+                    client_secret: oidc.client_secret.clone(),
+                    scope: oidc.scope.clone(),
+                    token: oidc.token.map(|t| t.as_str().to_string()),
+                    callback_port: oidc.callback_port,
+                    redirect_uri: oidc.redirect_uri.clone(),
+                },
+            })
+        })
+        .collect()
+}
+
+/// Registers each provider's shared identity sign-in (`opencode.config.identity`, 2.5.1): method
+/// `oidc` **first** on the naming provider, credential persisted once under `identity:<id>`. Replayed
+/// on every catalog build like [`register_litellm`]. With the `identities` flag off the plugin returns
+/// at once upstream; here the method is actively removed from live locations instead, so flipping the
+/// flag off stops new sign-ins immediately ([`unregister_litellm`]'s pattern).
+pub fn register_identity_sign_ins(
+    integrations: &Integrations,
+    ctx: FlowContext,
+    env: EnvSource,
+    sign_ins: &[IdentitySignIn],
+    enabled: bool,
+) {
+    for sign_in in sign_ins {
+        if enabled {
+            if let Some(name) = &sign_in.provider_name {
+                integrations.update(&sign_in.provider_id, |r| r.name = name.clone());
+            }
+            integrations.register_oauth_first(Arc::new(oc_ai::credentials::flows::identity::IdentityOidcFlow::new(
+                ctx.clone(),
+                env.clone(),
+                sign_in.config.clone(),
+                sign_in.identity_id.clone(),
+                sign_in.provider_id.clone(),
+            )));
+        } else {
+            unregister_identity_sign_in(integrations, &sign_in.provider_id);
+        }
+    }
+}
+
+/// Removes a provider's identity sign-in method (the flag went off on a live location).
+pub fn unregister_identity_sign_in(integrations: &Integrations, provider_id: &str) {
+    integrations.remove_method(
+        provider_id,
+        &oc_ai::credentials::integration::Method::Oauth { id: "oidc".into(), label: String::new(), form: None },
+    );
+}
+
 /// Profile names from the AWS config and credentials files (amazon-bedrock.ts:26-47): sorted, deduplicated.
 fn aws_profiles(environment: &Environment) -> Vec<String> {
     let files = [
@@ -637,5 +734,62 @@ mod tests {
         };
         assert_eq!(aws_profiles(&environment), vec!["default", "personal", "work"]);
         let _ = std::fs::remove_dir_all(home);
+    }
+
+    #[test]
+    fn identity_sign_ins_resolve_per_provider_and_toggle_with_the_flag() {
+        use oc_config::schema::{Entry, Identity, IdentityOidc, Info, Provider};
+        let oidc = |issuer: &str| Identity::Oidc(IdentityOidc {
+            name: "Acme SSO".into(),
+            issuer: issuer.into(),
+            client_id: "client-1".into(),
+            client_secret: None,
+            scope: None,
+            token: None,
+            callback_port: None,
+            redirect_uri: None,
+        });
+        let mut identities: indexmap::IndexMap<String, Identity> = indexmap::IndexMap::new();
+        identities.insert("acme".into(), oidc("https://old.example.com"));
+        let mut providers: indexmap::IndexMap<String, Provider> = indexmap::IndexMap::new();
+        providers.insert(
+            "acme-ai".into(),
+            Provider { identity: Some("acme".into()), name: Some("Acme AI".into()), ..Provider::default() },
+        );
+        providers.insert("missing".into(), Provider { identity: Some("nope".into()), ..Provider::default() });
+        providers.insert("plain".into(), Provider::default());
+        // A later document redefines the identity; the provider naming it carries over.
+        let mut later_identities: indexmap::IndexMap<String, Identity> = indexmap::IndexMap::new();
+        later_identities.insert("acme".into(), oidc("https://acme.example.com"));
+        let entries = vec![
+            Entry::document(None, Info { providers: Some(providers), identities: Some(identities), ..Info::default() }),
+            Entry::document(None, Info { identities: Some(later_identities), ..Info::default() }),
+        ];
+        let sign_ins = identity_sign_ins(&entries);
+        assert_eq!(sign_ins.len(), 1);
+        assert_eq!(sign_ins[0].provider_id, "acme-ai");
+        assert_eq!(sign_ins[0].identity_id, "acme");
+        assert_eq!(sign_ins[0].provider_name.as_deref(), Some("Acme AI"));
+        assert_eq!(sign_ins[0].config.issuer, "https://acme.example.com");
+        assert_eq!(sign_ins[0].config.client_id, "client-1");
+
+        let integrations = Integrations::new(Arc::new(MemoryCredentialStore::default()));
+        integrations.register_method("acme-ai", Method::Key { label: None, form: None });
+        let env = Arc::new(|_: &str| None);
+        register_identity_sign_ins(&integrations, FlowContext::new("opencode/test"), env.clone(), &sign_ins, true);
+        // The shared sign-in is offered first, under the provider's configured name.
+        assert_eq!(
+            methods(&integrations, "acme-ai"),
+            json!([
+                {"id": "oidc", "type": "oauth", "label": "Sign in with Acme SSO"},
+                {"type": "key"},
+            ])
+        );
+        assert_eq!(integrations.refs().iter().find(|r| r.id == "acme-ai").map(|r| r.name.as_str()), Some("Acme AI"));
+        // Re-registering (every catalog build) keeps the slot; the flag off removes the method live.
+        register_identity_sign_ins(&integrations, FlowContext::new("opencode/test"), env.clone(), &sign_ins, true);
+        assert_eq!(methods(&integrations, "acme-ai").as_array().unwrap().len(), 2);
+        register_identity_sign_ins(&integrations, FlowContext::new("opencode/test"), env, &sign_ins, false);
+        assert_eq!(methods(&integrations, "acme-ai"), json!([{"type": "key"}]));
     }
 }

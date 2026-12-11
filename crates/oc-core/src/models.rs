@@ -559,7 +559,11 @@ impl Models {
             let entries = host.as_ref().and_then(|plugins| plugins.entries(key));
             let litellm_enabled = oc_config::flag::enabled(entries.as_deref().unwrap_or(&[]), "litellm")
                 && host.as_ref().is_none_or(|plugins| plugins.litellm_enabled(key));
-            self.register_builtin_integrations(&state, &snapshots, &[], litellm_enabled);
+            // opencode.config.identity (2.5.1 M3.2): providers naming an `oidc` identity offer its
+            // shared sign-in while the `identities` flag is on; MCP targets follow in M3.4.
+            let identities_enabled = entries.as_deref().is_some_and(|e| oc_config::flag::enabled(e, "identities"));
+            let sign_ins = crate::integrations::identity_sign_ins(entries.as_deref().unwrap_or(&[]));
+            self.register_builtin_integrations(&state, &snapshots, &[], litellm_enabled, &sign_ins, identities_enabled);
             if !litellm_enabled && let Some(plugins) = host.as_ref() {
                 // Drop the runtime too: this aborts the 10-minute refresh timer and the credential.switched
                 // subscription of the location (its Drop), so nothing keeps hitting the proxy.
@@ -577,6 +581,8 @@ impl Models {
         snapshots: &[catalog::models_dev::Snapshot],
         sections: &[Value],
         litellm_enabled: bool,
+        identity_sign_ins: &[crate::integrations::IdentitySignIn],
+        identities_enabled: bool,
     ) {
         let integrations = &state.integrations;
         let initial = snapshots.iter().filter_map(|s| s.info.settings.clone().map(|settings| (s.info.id.clone(), settings)));
@@ -602,6 +608,15 @@ impl Models {
         } else {
             crate::integrations::unregister_litellm(integrations);
         }
+        // opencode.config.identity (2.5.1 M3.2): the shared OIDC sign-in, re-registered each build so
+        // config changes take effect; with the flag off the method is removed from live locations.
+        crate::integrations::register_identity_sign_ins(
+            integrations,
+            oc_ai::credentials::http::FlowContext::new(self.user_agent.clone()),
+            oc_ai::credentials::process_env(),
+            identity_sign_ins,
+            identities_enabled,
+        );
         state.oauth.call_once(|| {
             // chatgpt.ts:218-237: the saved client of the `openai` integration's active connection.
             let chatgpt_client_id = oc_ai::credentials::flows::chatgpt::active_connection_client_id(Arc::downgrade(integrations));
@@ -771,7 +786,9 @@ impl Models {
                 (Some(plugins), Some(k)) => plugins.litellm_enabled(k),
                 _ => true,
             };
-        self.register_builtin_integrations(&state, &snapshots, &sections, litellm_enabled);
+        let identities_enabled = oc_config::flag::enabled(entries, "identities");
+        let sign_ins = crate::integrations::identity_sign_ins(entries);
+        self.register_builtin_integrations(&state, &snapshots, &sections, litellm_enabled, &sign_ins, identities_enabled);
         // opencode.provider.claude-agent: its integration, saved catalog and login check start with the location.
         let claude = match (&host, key) {
             (Some(plugins), Some(key)) if plugins.builtin_enabled(key, crate::claude_agent::PLUGIN_ID) => {
@@ -880,6 +897,8 @@ impl Models {
             let mut supplied: Vec<(&String, &String)> = suppliers.iter().collect();
             supplied.sort();
             supplied.hash(&mut fingerprint);
+            identities_enabled.hash(&mut fingerprint);
+            format!("{sign_ins:?}").hash(&mut fingerprint);
         }
         // The Copilot plugin's loaded state is an input too: its revision when the cached catalog
         // was built (the initial `/models` load and every reload after a credential switch change it).
