@@ -1,4 +1,4 @@
-# Port state / handoff (last updated 2026-12-11 — 2.5.1 LTS cravado e instalado; rodin.2 aguarda decisões do dono)
+# Port state / handoff (last updated 2026-12-11 — 2.5.1 LTS no ar; rodin.2 com M3+M2+M1 verdes no gate 22, medição do M1 em curso)
 
 ## Ciclo 2.5.1 — LTS cravado (2026-12-11)
 
@@ -53,6 +53,26 @@
   **M3 identities OIDC** com análise de segurança em `research/m3-identities-oidc.md`.
 - **Pendente para o rodin.2:** T3 (rebuild WebUI com pin v2.5.1 — depois de M2/M4) e
   os itens das decisões acima.
+
+## Ciclo rodin.2 — M3/M2/M1 no HEAD (2026-12-11)
+
+- **Gate 22 (`48760202463`, `c564c31`) SUCCESS** — suíte completa verde com M3.1–M3.5,
+  M2a/M2b, M1 e fixes. Gates 20/21 vermelhos corrigidos (rota de flags com `mcp_apps`,
+  `as_ref`/lifetimes de teste, routing `#69406`, import de `CancellationToken`).
+- **M3 (identities) completo**, flag `identities` off no release: M3.1 schema (command
+  diagnosticado e nunca executado — Opção B), M3.2 flow OIDC + sign-in compartilhado
+  (`identity:<id>`, 1 conta, `rejected`→needs_auth), M3.3 IdentityService + resolução
+  (token fresco, fill só da nomeada, placeholder AI SDK nunca no fio, LiteLLM),
+  M3.4 consumo MCP (`IdentityTokens` injetado, bearer por request, sem pool/saved,
+  reconnect por `identity:<id>`), M3.5 TUI (add/rename escondidos; "saiu de X em tudo").
+- **M2 (MCP Apps) fundação**: `io.modelcontextprotocol/ui`, `mcp_apps` em UI flags,
+  `app_view`/visibility, metadata `mcpApp`, `ui://` fora do modelo, rotas
+  `experimental.mcp.app.{resource,call}`. Display WebUI-only (T3 deferido).
+- **M1 (pool-default) em medição**: build de produção na tag temporária
+  `v2.5.1-rodin.2-m1test` (`48764257854`), rodando `scripts/measure-pool-default.sh`
+  no device contra o `v2.5.1-rodin.1` (startup ≤ +5%, PSS idle ≤ +20 MB). Veredito
+  decide se o default fica ou vira opt-in (§8.4 do `UPGRADE-2.5.1.md`).
+- **M4 secrets e T3 (WebUI 2.5.1)** seguem deferidos para o ciclo do M4.
 
 ## Rodin LTS — estado final do ciclo 2.4.6 (2026-12-08, noite)
 
