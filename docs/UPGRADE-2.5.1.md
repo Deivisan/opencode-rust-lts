@@ -334,3 +334,36 @@ rodin sempre.
 Cuidado ao medir: o script restaura o binário original ao sair e reinicia o serviço;
 rodá-lo com o app/cliente aberto derruba a sessão do daemon (o `--version` confirma o
 binário ativo antes/depois).
+
+## 10. Revisão de segurança do M3/M2 (2026-12-11, pós-gate 22)
+
+Revisão read-only dedicada (exigida pelo plano para o M3) sobre 14 arquivos + dependências,
+contra os critérios §4 do `research/m3-identities-oidc.md`. **Flag `identities` continua off
+no release**; o M3 fica atrás dela até os critérios amadurecerem.
+
+**ALTO — corrigidos em `fbc409f`:**
+1. **Mídia fazia fallback para a chave própria** com provider que nomeia identity
+   (`generate.rs::media_model`): agora **fail-closed** — erro nomeado, nenhuma credencial
+   própria vai ao `baseURL` (routing de identity em mídia fica para o M3.6 futuro).
+2. **Placeholder AI SDK ia ao fio sem plugin `session.http`** (default): o `HookBridge`
+   agora é instalado sempre que o modelo é identity (hook passthrough), então o placeholder
+   é strippado e o bearer roteado entra mesmo sem plugin http.
+3. **MCP usava fonte de identity stale após `reload_location`**: flip da flag ou rotação de
+   issuer/client agora **recria o manager** (e o sign-in compartilhado) no reload, em vez de
+   manter o token antigo até `close_location`.
+
+**MÉDIO — corrigidos:** discovery do LiteLLM não duplica mais o bearer (#69406: com header
+referenciado não adiciona `Authorization`; sem ele, dropa os auth próprios) e o
+`Integrations::resolve` genérico aplica o binding `owns`/`rejected` do sign-in compartilhado
+antes de devolver o valor.
+
+**BAIXO — corrigido:** provider com identity não oferece mais os métodos `key`/`env` próprios
+(upstream suprime), voltando no próximo build com a flag off.
+
+**Adiados/documentados:** classificação `needs_auth` por substring na fronteira MCP (fail-closed;
+tag tipada no futuro), `visibility` não-array tratada como default (paridade upstream),
+`app_call` não valida o `inputSchema` localmente (servidor valida; permissão leva os args),
+discovery aceita `http://` de issuer configurado (mesmo regime do MCP OAuth; exigir https é
+endurecimento futuro), `config.get` expõe `client_secret` a cliente HOST autenticado (risco
+aceito §2.2), token `id` opaco sem `exp` é rejeitado (fail-closed), e o método
+`identity::headers()` ainda duplica o routing do `resolve.rs` (coberto por testes dos dois lados).
