@@ -93,7 +93,8 @@ decisões grandes (M) → TUI/rebuild (T) → bump. Um workflow por vez (§7).
 | # | Batch | Área | Esforço |
 |---|---|---|---|
 | G1 | Assets + codegen OpenAPI: recópia de `assets/openapi.json`, regen de `generated.rs`; ops novas respondem **500 até serem portadas**; bump de hardening cross-spawn 7.1.2 nos sites de spawn | oc-server/assets, oc-util/oc-tools | M |
-| G2 | DB: assets de migration (retry blob-hash `#9966ca3`); a migration `env_secret` (+1 id) **só entra se M4 for aprovado** (§6) — migration órfã sem o resto do commit não é port parcial defensável aqui | oc-storage | S |
+| G2 | ✅ `b7a693d` (parte independente) — retry da migração blob-hash (`9966ca3`): erro transitório de leitura (`EBUSY/EAGAIN/EMFILE/ENFILE`, Windows sharing) **propaga** e a transação da migration rola back → retry no próximo `Database::open`; `ENOENT/ELOOP/EACCES` etc. seguem dropando com o warn upstream. `is_transient_read_error` + seam `hash_rows_with` p/ teste injetado | oc-storage | S |
+| G2b | ⏳ migration `env_secret` (+1 id) **só entra se M4 for aprovado** (§6) — migration órfã sem o resto do commit não é port parcial defensável | oc-storage | S |
 | G3 | Config/schema/flags: shapes novas (pool, LiteLLM, identities, secrets se M4) atrás dos gates; **gate do pool-default com medição no device** antes de qualquer default mudar | oc-config/oc-schema | M |
 | P1 | ✅ `a57957f` — Workers AI content vazio (`d41bc7a`), Copilot 408 payload-too-large (`8f45ffc`), drop de sampling não suportado (`f40fef5`); Bedrock sign (`892e12f`) **pulado**: nosso Rust já resolve a região uma vez na construção e assina com ela (bug upstream não existe aqui) | oc-ai | S |
 | P2 | ✅ `2a3f628` — Copilot: Auto tier variants (`a1464e14`: `/meta` 5s, pool `auto\|auto_discount`, variants=tiers, reroute pós-compaction), PDF só fora do chat (`33478135`), token `COPILOT_GITHUB_TOKEN` (`ec62c170`); 408 já era do P1 | oc-ai/oc-core | M |
