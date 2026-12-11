@@ -381,3 +381,33 @@ aceito §2.2), token `id` opaco sem `exp` é rejeitado (fail-closed), e o métod
 - **Validação:** release de teste `v2.5.1-rodin.3-uitest` (`48877032535`) com o job
   `web-ui` SUCCESS (archive 2.5.1) e binário instalado no device; a UI nova é servida
   no HOST (`index-mjZ1NlsZ.js`, 1,12 MB, HTTP 200). Release final `v2.5.1-rodin.3`.
+
+## 12. M3.6 + M4 — 2.5.1 completo (2026-12-11, noite)
+
+**M3.6 — `type: "command"` (CommandEncoded) com os hardenings do research §5:**
+- `Identity::Command {name, command}` no schema/normalize (o M3.1 deixou de rejeitar).
+- **Gate de origem**: `command` só de config global/overlay pessoal/managed; documento de
+  projeto (`.opencode`/repo), `wellknown` remoto e config entregue por integration são
+  omitidos com aviso, fail-closed; `oidc` continua de qualquer origem.
+- Execução: argv direto (sem shell), `env_clear` + env mínimo, stdout limitado a 1 MiB,
+  stderr descartado, timeout 60 s, cache de 5 min process-wide (erro nunca cacheado),
+  parse token puro ou JSON `{token, expires_at}`; erros genéricos sem stdout/stderr.
+- Command não tem sign-in: `identity_sign_ins` pula; o token chega a provider/MCP/LiteLLM
+  pelo `IdentityService` como as demais.
+
+**M4 — env secrets (write-only), port inteiro do `3f439e4`:**
+- Tabela `env_secret` (migração `20261209143635_add_env_secret`, schema fresco + migrado
+  idênticos), escopos global/project, upsert único por `(scope_key, name)`.
+- `EnvSecretService`: list (sem valor), set (write-only, rotação preserva id e aposenta o
+  valor anterior), remove, `resolve(project)` (project vence global), `redactor(project)`
+  com cache e retired; evento `env_secret.updated` sem valor.
+- `Redactor` fiel ao `redact.ts`: variantes (cru/trim/base64/base64url/JSON/URL), MIN 6,
+  longest-first, `[REDACTED:<NAME>]`, janela com holdback para paging/streaming.
+- Injeção no shell (local; flag on; project>global), scrub central no `registry::run` de
+  todas as tools + captura/paging do shell + comando `!` + jobs reattach.
+- Tool `request_secret` (permissão, form com metadata `kind:"env-secret"`, already_set/
+  set/skipped/cancelled), instructions `core/secrets` (nomes, nunca valores).
+- Rotas `experimental.secret.list/set/remove` (403 com a flag off), patch
+  `experimental.env_secrets`. **Flag `env_secrets` é opt-in em TODO canal** (inclusive
+  local/dev): só `OPENCODE_FLAGS=env_secrets` ou `experimental.env_secrets: true`.
+- A WebUI 2.5.1 já tem a UI de secrets (inline bar/dock/settings), gateada pela flag.
