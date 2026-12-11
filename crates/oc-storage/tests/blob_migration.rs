@@ -1,7 +1,8 @@
 //! 2.4.5's blob migrations (`blob-store.test.ts` "the upgrade gives files the old store wrote a row each, then names
 //! them by hash"): the catalog adopts the old `blob_*` files as rows, the hash migration names each file by its
 //! SHA-256 (rows with the same bytes share one), a rerun after a failed commit still finds the old files, and the
-//! cleanup removes the old names.
+//! cleanup removes the old names. 2.5.1's retry: a transient read error (`EBUSY`/`EAGAIN`/`EMFILE`/`ENFILE`) fails
+//! the hash migration so the next start runs it again, while any other read error still drops its row.
 
 use oc_storage::blob_migration;
 use oc_storage::db::Database;
@@ -119,6 +120,48 @@ fn the_upgrade_gives_files_the_old_store_wrote_a_row_each_then_names_them_by_has
     assert_eq!(std::fs::read(blobs.join(sha256(&PNG))).unwrap(), PNG);
     let n: i64 = db.with(|c| c.query_row("SELECT count(*) FROM migration", [], |r| r.get(0))).unwrap();
     assert_eq!(n, 74);
+}
+
+/// 2.5.1 (#69195): "the upgrade drops a blob whose file can't be read rather than holding up startup".
+/// Creating a file symlink can require elevated privileges on Windows, so this stays Unix-only, as upstream.
+/// The transient half (a locked file failing the migration for the next start) is in `blob_migration`'s unit
+/// tests: Linux `open` has no sharing lock to fail with `EBUSY` the way upstream's Windows holder does.
+#[cfg(unix)]
+#[test]
+fn the_upgrade_drops_a_blob_whose_file_cant_be_read_rather_than_holding_up_startup() {
+    let dir = tempfile::tempdir().unwrap();
+    let blobs = dir.path().join(blob_migration::DIRECTORY);
+    std::fs::create_dir_all(&blobs).unwrap();
+    let kept = oc_schema::id::descending("blob");
+    let broken = oc_schema::id::descending("blob");
+    std::fs::write(blobs.join(&kept), PNG).unwrap();
+    std::fs::write(blobs.join(&broken), PNG).unwrap();
+    let path = dir.path().join("opencode.db");
+
+    let mut c = before_blob_v2(&path);
+    for st in statements(BLOB_IDS[0]) {
+        c.execute_batch(st).unwrap();
+    }
+    blob_migration::adopt_legacy_blobs(&c, &blobs).unwrap();
+    c.execute("INSERT INTO migration (id, time_completed) VALUES (?, 0)", [BLOB_IDS[0]]).unwrap();
+    // A file that no retry can read: a symlink to itself fails with ELOOP.
+    std::fs::remove_file(blobs.join(&broken)).unwrap();
+    std::os::unix::fs::symlink(blobs.join(&broken), blobs.join(&broken)).unwrap();
+    drop(c);
+
+    let db = Database::open(&path, dir.path()).unwrap();
+    let rows: Vec<(String, String, String)> = db
+        .with(|c| {
+            let mut s = c.prepare("SELECT id, hash, mime FROM blob_v2 ORDER BY id")?;
+            let rows = s.query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?;
+            rows.collect()
+        })
+        .unwrap();
+    assert_eq!(rows, vec![(kept.clone(), sha256(&PNG), "image/png".to_string())]);
+    assert_eq!(std::fs::read(blobs.join(sha256(&PNG))).unwrap(), PNG);
+    let mut left = vec![broken.clone(), sha256(&PNG)];
+    left.sort();
+    assert_eq!(files(&blobs), left);
 }
 
 /// A database with no old blob folder migrates to an empty catalog.

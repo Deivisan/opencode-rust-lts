@@ -77,19 +77,55 @@ pub fn hash_file(file: &Path) -> std::io::Result<String> {
     Ok(hex::encode(hash.finalize()))
 }
 
+/// Whether a failed file read is one a retry on the next start can fix: upstream's `transient` set
+/// (`EBUSY`, `EAGAIN`, `EMFILE`, `ENFILE`). `WouldBlock` is `EAGAIN`; on Unix the other three are the raw
+/// codes 16 (`EBUSY`), 23 (`ENFILE`) and 24 (`EMFILE`), and on Windows Node surfaces a sharing or lock
+/// violation (32/33) as `EBUSY`.
+pub fn is_transient_read_error(error: &std::io::Error) -> bool {
+    if error.kind() == std::io::ErrorKind::WouldBlock {
+        return true;
+    }
+    #[cfg(unix)]
+    if matches!(error.raw_os_error(), Some(16 | 23 | 24)) {
+        return true;
+    }
+    #[cfg(windows)]
+    if matches!(error.raw_os_error(), Some(32 | 33)) {
+        return true;
+    }
+    false
+}
+
 /// The middle of `20261202041631_blob_hash`: every `blob_v2` row whose file can be read is copied into
-/// `__new_blob_v2` with its file's hash. A row whose file is gone or unreadable could never be read, so it isn't
-/// carried over.
+/// `__new_blob_v2` with its file's hash. A lock or a full file table clears up on its own, so those fail the
+/// migration, which rolls back and runs again next start. Retrying can't fix any other error (a missing or
+/// permanently unreadable file), so that row isn't carried over rather than keeping the server from starting.
 pub fn hash_rows(c: &Connection, directory: Option<&Path>) -> anyhow::Result<Vec<Hashed>> {
+    hash_rows_with(c, directory, hash_file)
+}
+
+fn hash_rows_with(
+    c: &Connection,
+    directory: Option<&Path>,
+    hash_of: fn(&Path) -> std::io::Result<String>,
+) -> anyhow::Result<Vec<Hashed>> {
     let ids: Vec<String> = c.prepare("SELECT id FROM blob_v2")?.query_map([], |r| r.get(0))?.collect::<Result<_, _>>()?;
     let mut hashed = Vec::new();
     for id in ids {
         let result = match directory {
-            Some(dir) => hash_file(&dir.join(&id)),
+            Some(dir) => hash_of(&dir.join(&id)),
             None => Err(std::io::Error::new(std::io::ErrorKind::NotFound, "no data folder")),
         };
         match result {
             Ok(hash) => hashed.push(Hashed { id, hash }),
+            Err(cause) if is_transient_read_error(&cause) => {
+                tracing::warn!(
+                    id,
+                    %cause,
+                    "a blob whose file could not be read transiently; the hash migration will retry on the next start"
+                );
+                anyhow::bail!("could not read the file of blob {id} to hash it: {cause}");
+            }
             Err(cause) => tracing::warn!(id, %cause, "dropped a blob whose file could not be read"),
         }
     }
@@ -141,4 +177,67 @@ pub fn remove_old_names(c: &Connection, directory: &Path) -> anyhow::Result<()> 
         }
     }
     Ok(())
+}
+
+#[cfg(all(test, unix))]
+mod tests {
+    use super::*;
+
+    fn catalog() -> Connection {
+        let c = Connection::open_in_memory().unwrap();
+        c.execute_batch(
+            "CREATE TABLE blob_v2 (id TEXT PRIMARY KEY, session_id TEXT, mime TEXT NOT NULL, bytes INTEGER NOT NULL, \
+             name TEXT, width INTEGER, height INTEGER, duration_ms INTEGER, metadata TEXT, \
+             time_created INTEGER NOT NULL, time_updated INTEGER NOT NULL); \
+             CREATE TABLE __new_blob_v2 (id TEXT PRIMARY KEY, session_id TEXT, hash TEXT NOT NULL, mime TEXT NOT NULL, \
+             bytes INTEGER NOT NULL, name TEXT, width INTEGER, height INTEGER, duration_ms INTEGER, metadata TEXT, \
+             time_created INTEGER NOT NULL, time_updated INTEGER NOT NULL); \
+             INSERT INTO blob_v2 (id, mime, bytes, time_created, time_updated) VALUES \
+             ('blob_kept', 'image/png', 24, 0, 0), ('blob_locked', 'image/png', 24, 0, 0)",
+        )
+        .unwrap();
+        c
+    }
+
+    /// Upstream's `transient` set: 16 `EBUSY`, 11 `EAGAIN`, 24 `EMFILE`, 23 `ENFILE` — and nothing else
+    /// (2 `ENOENT`, 13 `EACCES` and 40 `ELOOP` are here to stay).
+    #[test]
+    fn only_transient_read_errors_are_retried() {
+        for code in [16, 11, 24, 23] {
+            assert!(is_transient_read_error(&std::io::Error::from_raw_os_error(code)), "code {code}");
+        }
+        assert!(is_transient_read_error(&std::io::Error::new(std::io::ErrorKind::WouldBlock, "again")));
+        for code in [2, 13, 40] {
+            assert!(!is_transient_read_error(&std::io::Error::from_raw_os_error(code)), "code {code}");
+        }
+    }
+
+    /// "the upgrade waits for a blob another process has locked, and hashes it on the next run" (2.5.1):
+    /// upstream holds the file in PowerShell on Windows, where another process can lock it against reads;
+    /// Linux `open` has no such lock to fail with `EBUSY`, so the read is injected instead. The migration
+    /// fails before anything is carried over, and the next run hashes the blob once it can be read.
+    #[test]
+    fn a_transient_read_error_fails_the_hash_migration_so_the_next_start_retries_it() {
+        let c = catalog();
+        let dir = tempfile::tempdir().unwrap();
+        let locked = |file: &Path| -> std::io::Result<String> {
+            // 16 is `EBUSY` on Linux.
+            if file.ends_with("blob_locked") {
+                Err(std::io::Error::from_raw_os_error(16))
+            } else {
+                Ok("hash".to_string())
+            }
+        };
+        let failed = hash_rows_with(&c, Some(dir.path()), locked);
+        assert!(failed.is_err(), "expected the locked blob to fail the migration, got {failed:?}");
+        let carried_over: i64 = c.query_row("SELECT count(*) FROM __new_blob_v2", [], |r| r.get(0)).unwrap();
+        assert_eq!(carried_over, 0);
+        let still_there: i64 = c.query_row("SELECT count(*) FROM blob_v2", [], |r| r.get(0)).unwrap();
+        assert_eq!(still_there, 2);
+
+        let hashed = hash_rows_with(&c, Some(dir.path()), |_| Ok("hash".to_string())).unwrap();
+        assert_eq!(hashed.len(), 2);
+        let carried_over: i64 = c.query_row("SELECT count(*) FROM __new_blob_v2", [], |r| r.get(0)).unwrap();
+        assert_eq!(carried_over, 2);
+    }
 }
