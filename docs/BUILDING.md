@@ -72,7 +72,7 @@ app's bundler runs under it.
 
 ```sh
 git clone https://github.com/anomalyco/opencode.git ../opencode
-(cd ../opencode && git checkout 9f37636147b5426080bb14cac524cca7ca71f116 && bun install --frozen-lockfile)
+(cd ../opencode && git checkout d98c6c183c72d0f9aa66108721b2a27c04936df2 && bun install --frozen-lockfile)
 BUN=bun scripts/build-web-ui.sh ../opencode     # writes crates/ocd/web-ui/app-archive.bin
 cargo build --release -p ocd
 ```
@@ -99,7 +99,7 @@ if the result differs from the committed file by a byte.
 
 ## Upstream pin
 
-`UPSTREAM_COMMIT` (currently `9f37636`, tag `v2.4.6`) and `BUN_VERSION` (currently 1.4.4) name the tracked
+`UPSTREAM_COMMIT` (currently `d98c6c1`, tag `v2.5.1`) and `BUN_VERSION` (currently 1.4.4) name the tracked
 upstream version. For this fork the device-facing workflows are the dispatch-only rodin ones
 (`release-rodin.yml`, `test-rodin.yml`, `tournament-rodin.yml`); the inherited `release.yml` /
 `release-glibc2.17.yml` carry the same pin. The web UI build (`scripts/build-web-ui.sh`) checks out that

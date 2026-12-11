@@ -179,6 +179,6 @@ corrigidas na revisão ponta a ponta (evidência em `docs/UPGRADE-2.4.6.md`,
 - `docs/UPGRADE-2.4.6.md` — ciclo anterior (plano F/T/P/C, batches, deferrals — C7 já integrado em 2026-12-10).
 - `docs/UPSTREAM.md` — matriz de compatibilidade `opencode` e política do fork.
 - `~/.local/bin/watch-rodin-run` — sondador de runs (não versionado; vive no device).
-- Upstream 2.4.6: `anomalyco/opencode` tag `v2.4.6` = `9f37636`; checkout de
-  referência em `/tmp/opencode/p5-checkout` (blob sob demanda) e diffs em
-  `/tmp/opencode/src/opencode`.
+- Upstream 2.5.1: `anomalyco/opencode` tag `v2.5.1` = `d98c6c1` (WebUI pinada em
+  `d98c6c1` desde o T3); checkout de referência em `~/.cache/tmp/opencode/up-2.5.1`
+  (blob sob demanda) e diffs em `~/.cache/tmp/opencode`.
