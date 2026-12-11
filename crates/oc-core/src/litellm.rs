@@ -161,7 +161,7 @@ impl LiteLLM {
         let inputs = self.inputs(&location).await;
         {
             let mut seen = location.inputs.lock();
-            if *seen == Some(inputs) {
+            if seen.as_deref() == Some(inputs.as_str()) {
                 return false;
             }
             *seen = Some(inputs);
@@ -382,7 +382,10 @@ impl LiteLLM {
             let (http, user_agent, root, api_key, headers) =
                 (self.http.clone(), self.user_agent.clone(), root.clone(), api_key, headers);
             self.cache
-                .get(&key, interval, force, move || fetch_models(http, root, api_key, headers, user_agent))
+                .get(&key, interval, force, move || {
+                    // `SharedCache::get` takes an `Fn`: each call needs its own owned inputs.
+                    fetch_models(http.clone(), root.clone(), api_key.clone(), headers.clone(), user_agent.clone())
+                })
                 .await
                 .ok()
                 .or_else(|| previous.as_ref().map(|state| state.models.clone()))
