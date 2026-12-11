@@ -455,7 +455,7 @@ pub fn register_identity_sign_ins(
             // A provider that signs in through an identity does not offer its own key/env
             // methods (upstream suppresses the provider's own integration; review 2026-12-11).
             integrations.remove_method(&sign_in.provider_id, &key(None, None));
-            integrations.remove_method(&sign_in.provider_id, &env(&[]));
+            integrations.remove_method(&sign_in.provider_id, &Method::Env { names: Vec::new() });
             integrations.register_oauth_first(Arc::new(oc_ai::credentials::flows::identity::IdentityOidcFlow::new(
                 ctx.clone(),
                 env.clone(),
