@@ -30,7 +30,7 @@ medido e gaps: [HOST.md](HOST.md).
 - Runtime atual: proot Arch (glibc 2.43, aarch64). Binário `linux-arm64` padrão
   (glibc ≤ 2.35 do runner) roda; variante glibc2.17 também serve.
 
-## Perfil de build (release v0.5.6+)
+## Perfil de build (histórico: releases v0.5.6+ do esquema antigo; vigente: `-rodin.N` sobre o pin do opencode)
 
 O profile upstream já é agressivo (`lto=fat`, `codegen-units=1`, `strip`).
 Este fork adiciona, **só no job linux-arm64 do Release** (via `RUSTFLAGS` no
