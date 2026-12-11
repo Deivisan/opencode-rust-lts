@@ -1,9 +1,26 @@
 # Atualizando para o opencode 2.5.1 (port rodin)
 
-Status: **planejado, não iniciado (2026-12-10)** — triagem do diff upstream
-concluída; batches abaixo são o plano de implementação na branch canônica
-`lts/2.4.6`. Este arquivo é documento de trabalho em worktree temporária de
-planejamento; a integração final é sempre na `lts/2.4.6`, pelo orquestrador.
+Status: **em execução (2026-12-10)** — triagem concluída e fundação iniciada;
+batches abaixo são o plano de implementação na branch canônica `lts/2.4.6`
+(a integração é sempre nela, pelo orquestrador). Estado por batch:
+
+- **G1 — FEITO** (`4d344c4`): `assets/openapi.json` recopiado do v2.5.1
+  (**212 ops / 612 schemas**; era 207/598), `generated.rs` regenerado
+  determinístico (1098 types), `gen.py` com os 2 fixes (`allOf` resolve tipo
+  anotado — MCP Apps `SessionID`/`String` em vez de `Value` — e
+  `DOUBLE_OPTION` no novo `ConfigPatchAgentsValue`), backend adaptado ao mapa
+  `agents`, `env_secret.updated` no `PUBLIC_EVENT_TYPES` (102=102 em ordem),
+  5 ops novas respondendo `not_implemented` (F1). Pesquisa em
+  `research/openapi-2.5.1.md`.
+- **R5 (garimpo 2.4.6 / artifacts) — FEITO** (`b4cc8e4`): comportamentos do
+  `f8a1cb8` sobre o nosso store SQL cru — destination pinning (recusa de
+  wildcard e adoção quando o provider lê live), permissão `artifact_publish`
+  em `<destination>:<visibility>` (policy/reachable-effects), tools aceitando
+  `directory` via file access (limites 25 MiB/arquivo, 100 MiB total),
+  `console_artifacts` upstream e trait `Host` (`LocalHost`/`PluginHost`/
+  `ConsoleHost`). **Pendente**: rebuild de `crates/oc-plugin/host/dist/host.js`
+  (exige checkout upstream v2.4.6 com `bun install` + bun 1.4.4 pinado;
+  até lá os testes de plugin Effect/Promise pulam pelo guard).
 
 Como foi planejado: triagem somente-leitura (2026-12-10) do compare
 `v2.4.6...v2.5.1` em `anomalyco/opencode` — **204 commits** em ~36 h

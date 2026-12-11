@@ -1,4 +1,24 @@
-# Port state / handoff (last updated 2026-12-10 — rodin 2.4.6-rodin.2, desenho HOST)
+# Port state / handoff (last updated 2026-12-10 — ciclo 2.5.1 em execução, fundação no lugar)
+
+## Ciclo 2.5.1 — em execução (2026-12-10, noite)
+
+- **Plano:** [UPGRADE-2.5.1.md](UPGRADE-2.5.1.md) (triagem de 204 commits; batches G→V1).
+- **Fase 1 (garimpo do ciclo 2.4.6 do ocd) — fechada**, 5 batches com gate verde
+  (`48668505921`): PKCE/creds `662af18`, websearch leniente `b18d06d`, search.rs
+  `71b69a1`, **C7 Code Mode sessions** `0b0652f` (o deferral mais antigo do fork:
+  `session.rs`+`snapshot.rs`, psychoscript 0.15), machine+tunnel `98bfeec`.
+- **Fase 2 aberta:** **G1 feito** `4d344c4` — OpenAPI 2.5.1 no lugar (212 ops/612
+  schemas, regen determinístico, 2 fixes no `gen.py`, backend `agents`, evento
+  `env_secret.updated`, 5 ops novas como `not_implemented`); **R5 artifacts feito**
+  `b4cc8e4` (destination pinning, `artifact_publish`, tools `directory`, console +
+  trait `Host`). Pendente: rebuild de `host.js` (checkout upstream + bun 1.4.4).
+- **Gate em voo** `48678285568` cobre G1+R5 (juiz final; `oc-server` compara corpos
+  contra o novo `openapi.json` e a lista de eventos públicos).
+- **Decisões do dono em aberto:** M4 secrets inteiro/deferido (trava G2/G3);
+  critério do gate pool-default (trava M1); MCP Apps display só WebUI (confirma M2).
+- **Próxima onda (sem depender das decisões):** P1 wire fixes, C0 Code Mode 2.5.1
+  (4 fixes; psychoscript 0.16 depois), T1 espelhos de TUI, C1 revert por posição +
+  paired sessions.
 
 ## Rodin LTS — estado final do ciclo 2.4.6 (2026-12-08, noite)
 
