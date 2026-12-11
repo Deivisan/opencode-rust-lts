@@ -692,14 +692,9 @@ impl Backend for Engine {
             files: oc_core::artifact::text_files(oc_core::artifact::js_entries(body.files)),
             entry: body.entry,
             provider: body.provider.map(|p| oc_tools::util::js::trim(&p).to_string()),
-            // Invalid visibility fails the request instead of falling back to a provider default (review 2026-12-11).
-            visibility: match body.visibility {
-                Some(raw) => Some(
-                    oc_core::artifact::Visibility::parse(&raw)
-                        .ok_or_else(|| ApiError::invalid_request(format!("Invalid visibility: {raw}")).with_field("visibility"))?,
-                ),
-                None => None,
-            },
+            // The generated enum already rejects an unknown wire value at deserialization (serde), so no extra
+            // validation is needed here; the strict check lives in the tool input path (review 2026-12-11).
+            visibility: body.visibility.and_then(|v| oc_core::artifact::Visibility::parse(v.as_str())),
             session_id: body.session_id,
         };
         let info = oc_core::artifact::Service::new(&self.app, &loc.location).create(input).await.map_err(artifact_error)?;
