@@ -240,3 +240,32 @@ Copilot 408/PDF/token, drop temperature, Bedrock sign, transcription/speech
 entry points, erros tipados, catálogo `models.dev`, New navigation, Roles,
 preset, fetch redirect manual/error, search non-ASCII, execute desc ≤2048,
 sub-calls interrompidas, media viewer key capture, cross-spawn 7.1.2.
+
+## Revisões de código (2026-12-11, pós-integração)
+
+Duas revisões read-only (subagentes) sobre os batches recém-integrados. Corrigidos no
+commit `9b269c1` (ver o commit para o diff); o que ficou adiado está listado abaixo.
+
+**LiteLLM (P4) — corrigidos:** flag off agora é kill-switch de verdade num HOST vivo
+(métodos removidos + runtime fechado: timer/subscription abortados); sem `expect` no
+client HTTP (degradação com `FlowError`); `poll` para após recusa definitiva (não
+re-posta refresh morto); `baseURL` vazio filtrado; `decodeSignIn` exige os 5 campos
+não-vazios; custos negativos/não-finitos rejeitados.
+**LiteLLM — adiados (documentados):** primeiro build faz o load síncrono (um proxy
+morto segura builds ~1 min); chave de cache OAuth não inclui userID/teamID; discovery
+só valida origem (não o path do root prefixado).
+
+**Core (C0.16/C1/T2/R5) — corrigidos:** **CRÍTICO** traversal de escrita no snapshot
+(paths de provider/Console normalizados no sink e no refresh; sha do blob URL-safe +
+rejeição do listing inteiro) e **ALTO** visibility inválida vira erro de validação nas
+tools e na API (nunca fallback silencioso para o default do provider, que pode ser
+`public`).
+**Core — adiados (documentados):** Getter `Pending`→`block_on` pode deadlockar se o
+work depender de jobs (latente; únicos getters reais são `Ready`); boundary de revert
+em prompt ainda enfileirado cai no fallback por ID (tcache) e o teste não enfileira de
+verdade — corrigir antes de confiar em revert sobre fila; T2 grava model inválido e
+reloga com warn+204 (validação de short-ref pendente); `authorize` fail-open na camada
+Service (API HTTP publica sem `artifact_publish`; caller é o dono hoje); walk da pasta
+sem early-abort e clonagens do bundle (pico de memória em 100 MiB); token paired
+equivale à senha até rotação (design #69039 — documentar revogação); lows de
+prune/no-op do T2 e adoção por slug.
