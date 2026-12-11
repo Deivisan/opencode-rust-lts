@@ -12,8 +12,10 @@
      "type": "object",
      "additionalProperties": {
       "type": "string"
-     },
-     "description": "UTF-8 file map keyed by relative path (for example index.html and assets/app.js)."
+     }
+    },
+    "directory": {
+     "type": "string"
     },
     "entry": {
      "type": "string"
@@ -27,13 +29,11 @@
       "local",
       "private",
       "public"
-     ],
-     "description": "Who can open it: one of the provider's audiences. Defaults to the provider's default audience."
+     ]
     }
    },
    "required": [
-    "title",
-    "files"
+    "title"
    ],
    "additionalProperties": false
   },
@@ -219,16 +219,17 @@
      "type": "object",
      "additionalProperties": {
       "type": "string"
-     },
-     "description": "Replacement UTF-8 file map keyed by relative path."
+     }
+    },
+    "directory": {
+     "type": "string"
     },
     "entry": {
      "type": "string"
     }
    },
    "required": [
-    "id",
-    "files"
+    "id"
    ],
    "additionalProperties": false
   },

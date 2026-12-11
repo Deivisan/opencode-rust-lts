@@ -2555,6 +2555,7 @@ dependencies = [
  "oc-tools",
  "oc-util",
  "parking_lot",
+ "regex",
  "reqwest",
  "rusqlite",
  "serde",
@@ -2566,6 +2567,7 @@ dependencies = [
  "tokio-util",
  "tower",
  "tracing",
+ "url",
  "uuid",
  "which",
 ]

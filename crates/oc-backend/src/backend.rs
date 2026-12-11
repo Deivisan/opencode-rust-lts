@@ -689,7 +689,7 @@ impl Backend for Engine {
         let body = req.body;
         let input = oc_core::artifact::CreateInput {
             title: body.title,
-            files: oc_core::artifact::js_entries(body.files),
+            files: oc_core::artifact::text_files(oc_core::artifact::js_entries(body.files)),
             entry: body.entry,
             provider: body.provider.map(|p| oc_tools::util::js::trim(&p).to_string()),
             visibility: body.visibility.and_then(|v| oc_core::artifact::Visibility::parse(v.as_str())),
@@ -718,7 +718,7 @@ impl Backend for Engine {
         let body = req.body;
         let input = oc_core::artifact::UpdateInput {
             title: body.title,
-            files: oc_core::artifact::js_entries(body.files),
+            files: oc_core::artifact::text_files(oc_core::artifact::js_entries(body.files)),
             entry: body.entry,
             session_id: body.session_id,
         };
@@ -2644,7 +2644,7 @@ fn artifact_error(error: oc_core::artifact::Error) -> ApiError {
         E::Provider { provider_id, .. } => ApiError::service_unavailable(message, Some(provider_id)),
         E::SessionNotFound(id) => ApiError::session_not_found(id),
         E::FileMissing { path, .. } => ApiError::file_not_found_message(path, message),
-        E::Defect(m) => defect(m),
+        E::Permission(_) | E::Defect(_) => defect(message),
     }
 }
 
