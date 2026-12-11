@@ -908,9 +908,12 @@ async fn litellm_sign_in_renews_once_and_revokes() {
                 if let Some(refusal) = state.refusal.lock().clone() {
                     return invalid(&refusal);
                 }
-                let live = state.live_refresh.lock();
-                if field("refresh_token") != Some(live.as_str()) {
-                    return invalid("the refresh token was already used");
+                {
+                    // Scope the guard: `issue` locks `live_refresh` again (parking_lot is not reentrant).
+                    let live = state.live_refresh.lock();
+                    if field("refresh_token") != Some(live.as_str()) {
+                        return invalid("the refresh token was already used");
+                    }
                 }
                 issue(&state)
             }

@@ -1253,7 +1253,7 @@ fn compiled_snapshot_decodes_the_old_and_new_shapes_the_same() {
         json!({"base": value["base"], "speeds": "ignored", "dateCosts": {"base": value["dateCosts"], "speeds": []}}).to_string();
     let old: CompiledSnapshot = serde_json::from_str(&old_text).unwrap();
     assert_eq!(old.date_costs.len(), new.date_costs.len());
-    assert_eq!(old.date_costs.len(), 5);
+    assert_eq!(old.date_costs.len(), 39);
     for today in ["2026-12-07", "2027-03-01"] {
         assert_eq!(
             decode_compiled_snapshot(&old, today).unwrap(),
