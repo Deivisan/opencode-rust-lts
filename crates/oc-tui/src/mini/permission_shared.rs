@@ -187,6 +187,11 @@ pub fn permission_presentation(action_raw: &str, resources: &[String], metadata:
             let directory = wildcard_directory(&raw);
             p("←", format!("Acessar diretório externo {}", fmt(&directory)), resources.iter().map(|r| format!("- {r}")).collect())
         }
+        "artifact_publish" => p(
+            "↑",
+            format!("Publicar \"{}\" em {} ({})", text(meta.get("title")), text(meta.get("destination")), text(meta.get("visibility"))),
+            vec![],
+        ),
         "doom_loop" => p("⟳", "Continuar após falhas repetidas".into(), vec!["Isso mantém a sessão rodando apesar das falhas repetidas.".into()]),
         _ => p("⚙", format!("Chamar ferramenta {action_raw}"), vec![format!("Ferramenta: {action_raw}")]),
     }
@@ -351,6 +356,18 @@ mod tests {
         assert_eq!(permission_info(&req("doom_loop", &[], json!({}), None), None, false).title, "Continuar após falhas repetidas");
         let custom = permission_info(&req("custom_tool", &[], json!({}), None), None, false);
         assert_eq!((custom.title.as_str(), custom.lines.clone()), ("Chamar ferramenta custom_tool", vec!["Ferramenta: custom_tool".to_string()]));
+        let publish = permission_info(
+            &req(
+                "artifact_publish",
+                &["console:opencode.ai:org_1:private"],
+                json!({"title":"Report","provider":"console","destination":"console:opencode.ai:org_1","visibility":"private"}),
+                None,
+            ),
+            None,
+            false,
+        );
+        assert_eq!((publish.icon.as_str(), publish.title.as_str()), ("↑", "Publicar \"Report\" em console:opencode.ai:org_1 (private)"));
+        assert!(publish.lines.is_empty());
     }
 
     #[test]

@@ -906,6 +906,8 @@ impl App {
         if self.route == route {
             return;
         }
+        // The preview shows the media of the route it was opened over: a route change closes it (2.5.1).
+        self.dialogs.retain(|d| !matches!(d.body, crate::ui::dialog::Body::Image(_)));
         // Save draft of the current prompt.
         let key = self.session_id().unwrap_or("").to_string();
         if !self.editor.is_empty() {

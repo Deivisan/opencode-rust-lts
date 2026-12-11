@@ -1066,15 +1066,16 @@ pub fn handle_key(d: &mut Dialog, s: &Stroke, kb: &Keybinds) -> Outcome {
             super::choice::ChoiceKey::Submit(v) => Outcome::Submit(serde_json::to_string(&v).unwrap_or_default()),
             super::choice::ChoiceKey::None => Outcome::Handled,
         },
-        // `Keymap.createLayer({ mode: "modal", commands: [left, right] })`.
+        // `Keymap.createLayer({ mode: "modal", commands: [left, right] })`. Shift+arrows pan or seek in the
+        // media viewer (2.5.1); this preview has neither zoom nor video, so they fall to the handled no-op.
         Body::Image(p) => match name {
             "escape" => Outcome::Close,
             "c" if s.ctrl => Outcome::Close,
-            "left" if !s.ctrl && !s.meta => {
+            "left" if !s.ctrl && !s.meta && !s.shift => {
                 p.step(-1);
                 Outcome::Handled
             }
-            "right" if !s.ctrl && !s.meta => {
+            "right" if !s.ctrl && !s.meta && !s.shift => {
                 p.step(1);
                 Outcome::Handled
             }

@@ -206,6 +206,40 @@ fn the_preview_pages_through_prompt_images() {
 }
 
 #[test]
+fn preview_keeps_session_keys_off_behind_it() {
+    let mut a = app();
+    let sid = image_session(&mut a, true, "medium");
+    let index = |a: &App| match a.dialogs.last().map(|d| &d.body) {
+        Some(crate::ui::dialog::Body::Image(p)) => Some(p.index),
+        _ => None,
+    };
+    a.open_image_preview(vec![uri(), "data:image/png;base64,AQID".into()], vec![None, None], 0);
+    // Shift+arrow is the pan/seek layer in the media viewer; with no zoom or video here it does not page.
+    a.on_key(Stroke { name: "right".into(), shift: true, ..Default::default() });
+    assert_eq!(index(&a), Some(0));
+    a.on_key(Stroke::key("right"));
+    assert_eq!(index(&a), Some(1));
+    // A leader sequence begun before the preview opened cannot complete `session.new` behind it.
+    a.on_key(Stroke::key("escape"));
+    assert!(a.dialogs.is_empty());
+    a.on_key(Stroke::ctrl("x"));
+    assert_eq!(a.pending_keys.len(), 1);
+    a.open_image_preview(vec![uri(), "data:image/png;base64,AQID".into()], vec![None, None], 0);
+    a.on_key(Stroke::key("n"));
+    assert_eq!(a.route, Route::Session(sid.clone()));
+    assert_eq!(index(&a), Some(0));
+    assert!(a.pending_keys.is_empty());
+    // The wheel does not scroll the transcript behind the preview either.
+    a.transcript_lines = 100;
+    a.view(&sid).scroll_from_bottom = 3;
+    a.on_mouse(crossterm::event::MouseEvent { kind: crossterm::event::MouseEventKind::ScrollUp, column: 0, row: 0, modifiers: crossterm::event::KeyModifiers::NONE });
+    assert_eq!(a.views[&sid].scroll_from_bottom, 3);
+    // A route change closes the preview opened over the old route.
+    a.navigate(Route::Home);
+    assert!(a.dialogs.is_empty());
+}
+
+#[test]
 fn view_command_without_images_does_nothing() {
     let mut a = app();
     assert!(!a.run_command("prompt.images.view", None));

@@ -150,6 +150,12 @@ impl App {
             && self.location_missing().is_none()
     }
 
+    /// The image preview is our media-viewer surface: while it is open, session keys stay off behind it
+    /// (2.5.1 media viewer key capture, adapted from the fullscreen viewer this fork does not carry).
+    fn image_preview_open(&self) -> bool {
+        self.dialogs.iter().any(|d| matches!(d.body, Body::Image(_)))
+    }
+
     pub fn active_permission(&self) -> Option<PermissionRequest> {
         let sid = self.session_id()?;
         // `permissions`: the session's own requests, then (for a root only) its descendants'. A subagent session
@@ -185,7 +191,9 @@ impl App {
         if self.text_selection_key(&s) {
             return;
         }
-        if self.tab_menu.is_some() && self.tab_menu_key(&s.name, s.ctrl) {
+        // The image preview owns the keyboard; a tab menu left open behind it stays put until it closes.
+        let viewer_open = self.image_preview_open();
+        if !viewer_open && self.tab_menu.is_some() && self.tab_menu_key(&s.name, s.ctrl) {
             return;
         }
         if self.dialogs.is_empty() && self.terminal_key(&s) {
@@ -330,9 +338,12 @@ impl App {
                 return;
             }
         }
-        // Keybinding dispatch.
-        let mut ids: Vec<&str> = GLOBAL.to_vec();
-        if self.dialogs.is_empty() && !finding {
+        // Keybinding dispatch. Behind the image preview only `terminal.suspend` stays reachable (kept
+        // global while a dialog is open, as upstream keeps it beside the viewer): a leader sequence begun
+        // before the preview opened must not complete a session, tab, pane, terminal or scroll command
+        // behind it (2.5.1 media viewer key capture).
+        let mut ids: Vec<&str> = if viewer_open { vec!["terminal.suspend"] } else { GLOBAL.to_vec() };
+        if !viewer_open && self.dialogs.is_empty() && !finding {
             ids.extend_from_slice(BASE);
             for i in 1..=10 {
                 ids.push(Box::leak(format!("session.tab.select.{i}").into_boxed_str()));
@@ -2397,14 +2408,15 @@ impl App {
             MouseEventKind::ScrollUp => {
                 if let Some(d) = self.dialogs.last_mut().and_then(|d| d.sel()) {
                     d.move_by(-1);
-                } else {
+                } else if !self.image_preview_open() {
+                    // Scroll keys stay off behind the preview (2.5.1); the wheel does too.
                     self.wheel_scroll(true);
                 }
             }
             MouseEventKind::ScrollDown => {
                 if let Some(d) = self.dialogs.last_mut().and_then(|d| d.sel()) {
                     d.move_by(1);
-                } else {
+                } else if !self.image_preview_open() {
                     self.wheel_scroll(false);
                 }
             }

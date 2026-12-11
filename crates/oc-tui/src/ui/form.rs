@@ -270,6 +270,12 @@ pub fn permission_presentation(action: &str, resources: &[String], metadata: Opt
             };
             ("←".into(), format!("Acessar diretório externo {}", fmt(&dir)), resources.iter().map(|r| format!("- {r}")).collect(), None)
         }
+        "artifact_publish" => {
+            let title = text("title").unwrap_or_default();
+            let destination = text("destination").unwrap_or_default();
+            let visibility = text("visibility").unwrap_or_default();
+            ("↑".into(), format!("Publicar \"{title}\" em {destination} ({visibility})"), vec![], None)
+        }
         "doom_loop" => ("⟳".into(), "Continuar após falhas repetidas".into(), vec!["Isso mantém a sessão rodando apesar das falhas repetidas.".into()], None),
         _ => ("⚙".into(), format!("Chamar ferramenta {action}"), vec![format!("Ferramenta: {action}")], None),
     }
@@ -320,5 +326,13 @@ mod tests {
         assert_eq!((icon.as_str(), title.as_str()), ("#", "Comando do shell"));
         assert_eq!(lines, vec!["$ ls -la"]);
         assert_eq!(always_lines("edit", &["*".into()]), vec!["Isso sempre permitirá edit para este projeto."]);
+        let (icon, title, lines, _) = permission_presentation(
+            "artifact_publish",
+            &["console:opencode.ai:org_1:private".into()],
+            Some(&json!({"title":"Report","provider":"console","destination":"console:opencode.ai:org_1","visibility":"private"})),
+            &|s| s.to_string(),
+        );
+        assert_eq!((icon.as_str(), title.as_str()), ("↑", "Publicar \"Report\" em console:opencode.ai:org_1 (private)"));
+        assert!(lines.is_empty());
     }
 }
