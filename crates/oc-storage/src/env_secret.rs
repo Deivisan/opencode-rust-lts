@@ -74,15 +74,15 @@ impl Database {
     /// globals beside that project's rows. Neither lists everything.
     pub fn env_secret_list(&self, scope: Option<&str>, project_id: Option<&str>) -> anyhow::Result<Vec<EnvSecretRow>> {
         let (condition, params_vec): (String, Vec<rusqlite::types::Value>) = match (scope, project_id) {
-            (Some("global"), _) => ("scope = ?1".to_string(), vec!["global".into()]),
+            (Some("global"), _) => ("scope = ?1".to_string(), vec!["global".to_string().into()]),
             (Some("project"), Some(project_id)) => (
                 "scope = ?1 AND project_id = ?2".to_string(),
-                vec!["project".into(), project_id.into()],
+                vec!["project".to_string().into(), project_id.to_string().into()],
             ),
-            (Some("project"), None) => ("scope = ?1".to_string(), vec!["project".into()]),
+            (Some("project"), None) => ("scope = ?1".to_string(), vec!["project".to_string().into()]),
             (None, Some(project_id)) => (
                 "(scope = 'global' AND project_id IS NULL) OR (scope = 'project' AND project_id = ?1)".to_string(),
-                vec![project_id.into()],
+                vec![project_id.to_string().into()],
             ),
             (None, None) => ("1 = 1".to_string(), Vec::new()),
             // An unknown scope matches nothing here; the service rejects it before storage.
