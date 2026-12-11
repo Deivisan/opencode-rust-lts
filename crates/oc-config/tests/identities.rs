@@ -79,15 +79,15 @@ fn oidc_identity_provider_and_mcp_round_trip_through_normalize() {
     // Unset `token` means the access token (the upstream default).
     assert_eq!(identities["minimal"].oidc().effective_token(), IdentityToken::Access);
 
-    let providers = info.providers.expect("providers present");
+    let providers = info.providers.as_ref().expect("providers present");
     assert_eq!(providers["acme-ai"].identity.as_deref(), Some("acme"));
-    let mcp = info.mcp.expect("mcp present");
-    let servers = mcp.servers.expect("mcp servers present");
+    let mcp = info.mcp.as_ref().expect("mcp present");
+    let servers = mcp.servers.as_ref().expect("mcp servers present");
     match &servers["jira"] {
         McpServer::Remote(remote) => assert_eq!(remote.identity.as_deref(), Some("acme")),
         McpServer::Local(_) => panic!("jira is a remote server"),
     }
-    assert_eq!(info.experimental.expect("experimental").identities, Some(true));
+    assert_eq!(info.experimental.as_ref().expect("experimental").identities, Some(true));
 
     // Serde round-trip: `Info::to_value` (what `config.get` serializes) keeps the identity fields.
     let wire = info.to_value();
