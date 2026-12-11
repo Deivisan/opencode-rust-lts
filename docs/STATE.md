@@ -68,10 +68,9 @@
 - **M2 (MCP Apps) fundação**: `io.modelcontextprotocol/ui`, `mcp_apps` em UI flags,
   `app_view`/visibility, metadata `mcpApp`, `ui://` fora do modelo, rotas
   `experimental.mcp.app.{resource,call}`. Display WebUI-only (T3 deferido).
-- **M1 (pool-default) em medição**: build de produção na tag temporária
-  `v2.5.1-rodin.2-m1test` (`48764257854`), rodando `scripts/measure-pool-default.sh`
-  no device contra o `v2.5.1-rodin.1` (startup ≤ +5%, PSS idle ≤ +20 MB). Veredito
-  decide se o default fica ou vira opt-in (§8.4 do `UPGRADE-2.5.1.md`).
+- **M1 (pool-default) APROVADO**: medido no device (5 amostras, medianas) contra o
+  `v2.5.1-rodin.1`: startup 48 ms = 48 ms (≤ +5%) e PSS idle **411 MB vs 448 MB**
+  (limite +20 MB; ~37 MB de ganho). O default remoto fica; local segue opt-in.
 - **M4 secrets e T3 (WebUI 2.5.1)** seguem deferidos para o ciclo do M4.
 
 ## Rodin LTS — estado final do ciclo 2.4.6 (2026-12-08, noite)

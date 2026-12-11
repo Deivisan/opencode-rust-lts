@@ -320,10 +320,15 @@ rodin sempre.
 - **M2 (MCP Apps) fundação:** extensão `io.modelcontextprotocol/ui`, `mcp_apps` na
   lista de UI flags, `app_view`/visibility, metadata `mcpApp`, `ui://` fora do modelo,
   rotas `experimental.mcp.app.{resource,call}` com permissão. Display WebUI-only (T3).
-- **M1 (pool-default) implementado e em medição:** o remoto compartilha por default
-  (`pool != false`), local segue opt-in; build de produção na tag temporária
-  `v2.5.1-rodin.2-m1test` (`48764257854`) para o gate de medição do §8.4 contra o
-  `v2.5.1-rodin.1` (startup ≤ +5%, PSS idle ≤ +20 MB; senão, pool-default vira opt-in).
+- **M1 (pool-default) APROVADO pela medição (§8.4):** o remoto compartilha por default
+  (`pool != false`), local segue opt-in. Build de produção na tag temporária
+  `v2.5.1-rodin.2-m1test` (`48764257854`, `c564c31`) medido no device contra o
+  `v2.5.1-rodin.1` com `scripts/measure-pool-default.sh` (5 amostras, medianas):
+  **startup 48 ms vs 48 ms** (limite ≤ +5%) e **PSS idle 411 MB vs 448 MB**
+  (limite ≤ +20 MB; ganho de ~37 MB por compartilhar a conexão). Veredito: default
+  mantido. Medição complementar observada: o startup mede o retorno do
+  `service restart` até a porta responder (~50 ms, ruído de poucos ms), então o PSS
+  é o sinal dominante; ambos passaram.
 - **M4 secrets e T3 (WebUI 2.5.1) deferidos** para o ciclo do M4 (§8.1/§8.5).
 
 Cuidado ao medir: o script restaura o binário original ao sair e reinicia o serviço;
