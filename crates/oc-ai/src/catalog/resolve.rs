@@ -241,7 +241,7 @@ static IDENTITY_PLACEHOLDER: Lazy<Regex> = Lazy::new(|| Regex::new(r"\{identity:
 pub fn identity_referenced(headers: &HeaderMap) -> std::collections::HashSet<String> {
     headers
         .values()
-        .flatMap(|value| IDENTITY_PLACEHOLDER.captures_iter(value).map(|c| c[1].to_string()).collect::<Vec<_>>())
+        .flat_map(|value| IDENTITY_PLACEHOLDER.captures_iter(value).map(|c| c[1].to_string()))
         .collect()
 }
 
@@ -267,13 +267,29 @@ pub fn identity_bearer(headers: &HeaderMap, token: &str) -> HeaderMap {
     out
 }
 
-/// The headers of an identity resolution (upstream `prepare` + fix #69406): the token goes only
-/// into a header that references the named identity when there is one; otherwise it goes in
-/// `Authorization: Bearer …`, replacing any configured `Authorization` — never both.
+/// Whether one header value references `named` as `{identity:<named>}`.
+fn header_references(value: &str, named: &str) -> bool {
+    IDENTITY_PLACEHOLDER.captures_iter(value).any(|captures| &captures[1] == named)
+}
+
+/// The headers of an identity resolution (upstream `prepare` + fix #69406): the provider's own
+/// `Authorization`/`x-api-key` never reaches the wire while it names an identity. A header that
+/// references the named identity carries the token; every other auth header is dropped. Without a
+/// reference the token goes in `Authorization: Bearer …` — never both.
 fn identity_routed_headers(headers: Option<&HeaderMap>, identity: &IdentityAuth) -> HeaderMap {
     let base = headers.cloned().unwrap_or_default();
-    let filled = identity_fill(&base, &identity.named, &identity.token);
-    if identity_referenced(&base).contains(&identity.named) {
+    let referencing = identity_referenced(&base).contains(&identity.named);
+    let kept: HeaderMap = base
+        .iter()
+        .filter(|(key, value)| {
+            let own_key =
+                key.eq_ignore_ascii_case("authorization") || key.eq_ignore_ascii_case("x-api-key");
+            !own_key || header_references(value, &identity.named)
+        })
+        .map(|(key, value)| (key.clone(), value.clone()))
+        .collect();
+    let filled = identity_fill(&kept, &identity.named, &identity.token);
+    if referencing {
         filled
     } else {
         identity_bearer(&filled, &identity.token)
@@ -927,18 +943,18 @@ mod tests {
     #[test]
     fn native_identity_resolution_ignores_the_own_credential() {
         let provider = ProviderInfo::empty("acme-ai");
-        let model = model(
+        let m = model(
             "@opencode/ai/providers/openai-compatible",
             headers(&[("x-portkey-api-key", "{identity:acme}"), ("authorization", "Bearer own-secret")]),
         );
-        let resolved = resolve_model(Some(&provider), &model, None, Some(&own()), &options(Some(auth()))).unwrap();
+        let resolved = resolve_model(Some(&provider), &m, None, Some(&own()), &options(Some(auth()))).unwrap();
         let sent = resolved.language_model.route.defaults.http.as_ref().and_then(|h| h.headers.as_ref()).expect("routed headers");
         assert_eq!(header(sent, "x-portkey-api-key"), Some("identity-tok"));
         assert_eq!(header(sent, "authorization"), None);
         assert!(!sent.values().any(|v| v.contains("own-secret")), "the own key never reaches the wire: {sent:?}");
 
-        let model = model("@opencode/ai/providers/openai-compatible", headers(&[("authorization", "Bearer own-secret")]));
-        let resolved = resolve_model(Some(&provider), &model, None, Some(&own()), &options(Some(auth()))).unwrap();
+        let m = model("@opencode/ai/providers/openai-compatible", headers(&[("authorization", "Bearer own-secret")]));
+        let resolved = resolve_model(Some(&provider), &m, None, Some(&own()), &options(Some(auth()))).unwrap();
         let sent = resolved.language_model.route.defaults.http.as_ref().and_then(|h| h.headers.as_ref()).expect("routed headers");
         assert_eq!(header(sent, "authorization"), Some("Bearer identity-tok"));
         assert!(!sent.values().any(|v| v.contains("own-secret")), "{sent:?}");
@@ -950,8 +966,8 @@ mod tests {
     #[test]
     fn aisdk_identity_resolution_uses_the_placeholder_key() {
         let provider = ProviderInfo::empty("acme-ai");
-        let model = model("aisdk:@ai-sdk/perplexity", headers(&[("x-api-key", "{identity:acme}")]));
-        let resolved = resolve_model(Some(&provider), &model, None, Some(&own()), &options(Some(auth()))).unwrap();
+        let m = model("aisdk:@ai-sdk/perplexity", headers(&[("x-api-key", "{identity:acme}")]));
+        let resolved = resolve_model(Some(&provider), &m, None, Some(&own()), &options(Some(auth()))).unwrap();
         let (_, info) = bridge_of(&resolved.language_model).expect("aisdk route");
         assert_eq!(info["settings"]["apiKey"], json!(IDENTITY_KEY));
         assert_eq!(info["headers"]["x-api-key"], json!("identity-tok"));
