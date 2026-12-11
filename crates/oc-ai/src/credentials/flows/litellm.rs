@@ -606,16 +606,12 @@ impl OAuthMethod for LiteLLMBrowser {
         let Some(sign) = decode_sign_in(value.metadata.as_ref()) else {
             return Ok(());
         };
-        let exchange = post(
-            &self.post_http,
-            &self.ctx.user_agent,
-            &sign.revocation_endpoint,
-            PostBody::Form(&[
-                ("token", value.refresh.as_str()),
-                ("token_type_hint", "refresh_token"),
-                ("client_id", sign.client_id.as_str()),
-            ]),
-        );
+        let form = [
+            ("token", value.refresh.as_str()),
+            ("token_type_hint", "refresh_token"),
+            ("client_id", sign.client_id.as_str()),
+        ];
+        let exchange = post(&self.post_http, &self.ctx.user_agent, &sign.revocation_endpoint, PostBody::Form(&form));
         tokio::time::timeout(REVOKE_TIMEOUT, exchange).await.map_err(|_| FlowError::new("TimeoutError"))?.map_err(FlowError::from)?;
         Ok(())
     }

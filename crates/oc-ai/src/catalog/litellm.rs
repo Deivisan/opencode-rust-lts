@@ -341,7 +341,8 @@ mod tests {
 
     #[test]
     fn decodes_deployments_like_the_schema() {
-        let data = captured_info()["data"].as_array().unwrap();
+        let info = captured_info();
+        let data = info["data"].as_array().unwrap();
         // The nameless and mistyped entries are rejected whole; the rest decode.
         let decoded: Vec<Deployment> = data.iter().filter_map(decode_deployment).collect();
         assert_eq!(decoded.len(), 6);
@@ -354,7 +355,8 @@ mod tests {
 
     #[test]
     fn groups_deployments_with_the_smallest_limits_and_shared_capabilities() {
-        let data = captured_info()["data"].as_array().unwrap();
+        let info = captured_info();
+        let data = info["data"].as_array().unwrap();
         let deployments: Vec<Deployment> = data.iter().filter_map(decode_deployment).collect();
         let discovered = group(&deployments);
         let ids: Vec<&str> = discovered.iter().map(|d| d.id.as_str()).collect();
@@ -403,7 +405,8 @@ mod tests {
 
     #[test]
     fn transforms_the_provider_and_its_models() {
-        let data = captured_info()["data"].as_array().unwrap();
+        let info = captured_info();
+        let data = info["data"].as_array().unwrap();
         let deployments: Vec<Deployment> = data.iter().filter_map(decode_deployment).collect();
         let discovered = group(&deployments);
         let mut editor = litellm_editor();
