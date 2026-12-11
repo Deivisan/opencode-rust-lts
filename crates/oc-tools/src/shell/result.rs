@@ -312,6 +312,21 @@ fn count_newlines(read: &dyn Fn(u64, u64) -> Vec<u8>, size: u64) -> Option<u64> 
 /// longer output as its start and its end, each up to half of both limits, around a note on what was cut and where
 /// the full output is. A command that printed nothing captures nothing (#68162).
 pub fn capture(store: &Store<'_>, max_lines: usize, max_bytes: usize, file: &str) -> Capture {
+    capture_redacted(store, max_lines, max_bytes, file, None)
+}
+
+/// [`capture`] with the project's env-secret redactor (M4): a whole output is scrubbed
+/// through `text`; a truncated one's kept ends are scrubbed through `window` with the
+/// bytes just past each cut as context, so a secret straddling a cut cannot survive as
+/// two harmless-looking halves.
+pub fn capture_redacted(
+    store: &Store<'_>,
+    max_lines: usize,
+    max_bytes: usize,
+    file: &str,
+    redactor: Option<&dyn crate::host::SecretRedactor>,
+) -> Capture {
+    let redactor = redactor.filter(|r| r.active());
     let read = store.read;
     let max_bytes = max_bytes.min(MAX_RESULT_BYTES) as u64;
     let written = store.written;
@@ -338,6 +353,10 @@ pub fn capture(store: &Store<'_>, max_lines: usize, max_bytes: usize, file: &str
     {
         let stopped_early = stopped_early();
         let text = String::from_utf8_lossy(whole);
+        let text = match redactor {
+            Some(redactor) => std::borrow::Cow::Owned(redactor.text(&text)),
+            None => text,
+        };
         // One blank line before the notice, whether or not the output ended with a newline.
         let shown = if !stopped_early.is_empty() { text.strip_suffix('\n').unwrap_or(&text) } else { &text };
         let output = if shown.is_empty() { stopped_early.trim_start().to_string() } else { format!("{shown}{stopped_early}") };
@@ -359,7 +378,32 @@ pub fn capture(store: &Store<'_>, max_lines: usize, max_bytes: usize, file: &str
         Some(newlines) if !(size > 0 && tail.is_empty()) => Some(newlines + u64::from(tail.last() != Some(&b'\n'))),
         _ => None,
     };
-    let output = [String::from_utf8_lossy(ends.start).into_owned(), cut_note(&ends, total, file), String::from_utf8_lossy(ends.end).into_owned()]
+    let (start_text, end_text) = match redactor {
+        Some(redactor) => {
+            // Each kept end is scrubbed with the context just beyond its cut, so a secret
+            // straddling the cut is replaced instead of leaking either half.
+            let overlap = redactor.max_needle_length() as u64;
+            let start_suffix_len = overlap.min(size.saturating_sub(ends.start.len() as u64));
+            let end_abs_start = size.saturating_sub(ends.end.len() as u64);
+            let end_prefix_from = end_abs_start.saturating_sub(overlap);
+            (
+                redactor.window(
+                    "",
+                    &String::from_utf8_lossy(ends.start),
+                    &String::from_utf8_lossy(&read(ends.start.len() as u64, start_suffix_len)),
+                    true,
+                ),
+                redactor.window(
+                    &String::from_utf8_lossy(&read(end_prefix_from, end_abs_start - end_prefix_from)),
+                    &String::from_utf8_lossy(ends.end),
+                    "",
+                    true,
+                ),
+            )
+        }
+        None => (String::from_utf8_lossy(ends.start).into_owned(), String::from_utf8_lossy(ends.end).into_owned()),
+    };
+    let output = [start_text, cut_note(&ends, total, file), end_text]
         .into_iter()
         .filter(|part| !part.is_empty())
         .map(|part| {
@@ -566,6 +610,27 @@ mod tests {
         let read = |_: u64, _: u64| Vec::new();
         let store = Store { written: 0, newlines: Some(0), error: Some("disk full".into()), running: false, read: &read };
         assert_eq!(capture(&store, 2000, 51200, "/f").output, "[output file /f stopped early: disk full]");
+    }
+
+    /// M4: a secret straddling the truncation cut is replaced in the kept start instead of
+    /// leaking its first half; the kept end scrubs with its prefix context likewise.
+    #[test]
+    fn capture_redacts_secrets_straddling_the_cut() {
+        let secret = "s3cr3t-value-that-is-long";
+        let redactor = crate::host::test_redactor::FakeRedactor::new(&[("MY_SECRET", secret)]);
+        // One long line: the kept start is `max_bytes / 2` bytes, and the secret is placed
+        // to straddle exactly that cut.
+        let content = format!("{}{}{}", "a".repeat(45), secret, "b".repeat(200));
+        let read = |start: u64, length: u64| content.as_bytes()[start as usize..(start + length) as usize].to_vec();
+        let store = Store { written: content.len() as u64, newlines: Some(0), error: None, running: false, read: &read };
+        let c = capture_redacted(&store, 2000, 100, "/f", Some(&redactor));
+        assert!(c.truncated, "{}", c.output);
+        assert!(!c.output.contains(secret), "{}", c.output);
+        assert!(!c.output.contains(&secret[..10]), "{}", c.output);
+        assert!(c.output.contains("[REDACTED:MY_SECRET]"), "{}", c.output);
+        // Without a redactor the same capture keeps the raw halves (the plumbing is opt-in).
+        let raw = capture(&store, 2000, 100, "/f");
+        assert!(raw.output.contains(&secret[..5]), "{}", raw.output);
     }
 
     /// tool-shell.test.ts "formats exit notices" (#62141).

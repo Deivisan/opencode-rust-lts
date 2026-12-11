@@ -8,6 +8,7 @@ mod browser_tunnel;
 pub mod catalog;
 mod client_mcp;
 pub mod engine;
+pub mod env_secret;
 pub mod file_watch;
 pub mod fs;
 pub mod fuzzy;

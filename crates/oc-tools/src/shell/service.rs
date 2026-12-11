@@ -407,6 +407,22 @@ impl ShellService {
     /// cut, and ends before one the limit would cut, holding back a valid prefix at the end of a running command's
     /// output (#63984).
     pub fn output(&self, id: &str, cursor: Option<u64>, limit: Option<u64>) -> Result<ShellOutput, NotFound> {
+        self.output_with(id, cursor, limit, None)
+    }
+
+    /// [`ShellService::output`] with the project's env-secret redactor (M4, the paged-read
+    /// half of upstream `Shell.output`): while the command runs, trailing bytes up to the
+    /// longest needle are held back so a half-flushed secret at EOF cannot be returned raw;
+    /// the page is scrubbed through `window` with prefix/suffix context from the file, so a
+    /// secret straddling the page edge is still caught. Callers serving output to the model
+    /// pass the redactor; the raw `output` stays for the user's own views.
+    pub fn output_with(
+        &self,
+        id: &str,
+        cursor: Option<u64>,
+        limit: Option<u64>,
+        redactor: Option<&dyn crate::host::SecretRedactor>,
+    ) -> Result<ShellOutput, NotFound> {
         let (running, size, file) = match self.lookup(id).ok_or_else(|| NotFound { id: id.to_string() })? {
             Command::Spawned(command) => {
                 (command.info.lock().status == ShellStatus::Running, command.size.load(Ordering::SeqCst), command.file.clone())
@@ -430,8 +446,30 @@ impl ShellService {
         // A UTF-8 character can straddle either edge by up to three bytes.
         let offset = start.saturating_sub(3);
         let bytes = read_range(&file, offset, size.min(start.saturating_add(limit).saturating_add(3)) - offset).unwrap_or_default();
-        let (output, cursor) = output_page(&bytes, offset, start, limit, running);
-        Ok(ShellOutput { output, cursor, size, truncated: false })
+        let redactor = redactor.filter(|r| r.active());
+        let Some(redactor) = redactor else {
+            let (output, cursor) = output_page(&bytes, offset, start, limit, running);
+            return Ok(ShellOutput { output, cursor, size, truncated: false });
+        };
+        let (first, end) = output_page_span(&bytes, offset, start, limit, running);
+        let (first_abs, end_abs) = (offset + first as u64, offset + end as u64);
+        // Hold back a trailing needle's worth while running (`safeByteLimit` upstream).
+        let overlap = redactor.max_needle_length() as u64;
+        let safe_limit = if running { size.saturating_sub(overlap) } else { size };
+        let safe_end = end_abs.min(safe_limit.max(first_abs));
+        if safe_end <= first_abs {
+            return Ok(ShellOutput { output: String::new(), cursor: start, size, truncated: false });
+        }
+        let body = String::from_utf8_lossy(&bytes[first..(safe_end - offset) as usize]).into_owned();
+        if body.is_empty() {
+            return Ok(ShellOutput { output: String::new(), cursor: start, size, truncated: false });
+        }
+        let prefix_from = first_abs.saturating_sub(overlap);
+        let prefix = String::from_utf8_lossy(&read_range(&file, prefix_from, first_abs - prefix_from).unwrap_or_default()).into_owned();
+        let suffix_end = size.min(safe_end + overlap);
+        let suffix = String::from_utf8_lossy(&read_range(&file, safe_end, suffix_end - safe_end).unwrap_or_default()).into_owned();
+        let output = redactor.window(&prefix, &body, &suffix, false);
+        Ok(ShellOutput { output, cursor: safe_end, size, truncated: false })
     }
 
     /// Terminal state and bounded tail.
@@ -439,9 +477,33 @@ impl ShellService {
         self.result_within(started, None, max_lines, max_bytes).await
     }
 
+    /// [`ShellService::result`] with the project's env-secret redactor (M4): the capture is
+    /// scrubbed as it is taken (whole output through `text`, kept ends through `window`).
+    pub async fn result_redacted(
+        &self,
+        started: &ShellInfo,
+        max_lines: usize,
+        max_bytes: usize,
+        redactor: Option<&dyn crate::host::SecretRedactor>,
+    ) -> ShellResult {
+        self.result_within_redacted(started, None, max_lines, max_bytes, redactor).await
+    }
+
     /// [`ShellService::result`]; with `wait`, stops waiting for the exit after that long and returns the output so
     /// far, still running.
     pub async fn result_within(&self, started: &ShellInfo, wait: Option<Duration>, max_lines: usize, max_bytes: usize) -> ShellResult {
+        self.result_within_redacted(started, wait, max_lines, max_bytes, None).await
+    }
+
+    /// [`ShellService::result_within`] with the project's env-secret redactor (M4).
+    pub async fn result_within_redacted(
+        &self,
+        started: &ShellInfo,
+        wait: Option<Duration>,
+        max_lines: usize,
+        max_bytes: usize,
+        redactor: Option<&dyn crate::host::SecretRedactor>,
+    ) -> ShellResult {
         let ended = match wait {
             None => Some(self.wait(&started.id).await),
             Some(limit) => tokio::time::timeout(limit, self.wait(&started.id)).await.ok(),
@@ -471,16 +533,16 @@ impl ShellService {
                 let running = command.info.lock().status == ShellStatus::Running;
                 if command.remote.is_none() {
                     let store = Store { written, newlines: Some(newlines), error: None, running, read: &read };
-                    Some(super::result::capture(&store, max_lines, max_bytes, &info.file))
+                    Some(super::result::capture_redacted(&store, max_lines, max_bytes, &info.file, redactor))
                 } else {
                     let error = command.error.lock().clone();
                     let store = Store { written, newlines: Some(newlines), error, running, read: &read };
-                    let mut capture = super::result::capture(&store, max_lines, max_bytes, &info.file);
+                    let mut capture = super::result::capture_redacted(&store, max_lines, max_bytes, &info.file, redactor);
                     capture.killed = command.killed.lock().clone();
                     Some(capture)
                 }
             }
-            Some(Command::Daemon(_, run)) => Some(daemon_capture(&run, &info.file, max_lines, max_bytes)),
+            Some(Command::Daemon(_, run)) => Some(daemon_capture(&run, &info.file, max_lines, max_bytes, redactor)),
         };
         ShellResult { info, capture }
     }
@@ -998,6 +1060,14 @@ impl ShellService {
 /// One page of output from `bytes`, the file's bytes from `offset` (up to three bytes before the cursor `start`) to at
 /// most three bytes past `start + limit`: the decoded page and the cursor after it.
 fn output_page(bytes: &[u8], offset: u64, start: u64, limit: u64, running: bool) -> (String, u64) {
+    let (first, end) = output_page_span(bytes, offset, start, limit, running);
+    let output = if end > first { String::from_utf8_lossy(&bytes[first..end]).into_owned() } else { String::new() };
+    (output, offset + first.max(end) as u64)
+}
+
+/// The byte span of one output page within `bytes` (from `offset`): where it starts (after
+/// a character the cursor cut) and where it ends (before one the limit would cut).
+fn output_page_span(bytes: &[u8], offset: u64, start: u64, limit: u64, running: bool) -> (usize, usize) {
     let from = ((start - offset) as usize).min(bytes.len());
     let to = bytes.len().min(from.saturating_add(limit.min(usize::MAX as u64) as usize));
     let first = split_character(bytes, from, running).and_then(|split| split.end).unwrap_or(from);
@@ -1008,8 +1078,7 @@ fn output_page(bytes: &[u8], offset: u64, start: u64, limit: u64, running: bool)
         Some(split) => split.start,
         None => to,
     };
-    let output = if end > first { String::from_utf8_lossy(&bytes[first..end]).into_owned() } else { String::new() };
-    (output, offset + first.max(end) as u64)
+    (first, end)
 }
 
 /// A UTF-8 character crossing a byte offset: where it starts, and where it ends (none for a valid prefix at a live
@@ -1171,7 +1240,13 @@ fn file_size(path: &Path) -> u64 {
 
 /// The capture of a daemon command's file: the daemon's line count when it reported one, the file's size, and why it
 /// was killed when nothing of its own tells.
-fn daemon_capture(run: &Run, file: &str, max_lines: usize, max_bytes: usize) -> super::result::Capture {
+fn daemon_capture(
+    run: &Run,
+    file: &str,
+    max_lines: usize,
+    max_bytes: usize,
+    redactor: Option<&dyn crate::host::SecretRedactor>,
+) -> super::result::Capture {
     let path = PathBuf::from(file);
     let written = file_size(&path);
     let read = move |start: u64, length: u64| read_range(&path, start, length).unwrap_or_default();
@@ -1182,7 +1257,7 @@ fn daemon_capture(run: &Run, file: &str, max_lines: usize, max_bytes: usize) -> 
         running: run.info().status == ShellStatus::Running,
         read: &read,
     };
-    let mut capture = super::result::capture(&store, max_lines, max_bytes, file);
+    let mut capture = super::result::capture_redacted(&store, max_lines, max_bytes, file, redactor);
     capture.killed = run.killed();
     capture
 }
@@ -1284,6 +1359,44 @@ mod tests {
         let capture = result.capture.unwrap();
         assert_eq!(capture.output, "hi\nerr\n");
         assert!(!capture.truncated);
+    }
+
+    /// M4: a paged read with a redactor scrubs a secret straddling the page limit (suffix
+    /// context from the file), and while the command still runs the trailing needle is
+    /// held back entirely instead of being returned half-flushed.
+    #[tokio::test]
+    async fn paged_output_redacts_and_holds_back_a_running_secret() {
+        let dir = tempfile::tempdir().unwrap();
+        let service = ShellService::new(dir.path().to_path_buf(), None);
+        let secret = "s3cr3t-value-that-is-long";
+        let redactor = crate::host::test_redactor::FakeRedactor::new(&[("MY_SECRET", secret)]);
+        // 90 pad bytes, then the secret: a 100-byte page ends inside the secret.
+        let script = format!("printf '%s'; printf '{}'; printf 'tail'", "a".repeat(90), secret);
+        let info = service.spawn(&invocation(&script, dir.path(), 0), Metadata::new(), "p").await.unwrap();
+        service.wait(&info.id).await.unwrap();
+        let page = service.output_with(&info.id, Some(0), Some(100), Some(&redactor)).unwrap();
+        assert!(!page.output.contains(secret), "{}", page.output);
+        assert!(page.output.contains("[REDACTED:MY_SECRET]"), "{}", page.output);
+        let rest = service.output_with(&info.id, Some(page.cursor), Some(100), Some(&redactor)).unwrap();
+        assert_eq!(rest.output, "tail");
+
+        // Still running: only the secret has been written, and it is all holdback.
+        let info = service.spawn(&invocation(&format!("printf '{}'; sleep 5", secret), dir.path(), 0), Metadata::new(), "p").await.unwrap();
+        let mut held = None;
+        for _ in 0..200 {
+            let page = service.output_with(&info.id, Some(0), Some(4096), Some(&redactor)).unwrap();
+            if page.size == secret.len() as u64 {
+                held = Some(page);
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        let held = held.expect("secret bytes written while running");
+        assert_eq!((held.output.as_str(), held.cursor), ("", 0));
+        service.stop(&info.id, ShellStatus::Killed).unwrap();
+        let _ = service.wait(&info.id).await;
+        let done = service.output_with(&info.id, Some(0), Some(4096), Some(&redactor)).unwrap();
+        assert_eq!(done.output, "[REDACTED:MY_SECRET]");
     }
 
     /// stdout and stderr written back to back keep their order (they share one pipe).

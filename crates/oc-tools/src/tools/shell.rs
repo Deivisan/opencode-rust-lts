@@ -256,7 +256,11 @@ impl ShellTool {
     async fn cancelled(&self, ctx: &ToolContext, info: &oc_schema::message::ShellInfo, job_id: &str) -> ToolError {
         let _ = self.service.stop(&info.id, oc_schema::message::ShellStatus::Killed);
         // The stop escalates to SIGKILL on its own; the session does not wait for that to settle the call.
-        let result = self.service.result_within(info, Some(INTERRUPT_WAIT), ctx.config.max_lines(), ctx.config.max_bytes()).await;
+        let redactor = ctx.host.env_secret_redactor(&ctx.project_id).await;
+        let result = self
+            .service
+            .result_within_redacted(info, Some(INTERRUPT_WAIT), ctx.config.max_lines(), ctx.config.max_bytes(), redactor.as_deref())
+            .await;
         // The stopped job settles from the same exit (`completed`, as upstream's job fiber sees the exit first); this
         // only releases it. A command still running is cancelled with its job.
         if result.info.status != oc_schema::message::ShellStatus::Running {
@@ -448,12 +452,26 @@ pub struct ShellJob {
 /// cancelled or its registry closing) stops the command, keeping it and its output file, unless the server is
 /// handing its daemon over. `timeout` is the call's final timeout, for the timed-out notice.
 pub fn job(service: Arc<ShellService>, started: oc_schema::message::ShellInfo, max_lines: usize, max_bytes: usize, timeout: Option<Arc<AtomicU64>>) -> ShellJob {
+    job_with_redactor(service, started, max_lines, max_bytes, timeout, None)
+}
+
+/// [`job`] with the project's env-secret redactor (M4): the capture the job settles with —
+/// and therefore the job's stored output text and background notice — is scrubbed before
+/// anyone reads it.
+pub fn job_with_redactor(
+    service: Arc<ShellService>,
+    started: oc_schema::message::ShellInfo,
+    max_lines: usize,
+    max_bytes: usize,
+    timeout: Option<Arc<AtomicU64>>,
+    redactor: Option<Arc<dyn crate::host::SecretRedactor>>,
+) -> ShellJob {
     let (settled_tx, settled) = tokio::sync::watch::channel::<Option<ShellOutput>>(None);
     let guard = StopOnDrop { service: service.clone(), id: started.id.clone(), armed: true, job: None };
     let run = async move {
         // The whole guard moves into the run, so dropping the run drops it.
         let mut guard = guard;
-        let result = service.result(&started, max_lines, max_bytes).await;
+        let result = service.result_redacted(&started, max_lines, max_bytes, redactor.as_deref()).await;
         guard.armed = false;
         if result.capture.is_none() {
             return Err("Command failed".to_string());
@@ -605,7 +623,7 @@ impl Tool for ShellTool {
             Some(machine) => machine.shell(),
             None => Self::compatible_shell(&ctx),
         };
-        let base_env: HashMap<String, String> = if ctx.workspace_id.is_some() || machine.is_some() {
+        let mut base_env: HashMap<String, String> = if ctx.workspace_id.is_some() || machine.is_some() {
             HashMap::new()
         } else {
             match ctx.host.session_environment(&ctx.session_id).await {
@@ -613,6 +631,17 @@ impl Tool for ShellTool {
                 None => std::env::vars().collect(),
             }
         };
+        // Write-only environment secrets (M4, upstream's env-secret `shell.create.before`
+        // hook): the host resolves global + project secrets for this project (project
+        // overrides global) and returns nothing while `experimental.env_secrets` is off at
+        // the location. Injected into the curated env before the plugin hooks run, so a
+        // hook may still override or remove a variable; the process itself runs
+        // `ShellService`'s `env_clear` + this map. Local commands only, like the session env.
+        if ctx.workspace_id.is_none() && machine.is_none() {
+            for (key, value) in ctx.host.env_secrets(&ctx.project_id).await {
+                base_env.insert(key, value);
+            }
+        }
         let mut invocation = ShellInvocation {
             command: input.command.clone(),
             cwd: match &placed {
@@ -737,8 +766,11 @@ impl ShellTool {
         // `finalTimeout`: the limit the invocation ended up with, cleared once the command moves to the background,
         // so the notices say how long it waited.
         let final_timeout = Arc::new(AtomicU64::new(final_timeout));
+        // The project's env-secret redactor (M4), fetched once for the call: the job's
+        // capture scrubs with it here, and the registry scrubs the settled result again.
+        let redactor = ctx.host.env_secret_redactor(&ctx.project_id).await;
         let ShellJob { run, settled: settled_rx } =
-            job(self.service.clone(), info.clone(), ctx.config.max_lines(), ctx.config.max_bytes(), Some(final_timeout.clone()));
+            job_with_redactor(self.service.clone(), info.clone(), ctx.config.max_lines(), ctx.config.max_bytes(), Some(final_timeout.clone()), redactor);
         if mode.automation {
             // The command runs until it exits (or its timeout stops it); an interrupt drops the run, which stops it.
             let ran = tokio::select! {

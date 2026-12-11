@@ -39,6 +39,12 @@ struct MockHost {
     automation: bool,
     /// The jobs started, by ID.
     started_jobs: Mutex<Vec<String>>,
+    /// Session environment (`SessionEnvironment.get`); `None` → process env.
+    session_env: Mutex<Option<std::collections::HashMap<String, String>>>,
+    /// Resolved env secrets the host pretends the location has (M4); empty = flag off.
+    env_secrets: Mutex<indexmap::IndexMap<String, String>>,
+    /// The env-secret redactor the host hands out (M4); `None` = flag off / inactive.
+    redactor: Mutex<Option<Arc<dyn crate::host::SecretRedactor>>>,
 }
 
 #[async_trait]
@@ -59,6 +65,18 @@ impl ToolHost for MockHost {
     async fn shell_create_before(&self, invocation: &mut crate::host::ShellInvocation) -> Result<(), String> {
         self.shell_timeouts.lock().push(invocation.timeout);
         Ok(())
+    }
+
+    async fn session_environment(&self, _session_id: &str) -> Option<std::collections::HashMap<String, String>> {
+        self.session_env.lock().clone()
+    }
+
+    async fn env_secrets(&self, _project_id: &str) -> indexmap::IndexMap<String, String> {
+        self.env_secrets.lock().clone()
+    }
+
+    async fn env_secret_redactor(&self, _project_id: &str) -> Option<Arc<dyn crate::host::SecretRedactor>> {
+        self.redactor.lock().clone()
     }
 
     async fn job_cancel(&self, id: &str) -> Result<(), String> {
@@ -1049,6 +1067,53 @@ async fn shell_tool_flow() {
     let err = run(&tool, json!({"command": "ls", "workdir": "nope"}), ctx.clone()).await.unwrap_err();
     assert_eq!(err.message, "Unable to execute command: ls");
     assert_eq!(err.model_message(), format!("Working directory does not exist: {}", dir.path().join("nope").to_string_lossy()));
+}
+
+/// M4: resolved env secrets reach the shell process env (project value already resolved
+/// over the global/session one); with the flag off the host resolves nothing and the
+/// variables are absent. The command also echoes the secret, which the redactor scrubs
+/// from both the content and the structured output the model sees.
+#[cfg(unix)]
+#[tokio::test]
+async fn shell_tool_injects_env_secrets_and_redacts_the_echo() {
+    let dir = tempfile::tempdir().unwrap();
+    let host = Arc::new(MockHost::default());
+    *host.session_env.lock() = Some(
+        [("SHARED_KEY", "session-value"), ("SESSION_ONLY", "from-session")]
+            .into_iter()
+            .map(|(k, v)| (k.to_string(), v.to_string()))
+            .collect(),
+    );
+    host.env_secrets.lock().extend([
+        ("GLOBAL_KEY".to_string(), "global-value".to_string()),
+        ("SHARED_KEY".to_string(), "project-value".to_string()),
+        ("MY_SECRET".to_string(), "s3cr3t-value-that-is-long".to_string()),
+    ]);
+    *host.redactor.lock() = Some(Arc::new(crate::host::test_redactor::FakeRedactor::new(&[
+        ("MY_SECRET", "s3cr3t-value-that-is-long"),
+    ])));
+    let mut ctx = context(dir.path(), host.clone());
+    ctx.config = Arc::new(ToolConfig { shell: Some("/bin/sh".into()), ..ToolConfig::default() });
+    let service = crate::shell::service::ShellService::new(dir.path().join(".data"), None);
+    let tool = tools::shell::ShellTool::new(service);
+    let script = "printf '%s|%s|%s|%s' \"$SHARED_KEY\" \"$GLOBAL_KEY\" \"$SESSION_ONLY\" \"$MY_SECRET\"";
+    let ok = run(&tool, json!({"command": script}), ctx.clone()).await.unwrap();
+    assert_eq!(
+        ok.content,
+        vec![ToolContent::Text { text: "project-value|global-value|from-session|[REDACTED:MY_SECRET]".into() }]
+    );
+    let output = ok.output.clone().unwrap();
+    assert_eq!(output["output"], json!("project-value|global-value|from-session|[REDACTED:MY_SECRET]"));
+
+    // Flag off: the host resolves no secrets and hands out no redactor.
+    let off = Arc::new(MockHost::default());
+    *off.session_env.lock() = Some(std::collections::HashMap::new());
+    let ctx = context(dir.path(), off);
+    let tool = tools::shell::ShellTool::new(crate::shell::service::ShellService::new(dir.path().join(".data-off"), None));
+    let mut ctx = ctx;
+    ctx.config = Arc::new(ToolConfig { shell: Some("/bin/sh".into()), ..ToolConfig::default() });
+    let ok = run(&tool, json!({"command": script}), ctx).await.unwrap();
+    assert_eq!(ok.content, vec![ToolContent::Text { text: "|||".into() }]);
 }
 
 /// shell-daemon.test.ts (2.4.1, #64889): the output directory is created per command, so commands keep working

@@ -2303,12 +2303,56 @@ impl Backend for Engine {
         items.into_iter().map(from_json).collect()
     }
 
+    // ---- experimental.secret (M4, `handlers/env-secret.ts`) ----------------------------------
+    // The handlers gate on the location's `experimental.env_secrets` flag and delegate to
+    // core's `EnvSecretService` (which publishes `env_secret.updated` without the value);
+    // see `crate::env_secret` for the adapter and the service contract it is written against.
+
+    async fn experimental_secret_list(
+        &self,
+        ctx: &RequestContext,
+        req: ExperimentalSecretListRequest,
+    ) -> Result<Vec<EnvSecretSummary>, ApiError> {
+        let loc = self.locations.get(&ctx.location.directory).await?;
+        let enabled = oc_config::flag::enabled(&loc.location.entries, "env_secrets");
+        let svc = crate::env_secret::CoreEnvSecrets::new(self.app.db.clone(), self.app.bus.clone());
+        crate::env_secret::list(&svc, enabled, &req)
+    }
+
+    async fn experimental_secret_set(
+        &self,
+        ctx: &RequestContext,
+        req: ExperimentalSecretSetRequest,
+    ) -> Result<EnvSecretSummary, ApiError> {
+        let loc = self.locations.get(&ctx.location.directory).await?;
+        let enabled = oc_config::flag::enabled(&loc.location.entries, "env_secrets");
+        let svc = crate::env_secret::CoreEnvSecrets::new(self.app.db.clone(), self.app.bus.clone());
+        crate::env_secret::set(&svc, enabled, &req)
+    }
+
+    async fn experimental_secret_remove(&self, ctx: &RequestContext, req: ExperimentalSecretRemoveRequest) -> Result<(), ApiError> {
+        let loc = self.locations.get(&ctx.location.directory).await?;
+        let enabled = oc_config::flag::enabled(&loc.location.entries, "env_secrets");
+        let svc = crate::env_secret::CoreEnvSecrets::new(self.app.db.clone(), self.app.bus.clone());
+        crate::env_secret::remove(&svc, enabled, &req)
+    }
+
     async fn experimental_config_update(&self, ctx: &RequestContext, req: ExperimentalConfigUpdateRequest) -> Result<(), ApiError> {
         self.locations.get(&ctx.location.directory).await?;
         let dir = self.app.global.config.clone();
+        // M4: `experimental.env_secrets` patches the same global config file (upstream
+        // `Config.update`'s `applyPatch`); `oc_config::load::Patch` has no experimental
+        // fields yet, so the backend applies it directly (see `crate::env_secret`).
+        if let Some(value) = req.body.experimental.as_ref().and_then(|e| e.env_secrets) {
+            let patch_dir = dir.clone();
+            tokio::task::spawn_blocking(move || crate::env_secret::apply_env_secrets_patch(&patch_dir, value))
+                .await
+                .map_err(defect)?
+                .map_err(defect)?;
+        }
         // 2.5.1 (#69420): `agents` is a per-agent model map — entries without a
-        // `model` leave that agent alone, `null` clears it. The `experimental`
-        // patch fields are not applied yet (`env_secrets` is M4).
+        // `model` leave that agent alone, `null` clears it. The remaining `experimental`
+        // patch field (`mcp_apps`) is not applied yet.
         let agents: Option<indexmap::IndexMap<String, Option<String>>> = req.body.agents.as_ref().map(|agents| {
             agents
                 .iter()

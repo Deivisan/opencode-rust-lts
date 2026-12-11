@@ -349,6 +349,87 @@ pub struct ShellInvocation {
     pub env: HashMap<String, String>,
 }
 
+/// Write-only environment secret redactor for one project (`EnvSecret.Redactor`,
+/// upstream `core/src/env-secret/redact.ts`, M4). Core adapts its concrete redactor to
+/// this trait in its `ToolHost` implementation; tools only ever see scrubbed text, never
+/// a secret value, and the replacement text (`[REDACTED:<NAME>]`) carries no value.
+pub trait SecretRedactor: Send + Sync {
+    /// Whether any needle is registered.
+    fn active(&self) -> bool;
+    /// Length of the longest registered needle (its cover variants included), in bytes:
+    /// the holdback a streaming reader must keep so a secret straddling a chunk boundary
+    /// is not emitted half-flushed.
+    fn max_needle_length(&self) -> usize;
+    /// Scrub every needle in `input`.
+    fn text(&self, input: &str) -> String;
+    /// Scrub `body` using `prefix`/`suffix` context so a secret straddling either edge is
+    /// still caught. With `emit_leading` false (streaming pagination) a match that began
+    /// in `prefix` was already reported in the previous chunk, so only its tail in `body`
+    /// is stripped; with true (tail-only windows) the tail is replaced.
+    fn window(&self, prefix: &str, body: &str, suffix: &str, emit_leading: bool) -> String;
+    /// Scrub every string in a JSON value (keys included).
+    fn value(&self, input: Value) -> Value;
+}
+
+/// Scrubs a tool result the way upstream's `execute.after` env-secret hook does
+/// (`core/src/tool/plugin/env-secret.ts`): text content through `text`, the structured
+/// output and metadata through `value`.
+pub fn scrub_result(result: &mut crate::tool::ToolResult, redactor: &dyn SecretRedactor) {
+    if !redactor.active() {
+        return;
+    }
+    for content in &mut result.content {
+        if let oc_schema::ToolContent::Text { text } = content {
+            *text = redactor.text(text);
+        }
+    }
+    if let Some(output) = result.output.take() {
+        result.output = Some(redactor.value(output));
+    }
+    if let Some(metadata) = result.metadata.take() {
+        let mut map = serde_json::Map::new();
+        for (key, value) in metadata {
+            map.insert(redactor.text(&key), redactor.value(value));
+        }
+        result.metadata = Some(oc_schema::Metadata::from_iter(map));
+    }
+}
+
+/// Scrubs a tool failure's message, cause chain and metadata. Upstream replaces the whole
+/// error when its message or metadata changed (a defect's cause can hold the raw value);
+/// here the cause strings are scrubbed in place instead, keeping the failure kind.
+pub fn scrub_error(error: &mut crate::tool::ToolError, redactor: &dyn SecretRedactor) {
+    if !redactor.active() {
+        return;
+    }
+    error.message = redactor.text(&error.message);
+    if let Some(content) = error.content.as_mut() {
+        for part in content.iter_mut() {
+            if let oc_schema::ToolContent::Text { text } = part {
+                *text = redactor.text(text);
+            }
+        }
+    }
+    scrub_cause(error.cause.as_mut(), redactor);
+    if let Some(metadata) = error.metadata.take() {
+        let mut map = serde_json::Map::new();
+        for (key, value) in metadata {
+            map.insert(redactor.text(&key), redactor.value(value));
+        }
+        error.metadata = Some(oc_schema::Metadata::from_iter(map));
+    }
+}
+
+fn scrub_cause(cause: Option<&mut crate::tool::ErrorCause>, redactor: &dyn SecretRedactor) {
+    match cause {
+        Some(crate::tool::ErrorCause::Error(message) | crate::tool::ErrorCause::PermissionRejected(message)) => {
+            *message = redactor.text(message);
+        }
+        Some(crate::tool::ErrorCause::Tool(inner)) => scrub_error(inner, redactor),
+        None => {}
+    }
+}
+
 /// Worktree removal failure classes (`opencode.ts removeFailure`).
 #[derive(Debug, Clone, PartialEq)]
 pub enum WorktreeRemoveError {
@@ -535,6 +616,21 @@ pub trait ToolHost: Send + Sync {
         None
     }
 
+    /// Resolved write-only environment secrets for a project (`EnvSecret.resolve`, M4):
+    /// global secrets with project ones overriding same-named globals. The core implementation
+    /// returns an empty map unless the location's `experimental.env_secrets` flag is on, so
+    /// tools inject whatever this returns without re-checking the flag. Default: no secrets.
+    async fn env_secrets(&self, _project_id: &str) -> indexmap::IndexMap<String, String> {
+        indexmap::IndexMap::new()
+    }
+
+    /// The project's secret redactor (`EnvSecret.redactor`, M4), or `None` when the
+    /// `env_secrets` flag is off at the location or no secret is registered. Core caches one
+    /// redactor per project (upstream's per-project cache, retired values included).
+    async fn env_secret_redactor(&self, _project_id: &str) -> Option<std::sync::Arc<dyn SecretRedactor>> {
+        None
+    }
+
     async fn agent_resolve(&self, _name: &str) -> Result<Option<AgentSummary>, String> {
         Err(unsupported("agents"))
     }
@@ -696,4 +792,116 @@ pub trait ToolHost: Send + Sync {
     // ---------------------------------------------------------------- file change notifications
     /// Called after mutation tools changed files (watchers/LSP when they exist upstream).
     async fn files_changed(&self, _session_id: &str, _paths: &[PathBuf]) {}
+}
+
+#[cfg(test)]
+pub(crate) mod test_redactor {
+    //! A faithful miniature of upstream's redactor (`env-secret/redact.ts`) for tests:
+    //! longest-needle-first matching and the `window` emit-leading rules, over the raw
+    //! secret values only (cover variants are core's concern, not the plumbing's).
+    use super::SecretRedactor;
+    use serde_json::Value;
+
+    pub(crate) struct FakeRedactor {
+        // `(needle, replacement)`, longest needle first.
+        needles: Vec<(String, String)>,
+    }
+
+    impl FakeRedactor {
+        pub(crate) fn new(secrets: &[(&str, &str)]) -> Self {
+            let mut needles: Vec<(String, String)> =
+                secrets.iter().map(|(name, raw)| (raw.to_string(), format!("[REDACTED:{name}]"))).collect();
+            needles.sort_by_key(|(needle, _)| std::cmp::Reverse(needle.len()));
+            Self { needles }
+        }
+
+        fn matches_at(&self, haystack: &str, at: usize) -> Option<&(String, String)> {
+            self.needles.iter().find(|(needle, _)| haystack[at..].starts_with(needle.as_str()))
+        }
+    }
+
+    impl SecretRedactor for FakeRedactor {
+        fn active(&self) -> bool {
+            !self.needles.is_empty()
+        }
+
+        fn max_needle_length(&self) -> usize {
+            self.needles.first().map_or(0, |(needle, _)| needle.len())
+        }
+
+        fn text(&self, input: &str) -> String {
+            let mut out = String::with_capacity(input.len());
+            let mut at = 0;
+            while at < input.len() {
+                match self.matches_at(input, at) {
+                    Some((needle, replacement)) => {
+                        out.push_str(replacement);
+                        at += needle.len();
+                    }
+                    None => {
+                        let ch = input[at..].chars().next().expect("char boundary");
+                        out.push(ch);
+                        at += ch.len_utf8();
+                    }
+                }
+            }
+            out
+        }
+
+        fn window(&self, prefix: &str, body: &str, suffix: &str, emit_leading: bool) -> String {
+            if body.is_empty() {
+                return String::new();
+            }
+            let full = format!("{prefix}{body}{suffix}");
+            let (start, end) = (prefix.len(), prefix.len() + body.len());
+            let mut out = String::new();
+            let mut cursor = start;
+            let mut at = start.saturating_sub(self.max_needle_length());
+            // A match may begin before `at` only if it is longer than the lookback, which
+            // `max_needle_length` bounds; scanning from there on char boundaries is enough
+            // for the needles these tests use (ASCII).
+            at = full[..at].char_indices().last().map_or(0, |(i, _)| i);
+            while at < full.len() {
+                match self.matches_at(&full, at) {
+                    Some((needle, replacement)) => {
+                        let (mstart, mend) = (at, at + needle.len());
+                        at = mend;
+                        if mend <= start || mstart >= end {
+                            continue;
+                        }
+                        let clamped_start = mstart.max(cursor);
+                        if clamped_start > cursor {
+                            out.push_str(&full[cursor..clamped_start]);
+                        }
+                        if mstart >= start || emit_leading {
+                            out.push_str(replacement);
+                        }
+                        cursor = cursor.max(mend.min(end));
+                    }
+                    None => {
+                        at += full[at..].chars().next().map_or(1, |c| c.len_utf8());
+                    }
+                }
+            }
+            if cursor < end {
+                out.push_str(&full[cursor..end]);
+            }
+            out
+        }
+
+        fn value(&self, input: Value) -> Value {
+            match input {
+                Value::String(s) => Value::String(self.text(&s)),
+                Value::Array(items) => Value::Array(items.into_iter().map(|item| self.value(item)).collect()),
+                Value::Object(map) => {
+                    let mut out = serde_json::Map::new();
+                    for (key, value) in map {
+                        out.insert(self.text(&key), self.value(value));
+                    }
+                    Value::Object(out)
+                }
+                other => other,
+            }
+        }
+    }
 }

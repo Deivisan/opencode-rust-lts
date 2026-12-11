@@ -357,11 +357,22 @@ pub async fn run(tool: &dyn Tool, name: &str, input: Value, ctx: ToolContext) ->
         return Err(ToolError::new(validate::format_input_issues(name, &issues, &input)));
     }
     let cancel = ctx.cancel.clone();
-    let result = tokio::select! {
+    // Env-secret scrub (`execute.after` of the built-in env-secret plugin, M4): the single
+    // point closest to every tool's raw output, applied after the tool ran and before the
+    // result is normalized for the model. The host returns no redactor while the location's
+    // `env_secrets` flag is off, so this is a no-op then.
+    let redactor = ctx.host.env_secret_redactor(&ctx.project_id).await;
+    let mut result = tokio::select! {
         result = tool.execute(input, ctx) => result,
         _ = cancel.cancelled() => Err(ToolError::interrupted()),
+    };
+    if let Some(redactor) = &redactor {
+        match &mut result {
+            Ok(result) => crate::host::scrub_result(result, redactor.as_ref()),
+            Err(error) => crate::host::scrub_error(error, redactor.as_ref()),
+        }
     }
-    .map_err(settle_error)?;
+    let result = result.map_err(settle_error)?;
     Ok(ToolResult { content: normalize_content(result.content, result.output.as_ref()), ..result })
 }
 
