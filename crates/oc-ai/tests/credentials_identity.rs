@@ -301,8 +301,13 @@ async fn oidc_redirect_uri_and_discovery_validation() {
     let invalid = |config: IdentityOidcConfig| {
         IdentityOidcFlow::new(ctx(), map_env([] as [(&str, &str); 0]), config, "acme", "acme-ai")
     };
+    let mut https = flow_config(&idp_server.base);
+    https.redirect_uri = Some("https://acme.example.com/callback".into());
+    let error = invalid(https).authorize(FormAnswer::new(), CancellationToken::new()).await.unwrap_err();
+    assert!(error.message.contains("isn't an http:// URL"), "{}", error.message);
+
     let mut off_loopback = flow_config(&idp_server.base);
-    off_loopback.redirect_uri = Some("https://evil.example.com/callback".into());
+    off_loopback.redirect_uri = Some("http://evil.example.com/callback".into());
     let error = invalid(off_loopback).authorize(FormAnswer::new(), CancellationToken::new()).await.unwrap_err();
     assert!(error.message.contains("isn't on 127.0.0.1 or localhost"), "{}", error.message);
 
@@ -388,6 +393,15 @@ async fn wait_complete(integrations: &Integrations, attempt: &str) {
     panic!("attempt never settled");
 }
 
+async fn sign_in(integrations: &Arc<Integrations>) -> String {
+    let attempt = integrations
+        .connect_oauth(OAuthConnect { integration_id: "acme-ai".into(), method_id: "oidc".into(), answer: None, label: None })
+        .await
+        .unwrap();
+    wait_complete(integrations, &attempt.attempt_id).await;
+    attempt.attempt_id
+}
+
 /// The shared credential persists under `identity:acme` (never under the listing provider), is listed
 /// first with `experimental.identity`, resolves its refresh through the listing provider's method,
 /// is replaced (one account) on re-sign-in, and surfaces `needs_auth` once rejected.
@@ -398,15 +412,6 @@ async fn shared_sign_in_persists_once_and_replaces() {
     integrations.register_method("acme-ai", Method::Key { label: None, form: None });
     let method = Arc::new(SharedMethod { generation: Arc::new(AtomicU64::new(0)), refreshes: Arc::new(AtomicU64::new(0)) });
     integrations.register_oauth_first(method.clone());
-
-    let sign_in = |integrations: &Arc<Integrations>| async move {
-        let attempt = integrations
-            .connect_oauth(OAuthConnect { integration_id: "acme-ai".into(), method_id: "oidc".into(), answer: None, label: None })
-            .await
-            .unwrap();
-        wait_complete(integrations, &attempt.attempt_id).await;
-        attempt.attempt_id
-    };
 
     sign_in(&integrations).await;
     let stored = store.list("identity:acme").await.unwrap();

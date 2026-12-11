@@ -68,7 +68,7 @@ fn oidc_identity_provider_and_mcp_round_trip_through_normalize() {
 
     // The typed config decodes the same values back, and re-encodes identically.
     let info = Info::decode(&encoded).expect("normalized config decodes as Info");
-    let identities = info.identities.expect("identities present").clone();
+    let identities = info.identities.as_ref().expect("identities present").clone();
     let acme = identities["acme"].oidc().clone();
     assert_eq!(acme.client_secret.as_deref(), Some("s3cr3t"));
     assert_eq!(acme.scope.as_deref(), Some("openid profile offline_access ai.use"));
