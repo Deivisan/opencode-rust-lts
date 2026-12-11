@@ -115,13 +115,12 @@ fn definition_is_verbatim_and_gated() {
         definition.description,
         [
             "Run JavaScript in a confined Code Mode runtime to script tool calls and HTTP requests and compose their results.",
-            "Write plain JavaScript and send it exactly as written: no code fence, and no JSON or other wrapper around it.",
+            "Send plain JavaScript exactly as written: no code fence, JSON or other wrapper.",
             "Each call is a fresh program; nothing carries over from earlier calls.",
-            "`fetch` is available for HTTP requests. Imports, direct filesystem access, and timers are unavailable: there is no `setTimeout` or sleep. All other external access goes through `tools`.",
-            "Inside `execute`, the only callable tools are those explicitly listed in the Code Mode catalog instructions or returned by the `search` function. Ignore tools shown outside the Code Mode catalog. They are not available in the Code Mode runtime.",
-            "Call tools through `tools` using only exact paths and signatures from the catalog. Do not infer or normalize tool names; preserve bracket notation such as `tools.<namespace>[\"tool-name\"](input)`.",
+            "`fetch` does HTTP. No imports, direct filesystem access or timers (no `setTimeout` or sleep). All other external access is via `tools`.",
+            "Inside `execute`, call only tools listed in the Code Mode catalog instructions or returned by `search`, via `tools` with their exact paths and signatures; ignore tools shown outside that catalog, which this runtime lacks. Don't infer or normalize names; keep bracket notation like `tools.<namespace>[\"tool-name\"](input)`.",
             "Prefer an explicit `return`; if omitted, the final top-level expression becomes the result.",
-            "Await every call whose completion matters; pending calls are interrupted when execution ends. Do as much as you can in one script: start independent calls together with `Promise.allSettled`, and run dependent steps in order.",
+            "Await every call whose completion matters; pending calls are interrupted when the script ends. Do as much as you can in one script: independent calls together with `Promise.allSettled`, dependent steps in order.",
         ]
         .join("\n")
     );

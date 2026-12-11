@@ -219,6 +219,30 @@ async fn fetch_checks_every_redirect() {
     }
 }
 
+/// fetch.ts `redirect: "manual"` / `"error"` (2.5.1, #69042): manual returns the redirect response itself (no
+/// check, no follow), error fails with a TypeError, and a plain fetch still follows into the denied hop.
+#[tokio::test]
+async fn fetch_honors_manual_and_error_redirects() {
+    let client = redirects(vec![("https://a.test/redirect", 302, "https://a.test/blocked")]);
+    let (runtime, _, checked) = checked_runtime(client.clone(), Some("blocked"));
+    let result = runtime
+        .execute(
+            r#"const manual = await fetch("https://a.test/redirect", { redirect: "manual" })
+const error = await fetch("https://a.test/redirect", { redirect: "error" }).catch((e) => e.name)
+const denied = await fetch("https://a.test/redirect").catch((e) => e.message)
+return [manual.status, manual.redirected, manual.headers.get("location"), error, denied]"#,
+        )
+        .await;
+    assert_eq!(
+        result.to_json()["value"],
+        json!([302, false, "https://a.test/blocked", "TypeError", "Permission denied: webfetch"])
+    );
+    let seen: Vec<String> = client.seen.lock().unwrap().iter().map(|r| r.url.clone()).collect();
+    assert_eq!(seen, ["https://a.test/redirect", "https://a.test/redirect", "https://a.test/redirect"]);
+    // Only the followed fetch reaches the redirect check; manual and error return or fail before it.
+    assert_eq!(checked.lock().unwrap().len(), 1);
+}
+
 /// A 303 turns any method but HEAD into a GET without a body or content headers, and a hop to another origin
 /// drops the credential headers.
 #[tokio::test]

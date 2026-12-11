@@ -7,7 +7,8 @@
 //! `pipeThrough` are refused, as psychoscript 0.3.0 refuses them. The host may check each request first (core asserts the `webfetch`
 //! permission); a rejection rejects the program's promise and nothing is sent. URLs with credentials are refused, the
 //! `#fragment` is dropped before any check, and redirects are followed here (up to 20, one 30 s deadline for the whole
-//! chain) so the host can check each target against the same rules (#60502, #61701, #62373).
+//! chain) so the host can check each target against the same rules (#60502, #61701, #62373). A `redirect: "manual"`
+//! returns the redirect response itself, as Bun's and Node's fetch do; `"error"` fails with a TypeError (2.5.1).
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -214,6 +215,11 @@ impl HostFunction for Fetch {
                 return Err(type_error("fetch() URL is invalid"));
             }
             let mut request = build_request(&args)?;
+            // The init's `redirect`: "manual" returns the redirect response, "error" fails on one (2.5.1, #69042);
+            // anything else (including "follow") follows, as before.
+            let redirect = args.get(1).and_then(|init| init.field("redirect"));
+            let manual_redirect = matches!(&redirect, Some(HostValue::String(mode)) if mode == "manual");
+            let error_redirect = matches!(&redirect, Some(HostValue::String(mode)) if mode == "error");
             // One deadline covers the whole redirect chain and the body.
             let deadline = tokio::time::Instant::now() + Duration::from_millis(TIMEOUT_MS);
             let mut target = url.clone();
@@ -233,8 +239,20 @@ impl HostFunction for Fetch {
                     response.redirected = redirects > 0;
                     return Ok(response_value(response, &request.method));
                 };
+                // A "manual" redirect returns the redirect response itself, without checking or following it.
+                if manual_redirect {
+                    response.url = target;
+                    response.redirected = redirects > 0;
+                    return Ok(response_value(response, &request.method));
+                }
                 // The redirect's body is discarded (cancelled) before the next hop.
                 drop(std::mem::replace(&mut response.body, Box::pin(futures::stream::empty())));
+                if error_redirect {
+                    return Err(HostValue::error(
+                        "TypeError",
+                        format!("fetch got a redirect from {target} with redirect: \"error\"."),
+                    ));
+                }
                 if redirects >= MAX_REDIRECTS {
                     return Err(HostValue::error("Error", format!("Too many redirects (more than {MAX_REDIRECTS})")));
                 }

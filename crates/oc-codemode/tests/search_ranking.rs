@@ -91,6 +91,40 @@ async fn an_exact_match_is_the_first_tool_in_scope_the_query_names() {
     assert_eq!(items.iter().map(|i| i["path"].clone()).collect::<Vec<_>>(), vec![json!("tools.github.list_issues")]);
 }
 
+// codemode.test.ts "search matches non-ASCII words" (2.5.1, #69020): spaceless Han text and accented words produce
+// searchable words, and a decomposed accent (NFD) matches the composed form.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn search_matches_non_ascii_words() {
+    let simple = |path: &str, description: &str| {
+        ToolEntry::Tool(
+            ToolDef::new(path, description, json!({ "type": "object", "properties": {} })).with_output(json!({ "type": "string" })),
+        )
+    };
+    let runtime = CodeMode::new(
+        vec![
+            simple("notes.find", "搜索记录"),
+            simple("notes.menu", "Lister le menu du café"),
+            simple("notes.archive", "Archive notes"),
+        ],
+        Arc::new(NoTools),
+        Vec::new(),
+        ExecutionLimits::default(),
+    )
+    .unwrap();
+    let paths = |query: &str| {
+        let runtime = &runtime;
+        let query = query.to_string();
+        async move {
+            let result = runtime.execute(&format!("return search({})", json!({ "query": query }))).await.to_json();
+            assert_eq!(result["ok"], json!(true), "{result}");
+            result["value"]["items"].as_array().unwrap().iter().map(|item| item["path"].clone()).collect::<Vec<_>>()
+        }
+    };
+    assert_eq!(paths("记录").await, vec![json!("tools.notes.find")]);
+    // A decomposed accent (NFD) matches the composed form.
+    assert_eq!(paths("cafe\u{301}").await, vec![json!("tools.notes.menu")]);
+}
+
 // codemode.test.ts "ignores offset for exact tool paths" (2.4.5, #67470): an exact match is the only result, with
 // nothing remaining, whatever the offset.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

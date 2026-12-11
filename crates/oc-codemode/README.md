@@ -187,12 +187,14 @@ check_redirect)` follows redirects itself (give it `ReqwestClient::manual()`): u
 refusing non-http(s) targets and targets with credentials, discarding each redirect's body, checking each target
 (without its fragment) with `check_redirect(next, args, url)`, and rewriting the request as a browser does (303, or 301/302 after a POST, become a
 GET without body or content headers; another origin loses `authorization`, `cookie` and `proxy-authorization`). The
-response's `url` is the last target as written and `redirected` whether any hop was followed.
+response's `url` is the last target as written and `redirected` whether any hop was followed. Since 2.5.1 (#69042)
+the init's `redirect` is honored: `"manual"` returns the redirect response itself (unchecked, unfollowed) and
+`"error"` fails with a `TypeError` (`fetch got a redirect from <url> with redirect: "error".`).
 `web::extension_api(client, authorize, check_redirect, refusal)` adds 2.4.1's `opencode:` URLs (#65725): only
 `opencode:///api/...` passes (`TypeError: Invalid opencode URI "…": use opencode:///api/...`), with no permission
 check, and is then refused with `refusal` (core passes `OPENCODE_DISABLED`, a release build's text) or
-`OPENCODE_UNAVAILABLE` (no OpenCode API, as for an automation's program); ocd has no in-process API to send it to. `ProgressRows::interrupt_running` settles the rows of calls still running as errors when an
-execution is interrupted.
+`OPENCODE_UNAVAILABLE` (no OpenCode API, as for an automation's program); ocd has no in-process API to send it to. `ProgressRows::interrupt_running` settles the rows of calls still running as interrupted when an
+execution is interrupted (2.5.1, #68000: interrupted is a row status of its own, not an error).
 
 ### The `execute` tool and catalog instructions
 

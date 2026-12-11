@@ -167,8 +167,13 @@ fn lower_or_digit(c: char) -> bool {
     c.is_ascii_lowercase() || c.is_ascii_digit()
 }
 
-/// Words split at case changes and non-alphanumerics: `listUserGroups` → list, user, groups.
+/// Words split at case changes and non-alphanumerics: `listUserGroups` → list, user, groups. Non-ASCII text keeps
+/// its letters (2.5.1, #69020): the text is NFC-normalized first, so a decomposed accent matches the composed form,
+/// and scripts written without spaces still produce words. Upstream bounds those with the Unicode word segmenter;
+/// there is no segmenter here, so Han ideographs split per character.
 fn split_words(text: &str) -> Vec<String> {
+    use unicode_normalization::UnicodeNormalization as _;
+
     let chars: Vec<char> = text.chars().collect();
     let mut spaced = String::with_capacity(text.len() + 8);
     let mut i = 0;
@@ -184,12 +189,46 @@ fn split_words(text: &str) -> Vec<String> {
             i += 1;
         }
     }
-    spaced
-        .to_lowercase()
-        .split(|c: char| !lower_or_digit(c))
-        .filter(|t| !t.is_empty())
-        .map(String::from)
-        .collect()
+    let lowered = spaced.nfc().collect::<String>().to_lowercase();
+    if lowered.is_ascii() {
+        return lowered.split(|c: char| !lower_or_digit(c)).filter(|t| !t.is_empty()).map(String::from).collect();
+    }
+    unicode_words(&lowered)
+}
+
+/// The words of non-ASCII text, lowercased and NFC: runs of letters, numbers and combining marks, with each Han
+/// ideograph its own word (`搜索记录` → 搜, 索, 记, 录), as the word segmenter's boundaries fall there.
+fn unicode_words(text: &str) -> Vec<String> {
+    fn flush(words: &mut Vec<String>, current: &mut String) {
+        if !current.is_empty() {
+            words.push(std::mem::take(current));
+        }
+    }
+    let mut words = Vec::new();
+    let mut current = String::new();
+    let mut current_han = false;
+    for c in text.chars() {
+        if is_han_ideograph(c) {
+            flush(&mut words, &mut current);
+            current.push(c);
+            current_han = true;
+        } else if c.is_alphanumeric() || unicode_normalization::char::is_combining_mark(c) {
+            if current_han {
+                flush(&mut words, &mut current);
+                current_han = false;
+            }
+            current.push(c);
+        } else {
+            flush(&mut words, &mut current);
+            current_han = false;
+        }
+    }
+    flush(&mut words, &mut current);
+    words
+}
+
+fn is_han_ideograph(c: char) -> bool {
+    matches!(c as u32, 0x3400..=0x4DBF | 0x4E00..=0x9FFF | 0xF900..=0xFAFF | 0x20000..=0x2A6DF | 0x2A700..=0x2CEAF | 0x30000..=0x3134F)
 }
 
 /// Plural endings only, applied the same everywhere: `settings` → `setting`, `statuses` → `status`, `vms` → `vm`.

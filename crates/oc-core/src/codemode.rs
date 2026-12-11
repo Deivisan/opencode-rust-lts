@@ -51,7 +51,7 @@ fn output_schema() -> Value {
                     "type": "object",
                     "properties": {
                         "tool": { "type": "string" },
-                        "status": { "type": "string", "enum": ["running", "completed", "error"] },
+                        "status": { "type": "string", "enum": ["running", "completed", "error", "interrupted"] },
                         "input": { "type": "object", "additionalProperties": { "$ref": "#/$defs/Json" } }
                     },
                     "required": ["tool", "status"],
@@ -424,7 +424,7 @@ impl ExecuteHost {
         }
     }
 
-    /// The execution ends without a result: running calls settle as errors, and the pending rows are sent.
+    /// The execution ends without a result: running calls settle as interrupted, and the pending rows are sent.
     fn interrupt(&self) {
         self.record(self.rows.interrupt_running());
         self.flush_trailing();

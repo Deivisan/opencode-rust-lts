@@ -1146,7 +1146,7 @@ fn render_tool(ctx: &RCtx, msg: &Message, t: &ToolPart) -> Vec<SLine> {
                 for call in calls {
                     let Some(tool) = str_of(call, "tool") else { continue };
                     let st = str_of(call, "status").unwrap_or("");
-                    if !matches!(st, "running" | "completed" | "error") {
+                    if !matches!(st, "running" | "completed" | "error" | "interrupted") {
                         continue;
                     }
                     let c = if st == "error" { th.text.feedback.error.base } else { th.text.muted };
@@ -2134,7 +2134,7 @@ fn activity_summary(ctx: &RCtx, entries: &[&Entry], pending: &[PartRef], closed:
                             let calls: Vec<&Value> = if st == "streaming" {
                                 vec![]
                             } else {
-                                t.state.metadata.as_ref().and_then(|m| m.get("toolCalls")).and_then(|c| c.as_array()).map(|a| a.iter().filter(|c| matches!(str_of(c, "status"), Some("completed") | Some("error"))).collect()).unwrap_or_default()
+                                t.state.metadata.as_ref().and_then(|m| m.get("toolCalls")).and_then(|c| c.as_array()).map(|a| a.iter().filter(|c| matches!(str_of(c, "status"), Some("completed") | Some("error") | Some("interrupted"))).collect()).unwrap_or_default()
                             };
                             for c in &calls {
                                 if canonical_tool(str_of(c, "tool").unwrap_or("")) == "read" {

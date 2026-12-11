@@ -14,28 +14,26 @@ pub const NAME: &str = "execute";
 /// Invariant model-facing guidance; the changing tool catalog is delivered through the catalog instructions.
 pub const DESCRIPTION: &str = concat!(
     "Run JavaScript in a confined Code Mode runtime to script tool calls and HTTP requests and compose their results.\n",
-    "Write plain JavaScript and send it exactly as written: no code fence, and no JSON or other wrapper around it.\n",
+    "Send plain JavaScript exactly as written: no code fence, JSON or other wrapper.\n",
     "Each call is a fresh program; nothing carries over from earlier calls.\n",
-    "`fetch` is available for HTTP requests. Imports, direct filesystem access, and timers are unavailable: there is no `setTimeout` or sleep. All other external access goes through `tools`.\n",
-    "Inside `execute`, the only callable tools are those explicitly listed in the Code Mode catalog instructions or returned by the `search` function. Ignore tools shown outside the Code Mode catalog. They are not available in the Code Mode runtime.\n",
-    "Call tools through `tools` using only exact paths and signatures from the catalog. Do not infer or normalize tool names; preserve bracket notation such as `tools.<namespace>[\"tool-name\"](input)`.\n",
+    "`fetch` does HTTP. No imports, direct filesystem access or timers (no `setTimeout` or sleep). All other external access is via `tools`.\n",
+    "Inside `execute`, call only tools listed in the Code Mode catalog instructions or returned by `search`, via `tools` with their exact paths and signatures; ignore tools shown outside that catalog, which this runtime lacks. Don't infer or normalize names; keep bracket notation like `tools.<namespace>[\"tool-name\"](input)`.\n",
     "Prefer an explicit `return`; if omitted, the final top-level expression becomes the result.\n",
-    "Await every call whose completion matters; pending calls are interrupted when execution ends. Do as much as you can in one script: start independent calls together with `Promise.allSettled`, and run dependent steps in order."
+    "Await every call whose completion matters; pending calls are interrupted when the script ends. Do as much as you can in one script: independent calls together with `Promise.allSettled`, dependent steps in order."
 );
 
 /// The description with `full_codemode` (2.4.5): the runtime also has Bun's file APIs, a script runs as a job that
 /// moves to the background after its timeout, and input blocks are described (`description(true)`).
 pub const FULL_DESCRIPTION: &str = concat!(
-    "Run JavaScript in a confined Code Mode runtime to work with files and data, script tool calls and HTTP requests, and compose their results.\n",
-    "Write plain JavaScript and send it exactly as written: no code fence, and no JSON or other wrapper around it.\n",
+    "Run JavaScript in a confined Code Mode runtime to work with files and data, script tool calls and HTTP requests, and compose results.\n",
+    "Send plain JavaScript exactly as written: no code fence, JSON or other wrapper.\n",
     "Each call is a fresh program; nothing carries over from earlier calls.\n",
-    "`fetch` is available for HTTP requests, and Bun's file APIs (`Bun.file`, `Bun.write`, `Bun.Glob`) for files, in place of Node's `fs`. Imports and timers are unavailable: there is no `setTimeout` or sleep. All other external access goes through `tools`.\n",
-    "Inside `execute`, the only callable tools are those explicitly listed in the Code Mode catalog instructions or returned by the `search` function. Ignore tools shown outside the Code Mode catalog. They are not available in the Code Mode runtime.\n",
-    "Call tools through `tools` using only exact paths and signatures from the catalog. Do not infer or normalize tool names; preserve bracket notation such as `tools.<namespace>[\"tool-name\"](input)`.\n",
+    "`fetch` does HTTP; `Bun.file`, `Bun.write` and `Bun.Glob` replace Node's `fs`. No imports or timers (no `setTimeout` or sleep). All other external access is via `tools`.\n",
+    "Inside `execute`, call only tools listed in the Code Mode catalog instructions or returned by `search`, via `tools` with their exact paths and signatures; ignore tools shown outside that catalog, which this runtime lacks. Don't infer or normalize names; keep bracket notation like `tools.<namespace>[\"tool-name\"](input)`.\n",
     "Prefer an explicit `return`; if omitted, the final top-level expression becomes the result.\n",
-    "Await every call whose completion matters; pending calls are interrupted when execution ends. Do as much as you can in one script: start independent calls together with `Promise.allSettled`, and run dependent steps in order.\n",
-    "A script still running after its timeout (2 minutes by default) moves to the background and keeps running; with `background: true` it starts there. Its result arrives later as a <background-result> message that wakes this session, even after your turn ends. Meanwhile, do other work or end your turn. Don't poll, sleep, or run it again.\n",
-    "Put multi-line text in an input block and read it as `inputs.<name>`; nothing in it needs escaping. Pick a tag that doesn't appear in the text. To end the text with a newline, leave an empty line before the closing tag.\n",
+    "Await every call whose completion matters; pending calls are interrupted when the script ends. Do as much as you can in one script: independent calls together with `Promise.allSettled`, dependent steps in order.\n",
+    "If a script is still running after its timeout (2 minutes by default), it moves to the background and keeps going; `background: true` starts it there. Its result arrives later as a <background-result> message that wakes this session, even after your turn ends. Until then, do other work or end your turn. Don't poll, sleep, or run it again.\n",
+    "Put multi-line text in an input block and read it as `inputs.<name>`; nothing in it needs escaping. Pick a tag absent from the text and close with a line of just that tag, not a comment; for a trailing newline, leave an empty line before it.\n",
     "// @input: readme <<'END'\n",
     "Run `npm run ${task}` from C:\\work\\app\n",
     "END\n",
@@ -103,6 +101,7 @@ pub enum CallStatus {
     Running,
     Completed,
     Error,
+    Interrupted,
 }
 
 /// One progress row: a nested tool call (or a listed extension call such as `fetch`).
@@ -383,8 +382,12 @@ impl ProgressRows {
     fn settle(&self, id: u64, result: &CallResult) -> Option<Vec<ExecuteCall>> {
         let mut inner = self.inner.lock().unwrap();
         let index = inner.1.iter().find(|(i, _)| *i == id).map(|(_, idx)| *idx)?;
-        inner.0[index].status =
-            if matches!(result, CallResult::Success(_)) { CallStatus::Completed } else { CallStatus::Error };
+        // An interrupted call is not an error (2.5.1, #68000): only failures record `error`.
+        inner.0[index].status = match result {
+            CallResult::Success(_) => CallStatus::Completed,
+            CallResult::Interrupted => CallStatus::Interrupted,
+            CallResult::Failure(_) => CallStatus::Error,
+        };
         Some(inner.0.clone())
     }
     /// `tool.before`: adds a running row; returns the rows to publish.
@@ -398,13 +401,13 @@ impl ProgressRows {
     pub fn settled(&self, id: u64, result: &CallResult) -> Option<Vec<ExecuteCall>> {
         self.settle(id, result)
     }
-    /// The execution was interrupted: calls still running settle as errors, as their `tool.after` would see the
-    /// interruption. Returns whether a row changed.
+    /// The execution was interrupted: calls still running settle as interrupted, as their `tool.after` would see
+    /// the interruption. Returns whether a row changed.
     pub fn interrupt_running(&self) -> bool {
         let mut inner = self.inner.lock().unwrap();
         let mut changed = false;
         for row in inner.0.iter_mut().filter(|row| row.status == CallStatus::Running) {
-            row.status = CallStatus::Error;
+            row.status = CallStatus::Interrupted;
             changed = true;
         }
         changed
@@ -523,6 +526,23 @@ mod tests {
             out.json.as_deref(),
             Some("{\n  \"1\": 1.5,\n  \"2\": 1e+21,\n  \"b\": \"\\ud800\",\n  \"e\": {},\n  \"f\": []\n}")
         );
+    }
+
+    // tool-execute.test.ts "with full_codemode, execute names Bun's file APIs instead of ruling out filesystem
+    // access" (2.5.1, #69169): claude-agent serves tools over MCP, which cuts every description at 2048
+    // characters, so the longest description (full) must fit.
+    #[test]
+    fn full_description_names_bun_file_apis_and_fits_2048() {
+        assert!(FULL_DESCRIPTION.contains(
+            "`fetch` does HTTP; `Bun.file`, `Bun.write` and `Bun.Glob` replace Node's `fs`. No imports or timers (no `setTimeout` or sleep). All other external access is via `tools`."
+        ));
+        assert!(!FULL_DESCRIPTION.contains("direct filesystem access"));
+        assert_eq!(
+            FULL_DESCRIPTION.lines().next(),
+            Some("Run JavaScript in a confined Code Mode runtime to work with files and data, script tool calls and HTTP requests, and compose results.")
+        );
+        assert!(FULL_DESCRIPTION.encode_utf16().count() <= 2048, "{}", FULL_DESCRIPTION.encode_utf16().count());
+        assert!(DESCRIPTION.encode_utf16().count() <= 2048);
     }
 
     #[test]

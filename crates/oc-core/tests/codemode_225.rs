@@ -174,8 +174,30 @@ async fn interrupted_execute_sends_its_latest_rows() {
     assert_eq!(sent[0].1, json!({ "toolCalls": [row("step", "running")] }));
     assert_eq!(
         sent.last().unwrap().1,
-        json!({ "toolCalls": [row("step", "completed"), row("step", "completed"), row("wait", "error")] })
+        json!({ "toolCalls": [row("step", "completed"), row("step", "completed"), row("wait", "interrupted")] })
     );
+}
+
+/// "execute marks interrupted sibling calls as interrupted, not error" (2.5.1, #68000): when one call in a
+/// `Promise.all` fails, the siblings it leaves pending are recorded as interrupted; only the failure is an error.
+#[tokio::test]
+async fn interrupted_sibling_calls_are_recorded_separately_from_errors() {
+    let result = codemode::execute(
+        &snapshot(None, Default::default()),
+        json!({ "code": "await Promise.all([tools.wait({}), tools.fail({}), tools.wait({})])" }),
+        context(host(Ok(())), Default::default()),
+    )
+    .await
+    .unwrap();
+    let metadata = result.metadata.unwrap();
+    assert_eq!(metadata["error"], json!(true));
+    assert_eq!(
+        metadata["toolCalls"],
+        json!([row("wait", "interrupted"), row("fail", "error"), row("wait", "interrupted")])
+    );
+    let output = result.output.unwrap();
+    assert_eq!(output["error"], json!(true));
+    assert!(output["output"].as_str().unwrap().contains("Failed call: fail("), "{output}");
 }
 
 /// tool-registry.test.ts: an inner tool's own progress would replace the call rows, so it is not published.
