@@ -214,7 +214,7 @@ mod tests {
     impl Fake {
         fn seeded() -> Self {
             let fake = Self::default();
-            let mut items = fake.items.lock();
+            let mut items = fake.items.lock().unwrap_or_else(|e| e.into_inner());
             for (id, name, scope, project_id) in [
                 ("sec_1", "GLOBAL_KEY", EnvSecretScope::Global, None),
                 ("sec_2", "PROJ_KEY", EnvSecretScope::Project, Some("prj_a")),
@@ -239,7 +239,7 @@ mod tests {
             // Mirror the service contract: globals plus the given project's secrets,
             // or every secret when no project is given.
             self.items
-                .lock()
+                .lock().unwrap_or_else(|e| e.into_inner())
                 .iter()
                 .filter(|s| project_id.is_none() || s.scope == EnvSecretScope::Global || project_id == s.project_id.as_deref())
                 .cloned()
@@ -247,7 +247,7 @@ mod tests {
         }
 
         fn set(&self, input: EnvSecretSetInput) -> Result<EnvSecretSummary, Invalid> {
-            if let Some(invalid) = self.invalid.lock().clone() {
+            if let Some(invalid) = self.invalid.lock().unwrap_or_else(|e| e.into_inner()).clone() {
                 return Err(invalid);
             }
             let summary = EnvSecretSummary {
@@ -258,13 +258,13 @@ mod tests {
                 time_created: 2,
                 time_updated: 2,
             };
-            self.items.lock().push(summary.clone());
+            self.items.lock().unwrap_or_else(|e| e.into_inner()).push(summary.clone());
             Ok(summary)
         }
 
         fn remove_by_id(&self, id: &str) -> bool {
-            self.removed.lock().push(id.into());
-            self.items.lock().retain(|s| s.id != id)
+            self.removed.lock().unwrap_or_else(|e| e.into_inner()).push(id.into());
+            self.items.lock().unwrap_or_else(|e| e.into_inner()).retain(|s| s.id != id)
         }
     }
 
@@ -359,7 +359,7 @@ mod tests {
         assert!(!rendered.contains("do-not-echo-this"), "{rendered}");
         assert_eq!((summary.name.as_str(), summary.scope), ("NEW_KEY", EnvSecretScope::Project));
 
-        *svc.invalid.lock() = Some(Invalid {
+        *svc.invalid.lock().unwrap_or_else(|e| e.into_inner()) = Some(Invalid {
             message: "Environment variable name is reserved: PATH".into(),
             field: Some("name".into()),
         });
@@ -376,7 +376,7 @@ mod tests {
             project_id: Some("prj_a".into()),
         };
         remove(&svc, true, &req).unwrap();
-        assert_eq!(*svc.removed.lock(), ["sec_2"]);
+        assert_eq!(*svc.removed.lock().unwrap_or_else(|e| e.into_inner()), ["sec_2"]);
 
         // Absent secret: still Ok (204), nothing removed.
         let req = ExperimentalSecretRemoveRequest {
@@ -385,7 +385,7 @@ mod tests {
             project_id: Some("prj_a".into()),
         };
         remove(&svc, true, &req).unwrap();
-        assert_eq!(svc.removed.lock().len(), 1);
+        assert_eq!(svc.removed.lock().unwrap_or_else(|e| e.into_inner()).len(), 1);
 
         // Scope validation mirrors upstream `validateScope`.
         let bad = ExperimentalSecretRemoveRequest {
