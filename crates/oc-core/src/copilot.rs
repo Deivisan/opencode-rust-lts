@@ -368,6 +368,8 @@ impl Copilot {
         let models_key = models_key(&key, &url, &headers);
         let models = {
             let (http, user_agent, token, base) = (self.http.clone(), self.user_agent.clone(), token.clone(), url.clone());
+            // The two closures each own their copy: `headers` is moved into the first one otherwise.
+            let headers = headers.clone();
             self.cache
                 .get(&models_key, interval, force, move || fetch_models(http.clone(), base.clone(), headers.clone(), token.clone(), user_agent.clone()))
                 .await
