@@ -63,6 +63,13 @@ verificação checkpoint-local→Actions, watchers, orquestrador dono ponta a po
   **`oc-core` nunca é checkpoint local** (> 90 s mesmo incremental — foi o vetor do
   incidente térmico); `oc-core` só via Actions. Sensor:
   `/sys/class/thermal/thermal_zone0/temp` (frio ≈ 38–42 °C; pare acima de ~55 °C).
+- **Antes de qualquer trabalho pesado local** (build, varredura, benchmark): medir
+  temperatura **e** olhar `ps --sort=-pcpu`/`uptime` — carga alheia no device conta.
+  Protocolo completo, mapa dos sensores e inventário de processos pesados:
+  `docs/THERMAL.md`. Regras de ouro: **nunca bloquear/matar SSH** (o dono trabalha
+  pelo PC), matar só o **grupo do processo ofensor** (`kill -9 -PGID`), documentar
+  todo processo pesado morto, e não usar `pkill -f` com padrão que case com o próprio
+  comando.
 
 ## Repo e produto
 
