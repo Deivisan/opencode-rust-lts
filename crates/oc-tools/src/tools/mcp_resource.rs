@@ -64,7 +64,8 @@ impl Tool for ListMcpResources {
             Some(server) => ctx.host.mcp_resources(server).await,
         }
         .map_err(fail)?;
-        Ok(ToolResult { output: Some(output), content: Vec::new(), metadata: None })
+        // MCP App views (`ui://`) are UI for the client to render, not content for the model (2.5.1).
+        Ok(ToolResult { output: Some(without_app_views(output)), content: Vec::new(), metadata: None })
     }
 }
 
@@ -86,6 +87,33 @@ fn resource_blob_files(contents: &[Value]) -> Vec<ToolContent> {
             Some(ToolContent::File { uri: format!("data:{mime};base64,{blob}"), mime, name: None })
         })
         .collect()
+}
+
+/// Drop every part's `_meta` (`contents.map(({_meta: _, ...part}) => part)`, 2.5.1): it is for MCP App hosts,
+/// such as a view's CSP, not for the model.
+fn without_meta(mut output: Value) -> Value {
+    if let Some(contents) = output.get_mut("contents").and_then(Value::as_array_mut) {
+        for part in contents.iter_mut() {
+            if let Value::Object(map) = part {
+                map.remove("_meta");
+            }
+        }
+    }
+    output
+}
+
+/// Drop MCP App views (`ui://` resources and templates, 2.5.1) from a catalog: UI for the client to render,
+/// not content for the model.
+fn without_app_views(mut output: Value) -> Value {
+    if let Some(resources) = output.get_mut("resources").and_then(Value::as_array_mut) {
+        resources.retain(|resource| !resource.get("uri").and_then(Value::as_str).is_some_and(|uri| uri.starts_with("ui://")));
+    }
+    if let Some(templates) = output.get_mut("templates").and_then(Value::as_array_mut) {
+        templates.retain(|template| {
+            !template.get("uriTemplate").and_then(Value::as_str).is_some_and(|uri| uri.starts_with("ui://"))
+        });
+    }
+    output
 }
 
 #[async_trait]
@@ -124,6 +152,8 @@ impl Tool for ReadMcpResource {
         let Some(output) = ctx.host.mcp_read_resource(&input.server, &input.uri).await.map_err(fail)? else {
             return Err(ToolError::new(format!("MCP server \"{}\" is not connected or does not expose resources", input.server)));
         };
+        // A part's `_meta` is for MCP App hosts (such as a view's CSP), not for the model (2.5.1).
+        let output = without_meta(output);
         let content: Vec<ToolContent> = output
             .get("contents")
             .and_then(Value::as_array)
@@ -137,7 +167,7 @@ impl Tool for ReadMcpResource {
 mod tests {
     use serde_json::json;
 
-    use super::resource_blob_files;
+    use super::{resource_blob_files, without_app_views, without_meta};
     use oc_schema::ToolContent;
 
     // mcp-resource.ts (2.4.6, #69008 essence part): blob parts are matched and emitted by their bare type.
@@ -157,5 +187,59 @@ mod tests {
                 ToolContent::File { uri: "data:image/png;base64,AA".into(), mime: "image/png".into(), name: None },
             ]
         );
+    }
+
+    // 2.5.1 (#68890): a part's `_meta` is for MCP App hosts, not for the model.
+    #[test]
+    fn meta_is_stripped_from_every_part() {
+        let output = json!({
+            "server": "s", "uri": "ui://view",
+            "contents": [
+                {"type": "text", "uri": "ui://view", "text": "hi", "_meta": {"ui": {"csp": {}}}},
+                {"type": "blob", "uri": "x", "blob": "AA"},
+                "plain",
+            ],
+        });
+        assert_eq!(
+            without_meta(output),
+            json!({
+                "server": "s", "uri": "ui://view",
+                "contents": [
+                    {"type": "text", "uri": "ui://view", "text": "hi"},
+                    {"type": "blob", "uri": "x", "blob": "AA"},
+                    "plain",
+                ],
+            })
+        );
+        // Anything else passes through untouched.
+        assert_eq!(without_meta(json!({"contents": "nope"})), json!({"contents": "nope"}));
+        assert_eq!(without_meta(json!(null)), json!(null));
+    }
+
+    // 2.5.1 (#68890): `ui://` resources and templates are UI for the client, hidden from the model.
+    #[test]
+    fn app_views_are_hidden_from_the_catalog() {
+        let output = json!({
+            "resources": [
+                {"server": "s", "name": "view", "uri": "ui://view"},
+                {"server": "s", "name": "doc", "uri": "docs://readme"},
+                {"server": "s", "name": "bare"},
+            ],
+            "templates": [
+                {"server": "s", "name": "apptpl", "uriTemplate": "ui://tpl/{id}"},
+                {"server": "s", "name": "record", "uriTemplate": "records://{id}"},
+            ],
+        });
+        assert_eq!(
+            without_app_views(output),
+            json!({
+                "resources": [
+                    {"server": "s", "name": "doc", "uri": "docs://readme"},
+                    {"server": "s", "name": "bare"},
+                ],
+                "templates": [{"server": "s", "name": "record", "uriTemplate": "records://{id}"}],
+            })
+        );
+        assert_eq!(without_app_views(json!({"resources": "nope"})), json!({"resources": "nope"}));
     }
 }

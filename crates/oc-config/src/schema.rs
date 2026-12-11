@@ -1933,6 +1933,9 @@ pub struct Experimental {
     /// Flag: rich media in the TUI (2.4.6; accepted, subset not ported yet).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub rich_media: Option<bool>,
+    /// Flag: MCP Apps in the desktop app (2.5.1, #68890): views of the `io.modelcontextprotocol/ui` extension.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub mcp_apps: Option<bool>,
     /// iroh relay URLs for machine links (2.4.6): absent = upstream defaults, `false` or `[]` =
     /// direct UDP only. Restart-effective; the transport itself stays excluded.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -1985,6 +1988,7 @@ impl Experimental {
             "browser_stream_tunnel" => self.browser_stream_tunnel,
             "identities" => self.identities,
             "rich_media" => self.rich_media,
+            "mcp_apps" => self.mcp_apps,
             _ => None,
         }
     }
@@ -2017,6 +2021,7 @@ impl Decode for Experimental {
             browser_stream_tunnel: opt(o, "browser_stream_tunnel")?,
             identities: opt(o, "identities")?,
             rich_media: opt(o, "rich_media")?,
+            mcp_apps: opt(o, "mcp_apps")?,
             machine_relays: opt(o, "machine_relays")?,
             video_generate: opt(o, "video_generate")?,
             part_rows: opt(o, "part_rows")?,

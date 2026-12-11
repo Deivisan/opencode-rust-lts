@@ -293,6 +293,8 @@ impl ToolHost for CoreHost {
                     .collect(),
                 structured: r.structured,
                 is_error: r.is_error,
+                blocks: r.blocks,
+                meta: r.meta.map(Value::Object),
             }),
             Err(oc_mcp::manager::ManagerError::NotFound(s)) => Err(McpCallError::NotFound { server: s }),
             Err(oc_mcp::manager::ManagerError::ToolCall { message, .. }) => Err(McpCallError::ToolCall { message }),

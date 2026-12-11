@@ -1152,6 +1152,97 @@ impl Backend for Engine {
         conv(m.resource_catalog().await)
     }
 
+    async fn experimental_mcp_app_resource(
+        &self,
+        ctx: &RequestContext,
+        req: ExperimentalMcpAppResourceRequest,
+    ) -> Result<McpResourceContent, ApiError> {
+        let loc = self.locations.get(&ctx.location.directory).await?;
+        if !oc_config::flag::enabled(&loc.location.entries, "mcp_apps") {
+            return Err(ApiError::forbidden("MCP Apps are not enabled"));
+        }
+        let Some(m) = self.mcp(&loc).await else { return Err(mcp_not_found(&req.server)) };
+        // A view reads its server's `ui://` resources freely; any other resource asks as `read_mcp_resource` does.
+        if !req.body.uri.starts_with("ui://") {
+            self.app_ask(oc_core::permission::AssertInput {
+                id: None,
+                session_id: req.body.session_id.clone(),
+                action: "opencode_read_mcp_resource".into(),
+                resources: vec![format!("{}:{}", req.server, req.body.uri)],
+                save: Some(vec![format!("{}:*", req.server)]),
+                metadata: Some(serde_json::Map::from_iter([
+                    ("server".into(), json!(req.server)),
+                    ("uri".into(), json!(req.body.uri)),
+                ])),
+                source: None,
+                agent: None,
+            })
+            .await?;
+        }
+        let content = m.read_resource(&req.server, &req.body.uri).await.map_err(|e| ApiError::forbidden(e.to_string()))?;
+        let Some(content) = content else { return Err(mcp_not_found(&req.server)) };
+        Ok(McpResourceContent {
+            server: content.server,
+            uri: content.uri,
+            contents: content.contents.into_iter().map(app_resource_part).collect(),
+        })
+    }
+
+    async fn experimental_mcp_app_call(&self, ctx: &RequestContext, req: ExperimentalMcpAppCallRequest) -> Result<McpAppCallResult, ApiError> {
+        let loc = self.locations.get(&ctx.location.directory).await?;
+        if !oc_config::flag::enabled(&loc.location.entries, "mcp_apps") {
+            return Err(ApiError::forbidden("MCP Apps are not enabled"));
+        }
+        let Some(m) = self.mcp(&loc).await else { return Err(mcp_not_found(&req.server)) };
+        let args = req.body.arguments.unwrap_or_default();
+        // An app reaches only its own server's tools that the server lets it call; the route takes the server the
+        // view came from.
+        let uncallable = || {
+            ApiError::forbidden(format!(
+                "MCP server \"{}\" has no tool \"{}\" its app can call",
+                req.server, req.body.name
+            ))
+        };
+        let Some(tool) = m.tools().into_iter().find(|tool| tool.server == req.server && tool.name == req.body.name) else {
+            return Err(uncallable());
+        };
+        if !oc_tools::tools::mcp::app_visibility(&tool.raw).iter().any(|v| v == "app") {
+            return Err(uncallable());
+        }
+        self.app_ask(oc_core::permission::AssertInput {
+            id: None,
+            session_id: req.body.session_id.clone(),
+            action: oc_tools::tools::mcp::name(&req.server, &req.body.name),
+            resources: vec!["*".into()],
+            save: Some(vec!["*".into()]),
+            metadata: Some(serde_json::Map::from_iter([("input".into(), Value::Object(args.clone())), ("app".into(), json!(true))])),
+            source: None,
+            agent: None,
+        })
+        .await?;
+        // Absent fields stay absent; a failed call is a result with `isError`, as the view expects.
+        Ok(match m.call_tool(&req.server, &req.body.name, Some(Value::Object(args)), Some(&req.body.session_id)).await {
+            Ok(result) => McpAppCallResult {
+                is_error: result.is_error,
+                content: result
+                    .blocks
+                    .into_iter()
+                    .filter_map(|block| match block {
+                        Value::Object(map) => Some(map),
+                        _ => None,
+                    })
+                    .collect(),
+                structured_content: result.structured,
+                meta: result.meta,
+            },
+            Err(error) => McpAppCallResult {
+                is_error: true,
+                content: vec![serde_json::Map::from_iter([("type".into(), json!("text")), ("text".into(), json!(error.to_string()))])],
+                ..Default::default()
+            },
+        })
+    }
+
     async fn experimental_mcp_add(&self, ctx: &RequestContext, req: ExperimentalMcpAddRequest) -> Result<(), ApiError> {
         let loc = self.locations.get(&ctx.location.directory).await?;
         let Some(m) = self.mcp(&loc).await else { return Err(unavailable("mcp")) };
@@ -2341,6 +2432,31 @@ fn mcp_error(server: &str, e: oc_mcp::ManagerError) -> ApiError {
     }
 }
 
+/// `McpTool.AppRefusedError` as the handler answers it (2.5.1): 403 with the refusal's message.
+fn app_refused(error: oc_core::permission::PermissionError) -> ApiError {
+    use oc_core::permission::PermissionError;
+    match error {
+        PermissionError::Declined => ApiError::forbidden("The user declined the request"),
+        PermissionError::Corrected { feedback } => ApiError::forbidden(feedback),
+        PermissionError::Blocked { reason, permission, .. } => {
+            ApiError::forbidden(reason.unwrap_or_else(|| format!("Permission denied: {permission}")))
+        }
+    }
+}
+
+/// `oc_mcp` resource part → the generated `McpResourceContentPart` (the shapes are the same, `_meta` included).
+fn app_resource_part(part: oc_mcp::types::ResourceContentPart) -> McpResourceContentPart {
+    use oc_mcp::types::ResourceContentPart;
+    match part {
+        ResourceContentPart::Text { uri, text, mime_type, meta } => {
+            McpResourceContentPartText { uri, text, mime_type, meta, ..Default::default() }.into()
+        }
+        ResourceContentPart::Blob { uri, blob, mime_type, meta } => {
+            McpResourceContentPartBlob { uri, blob, mime_type, meta, ..Default::default() }.into()
+        }
+    }
+}
+
 /// `Form.*` errors with upstream tags/messages.
 fn form_error(e: FormError) -> ApiError {
     match e {
@@ -2481,6 +2597,13 @@ impl Engine {
     async fn mcp_for(&self, ctx: &RequestContext, server: &str) -> Result<Arc<oc_mcp::McpManager>, ApiError> {
         let loc = self.locations.get(&ctx.location.directory).await?;
         self.mcp(&loc).await.ok_or_else(|| mcp_not_found(server))
+    }
+
+    /// An MCP App view acts for the user, so a denial or decline is refused back to it rather than ending a step
+    /// as a tool call's does (upstream `McpTool`'s `ask`, 2.5.1). A missing session answers as missing-session.
+    async fn app_ask(&self, input: oc_core::permission::AssertInput) -> Result<(), ApiError> {
+        self.session(&input.session_id)?;
+        self.app.permissions.assert(input).await.map_err(app_refused)
     }
 
     /// `requireOwnedForm`: the form must exist and belong to the session.

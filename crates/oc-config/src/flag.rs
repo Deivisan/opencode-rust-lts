@@ -91,10 +91,14 @@ pub const REGISTRY: &[(&str, &str)] = &[
         "rich_media",
         "In the TUI, show videos inline, in a fullscreen viewer and in picture-in-picture, and attach videos to prompts.",
     ),
+    (
+        "mcp_apps",
+        "Show MCP Apps (the io.modelcontextprotocol/ui extension) in the desktop app: the interactive view an MCP server attaches to its tool draws in a sandboxed frame under the call, and can call that server's tools with the session's permissions. Tools the server shows only to its app are hidden from the model.",
+    ),
 ];
 
 /// `ConfigFlag.ui`: flags the server reports to clients at `GET /api/experimental/flag`, so they can adapt their UI.
-pub const UI: &[&str] = &["full_codemode"];
+pub const UI: &[&str] = &["full_codemode", "mcp_apps"];
 
 /// `ConfigFlag.optInOnly`: flags that `all` and `all_flags` skip, off by default on every channel.
 pub const OPT_IN_ONLY: &[&str] = &["todo", "codemode_repl", "model_speeds"];
@@ -266,7 +270,8 @@ mod tests {
                 "litellm",
                 "browser_stream_tunnel",
                 "identities",
-                "rich_media"
+                "rich_media",
+                "mcp_apps"
             ]
         );
         assert_eq!(resolve(&[], "latest", None).keys().copied().collect::<Vec<_>>(), REGISTRY.iter().map(|(k, _)| *k).collect::<Vec<_>>());
@@ -297,7 +302,7 @@ mod tests {
         assert!(schema_description("opencode_api").unwrap().ends_with("unavailable in releases."));
         assert!(!schema_description("opencode_api").unwrap().contains("Defaults to"));
         assert_eq!(schema_description("google_ai_plan"), None);
-        for key in ["codemode_agents", "mcp_skills", "compaction_jobs", "browser_stream_tunnel", "litellm", "identities"] {
+        for key in ["codemode_agents", "mcp_skills", "compaction_jobs", "browser_stream_tunnel", "litellm", "identities", "mcp_apps"] {
             assert!(schema_description(key).unwrap().ends_with(" Defaults to on in local and dev builds and off in releases."), "{key}");
         }
         assert_eq!(schema_description("mcp_events"), None);
@@ -306,7 +311,7 @@ mod tests {
     /// `ConfigFlag.ui`: what `GET /api/experimental/flag` reports.
     #[test]
     fn ui_flags() {
-        assert_eq!(UI, ["full_codemode"]);
+        assert_eq!(UI, ["full_codemode", "mcp_apps"]);
         assert!(UI.iter().all(|k| REGISTRY.iter().any(|(r, _)| r == k)));
     }
 

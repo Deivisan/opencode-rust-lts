@@ -4,7 +4,7 @@ use std::path::Path;
 
 use async_trait::async_trait;
 use oc_schema::ToolContent;
-use serde_json::{Value, json};
+use serde_json::{Map, Value, json};
 
 use crate::host::{McpCallError, McpContent, PermissionError};
 use crate::tools::read::MEDIA_MIMES;
@@ -21,6 +21,53 @@ pub fn name(server: &str, tool: &str) -> String {
     format!("{}_{}", namespace(server), normalized_name(tool))
 }
 
+/// The MCP App view a tool attaches (`_meta.ui`, 2.5.1 #68890): the `ui://` resource the client draws.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AppView {
+    pub resource_uri: String,
+}
+
+/// Who may call a tool (`_meta.ui.visibility`, 2.5.1): everyone (`["model", "app"]`) unless the server says
+/// otherwise. A tool shown only to its app is never offered to the model.
+pub fn app_visibility(raw: &Map<String, Value>) -> Vec<String> {
+    let visibility = raw
+        .get("_meta")
+        .and_then(Value::as_object)
+        .and_then(|meta| meta.get("ui"))
+        .and_then(Value::as_object)
+        .and_then(|ui| ui.get("visibility"));
+    match visibility {
+        Some(Value::Array(items)) => items.iter().filter_map(Value::as_str).map(String::from).collect(),
+        _ => vec!["model".to_string(), "app".to_string()],
+    }
+}
+
+/// The view a tool attaches: `_meta.ui.resourceUri`, or the deprecated `_meta["ui/resourceUri"]` spelling servers
+/// still send. Only a `ui://` URI names a view.
+pub fn app_view(raw: &Map<String, Value>) -> Option<AppView> {
+    let meta = raw.get("_meta").and_then(Value::as_object)?;
+    let named = meta.get("ui").and_then(Value::as_object).and_then(|ui| ui.get("resourceUri")).and_then(Value::as_str);
+    let uri = match named {
+        Some(uri) => uri,
+        None => meta.get("ui/resourceUri").and_then(Value::as_str)?,
+    };
+    uri.starts_with("ui://").then(|| AppView { resource_uri: uri.to_string() })
+}
+
+/// The result blocks an MCP App's view receives (2.5.1): text, links and text resources only — binary data is
+/// already kept once for the model, and the view can fetch it through the server.
+fn app_blocks(blocks: &[Value]) -> Vec<Value> {
+    blocks
+        .iter()
+        .filter(|block| match block.get("type").and_then(Value::as_str) {
+            Some("text") | Some("resource_link") => true,
+            Some("resource") => block.get("resource").is_some_and(|resource| resource.get("text").is_some()),
+            _ => false,
+        })
+        .cloned()
+        .collect()
+}
+
 /// A discovered MCP tool.
 #[derive(Debug, Clone, PartialEq)]
 pub struct McpToolInfo {
@@ -33,6 +80,8 @@ pub struct McpToolInfo {
     pub codemode: bool,
     /// The server marks the tool `readOnlyHint` or `idempotentHint` (2.4.5): safe to repeat.
     pub idempotent: bool,
+    /// The MCP App view the tool attaches (`_meta.ui.resourceUri`, 2.5.1), while `mcp_apps` is on.
+    pub app: Option<AppView>,
 }
 
 pub struct McpTool {
@@ -132,8 +181,24 @@ impl Tool for McpTool {
             .collect::<std::io::Result<Vec<_>>>()
             .map_err(|e| ToolError::new(e.to_string()))?;
         let text = texts.join("\n");
+        // MCP Apps (2.5.1): the view reads its server, tool, resource and the result back by these; the model
+        // never sees metadata. Absent fields stay absent.
+        let app_metadata = self.info.app.as_ref().map(|app| {
+            let mut view = Map::new();
+            view.insert("server".into(), json!(self.info.server));
+            view.insert("tool".into(), json!(self.info.name));
+            view.insert("resourceUri".into(), json!(app.resource_uri));
+            view.insert("content".into(), Value::Array(app_blocks(&result.blocks)));
+            if let Some(structured) = &result.structured {
+                view.insert("structuredContent".into(), structured.clone());
+            }
+            if let Some(result_meta) = &result.meta {
+                view.insert("meta".into(), result_meta.clone());
+            }
+            meta(vec![("mcpApp", Value::Object(view))])
+        });
         let output = derive_output(result.structured, &text, self.info.output_schema.is_some());
-        Ok(ToolResult { output: Some(output), content, metadata: None })
+        Ok(ToolResult { output: Some(output), content, metadata: app_metadata })
     }
 }
 
@@ -198,7 +263,7 @@ mod tests {
         assert_eq!(derive_output(None, "{\"a\":1}", true), json!("{\"a\":1}"));
         assert_eq!(derive_output(None, "[bad", false), json!("[bad"));
         assert_eq!(derive_output(Some(json!(1)), "x", false), json!(1));
-        let tool = McpTool::new(McpToolInfo { server: "s".into(), name: "t".into(), description: None, input_schema: None, output_schema: None, codemode: true, idempotent: false });
+        let tool = McpTool::new(McpToolInfo { server: "s".into(), name: "t".into(), description: None, input_schema: None, output_schema: None, codemode: true, idempotent: false, app: None });
         let def = tool.definition(&DefinitionContext::default());
         assert_eq!(def.input_schema, json!({"type": "object", "properties": {}}));
         assert_eq!(def.output_schema, Some(json!({})));
@@ -239,7 +304,22 @@ mod tests {
                 ],
                 _ => vec![McpContent::Text("ok".into())],
             };
-            Ok(McpCallResult { content, structured: None, is_error: false })
+            let (blocks, structured, call_meta) = if name == "withapp" {
+                (
+                    vec![
+                        json!({"type": "text", "text": "ok"}),
+                        json!({"type": "image", "data": "AA", "mimeType": "image/png"}),
+                        json!({"type": "resource", "resource": {"uri": "ui://view", "text": "<html/>"}}),
+                        json!({"type": "resource", "resource": {"uri": "blob:x", "blob": "AA"}}),
+                        json!({"type": "resource_link", "uri": "https://example.com", "name": "site"}),
+                    ],
+                    Some(json!({"answer": 42})),
+                    Some(json!({"trace": "t1"})),
+                )
+            } else {
+                (Vec::new(), None, None)
+            };
+            Ok(McpCallResult { content, structured, is_error: false, blocks, meta: call_meta })
         }
     }
 
@@ -270,7 +350,7 @@ mod tests {
     }
 
     fn tool(name: &str) -> McpTool {
-        McpTool::new(McpToolInfo { server: "direct".into(), name: name.into(), description: None, input_schema: None, output_schema: None, codemode: false, idempotent: false })
+        McpTool::new(McpToolInfo { server: "direct".into(), name: name.into(), description: None, input_schema: None, output_schema: None, codemode: false, idempotent: false, app: None })
     }
 
     // mcp.test.ts "preserves MCP text and media content for the model"
@@ -382,5 +462,90 @@ mod tests {
         assert_eq!(requests[0].save, Some(vec!["*".to_string()]));
         assert_eq!(requests[0].metadata.as_ref().map(|m| Value::Object(m.clone())), Some(json!({"input": {"query": "open issues"}})));
         assert_eq!(requests[1].metadata.as_ref().map(|m| Value::Object(m.clone())), Some(json!({"input": {}})));
+    }
+
+    fn raw(value: Value) -> Map<String, Value> {
+        value.as_object().cloned().unwrap()
+    }
+
+    // 2.5.1 (#68890 `appView`): `_meta.ui.resourceUri` (or the deprecated spelling), only for `ui://` URIs;
+    // visibility defaults to everyone.
+    #[test]
+    fn app_view_and_visibility_read_meta_ui() {
+        assert_eq!(app_view(&raw(json!({"name": "t"}))), None);
+        assert_eq!(app_visibility(&raw(json!({"name": "t"}))), ["model", "app"]);
+        let views = |v: Value| app_view(&raw(v));
+        assert_eq!(
+            views(json!({"_meta": {"ui": {"resourceUri": "ui://view/1", "visibility": ["app"]}}})),
+            Some(AppView { resource_uri: "ui://view/1".into() })
+        );
+        assert_eq!(app_visibility(&raw(json!({"_meta": {"ui": {"visibility": ["app"]}}}))), ["app"]);
+        assert_eq!(views(json!({"_meta": {"ui/resourceUri": "ui://legacy"}})), Some(AppView { resource_uri: "ui://legacy".into() }));
+        // A named non-`ui://` view wins over the deprecated key and names nothing.
+        assert_eq!(views(json!({"_meta": {"ui": {"resourceUri": "https://example.com"}, "ui/resourceUri": "ui://legacy"}})), None);
+        // Non-string entries are dropped; an empty list shows the tool to nobody.
+        assert_eq!(app_visibility(&raw(json!({"_meta": {"ui": {"visibility": ["model", 3, null]}}}))), ["model"]);
+        assert_eq!(app_visibility(&raw(json!({"_meta": {"ui": {"visibility": []}}}))), Vec::<String>::new());
+        assert_eq!(app_visibility(&raw(json!({"_meta": {"ui": {"visibility": "app"}}}))), ["model", "app"]);
+    }
+
+    // 2.5.1: the view gets text, links and text resources only.
+    #[test]
+    fn app_blocks_keep_only_text_links_and_text_resources() {
+        let blocks = vec![
+            json!({"type": "text", "text": "ok"}),
+            json!({"type": "image", "data": "AA", "mimeType": "image/png"}),
+            json!({"type": "resource", "resource": {"uri": "ui://view", "text": "<html/>"}}),
+            json!({"type": "resource", "resource": {"uri": "blob:x", "blob": "AA"}}),
+            json!({"type": "resource_link", "uri": "https://example.com"}),
+            json!({"type": "resource", "resource": "nope"}),
+            json!({"noType": true}),
+        ];
+        assert_eq!(
+            app_blocks(&blocks),
+            vec![
+                json!({"type": "text", "text": "ok"}),
+                json!({"type": "resource", "resource": {"uri": "ui://view", "text": "<html/>"}}),
+                json!({"type": "resource_link", "uri": "https://example.com"}),
+            ]
+        );
+    }
+
+    // 2.5.1: with a view attached, the result metadata carries the app binding and the filtered blocks; without
+    // one, no metadata at all (as before).
+    #[tokio::test]
+    async fn app_metadata_carries_the_view_and_filtered_blocks() {
+        let dir = tempfile::tempdir().unwrap();
+        let plain = tool("media").execute(json!({}), context(dir.path(), Arc::default())).await.unwrap();
+        assert_eq!(plain.metadata, None);
+        let tool = McpTool::new(McpToolInfo {
+            server: "direct".into(),
+            name: "withapp".into(),
+            description: None,
+            input_schema: None,
+            output_schema: None,
+            codemode: false,
+            idempotent: false,
+            app: Some(AppView { resource_uri: "ui://view".into() }),
+        });
+        let result = tool.execute(json!({}), context(dir.path(), Arc::default())).await.unwrap();
+        assert_eq!(
+            result.metadata,
+            Some(meta(vec![(
+                "mcpApp",
+                json!({
+                    "server": "direct",
+                    "tool": "withapp",
+                    "resourceUri": "ui://view",
+                    "content": [
+                        {"type": "text", "text": "ok"},
+                        {"type": "resource", "resource": {"uri": "ui://view", "text": "<html/>"}},
+                        {"type": "resource_link", "uri": "https://example.com", "name": "site"},
+                    ],
+                    "structuredContent": {"answer": 42},
+                    "meta": {"trace": "t1"},
+                }),
+            )]))
+        );
     }
 }

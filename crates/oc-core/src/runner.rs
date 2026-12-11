@@ -601,6 +601,7 @@ impl Engine {
         let loc = oc_schema::types::LocationRef { directory: key.clone(), workspace_id: None };
         // `mcp_skills` is read once, when the Location's MCP service starts, as upstream's layer does.
         let skills = oc_config::flag::enabled(&location.entries, "mcp_skills");
+        let apps = oc_config::flag::enabled(&location.entries, "mcp_apps");
         let (changed, mut changes) = tokio::sync::mpsc::unbounded_channel::<String>();
         let sink: oc_mcp::manager::EventSink = Arc::new(move |ev: &oc_mcp::types::McpEvent| {
             if let oc_mcp::types::McpEvent::SkillsChanged { server } = ev {
@@ -618,6 +619,7 @@ impl Engine {
             &self.app.mcp_pool,
             Some(Arc::new(crate::mcp::McpSaved(self.app.db.clone()))),
             skills,
+            apps,
             sink,
         )
         .await;
@@ -932,7 +934,12 @@ impl Engine {
         for tool in self.extra_tools.lock().iter() {
             let _ = registry.add(tool.clone());
         }
+        let apps = oc_config::flag::enabled(&location.entries, "mcp_apps");
         for t in mcp.registered_tools() {
+            // MCP Apps (2.5.1): a tool the server shows only to its app is never offered to the model.
+            if apps && !oc_tools::tools::mcp::app_visibility(&t.raw).iter().any(|v| v == "model") {
+                continue;
+            }
             let _ = registry.add(Arc::new(oc_tools::tools::mcp::McpTool::new(oc_tools::tools::mcp::McpToolInfo {
                 server: t.server.clone(),
                 name: t.name.clone(),
@@ -944,6 +951,7 @@ impl Engine {
                 idempotent: ["readOnlyHint", "idempotentHint"]
                     .iter()
                     .any(|key| t.raw.get("annotations").and_then(|a| a.get(*key)) == Some(&serde_json::Value::Bool(true))),
+                app: apps.then(|| oc_tools::tools::mcp::app_view(&t.raw)).flatten(),
             })));
         }
         registry

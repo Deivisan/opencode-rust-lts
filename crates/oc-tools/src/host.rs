@@ -372,6 +372,10 @@ pub struct McpCallResult {
     pub content: Vec<McpContent>,
     pub structured: Option<Value>,
     pub is_error: bool,
+    /// The result blocks exactly as the server sent them (`CallToolResult.blocks`), for MCP Apps (2.5.1).
+    pub blocks: Vec<serde_json::Value>,
+    /// The result's `_meta` as a value, for MCP Apps (2.5.1).
+    pub meta: Option<serde_json::Value>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
