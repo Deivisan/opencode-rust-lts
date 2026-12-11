@@ -8,6 +8,7 @@
 //! * [`config`]: custom providers from config and the v1 `provider` migration.
 //! * [`plugins`]: data-only effects of core provider plugins.
 //! * [`local`]: the provider transform of the LM Studio, Ollama and vLLM discovery plugins.
+//! * [`litellm`]: the LiteLLM proxy's model discovery decoding and provider transform (#68347).
 //! * [`openai`]: the Codex, ChatGPT token-sharing and ChatGPT input-cap effects of the OpenAI sign-ins.
 //! * [`resolve`]: catalog model → runtime [`crate::LanguageModel`].
 //!
@@ -22,6 +23,7 @@
 
 pub mod config;
 pub mod copilot;
+pub mod litellm;
 pub mod local;
 pub mod models_dev;
 pub mod models_dev_v1;

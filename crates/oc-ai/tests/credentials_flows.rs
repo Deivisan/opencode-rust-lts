@@ -2,7 +2,7 @@ use base64::Engine;
 use oc_ai::credentials::callback::{self, Request, Response, sync_handler};
 use oc_ai::credentials::flows::{
     self, ChatGptTokenSharing, CodexBrowser, CodexDevice, ConsoleDevice, CopilotDevice, DigitalOceanImplicit,
-    GitLabPkce, PoeBrowser, PollTiming, SnowflakeBrowser, XaiDevice,
+    GitLabPkce, LiteLLMBrowser, PoeBrowser, PollTiming, SnowflakeBrowser, XaiDevice,
 };
 use oc_ai::credentials::form::FormAnswer;
 use oc_ai::credentials::http::FlowContext;
@@ -849,6 +849,167 @@ async fn poe_flow() {
     assert_eq!(error.message, "Poe token exchange failed (400)");
     let expired = OAuthValue { expires: 1, ..value };
     assert_eq!(flow.refresh(expired).await.unwrap_err().message, "Poe API key expired. Log in with Poe again.");
+}
+
+/// provider-litellm.test.ts (#68347): the browser sign-in against a proxy with a master key — dynamic client
+/// registration, PKCE exchange, the team name lookup, one renewal per refresh token, an `invalid_grant`
+/// refusal, and revocation on removal.
+#[tokio::test]
+async fn litellm_sign_in_renews_once_and_revokes() {
+    #[derive(Default)]
+    struct Proxy {
+        challenge: Mutex<String>,
+        generation: Mutex<u32>,
+        live_refresh: Mutex<String>,
+        refusal: Mutex<Option<String>>,
+        revoked: Mutex<Vec<Vec<(String, String)>>>,
+    }
+    let proxy = Arc::new(Proxy::default());
+    let base_cell: Arc<Mutex<Option<String>>> = Arc::new(Mutex::new(None));
+    let issue = |proxy: &Proxy| {
+        let mut generation = proxy.generation.lock();
+        *generation += 1;
+        let access = format!("sk-cli-{}", *generation);
+        let refresh = format!("llm_srefresh_{}", *generation);
+        *proxy.live_refresh.lock() = refresh.clone();
+        json_response(200, json!({
+            "access_token": access, "token_type": "Bearer", "expires_in": 86_400,
+            "refresh_token": refresh, "user_id": "alice@company.example", "team_id": "team-payments",
+        }))
+    };
+    let invalid = |description: &str| json_response(400, json!({"error": "invalid_grant", "error_description": description}));
+    let (state, base_for_handler) = (proxy.clone(), base_cell.clone());
+    let server = mock(move |request, _| {
+        let base = base_for_handler.lock().clone().unwrap();
+        match request.path.as_str() {
+            "/.well-known/litellm-cli-auth" => json_response(200, json!({
+                "contract_version": 1, "issuer": base,
+                "authorization_endpoint": format!("{base}/authorize"),
+                "token_endpoint": format!("{base}/token"),
+                "registration_endpoint": format!("{base}/register"),
+                "revocation_endpoint": format!("{base}/revoke"),
+                "resource": base, "code_challenge_methods_supported": ["S256"],
+            })),
+            "/register" => json_response(201, json!({"client_id": "llm_dcrc_test"})),
+            "/authorize" => {
+                *state.challenge.lock() = request.param("code_challenge").unwrap_or_default();
+                json_response(200, json!({}))
+            }
+            "/token" => {
+                let form = body_pairs(request);
+                let field = |key: &str| form.iter().find(|(k, _)| k == key).map(|(_, v)| v.as_str());
+                if field("grant_type") == Some("authorization_code") {
+                    let verifier = field("code_verifier").unwrap_or_default();
+                    if pkce::challenge(verifier) != *state.challenge.lock() || field("resource") != Some(base.as_str()) {
+                        return invalid("PKCE verification failed");
+                    }
+                    return issue(&state);
+                }
+                if let Some(refusal) = state.refusal.lock().clone() {
+                    return invalid(&refusal);
+                }
+                if field("refresh_token") != state.live_refresh.lock().as_deref() {
+                    return invalid("the refresh token was already used");
+                }
+                issue(&state)
+            }
+            "/revoke" => {
+                state.revoked.lock().push(body_pairs(request));
+                json_response(200, json!({}))
+            }
+            "/team/info" => json_response(200, json!({"team_info": {"team_alias": "Payments"}})),
+            _ => Response::new(404, ""),
+        }
+    })
+    .await;
+    *base_cell.lock() = Some(server.base.clone());
+
+    let preset = flows::litellm::base_url_preset();
+    *preset.lock() = Some(server.base.clone());
+    let flow = LiteLLMBrowser::with_post_client(ctx(), client(), map_env([] as [(&str, &str); 0]), preset);
+
+    // No root anywhere: the form's URL is required.
+    let rootless = LiteLLMBrowser::with_post_client(
+        ctx(),
+        client(),
+        map_env([] as [(&str, &str); 0]),
+        flows::litellm::base_url_preset(),
+    );
+    let scope = CancellationToken::new();
+    assert_eq!(
+        rootless.authorize(FormAnswer::new(), scope.clone()).await.unwrap_err().message,
+        "Enter your LiteLLM proxy URL"
+    );
+
+    let scope = CancellationToken::new();
+    let result = flow.authorize(FormAnswer::new(), scope.clone()).await.unwrap();
+    assert!(result.url.starts_with(&format!("{}/authorize?response_type=code&client_id=llm_dcrc_test&redirect_uri=", server.base)));
+    assert_eq!(keys(&result.url), ["response_type", "client_id", "redirect_uri", "state", "code_challenge", "code_challenge_method", "resource"]);
+    assert_eq!(param(&result.url, "resource"), server.base);
+    let redirect = param(&result.url, "redirect_uri");
+    let state = param(&result.url, "state");
+    // The browser: the consent page, then the redirect back to the loopback callback.
+    client().get(&result.url).send().await.unwrap();
+    let finish = tokio::spawn(result.finish(None));
+    let response = client().get(format!("{redirect}?code=llm_gcode_test&state={state}")).send().await.unwrap();
+    assert_eq!(response.status(), 200);
+    let value = finish.await.unwrap().unwrap();
+    assert_eq!(value.method_id, "browser");
+    assert_eq!(value.access, "sk-cli-1");
+    assert_eq!(value.refresh, "llm_srefresh_1");
+    assert_eq!(value.meta_str("userID"), Some("alice@company.example"));
+    assert_eq!(value.meta_str("teamID"), Some("team-payments"));
+    assert_eq!(value.meta_str("teamName"), Some("Payments"));
+    assert_eq!(flow.label(&value).as_deref(), Some("alice@company.example · Payments"));
+    scope.cancel();
+
+    // One renewal: the refresh token rotates, and reusing it is refused for good.
+    let renewed = flow.refresh(value.clone()).await.unwrap();
+    assert_eq!(renewed.access, "sk-cli-2");
+    assert_eq!(renewed.refresh, "llm_srefresh_2");
+    assert_eq!(renewed.meta_str("teamName"), Some("Payments"));
+    assert_eq!(
+        flow.refresh(value).await.unwrap_err().message,
+        "LiteLLM refused to renew your sign-in (the refresh token was already used). Sign in with LiteLLM again."
+    );
+
+    // A proxy-side refusal (the user left the team) ends the sign-in the same way.
+    *proxy.refusal.lock() = Some("the user is no longer a member of the team this grant was issued for".into());
+    assert_eq!(
+        flow.refresh(renewed.clone()).await.unwrap_err().message,
+        "LiteLLM refused to renew your sign-in (the user is no longer a member of the team this grant was issued for). Sign in with LiteLLM again."
+    );
+    *proxy.refusal.lock() = None;
+
+    // A credential without its sign-in details cannot renew, and revokes as a no-op.
+    let bare = OAuthValue { metadata: None, ..renewed.clone() };
+    assert_eq!(
+        flow.refresh(bare.clone()).await.unwrap_err().message,
+        "LiteLLM refused to renew your sign-in (the sign-in is missing its LiteLLM details). Sign in with LiteLLM again."
+    );
+    flow.revoke(bare).await.unwrap();
+    assert!(proxy.revoked.lock().is_empty());
+
+    flow.revoke(renewed).await.unwrap();
+    assert_eq!(
+        *proxy.revoked.lock(),
+        vec![vec![
+            ("token".to_string(), "llm_srefresh_2".to_string()),
+            ("token_type_hint".to_string(), "refresh_token".to_string()),
+            ("client_id".to_string(), "llm_dcrc_test".to_string()),
+        ]]
+    );
+}
+
+/// provider-litellm.test.ts (#68347): answer other than the sign-in contract means the proxy predates it.
+#[tokio::test]
+async fn litellm_sign_in_reports_a_proxy_without_browser_sign_in() {
+    let server = mock(|_, _| Response::new(404, "not found")).await;
+    let preset = flows::litellm::base_url_preset();
+    *preset.lock() = Some(server.base.clone());
+    let flow = LiteLLMBrowser::with_post_client(ctx(), client(), map_env([] as [(&str, &str); 0]), preset);
+    let scope = CancellationToken::new();
+    assert_eq!(flow.authorize(FormAnswer::new(), scope).await.unwrap_err().message, flows::litellm::TOO_OLD);
 }
 
 #[tokio::test]

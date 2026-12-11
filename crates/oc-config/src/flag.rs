@@ -76,6 +76,10 @@ pub const REGISTRY: &[(&str, &str)] = &[
         "Build an SQLite full-text index of session titles and message text in the background, and enable the opencode.session.search and opencode.session.read tools. The index covers every session in the database and starts while any loaded location enables it; SQLite keeps it current from then on, also after this is turned off.",
     ),
     (
+        "litellm",
+        "Offer LiteLLM in /connect, by signing in through the proxy or with a key, and load the models it allows with their limits, tool and image support.",
+    ),
+    (
         "browser_stream_tunnel",
         "Stream remote desktop browser TCP traffic over one prewarmed, ticket-authenticated binary WebSocket per live browser attachment instead of per-chunk RPC.",
     ),
@@ -255,6 +259,7 @@ mod tests {
                 "mcp_skills",
                 "compaction_jobs",
                 "sqlite_fts",
+                "litellm",
                 "browser_stream_tunnel",
                 "rich_media"
             ]
@@ -287,7 +292,7 @@ mod tests {
         assert!(schema_description("opencode_api").unwrap().ends_with("unavailable in releases."));
         assert!(!schema_description("opencode_api").unwrap().contains("Defaults to"));
         assert_eq!(schema_description("google_ai_plan"), None);
-        for key in ["codemode_agents", "mcp_skills", "compaction_jobs", "browser_stream_tunnel"] {
+        for key in ["codemode_agents", "mcp_skills", "compaction_jobs", "browser_stream_tunnel", "litellm"] {
             assert!(schema_description(key).unwrap().ends_with(" Defaults to on in local and dev builds and off in releases."), "{key}");
         }
         assert_eq!(schema_description("mcp_events"), None);

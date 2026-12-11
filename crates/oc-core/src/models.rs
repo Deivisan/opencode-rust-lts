@@ -285,6 +285,9 @@ struct LocationIntegrations {
     /// The available providers the location's Provider State last announced, with the catalog build they were
     /// computed from (`provider.ts` `published`).
     announced: parking_lot::Mutex<Option<(usize, Vec<String>)>>,
+    /// The LiteLLM proxy preset resolved at the latest build (config `baseURL`, else environment), shared with
+    /// the browser sign-in flow so the method form and `authorize` agree (#68347).
+    litellm_preset: oc_ai::credentials::flows::litellm::BaseUrlPreset,
 }
 
 impl LocationIntegrations {
@@ -297,6 +300,7 @@ impl LocationIntegrations {
             builds: std::sync::atomic::AtomicU64::new(0),
             openai: parking_lot::Mutex::new(None),
             announced: parking_lot::Mutex::new(None),
+            litellm_preset: oc_ai::credentials::flows::litellm::base_url_preset(),
         })
     }
 }
@@ -551,14 +555,24 @@ impl Models {
                     state.integrations.register_method(&spec.id, method(m));
                 }
             }
-            self.register_builtin_integrations(&state, &snapshots, &[]);
+            let host = self.plugins.read().clone();
+            let entries = host.as_ref().and_then(|plugins| plugins.entries(key));
+            let litellm_enabled = oc_config::flag::enabled(entries.as_deref().unwrap_or(&[]), "litellm")
+                && host.as_ref().is_none_or(|plugins| plugins.litellm_enabled(key));
+            self.register_builtin_integrations(&state, &snapshots, &[], litellm_enabled);
         }
         state.integrations.clone()
     }
 
     /// The provider and web-search plugins' integration registrations (crate::integrations), replayed after the
     /// models.dev ones on every catalog build, like upstream's integration State rebuild.
-    fn register_builtin_integrations(&self, state: &Arc<LocationIntegrations>, snapshots: &[catalog::models_dev::Snapshot], sections: &[Value]) {
+    fn register_builtin_integrations(
+        &self,
+        state: &Arc<LocationIntegrations>,
+        snapshots: &[catalog::models_dev::Snapshot],
+        sections: &[Value],
+        litellm_enabled: bool,
+    ) {
         let integrations = &state.integrations;
         let initial = snapshots.iter().filter_map(|s| s.info.settings.clone().map(|settings| (s.info.id.clone(), settings)));
         let environment = crate::integrations::Environment {
@@ -566,8 +580,20 @@ impl Models {
             home: crate::integrations::global_home(),
             settings: crate::integrations::settings(initial, sections),
             azure_cli: which::which("az").is_ok(),
+            litellm_enabled,
+            litellm_preset: state.litellm_preset.clone(),
         };
         crate::integrations::register(integrations, &environment);
+        // opencode.provider.litellm (#68347): the browser sign-in, re-registered each build so its form follows
+        // the preset `register` just resolved. Nothing registers while the flag is off.
+        if litellm_enabled {
+            crate::integrations::register_litellm(
+                integrations,
+                oc_ai::credentials::http::FlowContext::new(self.user_agent.clone()),
+                oc_ai::credentials::process_env(),
+                state.litellm_preset.clone(),
+            );
+        }
         state.oauth.call_once(|| {
             // chatgpt.ts:218-237: the saved client of the `openai` integration's active connection.
             let chatgpt_client_id = oc_ai::credentials::flows::chatgpt::active_connection_client_id(Arc::downgrade(integrations));
@@ -731,7 +757,13 @@ impl Models {
             }
         };
         register_specs(&dev_specs);
-        self.register_builtin_integrations(&state, &snapshots, &sections);
+        // opencode.provider.litellm (#68347): the plugin returns at once while its flag is off.
+        let litellm_enabled = oc_config::flag::enabled(entries, "litellm")
+            && match (&host, key) {
+                (Some(plugins), Some(k)) => plugins.litellm_enabled(k),
+                _ => true,
+            };
+        self.register_builtin_integrations(&state, &snapshots, &sections, litellm_enabled);
         // opencode.provider.claude-agent: its integration, saved catalog and login check start with the location.
         let claude = match (&host, key) {
             (Some(plugins), Some(key)) if plugins.builtin_enabled(key, crate::claude_agent::PLUGIN_ID) => {
@@ -847,30 +879,38 @@ impl Models {
             (Some(plugins), Some(key)) => plugins.copilot_enabled(key),
             _ => false,
         };
-        let finish = |copilot_revision: u64| {
+        // The LiteLLM plugin's loaded state likewise (#68347): its discovery revision.
+        let litellm = litellm_enabled && matches!((&host, key), (Some(_), Some(_)));
+        let finish = |copilot_revision: u64, litellm_revision: u64| {
             use std::hash::{Hash, Hasher};
             let mut fingerprint = fingerprint.clone();
             copilot.hash(&mut fingerprint);
+            litellm.hash(&mut fingerprint);
             copilot_revision.hash(&mut fingerprint);
+            litellm_revision.hash(&mut fingerprint);
             fingerprint.finish()
         };
         let copilot_revision = |host: &Arc<crate::plugins::Plugins>| if copilot { host.copilot.revision() } else { 0 };
-        let current = finish(host.as_ref().map(copilot_revision).unwrap_or(0));
+        let litellm_revision = |host: &Arc<crate::plugins::Plugins>| if litellm { host.litellm.revision() } else { 0 };
+        let current = finish(
+            host.as_ref().map(copilot_revision).unwrap_or(0),
+            host.as_ref().map(litellm_revision).unwrap_or(0),
+        );
         if let Some((built, data, catalog)) = &*state.catalog.lock()
             && *built == current
             && Arc::ptr_eq(data, &snapshots)
         {
             return Ok(catalog.clone());
         }
-        let store = |revision: u64, catalog: Catalog| {
-            *state.catalog.lock() = Some((finish(revision), snapshots.clone(), catalog.clone()));
+        let store = |revisions: (u64, u64), catalog: Catalog| {
+            *state.catalog.lock() = Some((finish(revisions.0, revisions.1), snapshots.clone(), catalog.clone()));
             state.builds.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
             release_freed_memory();
             Ok(catalog)
         };
         // Upstream registers the OpenCode Zen provider plugin among the provider plugins, before the
         // configured-provider plugin (core/src/plugin/internal.ts `pre`/`post`).
-        let build = |copilot: Option<catalog::copilot::State>| {
+        let build = |copilot: Option<catalog::copilot::State>, litellm_state: Option<catalog::litellm::State>| {
             let mut plugins: Vec<Box<dyn catalog::CatalogPlugin + Send>> = vec![
                 Box::new(catalog::ModelsDevPlugin::new(&snapshots)),
                 Box::new(catalog::DataPlugins::new(configured.clone())),
@@ -891,6 +931,10 @@ impl Models {
             // opencode.provider.github.copilot (github-copilot.ts:216-244) with the location's loaded state.
             if let Some(state) = copilot {
                 plugins.push(Box::new(catalog::copilot::GithubCopilot { state, login: copilot_login.clone() }));
+            }
+            // opencode.provider.litellm (litellm.ts, #68347) with the location's discovered models.
+            if litellm {
+                plugins.push(Box::new(catalog::litellm::LiteLLM { state: litellm_state }));
             }
             // opencode.provider.lmstudio and opencode.provider.ollama (before the OpenCode plugin).
             let (early, late): (Vec<_>, Vec<_>) = local.iter().cloned().partition(|d| d.kind != catalog::local::Kind::Vllm);
@@ -930,15 +974,18 @@ impl Models {
             plugins
         };
         let (Some(plugins_host), Some(key)) = (host, key) else {
-            let mut plugins = build(Some(catalog::copilot::State::default()));
+            let mut plugins = build(Some(catalog::copilot::State::default()), None);
             let post = plugins.len() - 2;
-            return store(0, Catalog::build_staged(&mut plugins, post, &access, async |r| r, async |m, d, _| (m, d)).await);
+            return store((0, 0), Catalog::build_staged(&mut plugins, post, &access, async |r| r, async |m, d, _| (m, d)).await);
         };
         let key = key.to_string();
         let mut first = true;
         loop {
-            let revision = copilot_revision(&plugins_host);
-            let mut plugins = build(copilot.then(|| plugins_host.copilot.state(&key)));
+            let revisions = (copilot_revision(&plugins_host), litellm_revision(&plugins_host));
+            let mut plugins = build(
+                copilot.then(|| plugins_host.copilot.state(&key)),
+                litellm.then(|| plugins_host.litellm.state(&key)).flatten(),
+            );
             let post = plugins.len() - 2;
             let (p1, k1, p2, k2) = (plugins_host.clone(), key.clone(), plugins_host.clone(), key.clone());
             let catalog = Catalog::build_staged(
@@ -949,15 +996,24 @@ impl Models {
                 async move |models, default, records| p2.model_records(&k2, models, default, records).await,
             )
             .await;
-            if !copilot || !first {
-                return store(revision, catalog);
+            if (!copilot && !litellm) || !first {
+                return store(revisions, catalog);
             }
             first = false;
-            // The plugin loads when the location first needs it (upstream: on activation); the first
-            // build waits for that load and is redone when it changed the state.
-            let headers = catalog.provider(catalog::copilot::PROVIDER_ID).and_then(|p| p.headers.clone());
-            if !plugins_host.copilot.register(&key, integrations, headers).await {
-                return store(revision, catalog);
+            // The plugins load when the location first needs them (upstream: on activation); the first
+            // build waits for those loads and is redone when either changed the state.
+            let mut rebuild = false;
+            if copilot {
+                let headers = catalog.provider(catalog::copilot::PROVIDER_ID).and_then(|p| p.headers.clone());
+                rebuild |= plugins_host.copilot.register(&key, integrations, headers).await;
+            }
+            if litellm {
+                let configured = catalog::litellm::configured(&sections);
+                let headers = catalog.provider(catalog::litellm::PROVIDER_ID).and_then(|p| p.headers.clone());
+                rebuild |= plugins_host.litellm.register(&key, integrations, configured, headers).await;
+            }
+            if !rebuild {
+                return store(revisions, catalog);
             }
         }
     }

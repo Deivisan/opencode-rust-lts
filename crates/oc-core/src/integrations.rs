@@ -32,6 +32,12 @@ pub struct Environment {
     pub settings: HashMap<String, Map<String, Value>>,
     /// Whether the Azure CLI (`az`) is on `PATH` (`which("az")`).
     pub azure_cli: bool,
+    /// Whether the `litellm` flag is on at this location (`Flag.enabled("litellm")`): the plugin registers
+    /// nothing while it is off, leaving a hand-written `litellm` provider to the configured-provider plugin.
+    pub litellm_enabled: bool,
+    /// The location's LiteLLM proxy preset (configured `baseURL`, else the environment), shared with the SSO
+    /// flow so both agree on the form and the sign-in root. [`register`] refreshes it on every build.
+    pub litellm_preset: oc_ai::credentials::flows::litellm::BaseUrlPreset,
 }
 
 impl Environment {
@@ -234,6 +240,17 @@ pub fn register(integrations: &Integrations, environment: &Environment) {
         },
     );
 
+    // opencode.provider.litellm (litellm.ts, #68347): the browser method's form and the key method's form show
+    // the proxy URL only while no preset (config or environment) names it. Registered only under the flag.
+    if environment.litellm_enabled {
+        let preset = oc_ai::credentials::flows::litellm::preset_root(environment.setting_str("litellm", "baseURL"), &environment.env);
+        *environment.litellm_preset.lock() = preset.clone();
+        integrations.update("litellm", |r| r.name = "LiteLLM".into());
+        let form = preset.is_none().then(|| vec![oc_ai::credentials::flows::litellm::base_url_field()]);
+        integrations.register_method("litellm", key(Some("LiteLLM API key"), form));
+        integrations.register_method("litellm", env(oc_ai::credentials::flows::litellm::KEY_ENV));
+    }
+
     // opencode.provider.neon (neon.ts:7-10)
     integrations.register_method("neon", env(&["NEON_AI_GATEWAY_TOKEN"]));
 
@@ -339,6 +356,13 @@ pub fn register_oauth(integrations: &Integrations, deps: OAuthDeps) {
     integrations.register_oauth(Arc::new(PoeBrowser::new(ctx.clone())));
     // opencode.provider.xai (xai.ts:95)
     integrations.register_oauth(Arc::new(XaiDevice::new(ctx)));
+}
+
+/// The LiteLLM browser sign-in (`opencode.provider.litellm`, #68347), registered on every catalog build while
+/// the flag is on — unlike [`register_oauth`]'s once-per-location implementations — so the method's form follows
+/// the preset the latest build resolved (config and environment change between builds).
+pub fn register_litellm(integrations: &Integrations, ctx: FlowContext, env: EnvSource, preset: oc_ai::credentials::flows::litellm::BaseUrlPreset) {
+    integrations.register_oauth(Arc::new(oc_ai::credentials::flows::litellm::LiteLLMBrowser::new(ctx, env, preset)));
 }
 
 /// Profile names from the AWS config and credentials files (amazon-bedrock.ts:26-47): sorted, deduplicated.
@@ -471,6 +495,8 @@ mod tests {
             home: home.clone(),
             settings: HashMap::new(),
             azure_cli: false,
+            litellm_enabled: false,
+            litellm_preset: oc_ai::credentials::flows::litellm::base_url_preset(),
         };
         register(&integrations, &environment);
         register_oauth(
@@ -530,13 +556,74 @@ mod tests {
         );
     }
 
+    /// #68347: under the `litellm` flag the plugin names the integration, offers the browser sign-in and the
+    /// key, both asking for the proxy URL until a preset (here the environment) names one.
+    #[test]
+    fn litellm_registrations_follow_the_preset() {
+        let integrations = Integrations::new(Arc::new(MemoryCredentialStore::default()));
+        let home = std::env::temp_dir().join(format!("oc-integrations-litellm-{}", std::process::id()));
+        let field = json!({
+            "type": "string", "key": "baseURL", "title": "LiteLLM proxy URL",
+            "placeholder": "e.g. http://localhost:4000", "pattern": "^https?://\\S+$", "required": true,
+        });
+        let mut environment = Environment {
+            env: Arc::new(|_: &str| None),
+            home: home.clone(),
+            settings: HashMap::new(),
+            azure_cli: false,
+            litellm_enabled: true,
+            litellm_preset: oc_ai::credentials::flows::litellm::base_url_preset(),
+        };
+        register(&integrations, &environment);
+        register_litellm(
+            &integrations,
+            FlowContext::new("opencode/test"),
+            environment.env.clone(),
+            environment.litellm_preset.clone(),
+        );
+        assert_eq!(
+            methods(&integrations, "litellm"),
+            json!([
+                {"type": "key", "label": "LiteLLM API key", "form": [field.clone()]},
+                {"type": "env", "names": ["LITELLM_API_KEY", "LITELLM_PROXY_API_KEY"]},
+                {"id": "browser", "type": "oauth", "label": "Sign in with LiteLLM", "form": [field]},
+            ])
+        );
+
+        // With a preset from the environment both forms disappear.
+        environment.env = oc_ai::credentials::map_env([("LITELLM_BASE_URL", "http://proxy.test/v1")]);
+        register(&integrations, &environment);
+        register_litellm(
+            &integrations,
+            FlowContext::new("opencode/test"),
+            environment.env.clone(),
+            environment.litellm_preset.clone(),
+        );
+        assert_eq!(
+            methods(&integrations, "litellm"),
+            json!([
+                {"type": "key", "label": "LiteLLM API key"},
+                {"type": "env", "names": ["LITELLM_API_KEY", "LITELLM_PROXY_API_KEY"]},
+                {"id": "browser", "type": "oauth", "label": "Sign in with LiteLLM"},
+            ])
+        );
+        let _ = std::fs::remove_dir_all(home);
+    }
+
     #[test]
     fn aws_profiles_from_files() {
         let home = std::env::temp_dir().join(format!("oc-integrations-aws-{}", std::process::id()));
         std::fs::create_dir_all(home.join(".aws")).unwrap();
         std::fs::write(home.join(".aws/config"), "[default]\n[profile work]\n[sso-session x]\n").unwrap();
         std::fs::write(home.join(".aws/credentials"), "[personal]\n[default]\n").unwrap();
-        let environment = Environment { env: Arc::new(|_: &str| None), home: home.clone(), settings: HashMap::new(), azure_cli: false };
+        let environment = Environment {
+            env: Arc::new(|_: &str| None),
+            home: home.clone(),
+            settings: HashMap::new(),
+            azure_cli: false,
+            litellm_enabled: false,
+            litellm_preset: oc_ai::credentials::flows::litellm::base_url_preset(),
+        };
         assert_eq!(aws_profiles(&environment), vec!["default", "personal", "work"]);
         let _ = std::fs::remove_dir_all(home);
     }

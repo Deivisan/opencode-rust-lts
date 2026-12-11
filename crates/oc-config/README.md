@@ -139,7 +139,7 @@ agent/provider registries. It uses the functions below to do that work.
 ### `flag`: the 2.5.1 flag registry (`core/src/flag/resolve.ts`, `schema/src/config/flag.ts`)
 - `REGISTRY` (`todo`, `media_blob`, `artifacts`, `console_watches`, `full_codemode`, `codemode_repl`,
   `codemode_agents`, `machines`, `home_memory`, `project_overlay`, `opencode_api`, `mcp_skills`, `compaction_jobs`,
-  `sqlite_fts`, `browser_stream_tunnel`, `rich_media`); 2.5.1 retires `google_ai_plan` (the Google AI Ultra sign-in is on by default upstream),
+  `sqlite_fts`, `litellm`, `browser_stream_tunnel`, `rich_media`); 2.5.1 retires `google_ai_plan` (the Google AI Ultra sign-in is on by default upstream) and adds `litellm`,
   `resolve(entries, channel, overrides)` → per key `{enabled, source}`: `OPENCODE_FLAGS` (`key`, `-key`, `all`),
   then `experimental.<key>` of the latest `experimental` document, then `all_flags: true` of the latest document
   that sets it, then on only for the `local` and `dev` channels. `OPT_IN_ONLY` (`todo`, `codemode_repl`) skips `all` and `all_flags`

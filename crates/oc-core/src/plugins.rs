@@ -37,7 +37,7 @@ use crate::location::Location;
 
 /// Built-in (internal) plugin ids in activation order (`core/src/plugin/internal.ts` `pre`, the
 /// provider and web-search plugins, `post`), as `plugin.list` reports them.
-pub const BUILTIN_PLUGINS: [&str; 105] = [
+pub const BUILTIN_PLUGINS: [&str; 106] = [
     "opencode.tool.input.repair",
     "opencode.config.worktree",
     "opencode.config.mcp",
@@ -70,6 +70,8 @@ pub const BUILTIN_PLUGINS: [&str; 105] = [
     "opencode.provider.google-ai-plan",
     "opencode.provider.google.vertex",
     "opencode.provider.kilo",
+    // 2.5.1 (#68347): the LiteLLM proxy provider (SSO sign-in and model discovery), behind the `litellm` flag.
+    "opencode.provider.litellm",
     "opencode.provider.llmgateway",
     "opencode.provider.lmstudio",
     "opencode.provider.modal",
@@ -161,7 +163,7 @@ pub const BUILTIN_PLUGINS: [&str; 105] = [
 ];
 
 /// Index of the first `post` internal plugin in [`BUILTIN_PLUGINS`].
-const POST_START: usize = 85;
+const POST_START: usize = 86;
 
 /// The ocd-native internal plugins in upstream order.
 pub fn internal_plugins() -> InternalPlugins {
@@ -401,6 +403,8 @@ pub struct Plugins {
     app_info: Value,
     /// The built-in GitHub Copilot plugin's runtime state and hooks.
     pub copilot: Arc<crate::copilot::Copilot>,
+    /// The built-in LiteLLM plugin's runtime state (model discovery).
+    pub litellm: Arc<crate::litellm::LiteLLM>,
     /// The Sign in with ChatGPT account list and the OpenRouter user models (2.4.5).
     pub account_models: Arc<crate::account_models::AccountModels>,
     /// The built-in OpenAI provider plugins' loaded sign-in state.
@@ -477,6 +481,7 @@ impl Plugins {
             local: crate::local_providers::LocalProviders::new(bus.clone(), me.clone()),
             db,
             copilot: crate::copilot::Copilot::new(bus.clone(), version),
+            litellm: crate::litellm::LiteLLM::new(bus.clone(), version),
             account_models: crate::account_models::AccountModels::new(bus.clone(), version),
             openai: Arc::new(crate::openai::OpenAi::new()),
             azure: Arc::default(),
@@ -1237,6 +1242,7 @@ impl Plugins {
     pub async fn close(&self, key: &str) {
         self.browsers.close_location(key);
         self.copilot.close(key);
+        self.litellm.close(key);
         self.account_models.close(key);
         // The Claude Agent plugin's scope ends; live `claude` processes are handed over to the next owner.
         self.claude.close(key);
@@ -1323,6 +1329,11 @@ impl Plugins {
     /// Whether the built-in GitHub Copilot plugin runs at the location.
     pub fn copilot_enabled(&self, key: &str) -> bool {
         self.builtin_enabled(key, crate::copilot::PLUGIN_ID)
+    }
+
+    /// Whether the built-in LiteLLM plugin runs at the location (its own flag gate is read from the entries).
+    pub fn litellm_enabled(&self, key: &str) -> bool {
+        self.builtin_enabled(key, crate::litellm::PLUGIN_ID)
     }
 
     /// Whether the built-in Azure plugin's Entra hooks apply to `provider_id`'s requests at the location.
@@ -3166,6 +3177,9 @@ mod tests {
         assert_eq!(after(&ids.pre, "opencode.tool.cancel"), "opencode.tool.cd");
         assert_eq!(after(&ids.pre, "opencode.provider.gitlab"), "opencode.provider.google-ai-plan");
         assert_eq!(after(&ids.pre, "opencode.provider.google-ai-plan"), "opencode.provider.google.vertex");
+        // 2.5.1 (#68347): `litellm` between `kilo` and `llmgateway` in `ProviderPlugins`.
+        assert_eq!(after(&ids.pre, "opencode.provider.kilo"), "opencode.provider.litellm");
+        assert_eq!(after(&ids.pre, "opencode.provider.litellm"), "opencode.provider.llmgateway");
         assert_eq!(after(&ids.pre, "opencode.tool.cd"), "opencode.tool.machine");
         assert_eq!(after(&ids.pre, "opencode.tool.subagent"), "opencode.tool.codemode-agents");
         assert_eq!(after(&ids.post, "opencode.config.skill"), "opencode.mcp.skill");
