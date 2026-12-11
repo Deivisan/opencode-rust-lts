@@ -25,7 +25,10 @@ jobs:
   test-arm:
     name: test (ubuntu-22.04-arm)
     runs-on: ubuntu-22.04-arm
-    timeout-minutes: 45
+    # 90: o ciclo 2.5.1 agregou C7/R4/P6/LiteLLM e a suíte completa passou de 45 min
+    # (build ~12 min + Test >33 min). O GitHub reporta timeout como "cancelled"; era o que
+    # derrubava os gates 10/11. O teto de 4h do incidente antigo continua coberto.
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v7
       - name: Install Rust
