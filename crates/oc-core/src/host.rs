@@ -104,7 +104,6 @@ pub fn skill_info(skill: &oc_config::sources::Skill) -> SkillInfo {
     }
 }
 
-#[async_trait]
 /// The env-secret `Redactor` (M4a) as the oc-tools boundary trait the shell/registry scrub use.
 struct SecretRedactorAdapter(Arc<crate::env_secret::Redactor>);
 
@@ -153,6 +152,7 @@ impl CoreHost {
     }
 }
 
+#[async_trait]
 impl ToolHost for CoreHost {
     async fn tool_durable(&self, session_id: &str, message_id: &str, call_id: &str, data: Value) {
         if !self.durable {
