@@ -37,7 +37,7 @@ use crate::location::Location;
 
 /// Built-in (internal) plugin ids in activation order (`core/src/plugin/internal.ts` `pre`, the
 /// provider and web-search plugins, `post`), as `plugin.list` reports them.
-pub const BUILTIN_PLUGINS: [&str; 106] = [
+pub const BUILTIN_PLUGINS: [&str; 107] = [
     "opencode.tool.input.repair",
     "opencode.config.worktree",
     "opencode.config.mcp",
@@ -103,6 +103,8 @@ pub const BUILTIN_PLUGINS: [&str; 106] = [
     "opencode.prompt.verbosity",
     "opencode.prompt.identity",
     "opencode.tool.edit",
+    // 2.5.1 (#68325): `request_secret`, only while `env_secrets` is opted in.
+    "opencode.tool.env-secret",
     "opencode.tool.glob",
     "opencode.tool.grep",
     "opencode.tool.image-generate",
@@ -163,7 +165,7 @@ pub const BUILTIN_PLUGINS: [&str; 106] = [
 ];
 
 /// Index of the first `post` internal plugin in [`BUILTIN_PLUGINS`].
-const POST_START: usize = 86;
+const POST_START: usize = 87;
 
 /// The ocd-native internal plugins in upstream order.
 pub fn internal_plugins() -> InternalPlugins {
@@ -261,6 +263,7 @@ pub fn tool_plugin(tool: &dyn Tool) -> Option<&'static str> {
     Some(match tool.name() {
         "patch" => "opencode.tool.patch",
         "edit" => "opencode.tool.edit",
+        crate::env_secret::NAME => crate::env_secret::PLUGIN_ID,
         "glob" => "opencode.tool.glob",
         "grep" => "opencode.tool.grep",
         oc_tools::tools::image_generate::NAME => "opencode.tool.image-generate",

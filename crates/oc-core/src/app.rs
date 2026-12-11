@@ -26,6 +26,10 @@ pub struct App {
     pub coordinator: OnceLock<Coordinator>,
     pub jobs: Arc<crate::job::Jobs>,
     pub forms: crate::form::Forms,
+    /// `EnvSecret.Service` (2.5.1, #68325): the write-only environment secret store shared by the
+    /// API, the shell injection and the `request_secret` tool; its redactor cache and retired
+    /// values live as long as the process.
+    pub env_secrets: Arc<crate::env_secret::EnvSecretService>,
     pub ptys: crate::pty::Ptys,
     /// `SessionEnvironment`: full replacement environments per session.
     pub environments: Arc<parking_lot::Mutex<std::collections::HashMap<String, std::collections::HashMap<String, String>>>>,
@@ -213,6 +217,7 @@ impl App {
             updates.publish("experimental.job.updated", serde_json::json!({ "info": listed.to_value() }), location);
         }));
         let search_build = crate::session_search::build::SearchBuild::new(db.clone());
+        let env_secrets = Arc::new(crate::env_secret::EnvSecretService::new(db.clone(), bus.clone()));
         Arc::new(App {
             search_build,
             home_memory: Default::default(),
@@ -221,6 +226,7 @@ impl App {
             sessions: Sessions::new(bus.clone(), version.clone()),
             jobs,
             forms: crate::form::Forms::new(bus.clone()),
+            env_secrets,
             ptys: crate::pty::Ptys::new(bus.clone()),
             environments: Default::default(),
             db,

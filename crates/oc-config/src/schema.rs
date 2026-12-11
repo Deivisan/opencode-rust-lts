@@ -1973,6 +1973,10 @@ pub struct Experimental {
     /// Flag: MCP Apps in the desktop app (2.5.1, #68890): views of the `io.modelcontextprotocol/ui` extension.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub mcp_apps: Option<bool>,
+    /// Opt-in-only flag: write-only environment secrets, injected into shell commands and scrubbed from
+    /// tool output (2.5.1, #68325). Off by default in every build, including local and dev.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub env_secrets: Option<bool>,
     /// iroh relay URLs for machine links (2.4.6): absent = upstream defaults, `false` or `[]` =
     /// direct UDP only. Restart-effective; the transport itself stays excluded.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -2026,6 +2030,7 @@ impl Experimental {
             "identities" => self.identities,
             "rich_media" => self.rich_media,
             "mcp_apps" => self.mcp_apps,
+            "env_secrets" => self.env_secrets,
             _ => None,
         }
     }
@@ -2059,6 +2064,7 @@ impl Decode for Experimental {
             identities: opt(o, "identities")?,
             rich_media: opt(o, "rich_media")?,
             mcp_apps: opt(o, "mcp_apps")?,
+            env_secrets: opt(o, "env_secrets")?,
             machine_relays: opt(o, "machine_relays")?,
             video_generate: opt(o, "video_generate")?,
             part_rows: opt(o, "part_rows")?,
@@ -2363,11 +2369,13 @@ pub struct AgentPatch {
     pub model: Option<Option<String>>,
 }
 
-/// `Config.Patch.experimental`: only `mcp_apps` is mirrored here; `env_secrets` belongs to M4.
+/// `Config.Patch.experimental`: `mcp_apps` and `env_secrets` (2.5.1, #68325).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct PatchExperimental {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub mcp_apps: Option<Option<bool>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub env_secrets: Option<Option<bool>>,
 }
 
 // ---------------------------------------------------------------------------------------------

@@ -350,3 +350,15 @@ CREATE TABLE `codemode_repl_session` (
 CREATE INDEX `artifact_project_idx` ON `artifact` (`project_id`,`time_updated`);
 CREATE INDEX `artifact_session_idx` ON `artifact` (`session_id`);
 CREATE INDEX `codemode_repl_blob_ref_hash_idx` ON `codemode_repl_blob_ref` (`hash`);
+CREATE TABLE `env_secret` (
+          `id` text PRIMARY KEY,
+          `name` text NOT NULL,
+          `scope` text NOT NULL,
+          `scope_key` text NOT NULL,
+          `project_id` text,
+          `value` text NOT NULL,
+          `time_created` integer NOT NULL,
+          `time_updated` integer NOT NULL,
+          CONSTRAINT `fk_env_secret_project_id_project_id_fk` FOREIGN KEY (`project_id`) REFERENCES `project`(`id`) ON DELETE CASCADE
+        );
+CREATE UNIQUE INDEX `env_secret_scope_key_name_idx` ON `env_secret` (`scope_key`,`name`);

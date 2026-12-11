@@ -2,6 +2,7 @@
 
 pub mod blob_migration;
 pub mod db;
+pub mod env_secret;
 pub mod failure;
 pub mod kv;
 pub mod migrate;

@@ -95,13 +95,17 @@ pub const REGISTRY: &[(&str, &str)] = &[
         "mcp_apps",
         "Show MCP Apps (the io.modelcontextprotocol/ui extension) in the desktop app: the interactive view an MCP server attaches to its tool draws in a sandboxed frame under the call, and can call that server's tools with the session's permissions. Tools the server shows only to its app are hidden from the model.",
     ),
+    (
+        "env_secrets",
+        "Store write-only environment secrets, inject them into shell commands and scrub them from tool output. Off by default in every build, including local and dev; opt in with OPENCODE_FLAGS=env_secrets or experimental.env_secrets: true.",
+    ),
 ];
 
 /// `ConfigFlag.ui`: flags the server reports to clients at `GET /api/experimental/flag`, so they can adapt their UI.
-pub const UI: &[&str] = &["full_codemode", "mcp_apps"];
+pub const UI: &[&str] = &["full_codemode", "mcp_apps", "env_secrets"];
 
 /// `ConfigFlag.optInOnly`: flags that `all` and `all_flags` skip, off by default on every channel.
-pub const OPT_IN_ONLY: &[&str] = &["todo", "codemode_repl", "model_speeds"];
+pub const OPT_IN_ONLY: &[&str] = &["todo", "codemode_repl", "model_speeds", "env_secrets"];
 
 /// `ConfigFlag.localOnly`: flags that stay off outside local and dev builds, whatever `OPENCODE_FLAGS` or config say.
 pub const LOCAL_ONLY: &[&str] = &["opencode_api"];
@@ -271,7 +275,8 @@ mod tests {
                 "browser_stream_tunnel",
                 "identities",
                 "rich_media",
-                "mcp_apps"
+                "mcp_apps",
+                "env_secrets"
             ]
         );
         assert_eq!(resolve(&[], "latest", None).keys().copied().collect::<Vec<_>>(), REGISTRY.iter().map(|(k, _)| *k).collect::<Vec<_>>());
@@ -299,6 +304,8 @@ mod tests {
             "Enable the full Code Mode work in progress. Defaults to on in local and dev builds and off in releases."
         );
         assert_eq!(schema_description("todo").unwrap(), REGISTRY[0].1);
+        // `env_secrets` is opt-in-only: its schema description is the registry text, with no build-default note.
+        assert_eq!(schema_description("env_secrets").unwrap(), REGISTRY.iter().find(|(key, _)| *key == "env_secrets").unwrap().1);
         assert!(schema_description("opencode_api").unwrap().ends_with("unavailable in releases."));
         assert!(!schema_description("opencode_api").unwrap().contains("Defaults to"));
         assert_eq!(schema_description("google_ai_plan"), None);
@@ -311,7 +318,7 @@ mod tests {
     /// `ConfigFlag.ui`: what `GET /api/experimental/flag` reports.
     #[test]
     fn ui_flags() {
-        assert_eq!(UI, ["full_codemode", "mcp_apps"]);
+        assert_eq!(UI, ["full_codemode", "mcp_apps", "env_secrets"]);
         assert!(UI.iter().all(|k| REGISTRY.iter().any(|(r, _)| r == k)));
     }
 
@@ -321,6 +328,21 @@ mod tests {
         for (channel, on) in [("local", true), ("dev", true), ("beta", false), ("latest", false), ("my-branch", false), ("unknown", false)] {
             let api = State { enabled: on, source: Source::Default };
             assert_eq!(resolve(&[], channel, None), every_with(on, Source::Default, api), "{channel}");
+        }
+    }
+
+    /// 2.5.1 (#68325): `env_secrets` is opt-in-only on every channel, local and dev included; only naming it
+    /// in `OPENCODE_FLAGS` or `experimental.env_secrets` turns it on.
+    #[test]
+    fn env_secrets_is_opt_in_only_on_every_channel() {
+        assert!(OPT_IN_ONLY.contains(&"env_secrets"));
+        for channel in ["local", "dev", "beta", "latest"] {
+            assert_eq!(get(&[], channel, None, "env_secrets"), (false, "default"), "{channel}");
+            assert_eq!(get(&[], channel, Some("all"), "env_secrets"), (false, "default"), "{channel}");
+            assert_eq!(get(&[doc(json!({ "all_flags": true }))], channel, None, "env_secrets"), (false, "default"), "{channel}");
+            assert_eq!(get(&[], channel, Some("env_secrets"), "env_secrets"), (true, "env"), "{channel}");
+            assert_eq!(get(&[doc(json!({ "env_secrets": true }))], channel, None, "env_secrets"), (true, "config"), "{channel}");
+            assert_eq!(get(&[doc(json!({ "env_secrets": false }))], channel, Some("env_secrets"), "env_secrets"), (true, "env"), "{channel}");
         }
     }
 

@@ -483,6 +483,42 @@ pub fn machine_entries(list: &[Value]) -> Vec<MachineEntry> {
     entries
 }
 
+/// One effective environment secret (`EnvSecretInstructions.Entry`, 2.5.1 #68325): its name and the
+/// scope it wins at. Values never appear here: secrets are write-only and injected into shell
+/// commands by the server.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct EnvSecretEntry {
+    pub name: String,
+    pub scope: String,
+}
+
+/// `EnvSecretInstructions` (`env-secret/instructions.ts`): the secrets configured for a session's
+/// project, injected into shell commands automatically. Empty (flag off or nothing configured) reads
+/// `removed`; the entries arrive already effective (project scope wins over global), sorted here by name.
+pub fn env_secret_source(mut entries: Vec<EnvSecretEntry>) -> Source {
+    entries.sort_by(|a, b| locale_compare(&a.name, &b.name));
+    fn render(entries: &[EnvSecretEntry]) -> String {
+        let mut lines = vec![
+            "<env-secrets>".to_string(),
+            "The following environment secrets are configured and injected automatically into shell command process.env (values are hidden and best-effort scrubbed from tool output):".to_string(),
+        ];
+        lines.extend(entries.iter().map(|entry| format!("  - {} ({})", entry.name, entry.scope)));
+        lines.push("</env-secrets>".to_string());
+        lines.join("\n")
+    }
+    let decode = |v: &Value| serde_json::from_value::<Vec<EnvSecretEntry>>(v.clone()).ok();
+    let read = if entries.is_empty() { Read::Removed } else { Read::Value(serde_json::to_value(&entries).unwrap()) };
+    Source {
+        key: "core/secrets".into(),
+        read,
+        initial: Box::new(move |v| decode(v).map(|entries| render(&entries))),
+        changed: Box::new(move |_, c| {
+            decode(c).map(|entries| format!("The available environment secrets have been updated:\n{}", render(&entries)))
+        }),
+        removed: Box::new(|_| Some("No environment secrets are currently configured.".into())),
+    }
+}
+
 /// `SessionCwdInstructions` (2.4.5 `session/cwd-instructions.ts`): the working directory's own instruction files
 /// (AGENTS.md, or the CLAUDE.md that stands in for it), one or several, while a session's cwd is set and not
 /// already covered by discovery. `files = None` when the directory's environment could not be read and something
@@ -684,6 +720,39 @@ mod tests {
             (source.changed)(&before, &refused).unwrap(),
             "The following machines have changed. Each entry replaces the previously listed machine with the same name:\ngpu (can't be used until someone acts on that machine or this server)"
         );
+    }
+
+    // env-secret.test.ts: the `core/secrets` source lists effective secrets by name and scope, says the
+    // values are hidden and injected into shell commands, and reads `removed` with none configured.
+    #[test]
+    fn env_secret_instructions_list_names_and_scopes_only() {
+        let off = env_secret_source(Vec::new());
+        assert_eq!(off.key, "core/secrets");
+        assert!(matches!(off.read, Read::Removed));
+
+        let entry = |name: &str, scope: &str| EnvSecretEntry { name: name.into(), scope: scope.into() };
+        let source = env_secret_source(vec![entry("STRIPE_API_KEY", "project"), entry("ELEVENLABS_API_KEY", "global")]);
+        let (value, text) = rendered(&source).unwrap();
+        assert_eq!(
+            value,
+            serde_json::json!([
+                { "name": "ELEVENLABS_API_KEY", "scope": "global" },
+                { "name": "STRIPE_API_KEY", "scope": "project" },
+            ])
+        );
+        assert_eq!(
+            text,
+            [
+                "<env-secrets>",
+                "The following environment secrets are configured and injected automatically into shell command process.env (values are hidden and best-effort scrubbed from tool output):",
+                "  - ELEVENLABS_API_KEY (global)",
+                "  - STRIPE_API_KEY (project)",
+                "</env-secrets>",
+            ]
+            .join("\n")
+        );
+        assert_eq!((source.changed)(&value, &value).unwrap(), format!("The available environment secrets have been updated:\n{text}"));
+        assert_eq!((source.removed)(&value).unwrap(), "No environment secrets are currently configured.");
     }
 
     // session-cwd-instructions.test.ts: one file is stored as itself, several as a list; the removal text.

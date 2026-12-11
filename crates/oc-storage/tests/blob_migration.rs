@@ -119,7 +119,7 @@ fn the_upgrade_gives_files_the_old_store_wrote_a_row_each_then_names_them_by_has
     assert_eq!(files(&blobs), left);
     assert_eq!(std::fs::read(blobs.join(sha256(&PNG))).unwrap(), PNG);
     let n: i64 = db.with(|c| c.query_row("SELECT count(*) FROM migration", [], |r| r.get(0))).unwrap();
-    assert_eq!(n, 74);
+    assert_eq!(n, 75);
 }
 
 /// 2.5.1 (#69195): "the upgrade drops a blob whose file can't be read rather than holding up startup".

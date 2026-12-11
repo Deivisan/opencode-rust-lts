@@ -930,6 +930,14 @@ impl Engine {
         {
             crate::plugins::insert_tools(&mut registry, crate::session_search::tools::PLUGIN_ID, crate::session_search::tools::tools(&self.app.db));
         }
+        // `opencode.tool.env-secret` adds `request_secret` while `env_secrets` is opted in (2.5.1, #68325):
+        // off by default on every channel, so naming the flag (or `experimental.env_secrets`) is required.
+        if oc_config::flag::enabled(&location.entries, "env_secrets")
+            && self.app.plugins.enabled(key).is_none_or(|enabled| enabled.iter().any(|e| e == crate::env_secret::PLUGIN_ID))
+        {
+            let tool = crate::env_secret::RequestSecretTool::from_app(&self.app);
+            crate::plugins::insert_tools(&mut registry, crate::env_secret::PLUGIN_ID, vec![tool]);
+        }
         // `opencode.tool.codemode-agents` adds `structured_output` only with `codemode_agents` (2.4.5). Each request
         // shows it only to a child that must answer with a schema (`select`).
         if crate::codemode_agents::enabled(&self.app, &location.entries, key) {
@@ -1033,6 +1041,10 @@ impl Engine {
                 &g.tmp.display().to_string(),
             ),
             cwd_instructions,
+            // `EnvSecretInstructions` (2.5.1): the project's effective secrets while `env_secrets` is on.
+            self.app
+                .env_secrets
+                .instructions_source(oc_config::flag::enabled(&location.entries, "env_secrets"), &location.project.id),
         ];
         let entries: Vec<(String, Option<String>)> = self.app.db.with(|c| {
             let mut s = c.prepare("SELECT key, value FROM instruction_entry WHERE session_id = ? ORDER BY key")?;
