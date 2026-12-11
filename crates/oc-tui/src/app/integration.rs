@@ -1,6 +1,8 @@
 //! `/connect` (`component/dialog-integration.tsx`, `use-connected.tsx`): the integration list, the
 //! account manager (switch, rename, delete), method choice, the sign-in forms, API keys, browser and
 //! device OAuth, pasted authorization codes, external credential sources and login commands.
+//! A shared sign-in (`experimental.identity`, 2.5.1 identities) hides add-account and rename, and its
+//! delete confirmation and toast say the sign-out is everywhere ("sai de tudo").
 //!
 //! Upstream chains these steps as promises around `dialog.replace`; here each step is a dialog with
 //! purpose `integration` whose `data.flow` names a [`Live`] entry. A step whose dialog leaves the
@@ -74,6 +76,19 @@ pub fn connect_methods(i: &Value) -> Vec<Value> {
 /// `credentialConnections`: the saved (removable) connections.
 pub fn credential_connections(i: &Value) -> Vec<Value> {
     arr(i, "connections").into_iter().filter(|c| s(c, "type") == "credential").collect()
+}
+
+/// `connection.experimental.identity` (2.5.1 identities, M3.5): the display name of the shared
+/// sign-in this credential belongs to (e.g. "Acme SSO"), or `None` for a credential stored under
+/// its own listing integration. An empty name is not a shared sign-in.
+pub fn connection_identity(c: &Value) -> Option<&str> {
+    c.pointer("/experimental/identity").and_then(|v| v.as_str()).filter(|n| !n.is_empty())
+}
+
+/// Whether any credential of the integration is a shared sign-in: an identity has one sign-in, so
+/// there is no other account to add (upstream's `adding` memo in `manageConnections`).
+pub fn has_shared_sign_in(i: &Value) -> bool {
+    credential_connections(i).iter().any(|c| connection_identity(c).is_some())
 }
 
 /// `connectionSummary`: a count keeps several long labels from squeezing the name off the row.
@@ -449,14 +464,24 @@ impl App {
         let mut credentials = credential_connections(&current);
         let active = credentials.first().map(|c| s(c, "id").to_string());
         credentials.sort_by(|a, b| locale::compare(s(a, "label"), s(b, "label")).then(locale::compare(s(a, "id"), s(b, "id"))));
+        // An identity has one sign-in: once it is signed in, another account would only sign in again.
+        let shared_any = credentials.iter().any(|c| connection_identity(c).is_some());
         let mut options = Vec::new();
-        if !methods.is_empty() {
+        if !methods.is_empty() && !shared_any {
             options.push(Opt::new("Adicionar conta", "add"));
         }
         for c in &credentials {
             let id = s(c, "id");
             let confirming = deleting == Some(id);
-            let title = if confirming { format!("Pressione {} de novo para confirmar", self.keybinds.shortcut("dialog.integration.delete")) } else { s(c, "label").to_string() };
+            let title = if confirming {
+                match connection_identity(c) {
+                    // A shared identity's sign-in belongs to every provider and MCP server that uses it.
+                    Some(identity) => format!("Pressione {} de novo: sair de {} em tudo", self.keybinds.shortcut("dialog.integration.delete"), identity),
+                    None => format!("Pressione {} de novo para confirmar", self.keybinds.shortcut("dialog.integration.delete")),
+                }
+            } else {
+                s(c, "label").to_string()
+            };
             let mut o = Opt::new(title, id).cat("Contas conectadas");
             if status_of(c).is_some() {
                 o.footer = Some("Sign in required →".into());
@@ -471,9 +496,18 @@ impl App {
         let mut sel = Select::new(s(&current, "name"), options);
         sel.current = active;
         sel.focus_current = false;
-        let account = selected.is_some_and(|v| v != "add");
-        let mut rename = Action::new("dialog.integration.rename", "renomear").hidden(!account);
-        rename.disabled = !account;
+        // A stale "add" selection (the catalog turned shared under an open manager) sits on the first
+        // credential once the add row is gone; its label belongs to everything that uses the identity.
+        let stale_add = shared_any && selected == Some("add");
+        let account = selected.is_some_and(|v| v != "add") || stale_add;
+        let selected_identity = if stale_add {
+            credentials.first().and_then(connection_identity)
+        } else {
+            selected.and_then(|v| credentials.iter().find(|c| s(c, "id") == v)).and_then(connection_identity)
+        };
+        // An identity's sign-in is shared, and its label with it: never rename it.
+        let mut rename = Action::new("dialog.integration.rename", "renomear").hidden(!account || selected_identity.is_some());
+        rename.disabled = !account || selected_identity.is_some();
         let mut delete = Action::new("dialog.integration.delete", if self.new_designs() { "remover conta" } else { "apagar" }).hidden(!account);
         delete.disabled = !account;
         sel.actions = vec![rename, delete];
@@ -481,7 +515,8 @@ impl App {
     }
 
     fn manage_connections(&mut self, ctx: Ctx, integration: Value, methods: Vec<Value>) {
-        let selected = if !methods.is_empty() { Some("add".to_string()) } else { credential_connections(&integration).first().map(|c| s(c, "id").to_string()) };
+        let adding = !methods.is_empty() && !has_shared_sign_in(&integration);
+        let selected = if adding { Some("add".to_string()) } else { credential_connections(&integration).first().map(|c| s(c, "id").to_string()) };
         let sel = self.manage_select(&ctx, &integration, &methods, None, selected.as_deref());
         self.integration_show(ctx, Step::Manage { integration, methods, deleting: None, selected }, Dialog::select(PURPOSE, sel, Size::Medium));
     }
@@ -495,6 +530,10 @@ impl App {
     fn manage_chosen(&mut self, ctx: Ctx, integration: Value, methods: Vec<Value>, value: &str) {
         let current = self.integration_current(&ctx, &integration);
         if value == "add" {
+            // The add row is hidden for a shared sign-in; a stale selection must not re-add one.
+            if has_shared_sign_in(&current) {
+                return;
+            }
             self.select_method(ctx, current, methods);
             return;
         }
@@ -528,7 +567,12 @@ impl App {
         let current = self.integration_current(&ctx, &integration);
         match action {
             "dialog.integration.rename" => {
-                let label = credential_connections(&current).iter().find(|c| s(c, "id") == value).map(|c| s(c, "label").to_string()).unwrap_or_default();
+                let Some(credential) = credential_connections(&current).into_iter().find(|c| s(c, "id") == value) else { return };
+                // A shared identity's label belongs to everything that uses it: never rename it.
+                if connection_identity(&credential).is_some() {
+                    return;
+                }
+                let label = s(&credential, "label").to_string();
                 let d = Dialog::new(PURPOSE, Body::Prompt(PromptDialog::new("Renomear conta", "Nome da conta", &label)));
                 self.integration_show(ctx, Step::Rename { integration, methods, credential: value }, d);
             }
@@ -542,6 +586,7 @@ impl App {
                 }
                 let last = credential_connections(&current).len() == 1;
                 let name = s(&integration, "name").to_string();
+                let signed_out = credential_connections(&current).iter().find(|c| s(c, "id") == value).and_then(connection_identity).map(|n| n.to_string());
                 let c = self.client.clone();
                 self.spawn(async move { c.credential_remove(&value).await }, move |app, r| {
                     if let Some(Live { step: Step::Manage { deleting, .. }, .. }) = app.live(token) {
@@ -551,7 +596,12 @@ impl App {
                     match r {
                         Ok(()) => {
                             if last {
-                                app.toast(Toast::new("success", format!("{name} desconectado")));
+                                // Signing out of a shared identity signs out of it everywhere.
+                                let message = match &signed_out {
+                                    Some(identity) => format!("Saiu de {identity} em tudo"),
+                                    None => format!("{name} desconectado"),
+                                };
+                                app.toast(Toast::new("success", message));
                                 app.dialogs.clear();
                             }
                         }

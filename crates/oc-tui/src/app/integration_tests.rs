@@ -106,6 +106,21 @@ fn counts_several_connections() {
     assert_eq!(connection_summary(&integration("x", "X", json!({}))), "");
 }
 
+#[test]
+fn shared_sign_in_identity_comes_from_experimental() {
+    let shared = json!({ "type": "credential", "method": "oauth", "id": "cred_acme", "label": "dev@acme.example · Acme SSO", "experimental": { "identity": "Acme SSO" } });
+    assert_eq!(connection_identity(&shared), Some("Acme SSO"));
+    let normal = json!({ "type": "credential", "method": "key", "id": "cred_1", "label": "Work" });
+    assert_eq!(connection_identity(&normal), None);
+    assert_eq!(connection_identity(&json!({ "type": "env", "name": "EXAMPLE_KEY" })), None);
+    assert_eq!(connection_identity(&json!({ "type": "credential", "experimental": {} })), None);
+    assert_eq!(connection_identity(&json!({ "type": "credential", "experimental": { "identity": "" } })), None);
+    let shared_integration = integration("acme", "Acme", json!({ "connections": [normal.clone(), shared] }));
+    assert!(has_shared_sign_in(&shared_integration));
+    let normal_integration = integration("openai", "OpenAI", json!({ "connections": [normal] }));
+    assert!(!has_shared_sign_in(&normal_integration));
+}
+
 // ---- connected-provider.test.ts ---------------------------------------------------------------
 
 #[test]
@@ -164,6 +179,16 @@ fn openai_with_accounts() -> Value {
             { "type": "credential", "method": "key", "id": "cred_personal", "label": "Personal" },
             { "type": "credential", "method": "key", "id": "cred_work", "label": "Work" },
             { "type": "env", "name": "OPENAI_API_KEY" },
+        ],
+    })
+}
+
+fn acme_with_shared_sign_in() -> Value {
+    json!({
+        "id": "acme", "name": "Acme",
+        "methods": [{ "type": "oauth", "id": "oidc", "label": "Sign in with Acme SSO" }, { "type": "key", "label": "API key" }],
+        "connections": [
+            { "type": "credential", "method": "oauth", "id": "cred_acme", "label": "dev@acme.example · Acme SSO", "experimental": { "identity": "Acme SSO" } },
         ],
     })
 }
@@ -279,6 +304,42 @@ fn accounts_render_with_the_add_row_first_and_the_active_credential_marked() {
     a.on_key(Stroke::key("up"));
     let frame = render(&mut a, 100, 30).join("\n");
     assert!(!frame.contains("renomear") && !frame.contains("apagar"), "{frame}");
+}
+
+#[test]
+fn a_shared_sign_in_hides_add_and_rename_and_signs_out_everywhere() {
+    let mut a = app();
+    a.store.location_mut("/work/proj").integrations = Some(vec![acme_with_shared_sign_in()]);
+    a.open_integrations(false, Some("acme".into()), true);
+    assert_eq!(a.integration_top_step(), Some("manage"));
+    assert_eq!(titles(&a), vec!["dev@acme.example · Acme SSO".to_string()]);
+    let lines = render(&mut a, 100, 30);
+    let frame = lines.join("\n");
+    // One sign-in for everything that uses the identity: no second account to add, no label to rename.
+    assert!(!frame.contains("Adicionar conta") && !frame.contains("renomear"), "{frame}");
+    assert!(row(&lines, "dev@acme.example").contains('●'), "{frame}");
+    // Deleting stays: it is the sign-out.
+    assert!(frame.contains("apagar"), "{frame}");
+    a.on_key(Stroke::ctrl("r"));
+    assert_eq!(a.integration_top_step(), Some("manage"));
+    assert_eq!(titles(&a), vec!["dev@acme.example · Acme SSO".to_string()]);
+    a.on_key(Stroke::ctrl("d"));
+    assert_eq!(titles(&a), vec!["Pressione ctrl+d de novo: sair de Acme SSO em tudo".to_string()]);
+    let frame = render(&mut a, 100, 30).join("\n");
+    assert!(frame.contains("sair de Acme SSO em tudo"), "{frame}");
+}
+
+#[test]
+fn a_normal_connection_keeps_add_rename_and_the_plain_delete_confirm() {
+    let mut a = app();
+    a.store.location_mut("/work/proj").integrations = Some(vec![openai_with_accounts()]);
+    a.open_integrations(false, Some("openai".into()), true);
+    assert!(titles(&a).iter().any(|t| t == "Adicionar conta"), "{:?}", titles(&a));
+    a.on_key(Stroke::key("down"));
+    let frame = render(&mut a, 100, 30).join("\n");
+    assert!(frame.contains("renomear ctrl+r  apagar ctrl+d"), "{frame}");
+    a.on_key(Stroke::ctrl("d"));
+    assert!(titles(&a).iter().any(|t| t == "Pressione ctrl+d de novo para confirmar"), "{:?}", titles(&a));
 }
 
 #[test]
@@ -799,6 +860,26 @@ async fn switches_rename_and_delete_accounts() {
     a.on_key(Stroke::ctrl("d"));
     drive_until(&mut a, &mut rx, 2000, |a| a.dialogs.is_empty()).await;
     assert_eq!(a.toast.as_ref().map(|t| t.message.as_str()), Some("OpenAI desconectado"));
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn signing_out_of_a_shared_identity_says_it_signs_out_everywhere() {
+    let shared = json!({ "type": "credential", "method": "oauth", "id": "cred_acme", "label": "dev@acme.example · Acme SSO", "experimental": { "identity": "Acme SSO" } });
+    let state: Shared = Arc::new(Mutex::new(MockState { accounts: vec![shared], ..Default::default() }));
+    let (mut a, mut rx) = flow_app(&state).await;
+    a.open_integrations(false, Some("openai".into()), true);
+    assert_eq!(titles(&a), vec!["dev@acme.example · Acme SSO".to_string()]);
+    // Rename is hidden for a shared sign-in: ctrl+r opens no prompt and sends no PATCH.
+    a.on_key(Stroke::ctrl("r"));
+    assert_eq!(a.integration_top_step(), Some("manage"));
+    a.on_key(Stroke::ctrl("d"));
+    assert_eq!(titles(&a), vec!["Pressione ctrl+d de novo: sair de Acme SSO em tudo".to_string()]);
+    a.on_key(Stroke::ctrl("d"));
+    drive_until(&mut a, &mut rx, 3000, |a| a.dialogs.is_empty()).await;
+    assert!(a.dialogs.is_empty());
+    assert_eq!(a.toast.as_ref().map(|t| t.message.as_str()), Some("Saiu de Acme SSO em tudo"));
+    assert!(requests(&state).contains(&("DELETE".to_string(), "/api/credential/cred_acme".to_string())));
+    assert!(!requests(&state).iter().any(|r| r.0 == "PATCH"));
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
