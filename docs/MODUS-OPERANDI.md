@@ -25,7 +25,10 @@ checkpoints locais curtos onde o custo térmico é comprovadamente baixo.
 1. **Parse-check (segundos, zero risco):** `rustfmt --edition 2024 --emit stdout <arquivo>`
    em cada arquivo editado. Pega erro de sintaxe antes de qualquer coisa.
 2. **Checkpoint local rápido (< 60 s):** `cargo check -p <crate>` incremental, **um crate
-   por vez**, com `timeout` e leitura de temperatura antes/depois. Só crates medidos:
+   por vez**, com `timeout` e leitura de temperatura antes/depois. **Se o batch tocou
+   testes, use `--tests`** — `cargo check` sem `--tests` não compila alvos de teste e
+   deixa passar erro de import que só o gate pega (foi o furo do P1 em 2026-12-10:
+   `Value` sem import em `tests/openai_chat.rs`, gate vermelho). Só crates medidos:
    `oc-config` (~13 s), `oc-util` (~8 s), `oc-machine` (~8 s), `oc-ai` (~20 s) — e, por
    extensão e com o mesmo teto, `oc-storage`, `oc-tools`, `oc-server`, `oc-mcp`,
    `oc-codemode`, `oc-tui`, `ocd` quando o diff for pequeno. **Nunca** `cargo test`

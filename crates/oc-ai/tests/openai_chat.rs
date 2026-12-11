@@ -5,7 +5,7 @@ use oc_ai::protocols::openai_chat as oc;
 use oc_ai::route::auth;
 use oc_ai::testing::{compile_body, decode, decode_ok, types};
 use oc_ai::*;
-use serde_json::json;
+use serde_json::{Value, json};
 
 fn compat_model(provider: &str, base: &str, id: &str, compat: Compatibility) -> LanguageModel {
     oc::compatible_route().provider(provider).base_url(Some(base.into())).auth(auth::none()).model(id).unwrap().with_compatibility(compat)
