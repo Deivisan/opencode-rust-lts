@@ -1,4 +1,4 @@
-# Port state / handoff (last updated 2026-12-11 — 2.5.1 LTS no ar; rodin.2 INSTALADO com M3+M2+M1 e fixes de segurança)
+# Port state / handoff (last updated 2026-12-11 — 2.5.1 LTS no ar; rodin.3 INSTALADO com WebUI 2.5.1)
 
 ## Ciclo 2.5.1 — LTS cravado (2026-12-11)
 
@@ -54,13 +54,16 @@
 - **Pendente para o rodin.2:** T3 (rebuild WebUI com pin v2.5.1 — depois de M2/M4) e
   os itens das decisões acima.
 
-## Ciclo rodin.2 — INSTALADO (2026-12-11)
+## Ciclo rodin.3 — INSTALADO (2026-12-11, WebUI 2.5.1)
 
-- **Release `v2.5.1-rodin.2` publicado e instalado no device** (tag em `e7cf300`, release
-  `48843889618` SUCCESS, asset verificado contra `SHA256SUMS`). Instalado em
-  `~/.local/bin/OpenCode-Rodin` (backup do rodin.1 em `OpenCode-Rodin.v2.5.1-rodin.1.bak`),
-  `service restart` feito; smoke `OpenCode Rodin Rs v2.5.1-rodin.2+e7cf300 (opencode 2.5.1)`
-  e `service status` → `http://127.0.0.1:49374` (HTTP 200, daemon novo).
+- **Release `v2.5.1-rodin.3` publicado e instalado** (tag em `9640124`, release
+  `48880655220` SUCCESS, SHA verificado). Smoke: `OpenCode Rodin Rs
+  v2.5.1-rodin.3+9640124 (opencode 2.5.1)`, `service status` → `http://127.0.0.1:49374`
+  (HTTP 200). **WebUI 2.5.1** servida no HOST (`_assets/index-mjZ1NlsZ.js`).
+- **T3 concluído:** pin da WebUI `9f37636` (2.4.6) → `d98c6c1` (2.5.1) no script e nos 4
+  workflows; build validado no job `web-ui` do release (`48877032535`); o app 2.5.1 gateia
+  `env_secrets`/`mcp_apps` por flag (M4/M2 deferidos não degradam). Tag de teste apagada.
+- Conteúdo do `rodin.2` (M3+M2+M1 + fixes de segurança) segue no `rodin.3`.
 - **Gate 25 (`48840246912`, `e7cf300`) SUCCESS** — suíte completa verde com os fixes de
   segurança da revisão (§10 do `UPGRADE-2.5.1.md`). O gate 24 falhou apenas no flaky
   `interrupted_execute_sends_its_latest_rows` (Code Mode, timing `cancel`×`wait`; passou no
