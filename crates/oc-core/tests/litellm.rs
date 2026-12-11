@@ -63,11 +63,11 @@ async fn serve(api: Arc<Api>) -> String {
         }
     }
     async fn info(State(api): State<Arc<Api>>, headers: HeaderMap) -> Result<Json<Value>, (StatusCode, Json<Value>)> {
-        guard(&api, &headers, "/v1/model/info")?;
+        guard(&api, &headers, "/v1/model/info").await?;
         Ok(Json(if *api.gateway.lock() { models_list() } else { model_info() }))
     }
     async fn models(State(api): State<Arc<Api>>, headers: HeaderMap) -> Result<Json<Value>, (StatusCode, Json<Value>)> {
-        guard(&api, &headers, "/v1/models")?;
+        guard(&api, &headers, "/v1/models").await?;
         Ok(Json(models_list()))
     }
     let app = Router::new().route("/v1/model/info", get(info)).route("/v1/models", get(models)).with_state(api);
