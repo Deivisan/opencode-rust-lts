@@ -351,25 +351,25 @@ fn parse_command_output(stdout: &str) -> Option<ParsedCommandOutput> {
 /// with a platform default when the service itself has none), `HOME`, locale and `TMPDIR` — the
 /// things a token helper (vault, az, gcloud) legitimately needs — and nothing secret-shaped.
 fn minimal_command_env() -> Vec<(String, String)> {
-    let mut env: Vec<(String, String)> = Vec::new();
-    let mut push = |key: &str| {
+    fn push(env: &mut Vec<(String, String)>, key: &str) {
         if let Ok(value) = std::env::var(key)
             && !env.iter().any(|(k, _)| k == key)
         {
             env.push((key.to_string(), value));
         }
-    };
-    push("PATH");
+    }
+    let mut env: Vec<(String, String)> = Vec::new();
+    push(&mut env, "PATH");
     if !env.iter().any(|(k, _)| k == "PATH") {
         env.push(("PATH".into(), default_path_env()));
     }
-    push("HOME");
-    push("LANG");
-    push("LC_ALL");
-    push("TMPDIR");
+    push(&mut env, "HOME");
+    push(&mut env, "LANG");
+    push(&mut env, "LC_ALL");
+    push(&mut env, "TMPDIR");
     #[cfg(windows)]
     {
-        push("USERPROFILE");
+        push(&mut env, "USERPROFILE");
         push("SystemRoot");
         push("TEMP");
         push("TMP");
@@ -478,11 +478,11 @@ fn command_cache_get(id: &str, command: &[String], now: u64) -> Option<String> {
     (entry.command == command && entry.expires > now.saturating_add(REFRESH_AHEAD_MS)).then(|| entry.token.clone())
 }
 
-fn command_cache_put(id: &str, command: Vec<String>, token: String, expires: u64) {
-    COMMAND_CACHE
-        .lock()
-        .unwrap_or_else(|e| e.into_inner())
-        .insert(id.to_string(), CommandCacheEntry { command, token, expires });
+fn command_cache_put(id: &str, command: Vec<String>, token: String, expires: u64, now: u64) {
+    let mut cache = COMMAND_CACHE.lock().unwrap_or_else(|e| e.into_inner());
+    // Do not retain expired tokens (review 2026-12-12): only live entries stay in the page.
+    cache.retain(|_, entry| entry.expires > now.saturating_add(REFRESH_AHEAD_MS));
+    cache.insert(id.to_string(), CommandCacheEntry { command, token, expires });
 }
 
 /// The per-identity run lock (upstream's keyed mutex): concurrent resolves for one identity share
@@ -582,14 +582,15 @@ impl IdentityService {
         if command.command.is_empty() {
             return Err(fail("the command is empty".into()));
         }
-        let _run = command_lock(id).lock().await;
+        let lock = command_lock(id);
+        let _run = lock.lock().await;
         let now = (self.clock)();
         if let Some(token) = command_cache_get(id, &command.command, now) {
             return Ok(token);
         }
         let parsed = run_identity_command(&command.command, self.command_timeout).await.map_err(fail)?;
         let expires = parsed.expires_ms.unwrap_or_else(|| now.saturating_add(COMMAND_TTL_MS));
-        command_cache_put(id, command.command.clone(), parsed.token.clone(), expires);
+        command_cache_put(id, command.command.clone(), parsed.token.clone(), expires, now);
         Ok(parsed.token)
     }
 

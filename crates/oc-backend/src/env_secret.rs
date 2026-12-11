@@ -24,7 +24,6 @@ use oc_server::ApiError;
 use oc_server::generated::{
     EnvSecretScope, EnvSecretSetInput, EnvSecretSummary, ExperimentalSecretListRequest, ExperimentalSecretRemoveRequest, ExperimentalSecretSetRequest,
 };
-use oc_storage::Database;
 
 /// The flag gate's message, verbatim from the upstream handler (`ForbiddenError`).
 pub(crate) const DISABLED_MESSAGE: &str = "Environment secrets are disabled; enable experimental.env_secrets.";
@@ -57,14 +56,14 @@ pub(crate) trait EnvSecretSvc: Send + Sync {
 
 /// Production adapter over `oc_core::env_secret::EnvSecretService` (M4a contract above).
 pub(crate) struct CoreEnvSecrets {
-    service: oc_core::env_secret::EnvSecretService,
+    // The process-wide service (`App.env_secrets`), not a per-request instance: its per-project
+    // redactor cache and retired values must see every set/remove (review 2026-12-12, ALTO).
+    service: std::sync::Arc<oc_core::env_secret::EnvSecretService>,
 }
 
 impl CoreEnvSecrets {
-    pub(crate) fn new(db: Database, bus: oc_core::bus::Bus) -> Self {
-        Self {
-            service: oc_core::env_secret::EnvSecretService::new(db, bus),
-        }
+    pub(crate) fn new(service: std::sync::Arc<oc_core::env_secret::EnvSecretService>) -> Self {
+        Self { service }
     }
 }
 

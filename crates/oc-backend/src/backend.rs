@@ -2315,7 +2315,7 @@ impl Backend for Engine {
     ) -> Result<Vec<EnvSecretSummary>, ApiError> {
         let loc = self.locations.get(&ctx.location.directory).await?;
         let enabled = oc_config::flag::enabled(&loc.location.entries, "env_secrets");
-        let svc = crate::env_secret::CoreEnvSecrets::new(self.app.db.clone(), self.app.bus.clone());
+        let svc = crate::env_secret::CoreEnvSecrets::new(self.app.env_secrets.clone());
         crate::env_secret::list(&svc, enabled, &req)
     }
 
@@ -2326,14 +2326,14 @@ impl Backend for Engine {
     ) -> Result<EnvSecretSummary, ApiError> {
         let loc = self.locations.get(&ctx.location.directory).await?;
         let enabled = oc_config::flag::enabled(&loc.location.entries, "env_secrets");
-        let svc = crate::env_secret::CoreEnvSecrets::new(self.app.db.clone(), self.app.bus.clone());
+        let svc = crate::env_secret::CoreEnvSecrets::new(self.app.env_secrets.clone());
         crate::env_secret::set(&svc, enabled, &req)
     }
 
     async fn experimental_secret_remove(&self, ctx: &RequestContext, req: ExperimentalSecretRemoveRequest) -> Result<(), ApiError> {
         let loc = self.locations.get(&ctx.location.directory).await?;
         let enabled = oc_config::flag::enabled(&loc.location.entries, "env_secrets");
-        let svc = crate::env_secret::CoreEnvSecrets::new(self.app.db.clone(), self.app.bus.clone());
+        let svc = crate::env_secret::CoreEnvSecrets::new(self.app.env_secrets.clone());
         crate::env_secret::remove(&svc, enabled, &req)
     }
 

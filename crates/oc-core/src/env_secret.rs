@@ -219,7 +219,11 @@ impl EnvSecretService {
         if RESERVED_NAMES.contains(&input.name.as_str()) {
             return Err(InvalidError::new("name", format!("Environment variable name is reserved: {}", input.name)).into());
         }
-        if input.value.is_empty() || input.value.contains('\0') || js_len(&input.value) > 65536 {
+        if input.value.is_empty()
+            || input.value.contains('\0')
+            || js_len(&input.value) > 65536
+            || js_len(&input.value) < MIN_SECRET_LENGTH
+        {
             return Err(InvalidError::new("value", "Secret value is invalid").into());
         }
         if input.scope == Scope::Project {
@@ -415,7 +419,7 @@ impl Redactor {
         let mut entries: Vec<(String, String)> = lookup.into_iter().collect();
         // Stable, longest first: `toSorted` upstream, so ties keep registration order.
         entries.sort_by(|a, b| js_len(&b.0).cmp(&js_len(&a.0)));
-        let max_needle_length = entries.first().map(|(needle, _)| js_len(needle)).unwrap_or(0);
+        let max_needle_length = entries.first().map(|(needle, _)| needle.len()).unwrap_or(0);
         let mut by_first_byte: HashMap<u8, Vec<usize>> = HashMap::new();
         let needles = entries
             .into_iter()
@@ -567,6 +571,12 @@ fn variants(raw: &str) -> Vec<String> {
     push_variant(&mut result, standard.encode(raw.as_bytes()));
     push_variant(&mut result, base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(raw.as_bytes()));
     push_variant(&mut result, standard.encode(format!("{raw}\n").as_bytes()));
+    push_variant(&mut result, base64::engine::general_purpose::URL_SAFE.encode(raw.as_bytes()));
+    if trimmed != raw {
+        push_variant(&mut result, standard.encode(trimmed.as_bytes()));
+    }
+    let hex: String = raw.as_bytes().iter().map(|b| format!("{b:02x}")).collect();
+    push_variant(&mut result, hex);
     let quoted = serde_json::to_string(raw).unwrap_or_default();
     if quoted.len() >= 2 {
         let escaped = &quoted[1..quoted.len() - 1];
@@ -734,7 +744,7 @@ impl Tool for RequestSecretTool {
             Some(value) => Some(Scope::parse(value).ok_or_else(|| ToolError::new(format!("Invalid scope: {value}")))?),
         };
 
-        let request = ctx.permission(NAME, vec![name.clone()], Some(vec!["*".to_string()]), None);
+        let request = ctx.permission(NAME, vec![name.clone()], Some(vec![name.clone()]), None);
         if let Err(error) = ctx.host.ask_permission(request).await {
             return Err(error.into_tool_error(format!("Permission denied: {NAME}")));
         }

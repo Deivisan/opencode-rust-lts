@@ -154,6 +154,24 @@ impl CoreHost {
 
 #[async_trait]
 impl ToolHost for CoreHost {
+    async fn env_secrets(&self, project_id: &str) -> indexmap::IndexMap<String, String> {
+        if !self.env_secrets_enabled() {
+            return indexmap::IndexMap::new();
+        }
+        self.app.env_secrets.resolve(project_id).unwrap_or_else(|error| {
+            tracing::warn!(error = %error, "failed to resolve env secrets");
+            indexmap::IndexMap::new()
+        })
+    }
+
+    async fn env_secret_redactor(&self, project_id: &str) -> Option<Arc<dyn SecretRedactor>> {
+        if !self.env_secrets_enabled() {
+            return None;
+        }
+        let redactor = self.app.env_secrets.redactor(project_id).ok()?;
+        redactor.active().then(|| Arc::new(SecretRedactorAdapter(redactor)) as Arc<dyn SecretRedactor>)
+    }
+
     async fn tool_durable(&self, session_id: &str, message_id: &str, call_id: &str, data: Value) {
         if !self.durable {
             return;

@@ -399,16 +399,11 @@ pub struct IdentitySignIn {
 /// the identity service instead.
 pub fn identity_sign_ins(entries: &[oc_config::schema::Entry]) -> Vec<IdentitySignIn> {
     use oc_config::schema::Entry;
-    // Every kind folds (later document wins per id, like `Identity.configured`): a later `command`
-    // redefinition of an `oidc` id must shadow it here too, or a stale sign-in would be registered
-    // for a definition the identity service no longer resolves as `oidc`.
-    let mut identities: indexmap::IndexMap<String, &oc_config::schema::Identity> = indexmap::IndexMap::new();
-    for entry in entries {
-        let Entry::Document { info, .. } = entry else { continue };
-        for (id, identity) in info.identities.iter().flatten() {
-            identities.insert(id.clone(), identity);
-        }
-    }
+    // Same fold AND origin gate as the identity service (review 2026-12-12, MÉDIO): a `command`
+    // from an untrusted document is omitted everywhere, and a later `command` redefinition of an
+    // `oidc` id must shadow it here too, or a stale sign-in would be registered for a definition
+    // the identity service no longer resolves as `oidc`.
+    let identities = crate::identity::configured(entries);
     let mut providers: indexmap::IndexMap<String, (String, Option<String>)> = indexmap::IndexMap::new();
     for entry in entries {
         let Entry::Document { info, integration: None, .. } = entry else { continue };
