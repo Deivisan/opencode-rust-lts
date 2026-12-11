@@ -232,7 +232,8 @@ async fn full_codemode_end_to_end() {
     let inputs: Vec<&String> = execute.input_schema["properties"].as_object().unwrap().keys().collect();
     assert_eq!(inputs, ["code", "timeout", "background"]);
     assert!(execute.description.contains("Don't poll, sleep, or run it again."), "{}", execute.description);
-    assert!(execute.description.contains("Bun's file APIs"), "{}", execute.description);
+    // 2.5.1 (#69169): the full description names `Bun.file`, `Bun.write` and `Bun.Glob` instead of "Bun's file APIs".
+    assert!(execute.description.contains("Bun.file"), "{}", execute.description);
     // Pinned: listed even when the catalog has no room for other tools, with the result contract in the field
     // annotations and no background parameter.
     let pinned: Vec<oc_codemode::catalog::Listing> =

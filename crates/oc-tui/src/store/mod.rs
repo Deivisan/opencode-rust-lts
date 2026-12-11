@@ -1909,16 +1909,17 @@ mod tests {
         let page: Vec<Message> = (11..=30).map(|i| note(&format!("msg_{i:03}"))).rev().collect();
         s.apply_messages("ses_1", page, None);
         assert_eq!(s.messages("ses_1").len(), 20);
-        // A queued input stays locally while the transcript unanchors.
+        // An input admitted before the boundary survives locally while the transcript unanchors; one admitted
+        // after it (msg_099 sorts above msg_005) was deleted by the revert and never lands.
         s.pending.insert(
             "ses_1".into(),
-            vec![InboxItem { id: "msg_099".into(), session_id: "ses_1".into(), kind: "user".into(), delivery: "queue".into(), ..Default::default() }],
+            vec![InboxItem { id: "msg_004".into(), session_id: "ses_1".into(), kind: "user".into(), delivery: "queue".into(), ..Default::default() }],
         );
-        s.messages.get_mut("ses_1").unwrap().push(note("msg_099"));
+        s.messages.get_mut("ses_1").unwrap().push(note("msg_004"));
         let fx = s.apply(&ev("session.revert.committed", json!({"sessionID":"ses_1","to":"msg_005"})));
         assert!(fx.contains(&Effect::MessagesSync("ses_1".into())), "{fx:?}");
         assert!(s.history("ses_1").is_empty());
-        assert_eq!(ids(&s, "ses_1"), ["msg_099"]);
+        assert_eq!(ids(&s, "ses_1"), ["msg_004"]);
     }
 
     #[test]

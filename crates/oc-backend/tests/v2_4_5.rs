@@ -336,7 +336,7 @@ async fn the_config_patch_updates_subagent_models_independently() {
     let config = h.app.global.config.join("opencode.jsonc");
     std::fs::write(
         &config,
-        "{\n  // keep this comment\n  \"agent\": {\n    \"explore\": { \"model\": \"legacy/fast\" }\n  },\n  \"agents\": {\n    \"reviewer\": {\n      \"mode\": \"subagent\",\n      \"description\": \"Review changes\"\n    }\n  }\n}\n",
+        "{\n  // keep this comment\n  \"model\": \"provider/model\",\n  \"agent\": {\n    \"explore\": { \"model\": \"legacy/fast\" }\n  },\n  \"agents\": {\n    \"reviewer\": {\n      \"mode\": \"subagent\",\n      \"description\": \"Review changes\"\n    }\n  }\n}\n",
     )
     .unwrap();
     let r = h.req(
