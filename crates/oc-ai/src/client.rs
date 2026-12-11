@@ -649,7 +649,7 @@ impl Client {
     /// `content-filter`, `partial` holding the text that arrived), since the plain string cannot carry the
     /// finish reason.
     pub async fn text(&self, request: LLMRequest, cancel: CancellationToken) -> Result<String, AIError> {
-        let max_tokens = request.max_tokens;
+        let max_tokens = request.generation.as_ref().and_then(|generation| generation.max_tokens);
         let response = self.generate(request, cancel).await?;
         let answer = response.text();
         let finish = &response.finish_reason;
