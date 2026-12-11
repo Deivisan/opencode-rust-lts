@@ -1,4 +1,4 @@
-use oc_schema::event::{Delivery, ForkBoundary, ForkBoundaryType, InboxItem, SessionEvent};
+use oc_schema::event::{Delivery, InboxItem, SessionEvent};
 use oc_schema::message::{AssistantContent, ToolState};
 use oc_schema::types::*;
 use oc_schema::{id, Message};
