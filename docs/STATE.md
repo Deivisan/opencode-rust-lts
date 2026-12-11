@@ -25,15 +25,20 @@
   - `943711b` **P4** LiteLLM (SSO PKCE, catálogo de deployments, runtime, flag);
     **P5 áudio pulado** (library-only, sem caller);
   - `b7a693d` **G2** retry da migração blob-hash (G2b `env_secret` aguarda M4).
-- **Gate final** em voo (`48704476323`, `de4e82a`) — os gates vermelhos anteriores
-  foram todos corrigidos com fix mínimo (imports, ownership E0382/E0507/E0716,
-  `?` em Future, shadow de `tag()`), com `cargo check --tests` onde o crate permite.
+- **Branch renomeada:** `lts/2.4.6` → **`lts/2.5.1`** (local + origin + default branch
+  do GitHub; 2026-12-11). O rascunho `rodin/upstream-pr-draft` foi apagado do origin
+  (conteúdo arquivado na tag `archive/upstream-pr-draft`).
+- **Gate atual:** `48737868547` (`3ae1e9d` + cosméticos `a2cb485`) — os gates
+  anteriores foram corrigidos com fix mínimo (imports, ownership E0382/E0507/E0716,
+  `?` em Future, shadow de `tag()`, deadlock do mock LiteLLM, fixtures T2/C1),
+  com `cargo check --tests` onde o crate permite. **Timeout do `test-rodin` subiu
+  para 90 min** (a suíte 2.5.1 passou de 45; timeout aparecia como "cancelled").
 - **Decisões do dono em aberto:** M4 secrets inteiro/deferido (trava G2b/T3);
   critério do gate pool-default (trava M1); MCP Apps display só WebUI (trava M2/T3);
   **M3 identities OIDC** com análise de segurança em `research/m3-identities-oidc.md`.
-- **Falta para cravar o LTS:** T3 (rebuild WebUI com pin v2.5.1 — depois de M2/M4),
-  V1 (bump workspace + goldens) e o rename `lts/2.4.6` → `lts/2.5.1` com release
-  `v2.5.1-rodin.1` pelo `release-rodin.yml`.
+- **Falta para cravar o LTS:** T3 (rebuild WebUI com pin v2.5.1 — depois de M2/M4)
+  e a tag `v2.5.1-rodin.1` + dispatch do `release-rodin.yml` + instalação no device
+  (V1 e o rename já estão feitos).
 
 ## Rodin LTS — estado final do ciclo 2.4.6 (2026-12-08, noite)
 
