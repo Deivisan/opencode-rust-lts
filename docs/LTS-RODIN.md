@@ -1,10 +1,10 @@
-# LTS rodin — OpenCode 2.4.6 em Rust p/ POCO X7 Pro
+# LTS rodin — OpenCode 2.5.1 em Rust p/ POCO X7 Pro
 
 Registro do fork `Deivisan/opencode-rust-lts` (fork de `sphinxid/ocd`), pinado no
-opencode **2.4.6** (upstream `9f37636`, tag `v2.4.6`). Branch única `lts/2.4.6` (renomeada de
-`lts/2.4.5` em 2026-12-08, quando o binário/release assumiu o nome 2.4.6 — ver
+opencode **2.5.1** (upstream `d98c6c1`, tag `v2.5.1`). Branch única `lts/2.5.1` (renomeada de
+`lts/2.4.6` em 2026-12-11, quando o binário/release assume o nome 2.5.1 — ver
 "Branch única, upstream e identidade" abaixo) = tag ocd `v0.5.5` (`6271af7`) + commits LTS deste fork; releases rodin são
-nomeadas pela versão do opencode (atual: `v2.4.6`), não pelo esquema 0.5.x do ocd. Objetivo: binário linux-arm64 otimizado para
+nomeadas pela versão do opencode (última instalada no device: `v2.4.6-rodin.2`; alvo: `v2.5.1-rodin.1`), não pelo esquema 0.5.x do ocd. Objetivo: binário linux-arm64 otimizado para
 este aparelho, com server HTTP completo (app Android oficial) e ACP (editor).
 O modo `serve --service` é a superfície primária do produto — um serviço só
 serve todos os clientes do aparelho e das máquinas do dono; desenho, estado

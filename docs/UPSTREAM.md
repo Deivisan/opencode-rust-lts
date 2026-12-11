@@ -13,13 +13,16 @@ buildado pelo GitHub Actions como `OpenCode-Rodin` e usado no device como o `ope
 | `upstream` | `sphinxid/ocd` | fetch only — é daqui que vêm os ports Rust prontos |
 | (API) | `anomalyco/opencode` | referência mainline: tags `v2.x` e a branch `2.0`, consultadas via API/clone separado, nunca mergeadas |
 
-- **Uma branch só: `lts/2.4.6`** — a “2.4.6 rodin” (renomeada de `lts/2.4.5` quando o binário virou 2.4.6). Todo trabalho entra como commits atômicos nela;
+- **Uma branch só: `lts/2.5.1`** — a “2.5.1 rodin” (renomeada de `lts/2.4.6` quando o binário
+  virou 2.5.1; antes `lts/2.4.5`). Todo trabalho entra como commits atômicos nela;
   branch temporária de experimento, se um dia existir, é mergeada e apagada no mesmo ciclo.
-- Pins atuais (2026-12-10): mainline **v2.5.1** (`v2.5.1`, 09/dez, 204 commits além da 2.4.6);
-  binário rodin instalado **v2.4.6-rodin.2** (`46802a3`) sobre o pin opencode **2.4.6** (`9f37636`) —
-  releases rodin nomeadas pela versão do opencode com sufixo `-rodin.N`, não 0.5.x;
-  `main` do ocd upstream em `0addc40` (catch-up 2.4.6 completo em 22 commits de 10/dez, **sem
-  release novo** — última tag segue `v0.5.5`, 07/dez). Notas do device: [LTS-RODIN.md](LTS-RODIN.md);
+- Pins atuais (2026-12-11): pin de trabalho **v2.5.1** (`d98c6c1`, release v2.5.1 de 09/dez,
+  204 commits além da 2.4.6) — port integrado na branch canônica; release rodin
+  **v2.5.1-rodin.1** em preparação (tag/dispatch após o gate verde). O binário **instalado
+  no device** ainda é `v2.4.6-rodin.2` (`46802a3`) até a instalação do novo — releases rodin
+  são nomeadas pela versão do opencode com sufixo `-rodin.N`, não 0.5.x. `main` do ocd
+  upstream em `0addc40` (catch-up 2.4.6 completo em 22 commits de 10/dez, **sem release
+  novo** — última tag segue `v0.5.5`, 07/dez). Notas do device: [LTS-RODIN.md](LTS-RODIN.md);
   desenho do produto: [HOST.md](HOST.md).
 
 ## Via rápida (ocd upstream → esta branch) — histórica, não usar como caminho padrão

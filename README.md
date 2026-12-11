@@ -12,10 +12,11 @@ ported here and shipped as the `OpenCode-Rodin` binary — see [upstream policy]
   and `OPENCODE_*` variables. The binary ships as `OpenCode-Rodin` (the `opencode` name is kept as a symlink on the
   device); every `opencode`-named surface — data folders, config, database, `OPENCODE_*` env, HTTP headers — stays
   exactly as upstream so the official Android app and tooling keep working.
-- **Up to date:** the single canonical branch, `lts/2.4.6` (the "2.4.6 rodin"), tracks opencode **2.4.6**
-  (tag `v2.4.6`, commit `9f37636`) — current release **v2.4.6-rodin.2** on that pin (mainline has since moved to **v2.5.1**; port pending, see [UPSTREAM.md](docs/UPSTREAM.md)) — and is compared against the official binary
-  side by side ([how](docs/COMPATIBILITY.md#how-it-is-compared)). How new upstream commits land here:
-  [docs/UPSTREAM.md](docs/UPSTREAM.md).
+- **Up to date:** the single canonical branch, `lts/2.5.1` (the "2.5.1 rodin"), tracks opencode **2.5.1**
+  (tag `v2.5.1`, commit `d98c6c1`) — release **v2.5.1-rodin.1** in preparation; the device runs
+  `v2.4.6-rodin.2` until the new binary is installed (see [UPSTREAM.md](docs/UPSTREAM.md)) — and is compared
+  against the official binary side by side ([how](docs/COMPATIBILITY.md#how-it-is-compared)). How new upstream
+  commits land here: [docs/UPSTREAM.md](docs/UPSTREAM.md).
 - **One self-contained binary:** TUI, server and web UI, built for ARMv9 (`-C target-cpu=cortex-a725`) with the
   `mimalloc` allocator — the tournament winner on-device (139 MiB retained after a burst vs 334 MiB for glibc).
 - **Device host:** the background service (`serve --service`) is the product surface — one shared server (sessions, credentials, MCPs, permissions) serves every client on and off the device (TUI, WebUI, official Android app, OpenBot, ACP, other machines on the owner's trusted interfaces). Design, measured state and code-vs-goal gaps: [docs/HOST.md](docs/HOST.md). Proprietary single-device fork: no upstream PRs; `anomalyco/opencode` is the correctness source, `sphinxid/ocd` a source of parts ported selectively, and the Anomaly `cli-rs` a preview monitored as a future bridge until it consolidates.
