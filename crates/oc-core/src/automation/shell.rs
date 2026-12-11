@@ -195,7 +195,7 @@ pub async fn start(automations: &Automations, owner: &SessionInfo, project_id: &
     let entries = &env.location.entries;
     let max_lines = oc_config::fold::tool_output(entries).and_then(|t| t.max_lines).unwrap_or(2000) as usize;
     let max_bytes = oc_config::fold::tool_output(entries).and_then(|t| t.max_bytes).unwrap_or(51200) as usize;
-    let redactor = crate::host::secret_redactor(app, &env.location.entries, project_id);
+    let redactor = crate::host::secret_redactor(&app, &env.location.entries, project_id);
     Ok(Started { service: engine.shell.clone(), info, max_lines, max_bytes, redactor })
 }
 
