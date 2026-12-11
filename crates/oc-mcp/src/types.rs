@@ -86,7 +86,7 @@ pub struct ResourceCatalog {
 }
 
 /// `Mcp.ResourceContentPart` — tagged union on `type`.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "type")]
 pub enum ResourceContentPart {
     #[serde(rename = "text")]
@@ -95,6 +95,8 @@ pub enum ResourceContentPart {
         text: String,
         #[serde(rename = "mimeType", default, skip_serializing_if = "Option::is_none")]
         mime_type: Option<String>,
+        #[serde(rename = "_meta", default, skip_serializing_if = "Option::is_none")]
+        meta: Option<serde_json::Map<String, serde_json::Value>>,
     },
     #[serde(rename = "blob")]
     Blob {
@@ -102,11 +104,13 @@ pub enum ResourceContentPart {
         blob: String,
         #[serde(rename = "mimeType", default, skip_serializing_if = "Option::is_none")]
         mime_type: Option<String>,
+        #[serde(rename = "_meta", default, skip_serializing_if = "Option::is_none")]
+        meta: Option<serde_json::Map<String, serde_json::Value>>,
     },
 }
 
 /// `Mcp.ResourceContent`.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ResourceContent {
     pub server: String,
     pub uri: String,
@@ -230,6 +234,10 @@ pub struct CallToolResult {
     pub is_error: bool,
     pub structured: Option<Value>,
     pub content: Vec<CallToolContent>,
+    /// The content blocks as the server sent them, for MCP App views; `content` is what the model gets.
+    pub blocks: Vec<serde_json::Value>,
+    /// The result's `_meta`, when the server sent one as an object.
+    pub meta: Option<serde_json::Map<String, serde_json::Value>>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -239,6 +247,10 @@ pub struct ToolResult {
     pub is_error: bool,
     pub structured: Option<Value>,
     pub content: Vec<CallToolContent>,
+    /// The content blocks as the server sent them, for MCP App views.
+    pub blocks: Vec<Value>,
+    /// The result's `_meta`, when the server sent one as an object.
+    pub meta: Option<Map<String, Value>>,
 }
 
 /// `toCallToolResult` (`client.ts:399-418`).
@@ -252,6 +264,8 @@ pub fn to_call_tool_result(result: &Value) -> CallToolResult {
         is_error: result.get("isError") == Some(&Value::Bool(true)),
         structured: result.get("structuredContent").cloned(),
         content,
+        blocks: result.get("content").and_then(Value::as_array).cloned().unwrap_or_default(),
+        meta: result.get("_meta").and_then(Value::as_object).cloned(),
     }
 }
 
@@ -402,5 +416,39 @@ mod tests {
             ])
         );
         assert!(!to_call_tool_result(&json!({"content": [], "isError": "true"})).is_error);
+    }
+
+    /// MCP Apps (upstream `1eac5b253`): `blocks` are the content blocks as the server sent them and `meta` is the
+    /// result's `_meta`; `content` stays what the model gets.
+    #[test]
+    fn call_tool_result_preserves_blocks_and_meta() {
+        let raw_content = json!([
+            {"type": "resource", "resource": {"uri": "ui://view", "mimeType": "text/html;profile=mcp-app", "text": "<html/>"}},
+            {"type": "text", "text": "hi"}
+        ]);
+        let mut payload = json!({"content": raw_content.clone(), "_meta": {"ui": {"resourceUri": "ui://view"}}});
+        let result = to_call_tool_result(&payload);
+        assert_eq!(Value::Array(result.blocks.clone()), raw_content);
+        assert_eq!(result.meta, payload["_meta"].as_object().cloned());
+        payload.as_object_mut().unwrap().remove("_meta");
+        let without_meta = to_call_tool_result(&payload);
+        assert_eq!(without_meta.meta, None);
+        assert_eq!(without_meta.blocks.len(), 2);
+        let empty = to_call_tool_result(&json!({}));
+        assert!(empty.blocks.is_empty());
+        assert_eq!(empty.meta, None);
+    }
+
+    #[test]
+    fn resource_content_part_carries_meta() {
+        let part: ResourceContentPart =
+            serde_json::from_value(json!({"type": "text", "uri": "ui://view", "text": "<html/>", "_meta": {"ui": {"csp": {}}}})).unwrap();
+        match &part {
+            ResourceContentPart::Text { meta, .. } => assert_eq!(meta.as_ref().and_then(|m| m.get("ui")), Some(&json!({"csp": {}}))),
+            other => panic!("expected text part, got {other:?}"),
+        }
+        assert_eq!(serde_json::to_value(&part).unwrap()["_meta"], json!({"ui": {"csp": {}}}));
+        let bare: ResourceContentPart = serde_json::from_value(json!({"type": "blob", "uri": "ui://view", "blob": "AA"})).unwrap();
+        assert!(serde_json::to_value(&bare).unwrap().get("_meta").is_none());
     }
 }

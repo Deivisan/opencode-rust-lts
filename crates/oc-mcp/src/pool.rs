@@ -49,6 +49,8 @@ pub struct KeyInput<'a> {
     pub client_info: Option<&'a ClientInfo>,
     /// Lists MCP Skills (`mcp_skills`).
     pub skills: bool,
+    /// Declares MCP Apps (`mcp_apps`).
+    pub apps: bool,
 }
 
 /// `SharedCache.fingerprint`: never a raw secret in a key.
@@ -78,6 +80,7 @@ pub fn key(input: &KeyInput<'_>) -> String {
     let mut key = json!({
         "clientInfo": input.client_info.map(|c| serde_json::to_value(c).unwrap_or(Value::Null)).unwrap_or(Value::Null),
         "skills": input.skills,
+        "apps": input.apps,
         "timeout": {
             "startup": field(timeout.and_then(|t| t.startup)),
             "catalog": field(timeout.and_then(|t| t.catalog)),
@@ -206,6 +209,7 @@ struct Opening {
     directory: PathBuf,
     client_info: ClientInfo,
     skills: bool,
+    apps: bool,
 }
 
 impl McpPool {
@@ -266,6 +270,7 @@ impl McpPool {
             directory: input.directory,
             shared: true,
             skills: input.skills,
+            apps: input.apps,
             client_info: input.client_info,
             auth_provider: auth,
             elicitation: Some(Arc::new(Shared { slot: weak.clone() })),
@@ -647,6 +652,7 @@ impl Pooled {
             directory: self.input.directory.clone(),
             client_info: self.input.client_info.clone(),
             skills: self.input.skills,
+            apps: self.input.apps,
         };
         let Some(claim) = self.pool.acquire(&selected.key, opening, &holder) else { return false };
         let slot = claim.slot.clone();
@@ -764,10 +770,10 @@ mod tests {
         let base = remote(json!({"type": "remote", "url": "https://mcp.example.com", "headers": {"authorization": "hunter2"}}));
         let local = remote(json!({"type": "local", "command": ["server"], "environment": {"TOKEN": "hunter2"}}));
         let key_of = |config: &ServerConfig, credential: Option<&str>| {
-            key(&KeyInput { config, cwd: None, credential, client_info: None, skills: false })
+            key(&KeyInput { config, cwd: None, credential, client_info: None, skills: false, apps: false })
         };
         let local_key = |config: &ServerConfig, cwd: &str, client: Option<&ClientInfo>| {
-            key(&KeyInput { config, cwd: Some(std::path::Path::new(cwd)), credential: None, client_info: client, skills: false })
+            key(&KeyInput { config, cwd: Some(std::path::Path::new(cwd)), credential: None, client_info: client, skills: false, apps: false })
         };
         assert!(!key_of(&base, None).contains("hunter2"));
         assert!(!local_key(&local, "/a", None).contains("hunter2"));
@@ -794,14 +800,14 @@ mod tests {
             for (k, v) in extra.as_object().cloned().unwrap_or_default() {
                 config[k] = v;
             }
-            key(&KeyInput { config: &remote(config), cwd: None, credential: None, client_info: None, skills: false })
+            key(&KeyInput { config: &remote(config), cwd: None, credential: None, client_info: None, skills: false, apps: false })
         };
         let local_key = |extra: Value, client: Option<&ClientInfo>| {
             let mut config = json!({"type": "local", "command": ["server"]});
             for (k, v) in extra.as_object().cloned().unwrap_or_default() {
                 config[k] = v;
             }
-            key(&KeyInput { config: &remote(config), cwd: Some(std::path::Path::new("/a")), credential: None, client_info: client, skills: false })
+            key(&KeyInput { config: &remote(config), cwd: Some(std::path::Path::new("/a")), credential: None, client_info: client, skills: false, apps: false })
         };
         assert_eq!(
             remote_key(json!({"timeout": {}, "protocol": "auto", "oauth": {}, "headers": {}, "codemode": true})),
@@ -820,6 +826,19 @@ mod tests {
         assert_ne!(local_key(json!({"timeout": {"startup": 1}}), None), local_key(json!({}), None));
     }
 
+    /// MCP Apps (`1eac5b253`): a connection that declares `apps` behaves differently, so it keys apart.
+    #[test]
+    fn keys_differ_when_apps_differs() {
+        let config = remote(json!({"type": "remote", "url": "https://mcp.example.com"}));
+        let without_apps = key(&KeyInput { config: &config, cwd: None, credential: None, client_info: None, skills: false, apps: false });
+        let with_apps = key(&KeyInput { config: &config, cwd: None, credential: None, client_info: None, skills: false, apps: true });
+        assert_ne!(without_apps, with_apps);
+        assert_eq!(
+            with_apps,
+            key(&KeyInput { config: &config, cwd: None, credential: None, client_info: None, skills: false, apps: true })
+        );
+    }
+
     /// Every connection negotiates `auto` unless configured otherwise; only a `legacy` one is never pooled.
     #[test]
     fn pools_every_protocol_but_legacy() {
@@ -829,7 +848,7 @@ mod tests {
         let legacy = remote(json!({"type": "remote", "url": "https://x", "pool": true, "protocol": "legacy"}));
         assert!(!pooled(&legacy));
         let auto = remote(json!({"type": "remote", "url": "https://x", "pool": true, "protocol": "auto"}));
-        let key_of = |config: &ServerConfig| key(&KeyInput { config, cwd: None, credential: None, client_info: None, skills: false });
+        let key_of = |config: &ServerConfig| key(&KeyInput { config, cwd: None, credential: None, client_info: None, skills: false, apps: false });
         // An unset protocol is `auto`, so both share a connection (#66914).
         assert_eq!(key_of(&auto), key_of(&unset));
         let plain = remote(json!({"type": "remote", "url": "https://x"}));

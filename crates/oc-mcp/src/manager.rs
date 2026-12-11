@@ -215,6 +215,8 @@ pub struct ManagerOptions {
     /// Lists the skills servers offer through MCP Skills (`mcp_skills`). Read once, when the Location's MCP service
     /// starts.
     pub skills: bool,
+    /// Declares MCP Apps (`mcp_apps`), so servers attach their interactive views to the tools they list.
+    pub apps: bool,
 }
 
 #[derive(Default)]
@@ -1002,6 +1004,7 @@ impl McpManager {
             directory: options.directory.clone(),
             shared: false,
             skills: options.skills,
+            apps: options.apps,
             client_info: options.client_info.clone(),
             auth_provider,
             elicitation: options.elicitation.clone(),
@@ -1018,7 +1021,7 @@ impl McpManager {
             None => Conn::Direct(Link::new(link)),
             Some(pool) => {
                 let config = link.config.clone();
-                let (directory, client_info, skills) = (options.directory.clone(), options.client_info.clone(), options.skills);
+                let (directory, client_info, skills, apps) = (options.directory.clone(), options.client_info.clone(), options.skills, options.apps);
                 let select: pool::Select = Arc::new(move || {
                     let (config, directory, client_info) = (config.clone(), directory.clone(), client_info.clone());
                     let (select_credential, provider) = (select_credential.clone(), provider.clone());
@@ -1033,6 +1036,7 @@ impl McpManager {
                                 credential: None,
                                 client_info: Some(&client_info),
                                 skills,
+                                apps,
                             });
                             return Selection { key, auth_provider: crate::link::no_auth() };
                         }
@@ -1044,6 +1048,7 @@ impl McpManager {
                             credential: id.as_deref(),
                             client_info: Some(&client_info),
                             skills,
+                            apps,
                         });
                         let auth_provider: AuthProvider = Arc::new(move || {
                             let result = credential.clone().map(|c| provider(c));
@@ -1417,6 +1422,8 @@ impl McpManager {
                 is_error: result.is_error,
                 structured: result.structured,
                 content: result.content,
+                blocks: result.blocks,
+                meta: result.meta,
             });
         }
         let (entry, connection) = self.connected(server).await?;
@@ -1451,6 +1458,8 @@ impl McpManager {
             is_error: result.is_error,
             structured: result.structured,
             content: result.content,
+            blocks: result.blocks,
+            meta: result.meta,
         })
     }
 
@@ -1592,12 +1601,14 @@ impl McpManager {
                         uri: s(part, "uri").unwrap_or_default(),
                         text: s(part, "text").unwrap_or_default(),
                         mime_type: s(part, "mimeType"),
+                        meta: part.get("_meta").and_then(Value::as_object).cloned(),
                     }
                 } else {
                     ResourceContentPart::Blob {
                         uri: s(part, "uri").unwrap_or_default(),
                         blob: s(part, "blob").unwrap_or_default(),
                         mime_type: s(part, "mimeType"),
+                        meta: part.get("_meta").and_then(Value::as_object).cloned(),
                     }
                 }
             })

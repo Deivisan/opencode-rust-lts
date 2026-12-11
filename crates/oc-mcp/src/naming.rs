@@ -381,6 +381,8 @@ mod tests {
             is_error,
             structured,
             content,
+            blocks: vec![],
+            meta: None,
         };
         let err = tool_output(&result(vec![CallToolContent::Text { text: " bad \n".into() }], None, true), None);
         assert_eq!(err.unwrap_err(), "bad");
@@ -430,9 +432,14 @@ mod tests {
             server: "s".into(),
             uri: "docs://report".into(),
             contents: vec![
-                ResourceContentPart::Blob { uri: "docs://report".into(), blob: "JVBERg==".into(), mime_type: Some("application/pdf;name=Report.PDF".into()) },
-                ResourceContentPart::Blob { uri: "docs://chart".into(), blob: "AA".into(), mime_type: Some("IMAGE/PNG".into()) },
-                ResourceContentPart::Blob { uri: "docs://notes".into(), blob: "AA".into(), mime_type: Some("text/plain".into()) },
+                ResourceContentPart::Blob {
+                    uri: "docs://report".into(),
+                    blob: "JVBERg==".into(),
+                    mime_type: Some("application/pdf;name=Report.PDF".into()),
+                    meta: None,
+                },
+                ResourceContentPart::Blob { uri: "docs://chart".into(), blob: "AA".into(), mime_type: Some("IMAGE/PNG".into()), meta: None },
+                ResourceContentPart::Blob { uri: "docs://notes".into(), blob: "AA".into(), mime_type: Some("text/plain".into()), meta: None },
             ],
         };
         assert_eq!(

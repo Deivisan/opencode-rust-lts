@@ -75,6 +75,11 @@ pub struct RequestOptions {
 
 /// MCP Events (SEP-3415), a beta extension on 2026-07-28: the capability key a client declares and a server offers.
 pub const EVENTS_EXTENSION: &str = "io.modelcontextprotocol/events";
+/// MCP Apps (`io.modelcontextprotocol/ui`): the extension a client declares so servers attach their interactive
+/// views to the tools they list.
+pub const APPS_EXTENSION: &str = "io.modelcontextprotocol/ui";
+/// The mime type an MCP App view is served as.
+pub const APPS_MIME: &str = "text/html;profile=mcp-app";
 
 /// `ISO_8601`: the timestamps an event may carry (JS `\d` is ASCII).
 static ISO_8601: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| {
@@ -184,6 +189,9 @@ pub struct ClientConfig {
     pub events: bool,
     /// Declares MCP Skills (`extensions: {"io.modelcontextprotocol/skills": {}}`).
     pub skills: bool,
+    /// Declares MCP Apps (`extensions: {"io.modelcontextprotocol/ui": {"mimeTypes": ["text/html;profile=mcp-app"]}}`)
+    /// and the capabilities of the `initialize` handshake.
+    pub apps: bool,
 }
 
 enum Pending {
@@ -232,13 +240,16 @@ impl Client {
         if !config.without_roots {
             capabilities.insert("roots".into(), json!({}));
         }
-        if config.events || config.skills {
+        if config.events || config.skills || config.apps {
             let mut extensions = Map::new();
             if config.events {
                 extensions.insert(EVENTS_EXTENSION.into(), json!({}));
             }
             if config.skills {
                 extensions.insert(crate::skills::SKILLS_EXTENSION.into(), json!({}));
+            }
+            if config.apps {
+                extensions.insert(APPS_EXTENSION.into(), json!({"mimeTypes": [APPS_MIME]}));
             }
             capabilities.insert("extensions".into(), Value::Object(extensions));
         }
@@ -1421,6 +1432,58 @@ fn classify_rpc(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use async_trait::async_trait;
+
+    struct NoopTransport;
+
+    #[async_trait]
+    impl Transport for NoopTransport {
+        async fn start(&self) -> Result<(), McpError> {
+            Ok(())
+        }
+
+        async fn send(&self, _message: Value, _options: SendOptions) -> Result<(), McpError> {
+            Ok(())
+        }
+
+        async fn close(&self) {}
+
+        fn kind(&self) -> TransportKind {
+            TransportKind::Stdio
+        }
+    }
+
+    fn client_with_apps(apps: bool) -> Arc<Client> {
+        let (_tx, rx) = mpsc::unbounded_channel();
+        Client::new(
+            Arc::new(NoopTransport),
+            rx,
+            ClientConfig {
+                server: "raw".into(),
+                client_info: ClientInfo::default(),
+                negotiation: None,
+                probe_timeout: None,
+                elicitation: None,
+                root_uri: "file:///tmp".into(),
+                without_roots: false,
+                events: false,
+                skills: false,
+                apps,
+            },
+        )
+    }
+
+    /// MCP Apps (`1eac5b253`): `initialize` declares `io.modelcontextprotocol/ui` with the app mime type only
+    /// when `apps` is set.
+    #[tokio::test]
+    async fn initialize_capabilities_include_apps_extension_when_apps_enabled() {
+        assert_eq!(APPS_EXTENSION, "io.modelcontextprotocol/ui");
+        assert_eq!(APPS_MIME, "text/html;profile=mcp-app");
+        let with_apps = client_with_apps(true);
+        assert_eq!(with_apps.capabilities()["extensions"][APPS_EXTENSION], json!({"mimeTypes": [APPS_MIME]}));
+        let without_apps = client_with_apps(false);
+        assert!(without_apps.capabilities().get("extensions").is_none(), "{}", without_apps.capabilities());
+    }
 
     #[test]
     fn probe_classification() {
