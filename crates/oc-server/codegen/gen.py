@@ -169,11 +169,12 @@ SPECIAL = {
 
 # Optional + nullable properties that must tell "absent" from `null` (`Option<Option<T>>`): a
 # persistent PTY `title` of `null` clears the user title, an absent one leaves it alone; so do a config patch's
-# `shell` and `agents.title.model` (2.4.5).
+# `shell` and `agents.<any agent>.model` (2.4.5 as `agents.title.model`; 2.5.1 generalizes `agents` to a
+# name -> {model} map, whose value struct is `ConfigPatchAgentsValue`).
 DOUBLE_OPTION = {
     ("PersistentPty.UpdateInput", "title"),
     ("Config.Patch", "shell"),
-    ("ConfigPatchAgentsTitle", "model"),
+    ("ConfigPatchAgentsValue", "model"),
 }
 
 # Optional + nullable properties upstream's encoder writes as `null` when there is no value: a blob page's
@@ -359,6 +360,17 @@ class Gen:
                 return self.rtype(a[0], ctx)
             return self.union(ctx, a), set()
         if "allOf" in schema and "properties" not in schema:
+            # Effect exports annotated fields as `allOf: [$ref, {description}]`
+            # (e.g. MCP Apps `sessionID`) or as a sibling `type` plus a
+            # description-only `allOf` (the tool `name`): the annotation members
+            # carry no type constraint, so unwrap the single typed member — or
+            # drop `allOf` when only annotations remain — instead of degrading
+            # the field to `serde_json::Value`. Anything else stays `Value`.
+            typed = [m for m in schema["allOf"] if isinstance(m, dict) and set(m) - {"description"}]
+            if len(typed) == 1:
+                return self.rtype(typed[0], ctx)
+            if not typed and schema.get("type") is not None:
+                return self.rtype({k: v for k, v in schema.items() if k != "allOf"}, ctx)
             return "serde_json::Value", set()
         if "enum" in schema:
             vals = schema["enum"]

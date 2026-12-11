@@ -2213,9 +2213,18 @@ impl Backend for Engine {
     async fn experimental_config_update(&self, ctx: &RequestContext, req: ExperimentalConfigUpdateRequest) -> Result<(), ApiError> {
         self.locations.get(&ctx.location.directory).await?;
         let dir = self.app.global.config.clone();
+        // 2.5.1: `agents` is a per-agent map (name -> {model}); only the `title`
+        // entry maps onto `oc_config`'s patch today — other agents and the new
+        // `experimental` fields are ignored until the config patch generalizes.
+        let title_model = req
+            .body
+            .agents
+            .as_ref()
+            .and_then(|a| a.get("title"))
+            .and_then(|t| t.model.clone());
         let patch = oc_config::load::Patch {
             shell: req.body.shell,
-            title_model: req.body.agents.and_then(|a| a.title).and_then(|t| t.model),
+            title_model,
         };
         tokio::task::spawn_blocking(move || oc_config::load::update(&dir, &patch))
             .await
