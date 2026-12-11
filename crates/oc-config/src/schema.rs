@@ -1783,6 +1783,14 @@ pub struct Experimental {
     /// Flag: OpenCode Console watches (`oc_core::console_watches`).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub console_watches: Option<bool>,
+    /// Flag: send a model's promotion from models.dev with it (2.5.1, #69456; accepted, the catalog's
+    /// promotion view is not ported yet).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub model_promotions: Option<bool>,
+    /// Opt-in-only flag: offer a model's service tiers as speeds of that model (2.5.1, #69456; accepted,
+    /// the catalog's speed models are not ported yet).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub model_speeds: Option<bool>,
     /// Flag: the full Code Mode work in progress.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub full_codemode: Option<bool>,
@@ -1856,6 +1864,8 @@ impl Experimental {
             "media_blob" => self.media_blob,
             "artifacts" => self.artifacts,
             "console_watches" => self.console_watches,
+            "model_promotions" => self.model_promotions,
+            "model_speeds" => self.model_speeds,
             "full_codemode" => self.full_codemode,
             "codemode_repl" => self.codemode_repl,
             "codemode_agents" => self.codemode_agents,
@@ -1884,6 +1894,8 @@ impl Decode for Experimental {
             media_blob: opt(o, "media_blob")?,
             artifacts: opt(o, "artifacts")?,
             console_watches: opt(o, "console_watches")?,
+            model_promotions: opt(o, "model_promotions")?,
+            model_speeds: opt(o, "model_speeds")?,
             full_codemode: opt(o, "full_codemode")?,
             codemode_repl: opt(o, "codemode_repl")?,
             codemode_agents: opt(o, "codemode_agents")?,
@@ -2171,10 +2183,31 @@ deserialize_via_decode!(
     Settings,
 );
 
-/// `Config.Patch`
+/// `Config.Patch` (2.5.1): each field is optional and nullable — absent leaves the key alone, `null`
+/// removes it. `agents` is the per-agent model map (#69420). The schema mirror only; applying a patch is
+/// [`crate::load::Patch`]'s job (which does not apply the `experimental` fields yet).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Patch {
-    pub shell: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub shell: Option<Option<String>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub agents: Option<IndexMap<String, AgentPatch>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub experimental: Option<PatchExperimental>,
+}
+
+/// `Config.Patch`'s per-agent entry: `model` is a short model reference (`provider/model[#variant]`).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct AgentPatch {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub model: Option<Option<String>>,
+}
+
+/// `Config.Patch.experimental`: only `mcp_apps` is mirrored here; `env_secrets` belongs to M4.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct PatchExperimental {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mcp_apps: Option<Option<bool>>,
 }
 
 // ---------------------------------------------------------------------------------------------

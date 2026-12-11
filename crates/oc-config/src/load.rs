@@ -4,6 +4,7 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+use indexmap::IndexMap;
 use serde_json::Value;
 
 use crate::decode::Decode;
@@ -486,11 +487,14 @@ pub fn changed(previous: (&Sources, &[Entry]), next: (&Sources, &[Entry])) -> bo
 }
 
 /// `Config.Patch`: each field is absent (left alone), `Some(None)` (removed) or `Some(Some(value))` (set).
+/// `agents` is the 2.5.1 per-agent model map (`Record<NonEmptyString, {model?: NullOr<Short>}>`, #69420,
+/// generalizing 2.4.5's `title`-only patch): each entry's `None` clears that agent's model, `Some(ref)` sets
+/// it as a short model reference (a `#variant` suffix splits only when the edit lands in a legacy V1 block).
+/// The `experimental` patch fields (`mcp_apps`, `env_secrets`) are not applied yet.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Patch {
     pub shell: Option<Option<String>>,
-    /// `agents.title.model` (2.4.5, #67747), a short model reference.
-    pub title_model: Option<Option<String>>,
+    pub agents: Option<IndexMap<String, Option<String>>>,
 }
 
 /// `PATCH /api/experimental/config` (`Config.update`): applies the patch to the last existing of
@@ -521,7 +525,7 @@ pub fn update(directory: &Path, patch: &Patch) -> std::io::Result<PathBuf> {
 
 /// [`update`] with only `shell`.
 pub fn update_shell(directory: &Path, shell: Option<&str>) -> std::io::Result<PathBuf> {
-    update(directory, &Patch { shell: Some(shell.map(str::to_string)), title_model: None })
+    update(directory, &Patch { shell: Some(shell.map(str::to_string)), agents: None })
 }
 
 /// `applyPatch(text, patch)`
@@ -530,10 +534,10 @@ fn apply_patch(text: &str, patch: &Patch) -> Result<String, String> {
         Some(shell) => edit_config_json(text, &["shell"], shell.clone().map(Value::String).as_ref())?,
         None => text.to_string(),
     };
-    match &patch.title_model {
-        None => Ok(text),
-        Some(model) => apply_title_model_patch(&text, model.as_deref()),
-    }
+    let Some(agents) = &patch.agents else { return Ok(text) };
+    agents
+        .iter()
+        .try_fold(text, |current, (id, model)| apply_agent_model_patch(&current, id, model.as_deref()))
 }
 
 fn parse_loose(text: &str) -> Option<serde_json::Map<String, Value>> {
@@ -544,41 +548,113 @@ fn parse_loose(text: &str) -> Option<serde_json::Map<String, Value>> {
     }
 }
 
-/// `applyTitleModelPatch(text, model)`: a cleared model keeps an explicit empty native `agents.title` while legacy
-/// V1 keys exist, so normalizing clears the title model without deleting `small_model` or `agent.title.model`.
-fn apply_title_model_patch(text: &str, model: Option<&str>) -> Result<String, String> {
-    const PATH: [&str; 3] = ["agents", "title", "model"];
-    if let Some(model) = model {
-        return edit_config_json(text, &PATH, Some(&Value::String(model.to_string())));
-    }
-    let Some(parsed) = parse_loose(text) else { return Ok(text.to_string()) };
-    let native_title = parsed.get("agents").and_then(Value::as_object).and_then(|a| a.get("title")).and_then(Value::as_object);
-    let without_model = match native_title {
-        Some(title) if title.contains_key("model") => edit_config_json(text, &PATH, None)?,
-        _ => text.to_string(),
-    };
-    if has_legacy_title_model(&parsed) {
-        return match native_title {
-            Some(_) => Ok(without_model),
-            None => edit_config_json(&without_model, &["agents", "title"], Some(&Value::Object(Default::default()))),
+/// `applyAgentModelPatch(text, id, model)` (2.5.1, #69420; generalizes 2.4.5's `applyTitleModelPatch`): a
+/// cleared model keeps an explicit empty native `agents.<id>` while legacy V1 keys still supply a model, so
+/// normalizing clears it without deleting `small_model` or `agent.<id>.model`. Legacy V1 `agent.<id>` /
+/// `mode.<id>` entries are edited in place when no native `agents.<id>` exists, so no duplicate native block
+/// shadows later edits to the legacy entry.
+fn apply_agent_model_patch(text: &str, id: &str, model: Option<&str>) -> Result<String, String> {
+    let parsed = parse_loose(text);
+    if parsed.is_none() {
+        return match model {
+            Some(model) => edit_config_json(text, &["agents", id, "model"], Some(&Value::String(model.to_string()))),
+            None => Ok(text.to_string()),
         };
     }
-    match native_title {
-        Some(_) => prune_empty_object_path(&without_model, "agents", "title"),
+    let parsed = parsed.as_ref().expect("checked above");
+    let native_agent = own_record(parsed, "agents", id);
+    let legacy_roots = legacy_agent_roots(parsed, id);
+
+    if native_agent.is_none() && !legacy_roots.is_empty() {
+        if let Some(model) = model {
+            let target = legacy_roots[0];
+            let entry = own_record(parsed, target, id).expect("a legacy root names this agent");
+            let (base, variant) = split_model_variant(model);
+            let with_model = edit_config_json(text, &[target, id, "model"], Some(&Value::String(base.to_string())))?;
+            if let Some(variant) = variant {
+                return edit_config_json(&with_model, &[target, id, "variant"], Some(&Value::String(variant.to_string())));
+            }
+            return if entry.contains_key("variant") {
+                edit_config_json(&with_model, &[target, id, "variant"], None)
+            } else {
+                Ok(with_model)
+            };
+        }
+        let mut cleared = text.to_string();
+        for &root in &legacy_roots {
+            let entry = own_record(parsed, root, id);
+            if entry.is_some_and(|e| e.contains_key("model")) {
+                cleared = edit_config_json(&cleared, &[root, id, "model"], None)?;
+            }
+            if entry.is_some_and(|e| e.contains_key("variant")) {
+                cleared = edit_config_json(&cleared, &[root, id, "variant"], None)?;
+            }
+            cleared = prune_empty_object_path(&cleared, root, id)?;
+        }
+        if id == "title" && parsed.get("small_model").is_some_and(Value::is_string) {
+            return edit_config_json(&cleared, &["agents", "title"], Some(&Value::Object(Default::default())));
+        }
+        return Ok(cleared);
+    }
+
+    if let Some(model) = model {
+        return edit_config_json(text, &["agents", id, "model"], Some(&Value::String(model.to_string())));
+    }
+    let without_model = match native_agent {
+        Some(agent) if agent.contains_key("model") => edit_config_json(text, &["agents", id, "model"], None)?,
+        _ => text.to_string(),
+    };
+    if has_legacy_agent_model(parsed, id) {
+        return match native_agent {
+            Some(_) => Ok(without_model),
+            None => edit_config_json(&without_model, &["agents", id], Some(&Value::Object(Default::default()))),
+        };
+    }
+    match native_agent {
+        Some(_) => prune_empty_object_path(&without_model, "agents", id),
         None => Ok(without_model),
     }
 }
 
-fn has_legacy_title_model(parsed: &serde_json::Map<String, Value>) -> bool {
-    if parsed.get("small_model").is_some_and(Value::is_string) {
+/// `ownRecord(parent, key)`: the object at `parent[key]` when present and an object.
+fn own_record<'a>(
+    parent: &'a serde_json::Map<String, Value>,
+    key: &str,
+    child: &str,
+) -> Option<&'a serde_json::Map<String, Value>> {
+    parent.get(key).and_then(Value::as_object).and_then(|record| record.get(child)).and_then(Value::as_object)
+}
+
+/// `legacyAgentRoots(parsed, id)`: `mode` outranks `agent` in ConfigNormalize, so list it first.
+fn legacy_agent_roots(parsed: &serde_json::Map<String, Value>, id: &str) -> Vec<&'static str> {
+    let mut roots = Vec::new();
+    if own_record(parsed, "mode", id).is_some() {
+        roots.push("mode");
+    }
+    if own_record(parsed, "agent", id).is_some() {
+        roots.push("agent");
+    }
+    roots
+}
+
+fn has_legacy_agent_model(parsed: &serde_json::Map<String, Value>, id: &str) -> bool {
+    if id == "title" && parsed.get("small_model").is_some_and(Value::is_string) {
         return true;
     }
-    parsed
-        .get("agent")
-        .and_then(Value::as_object)
-        .and_then(|a| a.get("title"))
-        .and_then(Value::as_object)
-        .is_some_and(|t| t.get("model").is_some())
+    legacy_agent_roots(parsed, id)
+        .iter()
+        .any(|root| own_record(parsed, root, id).is_some_and(|entry| entry.contains_key("model")))
+}
+
+/// `splitModelVariant(model)`: the model reference and its `#variant` suffix (an empty suffix is no variant).
+fn split_model_variant(model: &str) -> (&str, Option<&str>) {
+    match model.find('#') {
+        Some(hash) => {
+            let variant = &model[hash + 1..];
+            (&model[..hash], if variant.is_empty() { None } else { Some(variant) })
+        }
+        None => (model, None),
+    }
 }
 
 /// `pruneEmptyObjectPath(text, [root, child])`: removes `root.child` when it is `{}`, then `root` when nothing is

@@ -30,6 +30,14 @@ pub const REGISTRY: &[(&str, &str)] = &[
         "console_watches",
         "Watch Slack threads, GitHub pull requests, issues, commits and Actions runs, and the workspace's MCP servers' events through OpenCode Console, and wake sessions when they change.",
     ),
+    (
+        "model_promotions",
+        "Send a model's promotion from models.dev with it (free, or a share off its price until a day), for the model picker to show what's on offer.",
+    ),
+    (
+        "model_speeds",
+        "Offer a model's faster and slower service tiers (fast, flex…) as speeds of that model: one entry in the model picker with a speed selector, instead of a separate entry per tier such as gpt-5.5-fast.",
+    ),
     ("full_codemode", "Enable the full Code Mode work in progress."),
     (
         "codemode_repl",
@@ -81,7 +89,7 @@ pub const REGISTRY: &[(&str, &str)] = &[
 pub const UI: &[&str] = &["full_codemode"];
 
 /// `ConfigFlag.optInOnly`: flags that `all` and `all_flags` skip, off by default on every channel.
-pub const OPT_IN_ONLY: &[&str] = &["todo", "codemode_repl"];
+pub const OPT_IN_ONLY: &[&str] = &["todo", "codemode_repl", "model_speeds"];
 
 /// `ConfigFlag.localOnly`: flags that stay off outside local and dev builds, whatever `OPENCODE_FLAGS` or config say.
 pub const LOCAL_ONLY: &[&str] = &["opencode_api"];
@@ -235,6 +243,8 @@ mod tests {
                 "media_blob",
                 "artifacts",
                 "console_watches",
+                "model_promotions",
+                "model_speeds",
                 "full_codemode",
                 "codemode_repl",
                 "codemode_agents",
@@ -250,12 +260,14 @@ mod tests {
             ]
         );
         assert_eq!(resolve(&[], "latest", None).keys().copied().collect::<Vec<_>>(), REGISTRY.iter().map(|(k, _)| *k).collect::<Vec<_>>());
-        // 2.5.1 retires `google_ai_plan` (the Google AI Ultra sign-in is on by default upstream); 2.4.6 retires `model_speeds`; 2.4.5 retires `recommended_api` (its behaviour is the default); 2.4.1 retires `automations`, `video_generate`, `mcp_events` and the `schedules` alias; 2.3.1 retired
+        // 2.5.1 retires `google_ai_plan` (the Google AI Ultra sign-in is on by default upstream) and re-adds
+        // `model_speeds` (opt-in-only, #69456) with `model_promotions` after 2.4.6 dropped `model_speeds`;
+        // 2.4.5 retires `recommended_api` (its behaviour is the default); 2.4.1 retires `automations`, `video_generate`, `mcp_events` and the `schedules` alias; 2.3.1 retired
         // `background_compaction` and `shell_timeout_background`, 2.3.0 `codemode_vm`.
-        for gone in ["google_ai_plan", "model_speeds", "recommended_api", "automations", "video_generate", "mcp_events", "schedules", "background_compaction", "shell_timeout_background", "codemode_vm"] {
+        for gone in ["google_ai_plan", "recommended_api", "automations", "video_generate", "mcp_events", "schedules", "background_compaction", "shell_timeout_background", "codemode_vm"] {
             assert!(!resolve(&[], "dev", Some(gone)).contains_key(gone), "{gone}");
         }
-        for gone in ["google_ai_plan", "model_speeds", "recommended_api", "automations", "video_generate", "mcp_events", "schedules", "nope"] {
+        for gone in ["google_ai_plan", "recommended_api", "automations", "video_generate", "mcp_events", "schedules", "nope"] {
             assert_eq!(resolve_key(&[], "dev", Some(gone), gone), None, "{gone}");
         }
     }
@@ -302,6 +314,27 @@ mod tests {
         assert_eq!(get(&[], "dev", Some("all"), "todo"), (false, "default"));
         assert_eq!(get(&[], "latest", Some("todo"), "todo"), (true, "env"));
         assert_eq!(get(&[doc(json!({"todo": true}))], "latest", None, "todo"), (true, "config"));
+    }
+
+    /// 2.5.1 (#69456): `model_speeds` is opt-in-only like `todo`; `model_promotions` is an ordinary flag.
+    #[test]
+    fn model_speeds_is_opt_in_only_and_model_promotions_is_ordinary() {
+        assert_eq!(get(&[], "dev", Some("all"), "model_speeds"), (false, "default"));
+        assert_eq!(get(&[], "latest", Some("model_speeds"), "model_speeds"), (true, "env"));
+        assert_eq!(
+            get(&[doc(json!({"model_speeds": true}))], "latest", None, "model_speeds"),
+            (true, "config")
+        );
+        assert_eq!(get(&[], "dev", None, "model_promotions"), (true, "default"));
+        assert_eq!(get(&[], "latest", None, "model_promotions"), (false, "default"));
+        assert_eq!(
+            get(&[doc(json!({"model_promotions": false}))], "dev", None, "model_promotions"),
+            (false, "config")
+        );
+        assert_eq!(
+            schema_description("model_speeds").unwrap(),
+            REGISTRY.iter().find(|(key, _)| *key == "model_speeds").unwrap().1
+        );
     }
 
     #[test]

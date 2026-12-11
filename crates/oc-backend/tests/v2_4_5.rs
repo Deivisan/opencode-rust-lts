@@ -320,6 +320,62 @@ async fn the_config_patch_sets_and_clears_the_title_model() {
     assert_eq!(title_model(&h, &config).await, Value::Null);
 }
 
+/// The model of one agent in the document entry for `path` in `/api/config`.
+async fn agent_model(h: &Harness, path: &std::path::Path, id: &str) -> Value {
+    let path = path.display().to_string();
+    let entries = h.get("/api/config").await.json();
+    let doc = entries.as_array().unwrap().iter().find(|e| e["type"] == "document" && e["path"] == path.as_str()).cloned();
+    doc.map(|d| d["info"]["agents"][id]["model"].clone()).unwrap_or(Value::Null)
+}
+
+/// `config.test.ts` (2.5.1, #69420): the patch updates and clears subagent models independently, preserving
+/// sibling fields and legacy overrides.
+#[tokio::test]
+async fn the_config_patch_updates_subagent_models_independently() {
+    let h = harness();
+    let config = h.app.global.config.join("opencode.jsonc");
+    std::fs::write(
+        &config,
+        "{\n  // keep this comment\n  \"agent\": {\n    \"explore\": { \"model\": \"legacy/fast\" }\n  },\n  \"agents\": {\n    \"reviewer\": {\n      \"mode\": \"subagent\",\n      \"description\": \"Review changes\"\n    }\n  }\n}\n",
+    )
+    .unwrap();
+    let r = h.req(
+        "PATCH",
+        "/api/experimental/config",
+        Some(json!({ "agents": { "general": { "model": "openai/gpt-5#high" }, "reviewer": { "model": "anthropic/claude-sonnet-4-6" } } })),
+    )
+    .await;
+    assert_eq!(r.status, 204, "{}", String::from_utf8_lossy(&r.body));
+    let general = agent_model(&h, &config, "general").await;
+    assert_eq!(
+        (&general["providerID"], &general["model"], &general["variant"]),
+        (&json!("openai"), &json!("gpt-5"), &json!("high")),
+        "{general}"
+    );
+    let reviewer = agent_model(&h, &config, "reviewer").await;
+    assert_eq!(
+        (&reviewer["providerID"], &reviewer["model"]),
+        (&json!("anthropic"), &json!("claude-sonnet-4-6")),
+        "{reviewer}"
+    );
+    let explore = agent_model(&h, &config, "explore").await;
+    assert_eq!((&explore["providerID"], &explore["model"]), (&json!("legacy"), &json!("fast")), "{explore}");
+
+    let r = h.req(
+        "PATCH",
+        "/api/experimental/config",
+        Some(json!({ "agents": { "explore": { "model": null }, "reviewer": { "model": null } } })),
+    )
+    .await;
+    assert_eq!(r.status, 204, "{}", String::from_utf8_lossy(&r.body));
+    let text = std::fs::read_to_string(&config).unwrap();
+    assert!(text.contains("// keep this comment") && !text.contains("\"legacy/fast\""), "{text}");
+    assert_eq!(agent_model(&h, &config, "explore").await, Value::Null);
+    assert_eq!(agent_model(&h, &config, "reviewer").await, Value::Null);
+    let general = agent_model(&h, &config, "general").await;
+    assert_eq!(&general["model"], &json!("gpt-5"), "{general}");
+}
+
 /// session-live-text.test.ts (2.4.5, #68097): a message read mid-stream carries the text streamed so far in its open
 /// text part, from both the list and the single-message route; once the part ends it reads what was committed.
 #[tokio::test]

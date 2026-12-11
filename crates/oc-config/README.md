@@ -49,7 +49,9 @@ agent/provider registries. It uses the functions below to do that work.
   dropped without a diagnostic, like any unknown key: MCP Events are on for every connection. 2.4.5 drops
   `recommended_api` the same way (its behaviour is the default). 2.4.6 drops `model_speeds` the same
   way (the flag is removed upstream) and adds `codemode_repl` (opt-in-only), `rich_media`, plus the
-  non-flag `experimental.machine_relays` (`false | RelayUrl[]`).
+  non-flag `experimental.machine_relays` (`false | RelayUrl[]`). 2.5.1 re-adds `model_speeds`
+  (opt-in-only) and adds `model_promotions` (#69456): both keys decode, resolve and round-trip in the
+  config, while the catalog views that produce speed models and promotions are not ported yet.
 - `Compaction.buffer` is a `CompactionBuffer`: `Tokens(u64)` or `Percent(String)` (`Config.Compaction.Percent`,
   `^([1-9]\d?(\.\d+)?)%$`, kept as written); `tokens(window)` is `Math.round(window * pct / 100)`. The legacy
   `reserved` key stays a token count.

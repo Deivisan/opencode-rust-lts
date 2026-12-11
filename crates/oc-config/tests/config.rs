@@ -1026,8 +1026,19 @@ fn update_shell_preserves_comments() {
     assert_eq!(std::fs::read_to_string(&file).unwrap(), "{\n  \"username\": \"u\"\n}\n");
 }
 
+fn agent_model(id: &str, model: Option<&str>) -> Patch {
+    Patch { shell: None, agents: Some([(id.to_string(), model.map(str::to_string))].into_iter().collect()) }
+}
+
+fn agent_models(models: &[(&str, Option<&str>)]) -> Patch {
+    Patch {
+        shell: None,
+        agents: Some(models.iter().map(|(id, model)| (id.to_string(), model.as_deref().map(str::to_string))).collect()),
+    }
+}
+
 fn title_model(model: Option<&str>) -> Patch {
-    Patch { shell: None, title_model: Some(model.map(str::to_string)) }
+    agent_model("title", model)
 }
 
 /// `config.test.ts` (2.4.5, #67747): "updates and clears the global title agent model without replacing unrelated
@@ -1083,6 +1094,104 @@ fn clearing_the_title_model_over_a_legacy_small_model_leaves_an_empty_title() {
     std::fs::write(&config, "{\n  \"model\": \"a/b\"\n}\n").unwrap();
     update(&global, &title_model(None)).unwrap();
     assert_eq!(std::fs::read_to_string(&config).unwrap(), "{\n  \"model\": \"a/b\"\n}\n");
+}
+
+/// `config.test.ts` (2.5.1, #69420): "updates and clears subagent models independently while preserving
+/// sibling fields and legacy overrides".
+#[test]
+fn update_sets_and_clears_subagent_models_independently() {
+    let tmp = Tmp::new();
+    let global = tmp.mkdir("global");
+    let config = global.join("opencode.jsonc");
+    std::fs::write(
+        &config,
+        "{\n  // keep this comment\n  \"agent\": {\n    \"explore\": { \"model\": \"legacy/fast\" }\n  },\n  \"agents\": {\n    \"reviewer\": {\n      \"mode\": \"subagent\",\n      \"description\": \"Review changes\"\n    }\n  }\n}\n",
+    )
+    .unwrap();
+    update(
+        &global,
+        &agent_models(&[
+            ("general", Some("openai/gpt-5#high")),
+            ("reviewer", Some("anthropic/claude-sonnet-4-6")),
+        ]),
+    )
+    .unwrap();
+    let text = std::fs::read_to_string(&config).unwrap();
+    let parsed: serde_json::Value = serde_json::from_str(&text.replace("  // keep this comment\n", "")).unwrap();
+    assert_eq!(parsed["agents"]["general"]["model"], "openai/gpt-5#high");
+    assert_eq!(parsed["agents"]["reviewer"]["model"], "anthropic/claude-sonnet-4-6");
+    assert_eq!(parsed["agents"]["reviewer"]["description"], "Review changes");
+    assert_eq!(parsed["agent"]["explore"]["model"], "legacy/fast");
+
+    update(&global, &agent_models(&[("explore", None), ("reviewer", None)])).unwrap();
+    let text = std::fs::read_to_string(&config).unwrap();
+    assert!(text.contains("// keep this comment"), "{text}");
+    assert!(!text.contains("\"legacy/fast\""), "{text}");
+    let parsed: serde_json::Value = serde_json::from_str(&text.replace("  // keep this comment\n", "")).unwrap();
+    assert_eq!(parsed["agents"]["reviewer"], json!({ "mode": "subagent", "description": "Review changes" }));
+    assert_eq!(parsed["agents"]["general"]["model"], "openai/gpt-5#high");
+    assert!(parsed.get("agent").is_none(), "{parsed}");
+}
+
+/// `config.test.ts` (2.5.1, #69420): "preserves V1 agent and mode sibling fields when setting or clearing
+/// their model" — edited in place, without creating a duplicate native `agents` object.
+#[test]
+fn update_edits_v1_agent_and_mode_blocks_in_place() {
+    let tmp = Tmp::new();
+    let global = tmp.mkdir("global");
+    let config = global.join("opencode.jsonc");
+    std::fs::write(
+        &config,
+        "{\n  \"agent\": {\n    \"reviewer\": {\n      \"mode\": \"subagent\",\n      \"description\": \"Strict code reviewer\",\n      \"prompt\": \"Check edge cases\",\n      \"model\": \"legacy/old\"\n    },\n    \"explore\": {\n      \"prompt\": \"Stay concise\",\n      \"model\": \"legacy/fast\"\n    }\n  },\n  \"mode\": {\n    \"audit\": {\n      \"prompt\": \"Audit security\",\n      \"model\": \"legacy/audit\"\n    }\n  }\n}\n",
+    )
+    .unwrap();
+    update(
+        &global,
+        &agent_models(&[
+            ("reviewer", Some("anthropic/claude-sonnet-4-6#high")),
+            ("explore", None),
+            ("audit", Some("openai/gpt-5")),
+        ]),
+    )
+    .unwrap();
+    let text = std::fs::read_to_string(&config).unwrap();
+    assert!(!text.contains("\"agents\""), "{text}");
+    assert!(text.contains("\"variant\": \"high\""), "{text}");
+    let parsed: serde_json::Value = serde_json::from_str(&text).unwrap();
+    assert_eq!(parsed["agent"]["reviewer"]["model"], "anthropic/claude-sonnet-4-6");
+    assert_eq!(parsed["agent"]["reviewer"]["prompt"], "Check edge cases");
+    assert_eq!(parsed["agent"]["explore"], json!({ "prompt": "Stay concise" }));
+    assert_eq!(parsed["mode"]["audit"]["model"], "openai/gpt-5");
+    assert_eq!(parsed["mode"]["audit"]["prompt"], "Audit security");
+
+    update(&global, &agent_model("reviewer", None)).unwrap();
+    let text = std::fs::read_to_string(&config).unwrap();
+    assert!(!text.contains("\"agents\""), "{text}");
+    assert!(!text.contains("\"variant\""), "{text}");
+    let parsed: serde_json::Value = serde_json::from_str(&text).unwrap();
+    assert_eq!(
+        parsed["agent"]["reviewer"],
+        json!({ "mode": "subagent", "description": "Strict code reviewer", "prompt": "Check edge cases" })
+    );
+}
+
+/// `config.test.ts` (2.5.1, #69420): "prunes agents block back to pristine file when a newly set subagent
+/// model is cleared".
+#[test]
+fn clearing_a_new_subagent_model_prunes_the_agents_block() {
+    let tmp = Tmp::new();
+    let global = tmp.mkdir("global");
+    let config = global.join("opencode.jsonc");
+    std::fs::write(&config, "{\n  // keep comment\n  \"model\": \"provider/model\"\n}\n").unwrap();
+    update(&global, &agent_model("explore", Some("anthropic/claude-haiku-4-5#low"))).unwrap();
+    let parsed: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(&config).unwrap().replace("  // keep comment\n", "")).unwrap();
+    assert_eq!(parsed["agents"]["explore"]["model"], "anthropic/claude-haiku-4-5#low");
+    update(&global, &agent_model("explore", None)).unwrap();
+    let text = std::fs::read_to_string(&config).unwrap();
+    assert!(!text.contains("\"agents\""), "{text}");
+    let parsed: serde_json::Value = serde_json::from_str(&text.replace("  // keep comment\n", "")).unwrap();
+    assert_eq!(parsed, json!({ "model": "provider/model" }));
 }
 
 #[test]
