@@ -1,6 +1,21 @@
-# Port state / handoff (last updated 2026-12-11 — 2.5.1 código-completo, decisões e release pendentes)
+# Port state / handoff (last updated 2026-12-11 — 2.5.1 LTS cravado e instalado; rodin.2 aguarda decisões do dono)
 
-## Ciclo 2.5.1 — código-completo (2026-12-11)
+## Ciclo 2.5.1 — LTS cravado (2026-12-11)
+
+- **Release `v2.5.1-rodin.1` publicado e instalado no device.** Tag em `418893d`, gate 17
+  (`48742507225`) SUCCESS, `release-rodin.yml` run `48746424992` SUCCESS
+  (Arch-glibc arm64, `cortex-a725`, mimalloc, glibc ≤2.43). Asset
+  `opencode-rodin-v2.5.1-rodin.1-linux-arm64.tar.gz` (60,4 MB) verificado contra
+  `SHA256SUMS`. Instalado em `~/.local/bin/OpenCode-Rodin` (backup do anterior em
+  `OpenCode-Rodin.v2.4.6-rodin.2.bak`), symlink `opencode` mantido, `service restart`
+  feito. Smoke: `OpenCode Rodin Rs v2.5.1-rodin.1+418893d (opencode 2.5.1)` e
+  `service status` → `http://127.0.0.1:49374`.
+- **WebUI do rodin.1 ainda é o pin 2.4.6** (T3 depende de M2/M4 — documentado).
+- **Fixes de segurança no release** (`9b269c1` + `e8f11ba` + `418893d`): traversal
+  CRÍTICO no snapshot normalizado no sink e no refresh de provider (sha URL-safe),
+  visibility inválida vira erro nas tools, kill-switch real do LiteLLM (métodos
+  removidos + runtime fechado), sem panic de HTTP client, poll para na recusa,
+  decode/baseURL/custos estritos. Revisões e adiados em `UPGRADE-2.5.1.md`.
 
 - **Plano:** [UPGRADE-2.5.1.md](UPGRADE-2.5.1.md) (triagem de 204 commits; batches G→V1).
 - **Fase 1 (garimpo do ciclo 2.4.6 do ocd) — fechada**, gate verde `48668505921`:
@@ -28,17 +43,16 @@
 - **Branch renomeada:** `lts/2.4.6` → **`lts/2.5.1`** (local + origin + default branch
   do GitHub; 2026-12-11). O rascunho `rodin/upstream-pr-draft` foi apagado do origin
   (conteúdo arquivado na tag `archive/upstream-pr-draft`).
-- **Gate atual:** `48737868547` (`3ae1e9d` + cosméticos `a2cb485`) — os gates
-  anteriores foram corrigidos com fix mínimo (imports, ownership E0382/E0507/E0716,
-  `?` em Future, shadow de `tag()`, deadlock do mock LiteLLM, fixtures T2/C1),
-  com `cargo check --tests` onde o crate permite. **Timeout do `test-rodin` subiu
-  para 90 min** (a suíte 2.5.1 passou de 45; timeout aparecia como "cancelled").
-- **Decisões do dono em aberto:** M4 secrets inteiro/deferido (trava G2b/T3);
+- **Gates do ciclo:** 17 runs; os vermelhos foram todos corrigidos com fix mínimo
+  (imports, ownership E0382/E0507/E0716, `?` em Future, shadow de `tag()`, deadlock do
+  mock LiteLLM, fixtures T2/C1, `remove_method` por referência, validação de visibility
+  redundante no backend). **Timeout do `test-rodin` subiu para 90 min** (a suíte 2.5.1
+  passou de 45; timeout aparecia como "cancelled").
+- **Decisões do dono em aberto (rodin.2):** M4 secrets inteiro/deferido (trava G2b/T3);
   critério do gate pool-default (trava M1); MCP Apps display só WebUI (trava M2/T3);
   **M3 identities OIDC** com análise de segurança em `research/m3-identities-oidc.md`.
-- **Falta para cravar o LTS:** T3 (rebuild WebUI com pin v2.5.1 — depois de M2/M4)
-  e a tag `v2.5.1-rodin.1` + dispatch do `release-rodin.yml` + instalação no device
-  (V1 e o rename já estão feitos).
+- **Pendente para o rodin.2:** T3 (rebuild WebUI com pin v2.5.1 — depois de M2/M4) e
+  os itens das decisões acima.
 
 ## Rodin LTS — estado final do ciclo 2.4.6 (2026-12-08, noite)
 
