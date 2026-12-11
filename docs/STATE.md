@@ -1,4 +1,4 @@
-# Port state / handoff (last updated 2026-12-11 — 2.5.1 LTS no ar; rodin.2 com M3+M2+M1 verdes no gate 22, medição do M1 em curso)
+# Port state / handoff (last updated 2026-12-11 — 2.5.1 LTS no ar; rodin.2 INSTALADO com M3+M2+M1 e fixes de segurança)
 
 ## Ciclo 2.5.1 — LTS cravado (2026-12-11)
 
@@ -54,7 +54,22 @@
 - **Pendente para o rodin.2:** T3 (rebuild WebUI com pin v2.5.1 — depois de M2/M4) e
   os itens das decisões acima.
 
-## Ciclo rodin.2 — M3/M2/M1 no HEAD (2026-12-11)
+## Ciclo rodin.2 — INSTALADO (2026-12-11)
+
+- **Release `v2.5.1-rodin.2` publicado e instalado no device** (tag em `e7cf300`, release
+  `48843889618` SUCCESS, asset verificado contra `SHA256SUMS`). Instalado em
+  `~/.local/bin/OpenCode-Rodin` (backup do rodin.1 em `OpenCode-Rodin.v2.5.1-rodin.1.bak`),
+  `service restart` feito; smoke `OpenCode Rodin Rs v2.5.1-rodin.2+e7cf300 (opencode 2.5.1)`
+  e `service status` → `http://127.0.0.1:49374` (HTTP 200, daemon novo).
+- **Gate 25 (`48840246912`, `e7cf300`) SUCCESS** — suíte completa verde com os fixes de
+  segurança da revisão (§10 do `UPGRADE-2.5.1.md`). O gate 24 falhou apenas no flaky
+  `interrupted_execute_sends_its_latest_rows` (Code Mode, timing `cancel`×`wait`; passou no
+  22 e no 25).
+- **Conteúdo:** M3.1–M3.5 (identities OIDC atrás da flag `identities`, off no release),
+  M2a/M2b (fundação MCP Apps, `mcp_apps` off), M1 (pool remoto default, medição aprovada),
+  fix da rota de flags (`mcp_apps`) e a revisão de segurança (3 ALTO + 2 MÉDIO + 1 BAIXO).
+
+## Detalhe do ciclo (histórico)
 
 - **Gate 22 (`48760202463`, `c564c31`) SUCCESS** — suíte completa verde com M3.1–M3.5,
   M2a/M2b, M1 e fixes. Gates 20/21 vermelhos corrigidos (rota de flags com `mcp_apps`,
