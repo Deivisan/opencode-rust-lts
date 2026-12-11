@@ -430,8 +430,8 @@ impl Runner {
 
     /// Cancels the host calls of cell `tag` (all cells when `None`) that have not settled in the program yet: each
     /// settles with its cancellation instead.
-    pub fn cancel_hosts(&self, tag: Option<u32>) {
-        let matches = |t: u32| tag.is_none_or(|tag| tag == t);
+    pub fn cancel_hosts(&self, cell: Option<u32>) {
+        let matches = |t: u32| cell.is_none_or(|c| c == t);
         let ids: Vec<usize> = self.host_cells.borrow().iter().filter(|(_, (t, _))| matches(*t)).map(|(id, _)| *id).collect();
         let mut cancels = Vec::new();
         for id in ids {
@@ -460,18 +460,19 @@ impl Runner {
         *self.inbox.borrow_mut() = kept;
         // Attribute the cancellations to the cell they end (psychoscript 0.16.0 `cancelCell`): they run under its
         // tag, and the unhandled rejections they record for it are reaped — the cell has ended, so they are neither
-        // its warnings (already taken) nor a sibling cell's.
+        // its warnings (already taken) nor a sibling cell's. The parameter is `cell` so the module's `tag()` below
+        // is not shadowed.
         let previous = tag();
-        if let Some(t) = tag {
+        if let Some(t) = cell {
             set_tag(t);
         }
         for cancel in cancels {
             cancel();
         }
-        if tag.is_some() {
+        if cell.is_some() {
             set_tag(previous);
         }
-        self.unhandled.borrow_mut().retain(|_, (t, _)| tag.is_some_and(|tag| tag != *t));
+        self.unhandled.borrow_mut().retain(|_, (t, _)| cell.is_some_and(|c| c != *t));
     }
 
     /// The rejections of cell `tag` no handler observed, in creation order; they are reported once.
