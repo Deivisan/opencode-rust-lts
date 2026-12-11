@@ -269,3 +269,36 @@ Service (API HTTP publica sem `artifact_publish`; caller é o dono hoje); walk d
 sem early-abort e clonagens do bundle (pico de memória em 100 MiB); token paired
 equivale à senha até rotação (design #69039 — documentar revogação); lows de
 prune/no-op do T2 e adoção por slug.
+
+## 8. Ciclo rodin.2 — decisões autônomas (2026-12-11, delegadas pelo dono)
+
+O dono delegou a escolha ("o que quiser, rodin.2"). As decisões em aberto da §6 foram
+fechadas assim, com o plano de execução correspondente:
+
+1. **M4 secrets — DEFERIDO INTEIRO** (documentado). XL transversal (72 arquivos: DB
+   `env_secret`, API, evento, redact, injeção em shell, instructions, composer);
+   "inteiro ou deferido" sem port parcial. Vai para ciclo dedicado com revisão de
+   segurança própria; G2b (migration `env_secret` +1 id) vai junto.
+2. **M3 identities — OPÇÃO B** (OIDC sem `CommandEncoded`), em estágios M3.1–M3.5,
+   flag `identities` **off por default no release**, com os dois hardenings do
+   `research/m3-identities-oidc.md`: `type: "command"` rejeitado com diagnóstico
+   nomeado (nunca executa) e `{identity:<id>}` preenchido **só** para a identity
+   que o provider/MCP nomeia.
+3. **M2 MCP Apps — fundação AGORA; display WebUI-only.** `ui://` fora da lista do
+   modelo, tools app-only escondidas do modelo, resultado distribuído em
+   `metadata.mcpApp`, rotas experimentais `experimental.mcp.app.{resource,call}`
+   servidas pelo HOST com permissão como a do modelo. A UI desktop fica no rebuild
+   da WebUI (junto de T3).
+4. **M1 pool-default — critério objetivo fixado** (gate de G3): medir no device
+   contra o `v2.5.1-rodin.1` (baseline): startup do serviço (5 amostras, mediana) e
+   PSS idle após 60 s com os MCPs do dono conectados (5 amostras, mediana).
+   Aprova o default novo se `startup ≤ baseline + 5%` **E** `PSS idle ≤ baseline +
+   20 MB`; acima disso, pool-default vira opt-in documentado — nenhum default muda
+   sem número.
+5. **T3 WebUI pin v2.5.1 — ADIADO junto com M4**: o app 2.5.1 exerce ops de
+   secrets que o backend (com M4 deferido) não serve; o rebuild degradaria em
+   silêncio. O rodin.2 sai com a WebUI 2.4.6, como o rodin.1.
+
+Ordem do ciclo: M3.1→M3.5, M2 (fundação) e M1 (por último, com a medição), cada
+batch com parse-check + gate `test-rodin`; um workflow por vez e personalização
+rodin sempre.
