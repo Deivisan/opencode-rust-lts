@@ -11,7 +11,9 @@ permissions:
 # A newer dispatch on the same ref supersedes a running one.
 concurrency:
   group: test-rodin-${{ github.ref }}
-  cancel-in-progress: true
+  # false: três dispatches seguidos foram cancelados sem sucessor visível (2026-12-11);
+  # um gate que já começou deve terminar. Supersessão manual continua possível pela UI.
+  cancel-in-progress: false
 
 env:
   RUST_VERSION: "1.99.0"
