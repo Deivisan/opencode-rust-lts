@@ -491,3 +491,18 @@ and `docs/PORTING.md`; tell it to continue from the existing code in its crate.
 - 2026-10-12 (3rd): agents hit session limit again (resets 01:10 UTC 10-13); resumed CLI/backend/codemode via SendMessage. Core: worktree refresh, MCP elicitation, remote skills, config watching, codemode wiring.
 - 2026-10-12 (2nd): oc-ai/oc-codemode/oc-tui/oc-backend + codemode helper agents hit the rate limit again; resumed via SendMessage.
 - 2026-10-12: all 8 implementation agents hit an API rate limit mid-work; resumed via SendMessage after reset (crates had 3–11k lines each, all compiling except oc-codemode). oc-git had not started.
+
+## Acesso remoto (2026-12-11)
+
+- **Serviço na LAN:** `service set hostname 0.0.0.0` aplicado (config em
+  `~/.config/opencode/service.json`); o daemon escuta `0.0.0.0:49374` e a WebUI
+  responde em `http://192.168.25.4:49374/` (HTTP 200). Login usa a senha do serviço
+  (`service set password …`); sem TLS — rede do dono/túnel.
+- **Pairing (navegador/app):** `opencode pair --url http://<ip-da-lan>:49374` imprime
+  links de uso único (5 min) que abrem uma sessão de 30 dias; os links contêm token e
+  nunca devem ser colados em log/chat. O app Android oficial conecta pela URL do host
+  (`http://<ip>:49374`) com a senha ou pelo link de pareamento.
+- **Atenção ao `service set`:** os subcomandos `hostname`/`port`/`password` param o
+  serviço antes de gravar; rodar de um shell filho do daemon pode ser interrompido no
+  meio. O caminho seguro é stop → (novo shell) → `service status` (ensure sobe lendo a
+  config). O `hostname` vale no próximo start.
