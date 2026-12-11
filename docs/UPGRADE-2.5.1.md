@@ -411,3 +411,28 @@ aceito §2.2), token `id` opaco sem `exp` é rejeitado (fail-closed), e o métod
   `experimental.env_secrets`. **Flag `env_secrets` é opt-in em TODO canal** (inclusive
   local/dev): só `OPENCODE_FLAGS=env_secrets` ou `experimental.env_secrets: true`.
 - A WebUI 2.5.1 já tem a UI de secrets (inline bar/dock/settings), gateada pela flag.
+
+## 13. Revisão de segurança do M4/M3.6 (2026-12-12)
+
+Revisão read-only dedicada. **Corrigidos em `8398b40` (+ `4fbb0b5`/`eab98af`):**
+- **ALTO**: o `CoreHost` não sobrescrevia `env_secrets`/`env_secret_redactor` (injeção e
+  scrub centrais inertes) — overrides implementados; o backend criava um serviço efêmero
+  por request (cache/retired se perdiam) — agora usa o `Arc<App.env_secrets>` único.
+- **MÉDIO**: capture de automation agora redigida (`result_redacted`); `identity_sign_ins`
+  aplica o mesmo gate de origem do `configured` (command de projeto não mexe no sign-in).
+- **BAIXOS**: `request_secret` salva `[name]` (não `*`); valor <6 é rejeitado (nunca
+  seria scrubbed); variantes hex/base64url-pad/base64-do-trim adicionadas; `max_needle_length`
+  em bytes (holdback); erro de validação redigido; cache de command não retém expirados;
+  `minimal_command_env` e lock do command corrigidos (gate 28).
+- Gate 26/27/28 corrigidos no caminho (`Value::from(String)` no SQL, `#[async_trait]` do
+  host, closure/lock do command).
+
+**Adiados/documentados:** resolução da flag `env_secrets` segue o mecanismo geral de flags
+do fork (config de projeto pode ligar flags; endurecer a origem é decisão de design —
+o gate de origem já vale para `command`); scrub é best-effort contra transformações
+(split/reverse escapam); `ToolContent::File` não redige uri/nome (dados, não texto);
+`Debug` de estruturas com valor (não há log encontrado); escritas de patch não-atômicas
+(mesmo padrão do `load::update`); erros de storage no backend degradam para lista vazia/204
+(documentado); injeção só no shell tool (falha segura nos demais caminhos); cache de
+command com `expires_at` saturado e descendentes não mortos no timeout (armadilhas
+documentadas); canonicalização dos roots do gate M3.6 (hoje lexical, produtores confiáveis).
