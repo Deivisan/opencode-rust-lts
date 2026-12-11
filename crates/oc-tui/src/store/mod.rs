@@ -1308,13 +1308,40 @@ impl Store {
                 if let Some(info) = self.sessions.get_mut(&sid) {
                     info.revert = None;
                 }
-                if let Some(p) = self.pending.get_mut(&sid) {
-                    p.retain(|i| i.id < to);
+                // The projector also deletes inbox items enqueued at or after the boundary without a cancel
+                // event. Prompt IDs minted in admission order sort there, so retain hides those at once; other
+                // IDs (automation prompts are `msg_aut_*`) do not, in either direction, so read the inbox again
+                // to settle what is left (2.5.1, #68219).
+                if self.pending.get(&sid).is_some_and(|p| !p.is_empty()) {
+                    if let Some(p) = self.pending.get_mut(&sid) {
+                        p.retain(|i| i.id < to);
+                    }
+                    self.loaded.remove(&format!("session.pending:{sid}"));
+                    fx.push(Effect::PendingSync(sid.clone()));
                 }
-                if let Some(list) = self.messages.get_mut(&sid)
-                    && let Some(pos) = list.iter().position(|m| m.id >= to)
-                {
-                    list.truncate(pos);
+                // Message IDs do not sort in time order (queued prompts keep their admission ID, automation
+                // prompts are `msg_aut_*`), so cut at the boundary's place (2.5.1, #68219).
+                match self.messages.get(&sid).and_then(|list| list.iter().position(|m| m.id == to)) {
+                    Some(pos) => {
+                        if let Some(list) = self.messages.get_mut(&sid) {
+                            list.truncate(pos);
+                        }
+                    }
+                    None => {
+                        // The boundary isn't loaded (all of it was reverted), so where the cut is is unknown:
+                        // keep only inputs and unanchor, and the next head read replaces what is loaded.
+                        if self.messages.get(&sid).is_some_and(|list| !list.is_empty()) {
+                            let inputs = self.input_ids(&sid);
+                            let outbox = self.outbox.clone();
+                            if let Some(list) = self.messages.get_mut(&sid) {
+                                list.retain(|m| outbox.contains(&m.id) || inputs.contains(&m.id));
+                            }
+                            self.forget_reads(&sid);
+                            self.message_cursor.remove(&sid);
+                            self.loaded.remove(&format!("session.message:{sid}"));
+                            fx.push(Effect::MessagesSync(sid.clone()));
+                        }
+                    }
                 }
             }
             "session.compaction.delta" => {
@@ -1821,6 +1848,77 @@ mod tests {
         assert_eq!(s.messages("ses_1")[0].id, "msg_1");
         s.apply(&ev("session.revert.committed", json!({"sessionID":"ses_1","to":"msg_2"})));
         assert_eq!(s.messages("ses_1").len(), 1);
+    }
+
+    fn note(id: &str) -> Message {
+        Message { id: id.into(), kind: "user".into(), ..Default::default() }
+    }
+
+    fn ids(s: &Store, sid: &str) -> Vec<String> {
+        s.messages(sid).iter().map(|m| m.id.clone()).collect()
+    }
+
+    /// 2.5.1 (#68219): a committed revert cuts at the boundary's place, not by message ID. `msg_3` was queued
+    /// during the first turn, so it keeps an ID older than `msg_4`, the reply delivered ahead of it.
+    #[test]
+    fn revert_commit_cuts_at_a_queued_prompts_place() {
+        let mut s = Store::new("/tmp");
+        let all = ["msg_1", "msg_2", "msg_4", "msg_3", "msg_5"];
+        let page: Vec<Message> = all.iter().rev().map(|id| note(id)).collect();
+        s.apply_messages("ses_1", page, None);
+        assert_eq!(ids(&s, "ses_1"), all);
+        s.apply(&ev("session.revert.committed", json!({"sessionID":"ses_1","to":"msg_3"})));
+        assert_eq!(ids(&s, "ses_1"), ["msg_1", "msg_2", "msg_4"]);
+    }
+
+    /// 2.5.1 (#68219): automation prompts are `msg_aut_*`, which sort after every `msg_0*` ID: a revert at a
+    /// later boundary keeps the automation prompt before it.
+    #[test]
+    fn revert_commit_keeps_an_automation_message_before_its_boundary() {
+        let mut s = Store::new("/tmp");
+        let all = ["msg_1", "msg_aut_1_1", "msg_3", "msg_4", "msg_5"];
+        let page: Vec<Message> = all.iter().rev().map(|id| note(id)).collect();
+        s.apply_messages("ses_1", page, None);
+        assert_eq!(ids(&s, "ses_1"), all);
+        s.apply(&ev("session.revert.committed", json!({"sessionID":"ses_1","to":"msg_4"})));
+        assert_eq!(ids(&s, "ses_1"), ["msg_1", "msg_aut_1_1", "msg_3"]);
+    }
+
+    /// 2.5.1 (#68219): a revert at an automation message reads the inbox again for prompts queued after it,
+    /// whose admission IDs sort below the boundary and would survive the local retain.
+    #[test]
+    fn revert_commit_at_an_automation_message_rereads_the_inbox() {
+        let mut s = Store::new("/tmp");
+        let page: Vec<Message> = ["msg_1", "msg_aut_1_1"].iter().rev().map(|id| note(id)).collect();
+        s.apply_messages("ses_1", page, None);
+        s.apply_pending(
+            "ses_1",
+            vec![InboxItem { id: "msg_002".into(), session_id: "ses_1".into(), kind: "user".into(), delivery: "queue".into(), ..Default::default() }],
+        );
+        let fx = s.apply(&ev("session.revert.committed", json!({"sessionID":"ses_1","to":"msg_aut_1_1"})));
+        assert!(fx.contains(&Effect::PendingSync("ses_1".into())), "{fx:?}");
+        assert!(!s.loaded.contains("session.pending:ses_1"));
+        assert_eq!(ids(&s, "ses_1"), ["msg_1"]);
+    }
+
+    /// 2.5.1 (#68219): a committed revert older than the loaded history unanchors it and reads it again,
+    /// keeping only inputs locally.
+    #[test]
+    fn revert_commit_older_than_the_loaded_history_rereads() {
+        let mut s = Store::new("/tmp");
+        let page: Vec<Message> = (11..=30).map(|i| note(&format!("msg_{i:03}"))).rev().collect();
+        s.apply_messages("ses_1", page, None);
+        assert_eq!(s.messages("ses_1").len(), 20);
+        // A queued input stays locally while the transcript unanchors.
+        s.pending.insert(
+            "ses_1".into(),
+            vec![InboxItem { id: "msg_099".into(), session_id: "ses_1".into(), kind: "user".into(), delivery: "queue".into(), ..Default::default() }],
+        );
+        s.messages.get_mut("ses_1").unwrap().push(note("msg_099"));
+        let fx = s.apply(&ev("session.revert.committed", json!({"sessionID":"ses_1","to":"msg_005"})));
+        assert!(fx.contains(&Effect::MessagesSync("ses_1".into())), "{fx:?}");
+        assert!(s.history("ses_1").is_empty());
+        assert_eq!(ids(&s, "ses_1"), ["msg_099"]);
     }
 
     #[test]

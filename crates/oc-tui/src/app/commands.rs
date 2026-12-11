@@ -1948,11 +1948,21 @@ pub fn btw_answer(app: &App, question: &str, answer: &str, copied: bool) -> Dial
 /// (whichever is later) before the revert point. `None` when there is none; empty text when the
 /// assistant message has no text parts.
 pub fn last_assistant_text(messages: &[Message], revert: Option<&str>) -> Option<String> {
+    // Before the boundary's place, not by ID: IDs don't follow the transcript (2.5.1, #68219). An unloaded
+    // boundary falls back to the ID comparison.
+    let pos = revert.and_then(|b| messages.iter().position(|m| m.id.as_str() == b));
     let m = messages
         .iter()
-        .filter(|m| revert.is_none_or(|b| m.id.as_str() < b))
+        .enumerate()
         .rev()
-        .find(|m| m.kind == "assistant" || (m.kind == "compaction" && m.status.as_deref() == Some("completed") && m.summary.as_deref().is_some_and(|s| !s.trim().is_empty())))?;
+        .find(|(i, m)| {
+            (match pos {
+                Some(p) => *i < p,
+                None => revert.is_none_or(|b| m.id.as_str() < b),
+            }) && (m.kind == "assistant"
+                || (m.kind == "compaction" && m.status.as_deref() == Some("completed") && m.summary.as_deref().is_some_and(|s| !s.trim().is_empty())))
+        })
+        .map(|(_, m)| m)?;
     if m.kind == "compaction" {
         return Some(m.summary.as_deref().unwrap_or("").trim().to_string());
     }
@@ -1996,4 +2006,36 @@ pub fn open_url(url: &str) {
     #[cfg_attr(test, allow(unreachable_code))]
     let cmd =if cfg!(target_os = "macos") { "open" } else if cfg!(windows) { "explorer" } else { "xdg-open" };
     let _ = std::process::Command::new(cmd).arg(url).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).spawn();
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    fn msg(id: &str, kind: &str, text: &str) -> Message {
+        let v = if kind == "user" {
+            json!({"id": id, "type": "user", "text": text, "time": {"created": 1}})
+        } else {
+            json!({"id": id, "type": "assistant", "agent": "build", "time": {"created": 1, "completed": 2}, "finish": "stop", "content": [{"type": "text", "text": text}]})
+        };
+        serde_json::from_value(v).unwrap()
+    }
+
+    /// 2.5.1 (#68219): `/copy` stops at the boundary's place, not at an ID comparison. `msg_3` was queued
+    /// during the first turn, so the reply delivered ahead of it (`msg_4`) is the last before the revert.
+    #[test]
+    fn last_assistant_text_stops_at_the_boundary_place() {
+        let messages = vec![
+            msg("msg_1", "user", "one"),
+            msg("msg_2", "assistant", "two"),
+            msg("msg_4", "assistant", "four"),
+            msg("msg_3", "user", "three"),
+            msg("msg_5", "assistant", "five"),
+        ];
+        assert_eq!(last_assistant_text(&messages, Some("msg_3")).as_deref(), Some("four"));
+        assert_eq!(last_assistant_text(&messages, None).as_deref(), Some("five"));
+        // An unloaded boundary falls back to the ID comparison.
+        assert_eq!(last_assistant_text(&messages, Some("msg_9")).as_deref(), Some("five"));
+    }
 }

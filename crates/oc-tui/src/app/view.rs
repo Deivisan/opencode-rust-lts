@@ -431,13 +431,21 @@ impl App {
         let Some(sid) = self.session_id() else { return vec![] };
         let Some(session) = self.store.session(sid) else { return vec![] };
         let boundary = session.revert.as_ref().map(|r| r.message_id.clone());
-        let last = self
-            .store
-            .messages(sid)
+        let msgs = self.store.messages(sid);
+        // Before the boundary's place, not by ID (2.5.1, #68219); an unloaded boundary falls back to IDs.
+        let pos = boundary.as_ref().and_then(|b| msgs.iter().position(|m| &m.id == b));
+        let last = msgs
             .iter()
+            .enumerate()
             .rev()
-            .filter(|m| boundary.as_ref().is_none_or(|b| m.id < *b))
-            .find(|m| m.kind == "assistant" && m.tokens.as_ref().is_some_and(|t| t.total() > 0.0));
+            .find(|(i, m)| {
+                (match pos {
+                    Some(p) => *i < p,
+                    None => boundary.as_ref().is_none_or(|b| m.id < *b),
+                }) && m.kind == "assistant"
+                    && m.tokens.as_ref().is_some_and(|t| t.total() > 0.0)
+            })
+            .map(|(_, m)| m);
         let mut out = Vec::new();
         if let Some(m) = last {
             let tokens = m.tokens.as_ref().unwrap().total();
@@ -838,12 +846,15 @@ impl App {
         let pending = self.store.pending.get(sid).cloned().unwrap_or_default();
         let queued: HashSet<String> = pending.iter().filter(|i| i.kind == "user" && i.delivery == "queue").map(|i| i.id.clone()).collect();
         let boundary = self.store.session(sid).and_then(|s| s.revert.as_ref().map(|r| r.message_id.clone()));
-        let visible: Vec<Message> = messages
-            .iter()
-            .filter(|m| !queued.contains(&m.id))
-            .filter(|m| boundary.as_ref().is_none_or(|b| m.id < *b))
-            .cloned()
-            .collect();
+        // The cut is the boundary's place among the non-queued messages, not an ID comparison: IDs don't
+        // follow the transcript (2.5.1, #68219). An unloaded boundary falls back to IDs.
+        let mut visible: Vec<Message> = messages.iter().filter(|m| !queued.contains(&m.id)).cloned().collect();
+        if let Some(b) = &boundary {
+            match visible.iter().position(|m| &m.id == b) {
+                Some(p) => visible.truncate(p),
+                None => visible.retain(|m| m.id < *b),
+            }
+        }
         let inputs: HashSet<String> = pending.iter().filter(|i| i.kind != "compaction").map(|i| i.id.clone()).collect();
         let compactions: Vec<String> = pending.iter().filter(|i| i.kind == "compaction").map(|i| i.id.clone()).collect();
         let blocked: HashSet<String> = self
@@ -909,7 +920,11 @@ impl App {
             }
         }
         if let Some(b) = boundary {
-            let count = messages.iter().filter(|m| m.kind == "user" && m.id >= b).count();
+            // From the boundary's place, not by ID (2.5.1, #68219); an unloaded boundary falls back to IDs.
+            let count = match messages.iter().position(|m| m.id == b) {
+                Some(p) => messages[p..].iter().filter(|m| m.kind == "user").count(),
+                None => messages.iter().filter(|m| m.kind == "user" && m.id >= b).count(),
+            };
             let files = self.store.session(sid).and_then(|s| s.revert.as_ref().and_then(|r| r.files.clone())).unwrap_or_default();
             out.push(SLine::blank());
             out.extend(transcript::revert_banner(&ctx, count, &files));

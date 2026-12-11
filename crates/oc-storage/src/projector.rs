@@ -416,12 +416,24 @@ fn project(c: &Connection, e: &Committing<'_>, seq: i64) -> anyhow::Result<()> {
             c.execute("UPDATE session_v2 SET revert = NULL, time_updated = ? WHERE id = ?", params![created as i64, session_id])?;
             // The boundary took the terminal messages with it, so the summary follows the newest one left (#68100).
             terminal_summary(c, session_id, false)?;
-            // `InstructionState.rewind`: the fold is cleared only when the revert removed an update or the
-            // epoch start; otherwise its baseline still matches the surviving history and keeps the prompt cache.
-            c.execute(
-                "DELETE FROM instruction_state WHERE session_id = ? AND through_seq >= ?",
-                params![session_id, boundary],
-            )?;
+            // `InstructionState.rewind` (2.5.1, #69000): fold only the surviving updates, keeping the baseline
+            // (and so the prompt cache). The state is cleared only when the revert removed the epoch start or
+            // the surviving updates can't be rebuilt, so the next step starts a fresh baseline.
+            if let Some(state) = instruction_row(c, session_id)?
+                && state.through_seq >= boundary
+            {
+                match instruction_state_at(c, session_id, boundary - 1)? {
+                    Some(kept) => {
+                        c.execute(
+                            "UPDATE instruction_state SET through_seq = ?1, current_values = ?2 WHERE session_id = ?3",
+                            params![kept.through_seq, Value::Object(kept.current).to_string(), session_id],
+                        )?;
+                    }
+                    None => {
+                        c.execute("DELETE FROM instruction_state WHERE session_id = ?", params![session_id])?;
+                    }
+                }
+            }
             crate::stored::release_from(c, session_id, boundary)?;
         }
         // The start of the session's latest execution; `time_updated` is left alone.
@@ -474,19 +486,83 @@ fn delivery_str(d: Delivery) -> &'static str {
     }
 }
 
+/// One `instruction_state` row: the epoch baseline, the fold through `through_seq`, and its current values.
+struct InstructionRow {
+    epoch_start: i64,
+    through_seq: i64,
+    initial: Map<String, Value>,
+    current: Map<String, Value>,
+}
+
+fn instruction_row(c: &Connection, session: &str) -> anyhow::Result<Option<InstructionRow>> {
+    let row: Option<(i64, i64, String, String)> = c
+        .query_row(
+            "SELECT epoch_start, through_seq, initial_values, current_values FROM instruction_state WHERE session_id = ?",
+            [session],
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
+        )
+        .optional()?;
+    Ok(row.map(|(epoch_start, through_seq, initial, current)| InstructionRow {
+        epoch_start,
+        through_seq,
+        initial: serde_json::from_str(&initial).unwrap_or_default(),
+        current: serde_json::from_str(&current).unwrap_or_default(),
+    }))
+}
+
+/// `Instructions.applyHashDelta`: fold one update's delta (source hashes, or the `removed` sentinel) into
+/// `values`.
+fn apply_hash_delta(values: &Map<String, Value>, delta: &Map<String, Value>) -> Map<String, Value> {
+    let mut out = values.clone();
+    for (k, v) in delta {
+        if v.as_str() == Some("removed") {
+            out.shift_remove(k);
+        } else {
+            out.insert(k.clone(), v.clone());
+        }
+    }
+    out
+}
+
+/// `InstructionState.at` (2.5.1, #69000): the state the model was given through message `seq` — the epoch
+/// baseline plus the deltas of the instruction notices up to it. `None` when `seq` predates the epoch start
+/// or a notice predates recorded deltas (written before the notice carried its `instructionDelta`).
+fn instruction_state_at(c: &Connection, session: &str, seq: i64) -> anyhow::Result<Option<InstructionRow>> {
+    let Some(state) = instruction_row(c, session)? else { return Ok(None) };
+    if seq < state.epoch_start {
+        return Ok(None);
+    }
+    if seq >= state.through_seq {
+        return Ok(Some(state));
+    }
+    let epoch_start = state.epoch_start;
+    let notices: Vec<(i64, String)> = {
+        let mut stmt = c.prepare(
+            "SELECT seq, data FROM session_message WHERE session_id = ? AND type = 'system' AND seq >= ? AND seq <= ? \
+             AND json_extract(data, '$.metadata.notice') = 'instructions' ORDER BY seq ASC",
+        )?;
+        stmt.query_map(params![session, epoch_start, seq], |r| Ok((r.get(0)?, r.get(1)?)))?
+            .collect::<rusqlite::Result<_>>()?
+    };
+    let mut current = state.initial.clone();
+    let mut through_seq = epoch_start;
+    for (notice_seq, data) in &notices {
+        let parsed: Value = serde_json::from_str(data).unwrap_or(Value::Null);
+        let Some(delta) = parsed.get("metadata").and_then(|m| m.get("instructionDelta")).and_then(Value::as_object) else {
+            return Ok(None);
+        };
+        current = apply_hash_delta(&current, delta);
+        through_seq = *notice_seq;
+    }
+    Ok(Some(InstructionRow { epoch_start, through_seq, initial: state.initial, current }))
+}
+
 fn instruction_apply(c: &Connection, session: &str, seq: i64, delta: &Map<String, Value>) -> anyhow::Result<()> {
     let stored: Option<String> = c
         .query_row("SELECT current_values FROM instruction_state WHERE session_id = ?", [session], |r| r.get(0))
         .optional()?;
-    let mut current: Map<String, Value> =
-        stored.as_deref().map(serde_json::from_str).transpose()?.unwrap_or_default();
-    for (k, v) in delta {
-        if v.as_str() == Some("removed") {
-            current.shift_remove(k);
-        } else {
-            current.insert(k.clone(), v.clone());
-        }
-    }
+    let current: Map<String, Value> = stored.as_deref().map(serde_json::from_str).transpose()?.unwrap_or_default();
+    let current = apply_hash_delta(&current, delta);
     let json = Value::Object(current).to_string();
     if stored.is_none() {
         c.execute(
@@ -599,10 +675,29 @@ fn project_fork(c: &Connection, e: &Committing<'_>, seq: i64) -> anyhow::Result<
         reserve_seq(c, session_id, copied)?;
     }
     if let Some(values) = instructions {
-        let json = Value::Object(values.clone()).to_string();
+        // The parent's state through the copied history keeps the fork's prompt identical to the parent's, so
+        // it reuses the parent's prompt cache. Before the parent's epoch that state is gone; the newest values
+        // then supersede every copied notice instead (2.5.1, #69000).
+        let epoch = match copied {
+            Some(copied) => instruction_state_at(c, parent_id, copied)?,
+            None => None,
+        };
+        let (epoch_start, through_seq, initial, current) = match epoch {
+            Some(state) => (state.epoch_start, state.through_seq, state.initial, state.current),
+            None => {
+                let start = copied.map_or(seq, |copied| seq.max(copied + 1));
+                (start, start, values.clone(), values.clone())
+            }
+        };
         c.execute(
             "INSERT INTO instruction_state (session_id, epoch_start, through_seq, initial_values, current_values) VALUES (?, ?, ?, ?, ?) ON CONFLICT DO NOTHING",
-            params![session_id, seq, seq, json, json],
+            params![
+                session_id,
+                epoch_start,
+                through_seq,
+                Value::Object(initial).to_string(),
+                Value::Object(current).to_string()
+            ],
         )?;
     }
     Ok(())
@@ -1282,6 +1377,9 @@ fn run(c: &Connection, e: &Committing<'_>, seq: i64) -> anyhow::Result<()> {
                 let mut m = meta.clone().unwrap_or_default();
                 m.insert("notice".into(), Value::String("instructions".into()));
                 m.insert("instructionSources".into(), serde_json::json!(keys));
+                // What the notice changed, so the state at any message can be rebuilt for forks and reverts
+                // (2.5.1, #69000).
+                m.insert("instructionDelta".into(), Value::Object(delta.clone()));
                 append(Message::System {
                     id: from_event.clone(),
                     metadata: Some(m),

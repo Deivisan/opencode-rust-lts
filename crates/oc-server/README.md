@@ -183,8 +183,9 @@ deterministic). Regenerate with `python3 crates/oc-server/codegen/gen.py`.
 
 * **Auth** (username `opencode`): `auth_token` query (base64 `user:pass`, takes precedence),
   `Authorization: Basic`, or the `opencode_session_<port>` cookie (same-origin only). The
-  password or a pairing session token (`<expires>.<base64url HMAC-SHA256>`, key =
-  `HMAC(password, "opencode-session-v1")`, 30 days) is accepted. `401
+  password or a pairing session token (`<stamp>.<base64url HMAC-SHA256>`, key =
+  `HMAC(password, "opencode-session-v1")`; paired sessions stay valid until the password rotates,
+  2.5.1) is accepted. `401
   {"_tag":"UnauthorizedError","message":"Authentication required"}` with `www-authenticate:
   Basic realm="Secure Area"` only when `sec-fetch-mode` is absent or `navigate`. Auth runs
   before routing (unknown `/api/*` and `/openapi.json` → 401). Exempt: `OPTIONS`,
@@ -194,7 +195,7 @@ deterministic). Regenerate with `python3 crates/oc-server/codegen/gen.py`.
   target that isn't a path (an absolute-form URI) is never exempt.
 * **Pairing**: `POST /api/pair` → `{code, expires_in:300}` (16 random bytes base64url,
   single-use, 5 min, 1000 entries). `GET /auth/connect/{code}`: `Accept` containing `text/html`
-  → `302 Location: /` + `Set-Cookie: opencode_session_<port>=<token>; Max-Age=2592000; Path=/;
+  → `302 Location: /` + `Set-Cookie: opencode_session_<port>=<token>; Max-Age=34560000; Path=/;
   HttpOnly; SameSite=Lax` (failure: `401 text/plain`); otherwise `{token}` (failure: 401 JSON).
 * **CORS** (outermost): every `OPTIONS` → `204` with `access-control-allow-origin` (allowed
   origins only), `vary`, `access-control-allow-methods: GET, HEAD, PUT, PATCH, POST, DELETE`,

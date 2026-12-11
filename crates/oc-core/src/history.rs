@@ -130,11 +130,12 @@ fn entries_before(db: &Database, session: &str, boundary: Boundary, before: Opti
     }
     let entries = if compaction.is_some() { with_recent_text(db, session, decoded)? } else { decoded };
     // Re-expansion may cross a native checkpoint whose completion already advanced the instruction epoch: the
-    // baseline supersedes the chronological updates before it. Forks seed their baseline at sequence 0 but
-    // retain parent sequences, so the copied checkpoint still retires them.
+    // baseline supersedes the chronological updates before it. Forks keep parent sequences, so the copied
+    // checkpoint still retires them.
     let native = entries.iter().rev().find(|(_, m)| is_native_compaction(m)).map(|(seq, _)| *seq);
     // The instruction baseline covers every update before its epoch. A committed revert that removes an update
-    // clears the state, so the next baseline is rendered fresh and covers every surviving update (2.3.0, #63667).
+    // rewinds the fold to the surviving updates (2.5.1, #69000), so the removed change is narrated again when
+    // the source is next observed; the baseline itself is kept and covers every update before its epoch.
     let epoch = crate::instruction_state::epoch_start(db, session)?.unwrap_or(i64::MAX);
     let stale_update = |seq: i64, m: &Message| {
         matches!(m, Message::System { metadata: Some(metadata), .. } if metadata.get("notice").and_then(Value::as_str) == Some("instructions"))

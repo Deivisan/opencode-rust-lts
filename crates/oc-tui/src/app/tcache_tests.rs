@@ -362,3 +362,63 @@ fn navigation_without_the_full_render_matches_the_complete_one() {
     assert!(!app.tcache.is_complete());
     assert!(app.tcache.stats.rendered < 20, "rendered {} rows", app.tcache.stats.rendered);
 }
+
+/// 2.5.1 (#68219): the staged-revert cut is the boundary's place, not an ID comparison. `msg_3` was queued
+/// during the first turn, so it keeps an ID older than `msg_4`, the reply delivered ahead of it: reverting
+/// at `msg_3` keeps "First answer" and hides the queued prompt and its answer.
+#[test]
+fn staged_revert_at_a_queued_prompt_keeps_replies_delivered_before_it() {
+    let mut a = perf_app();
+    let sid = "ses_revert_order".to_string();
+    a.store.remember(SessionInfo {
+        id: sid.clone(),
+        title: Some("Revert order".into()),
+        agent: Some("build".into()),
+        model: Some(ModelRef { id: "claude-sonnet".into(), provider_id: "anthropic".into(), variant: None }),
+        location: LocationRef { directory: "/work/proj".into(), workspace_id: None },
+        ..Default::default()
+    });
+    let raw = json!([
+        {"id": "msg_1", "type": "user", "text": "First prompt", "time": {"created": 1000}},
+        {"id": "msg_2", "type": "assistant", "agent": "build", "model": {"id": "claude-sonnet", "providerID": "anthropic"}, "time": {"created": 2000, "completed": 3000}, "finish": "stop", "content": [{"type": "text", "text": "Ran a command"}]},
+        {"id": "msg_4", "type": "assistant", "agent": "build", "model": {"id": "claude-sonnet", "providerID": "anthropic"}, "time": {"created": 4000, "completed": 4100}, "finish": "stop", "content": [{"type": "text", "text": "First answer"}]},
+        {"id": "msg_3", "type": "user", "text": "Queued prompt", "time": {"created": 4500}},
+        {"id": "msg_5", "type": "assistant", "agent": "build", "model": {"id": "claude-sonnet", "providerID": "anthropic"}, "time": {"created": 5000, "completed": 5100}, "finish": "stop", "content": [{"type": "text", "text": "Queued answer"}]},
+    ]);
+    let mut msgs: Vec<Message> = serde_json::from_value(raw).unwrap();
+    msgs.reverse(); // `apply_messages` takes a newest-first page.
+    a.store.apply_messages(&sid, msgs, None);
+    a.store.loaded.insert(format!("session.message:{sid}"));
+    a.store.loaded.insert(format!("session.pending:{sid}"));
+    a.route = crate::app::Route::Session(sid.clone());
+    let s = sid.as_str();
+    check(&mut a, s, 100, "before the staged revert");
+    e(&mut a, "session.revert.staged", json!({"sessionID": s, "revert": {"messageID": "msg_3", "files": []}}));
+    check(&mut a, s, 100, "staged revert at a queued prompt");
+    let (lines, _) = a.render_transcript_lines(s, 100);
+    let text: String = lines.iter().flat_map(|l| l.segs.iter().map(|seg| seg.text.clone())).collect::<Vec<_>>().join("\n");
+    assert!(text.contains("First answer"), "{text}");
+    assert!(!text.contains("Queued prompt"), "{text}");
+    assert!(!text.contains("Queued answer"), "{text}");
+}
+
+/// 2.5.1 (#68219): `visible` cuts at the boundary's place among the non-queued messages; automation IDs
+/// (`msg_aut_*`) sort after later boundaries but sit before them in the transcript; an unloaded boundary
+/// falls back to the ID comparison.
+#[test]
+fn visible_cuts_at_the_boundary_place() {
+    let msg = |id: &str| Message { id: id.into(), ..Default::default() };
+    let none: std::collections::HashSet<&str> = Default::default();
+    let all: Vec<Message> = ["msg_1", "msg_2", "msg_4", "msg_3", "msg_5"].iter().map(|id| msg(id)).collect();
+    let got: Vec<String> = visible(&all, &none, Some("msg_3")).iter().map(|m| m.id.clone()).collect();
+    assert_eq!(got, ["msg_1", "msg_2", "msg_4"]);
+    // A queued message ahead of the boundary is hidden without moving the cut.
+    let queued: std::collections::HashSet<&str> = ["msg_4"].into_iter().collect();
+    let got: Vec<String> = visible(&all, &queued, Some("msg_3")).iter().map(|m| m.id.clone()).collect();
+    assert_eq!(got, ["msg_1", "msg_2"]);
+    let all: Vec<Message> = ["msg_1", "msg_aut_1_1", "msg_3", "msg_4", "msg_5"].iter().map(|id| msg(id)).collect();
+    let got: Vec<String> = visible(&all, &none, Some("msg_4")).iter().map(|m| m.id.clone()).collect();
+    assert_eq!(got, ["msg_1", "msg_aut_1_1", "msg_3"]);
+    let got: Vec<String> = visible(&all, &none, Some("msg_9")).iter().map(|m| m.id.clone()).collect();
+    assert_eq!(got, ["msg_1", "msg_3", "msg_4", "msg_5"], "an unloaded boundary falls back to IDs");
+}

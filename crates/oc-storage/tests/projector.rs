@@ -1,4 +1,4 @@
-use oc_schema::event::{Delivery, InboxItem, SessionEvent};
+use oc_schema::event::{Delivery, ForkBoundary, ForkBoundaryType, InboxItem, SessionEvent};
 use oc_schema::message::{AssistantContent, ToolState};
 use oc_schema::types::*;
 use oc_schema::{id, Message};
@@ -147,8 +147,9 @@ fn full_turn_projects_messages() {
     assert_eq!(data, r#"{"time":{"created":1200},"text":"hi"}"#);
 }
 
-// a5bf17164: a committed revert keeps the instruction baseline unless it removed the update it was folded
-// through (or the epoch start), so the prompt cache survives.
+// 2.5.1 (#69000, superseding a5bf17164): a committed revert rewinds the instruction fold to the surviving
+// updates, keeping the baseline (and so the prompt cache). The state is cleared only when the revert removed
+// the epoch start.
 #[test]
 fn committed_revert_keeps_instruction_baseline() {
     let through = |db: &Database, sid: &str| -> Option<i64> {
@@ -158,7 +159,8 @@ fn committed_revert_keeps_instruction_baseline() {
         })
         .unwrap()
     };
-    for (fold_through, survives) in [(5, true), (10, false), (12, false)] {
+    // (epoch_start, folded through, expected through after the revert at msg_b/seq 10)
+    for (epoch_start, fold_through, expected) in [(0, 5, Some(5)), (0, 10, Some(0)), (0, 12, Some(0)), (11, 12, None)] {
         let (db, sid) = setup();
         db.with(|c| {
             for (id, seq) in [("msg_a", 3), ("msg_b", 10), ("msg_c", 14)] {
@@ -168,16 +170,92 @@ fn committed_revert_keeps_instruction_baseline() {
                 )?;
             }
             c.execute(
-                "INSERT INTO instruction_state (session_id, epoch_start, through_seq, initial_values, current_values) VALUES (?, 0, ?, '{}', '{}')",
-                rusqlite::params![sid, fold_through],
+                "INSERT INTO instruction_state (session_id, epoch_start, through_seq, initial_values, current_values) VALUES (?, ?, ?, '{}', '{}')",
+                rusqlite::params![sid, epoch_start, fold_through],
             )
         })
         .unwrap();
         commit(&db, SessionEvent::RevertCommitted { session_id: sid.clone(), to: "msg_b".into() }, 2000);
-        assert_eq!(through(&db, &sid), survives.then_some(fold_through), "folded through {fold_through}");
+        assert_eq!(through(&db, &sid), expected, "epoch {epoch_start} folded through {fold_through}");
         let left: i64 = db.with(|c| c.query_row("SELECT count(*) FROM session_message", [], |r| r.get(0))).unwrap();
         assert_eq!(left, 1);
     }
+}
+
+/// 2.5.1 (#69000): instruction notices carry the delta they applied (`instructionDelta` in the message
+/// metadata), so the state at any message can be rebuilt: a committed revert refolds only the surviving
+/// updates (keeping the baseline), and a fork seeds from the parent's state at its boundary — falling back
+/// to the newest values, superseding the copied notices, when no history was copied.
+#[test]
+fn instruction_notices_carry_their_delta_for_rewind_and_fork() {
+    let (db, sid) = setup();
+    let state = |session: &str| -> (i64, i64, String, String) {
+        db.with(|c| {
+            c.query_row(
+                "SELECT epoch_start, through_seq, initial_values, current_values FROM instruction_state WHERE session_id = ?",
+                [session],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
+            )
+        })
+        .unwrap()
+    };
+    let updated = |delta: serde_json::Value, text: Option<&str>, created: u64| {
+        commit(
+            &db,
+            SessionEvent::InstructionsUpdated {
+                session_id: sid.clone(),
+                delta: delta.as_object().unwrap().clone(),
+                text: text.map(str::to_string),
+            },
+            created,
+        )
+    };
+    // The initial values become the epoch baseline (no notice); each later update notices with its delta.
+    let (_, first) = updated(json!({"test/context": "hash_one"}), None, 1100);
+    let (eid_two, second) = updated(json!({"test/context": "hash_two"}), Some("two"), 1200);
+    let (eid_three, third) = updated(json!({"test/context": "hash_three"}), Some("three"), 1300);
+    let notice_two = id::message_from_event(&eid_two);
+    let notice_three = id::message_from_event(&eid_three);
+    assert_eq!(state(&sid), (first, third, r#"{"test/context":"hash_one"}"#.into(), r#"{"test/context":"hash_three"}"#.into()));
+
+    let notice: String = db.with(|c| c.query_row("SELECT data FROM session_message WHERE seq = ?", [third], |r| r.get(0))).unwrap();
+    let notice: serde_json::Value = serde_json::from_str(&notice).unwrap();
+    assert_eq!(notice["metadata"]["instructionDelta"], json!({"test/context": "hash_three"}));
+
+    // A fork before the third update starts from the parent's state at the boundary, not the newest values.
+    let forked = id::session();
+    commit(
+        &db,
+        SessionEvent::Forked {
+            session_id: forked.clone(),
+            parent_id: sid.clone(),
+            boundary: ForkBoundary { kind: ForkBoundaryType::Before, message_id: notice_three.clone() },
+            instructions: Some(json!({"test/context": "hash_three"}).as_object().unwrap().clone()),
+            instruction_entries: None,
+        },
+        1400,
+    );
+    assert_eq!(state(&forked), (first, second, r#"{"test/context":"hash_one"}"#.into(), r#"{"test/context":"hash_two"}"#.into()));
+
+    // A fork that copies no history falls back to the newest values as their own baseline.
+    let empty_fork = id::session();
+    commit(
+        &db,
+        SessionEvent::Forked {
+            session_id: empty_fork.clone(),
+            parent_id: sid.clone(),
+            boundary: ForkBoundary { kind: ForkBoundaryType::Before, message_id: notice_two.clone() },
+            instructions: Some(json!({"test/context": "hash_three"}).as_object().unwrap().clone()),
+            instruction_entries: None,
+        },
+        1500,
+    );
+    assert_eq!(state(&empty_fork).2, r#"{"test/context":"hash_three"}"#);
+    assert_eq!(state(&empty_fork).3, r#"{"test/context":"hash_three"}"#);
+
+    // Reverting the third update away refolds to the second, keeping the baseline.
+    commit(&db, SessionEvent::RevertCommitted { session_id: sid.clone(), to: notice_three }, 1600);
+    assert_eq!(state(&sid), (first, second, r#"{"test/context":"hash_one"}"#.into(), r#"{"test/context":"hash_two"}"#.into()));
 }
 
 /// 2.4.3 (#65633, `SessionCwdStore`): `machines` keeps a session's cwd in its metadata under

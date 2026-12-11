@@ -260,16 +260,27 @@ fn walk_row<'r>(row: &'r Row, f: &mut impl FnMut(&'r Entry), g: &mut impl FnMut(
 
 /// Visible messages: queued prompts and messages past the revert boundary are hidden. Borrowed
 /// when that leaves a prefix of the list (the common case).
+///
+/// IDs don't follow the transcript (a queued or steered prompt keeps the ID it was admitted with and moves to
+/// the end on delivery; automation prompts are `msg_aut_*`), so the cut is the boundary's place among the
+/// non-queued messages. Only a boundary that isn't loaded falls back to IDs (2.5.1, #68219; `rows.ts`).
 fn visible<'a>(all: &'a [Message], queued: &HashSet<&str>, boundary: Option<&str>) -> Cow<'a, [Message]> {
     if queued.is_empty() && boundary.is_none() {
         return Cow::Borrowed(all);
     }
-    let keep = |m: &Message| !queued.contains(m.id.as_str()) && boundary.is_none_or(|b| m.id.as_str() < b);
-    let n = all.iter().position(|m| !keep(m)).unwrap_or(all.len());
-    if all[n..].iter().all(|m| !keep(m)) {
+    let cut = boundary.and_then(|b| all.iter().position(|m| m.id.as_str() == b && !queued.contains(m.id.as_str())));
+    let keep = |i: usize, m: &Message| {
+        !queued.contains(m.id.as_str())
+            && match cut {
+                Some(p) => i < p,
+                None => boundary.is_none_or(|b| m.id.as_str() < b),
+            }
+    };
+    let n = all.iter().enumerate().position(|(i, m)| !keep(i, m)).unwrap_or(all.len());
+    if all[n..].iter().enumerate().all(|(j, m)| !keep(n + j, m)) {
         return Cow::Borrowed(&all[..n]);
     }
-    Cow::Owned(all.iter().filter(|m| keep(m)).cloned().collect())
+    Cow::Owned(all.iter().enumerate().filter(|(i, m)| keep(*i, m)).map(|(_, m)| m.clone()).collect())
 }
 
 fn has_text(m: &Message) -> bool {
@@ -768,7 +779,14 @@ impl TranscriptCache {
                 self.pending.extend((r..self.rows.len()).filter(|i| self.rows[*i].lines.is_none()));
                 first_dirty = r;
                 self.hint_msg = vis.iter().rposition(|m| m.kind == "assistant" && m.time.completed.is_none());
-                self.revert_count = boundary.as_ref().map(|b| all.iter().filter(|m| m.kind == "user" && m.id >= *b).count()).unwrap_or(0);
+                // From the boundary's place, not by ID (2.5.1, #68219); an unloaded boundary falls back to IDs.
+                self.revert_count = boundary
+                    .as_ref()
+                    .map(|b| match all.iter().position(|m| &m.id == b) {
+                        Some(p) => all[p..].iter().filter(|m| m.kind == "user").count(),
+                        None => all.iter().filter(|m| m.kind == "user" && m.id >= *b).count(),
+                    })
+                    .unwrap_or(0);
             }
             // Rows kept from before whose per-row state or countdown changed.
             let kept = first_dirty;
