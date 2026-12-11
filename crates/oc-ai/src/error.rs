@@ -1050,7 +1050,7 @@ pub fn google_retry_in(text: &str) -> f64 {
     GOOGLE_DURATION_PART
         .captures_iter(value)
         .map(|part| {
-            let amount: f64 = part[1].as_str().parse().unwrap_or_default();
+            let amount: f64 = part[1].parse().unwrap_or_default();
             amount
                 * match part[2].to_ascii_lowercase().as_str() {
                     "h" => 3600.0,
