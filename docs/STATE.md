@@ -1,24 +1,39 @@
-# Port state / handoff (last updated 2026-12-10 — ciclo 2.5.1 em execução, fundação no lugar)
+# Port state / handoff (last updated 2026-12-11 — 2.5.1 código-completo, decisões e release pendentes)
 
-## Ciclo 2.5.1 — em execução (2026-12-10, noite)
+## Ciclo 2.5.1 — código-completo (2026-12-11)
 
 - **Plano:** [UPGRADE-2.5.1.md](UPGRADE-2.5.1.md) (triagem de 204 commits; batches G→V1).
-- **Fase 1 (garimpo do ciclo 2.4.6 do ocd) — fechada**, 5 batches com gate verde
-  (`48668505921`): PKCE/creds `662af18`, websearch leniente `b18d06d`, search.rs
-  `71b69a1`, **C7 Code Mode sessions** `0b0652f` (o deferral mais antigo do fork:
+- **Fase 1 (garimpo do ciclo 2.4.6 do ocd) — fechada**, gate verde `48668505921`:
+  PKCE/creds `662af18`, websearch leniente `b18d06d`, search.rs `71b69a1`,
+  **C7 Code Mode sessions** `0b0652f` (o deferral mais antigo do fork:
   `session.rs`+`snapshot.rs`, psychoscript 0.15), machine+tunnel `98bfeec`.
-- **Fase 2 aberta:** **G1 feito** `4d344c4` — OpenAPI 2.5.1 no lugar (212 ops/612
-  schemas, regen determinístico, 2 fixes no `gen.py`, backend `agents`, evento
-  `env_secret.updated`, 5 ops novas como `not_implemented`); **R5 artifacts feito**
-  `b4cc8e4` (destination pinning, `artifact_publish`, tools `directory`, console +
-  trait `Host`). Pendente: rebuild de `host.js` (checkout upstream + bun 1.4.4).
-- **Gate em voo** `48678285568` cobre G1+R5 (juiz final; `oc-server` compara corpos
-  contra o novo `openapi.json` e a lista de eventos públicos).
-- **Decisões do dono em aberto:** M4 secrets inteiro/deferido (trava G2/G3);
-  critério do gate pool-default (trava M1); MCP Apps display só WebUI (confirma M2).
-- **Próxima onda (sem depender das decisões):** P1 wire fixes, C0 Code Mode 2.5.1
-  (4 fixes; psychoscript 0.16 depois), T1 espelhos de TUI, C1 revert por posição +
-  paired sessions.
+- **Fase 2 — batches integrados (2026-12-10/11):**
+  - `4d344c4` **G1** OpenAPI 2.5.1 (212 ops/612 schemas, regen determinístico,
+    2 fixes no `gen.py`, backend `agents`, evento `env_secret.updated`);
+  - `b4cc8e4` **R5** artifacts (pinning, `artifact_publish`, tools `directory`,
+    console, trait `Host`) + `afa546c` **host.js** rebuildado (v2.4.6 pin, bun 1.4.4);
+  - `e96b7b0` **T1** TUI (preview captura teclado, artifact_publish);
+  - `a57957f` **P1** wire (Workers AI, Copilot 408, drop sampling; Bedrock já OK);
+  - `7f7d52a` **C0** Code Mode (fetch redirect, search non-ASCII, desc ≤2048,
+    sub-calls interrompidas) + `d838ef1` **C0.16** psychoscript 0.16;
+  - `4ac8426` **P7** catálogo compiled 2.5.1 (snapshot já idêntico; crux-alpha inexistente);
+  - `e5b4b93` **C1** sessão (revert por posição, paired sessions até rotação,
+    instruction delta/rewind/fork);
+  - `2a3f628` **P2+P3** Copilot Auto tiers/PDF/token + Google Ultra estado final
+    (flag `google_ai_plan` aposentada);
+  - `e9d797b` **T2** `Patch.agents` generalizado + flags promotions/speeds;
+  - `943711b` **P4** LiteLLM (SSO PKCE, catálogo de deployments, runtime, flag);
+    **P5 áudio pulado** (library-only, sem caller);
+  - `b7a693d` **G2** retry da migração blob-hash (G2b `env_secret` aguarda M4).
+- **Gate final** em voo (`48704476323`, `de4e82a`) — os gates vermelhos anteriores
+  foram todos corrigidos com fix mínimo (imports, ownership E0382/E0507/E0716,
+  `?` em Future, shadow de `tag()`), com `cargo check --tests` onde o crate permite.
+- **Decisões do dono em aberto:** M4 secrets inteiro/deferido (trava G2b/T3);
+  critério do gate pool-default (trava M1); MCP Apps display só WebUI (trava M2/T3);
+  **M3 identities OIDC** com análise de segurança em `research/m3-identities-oidc.md`.
+- **Falta para cravar o LTS:** T3 (rebuild WebUI com pin v2.5.1 — depois de M2/M4),
+  V1 (bump workspace + goldens) e o rename `lts/2.4.6` → `lts/2.5.1` com release
+  `v2.5.1-rodin.1` pelo `release-rodin.yml`.
 
 ## Rodin LTS — estado final do ciclo 2.4.6 (2026-12-08, noite)
 
