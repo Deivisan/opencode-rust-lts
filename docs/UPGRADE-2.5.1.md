@@ -18,9 +18,9 @@ batches abaixo são o plano de implementação na branch canônica `lts/2.4.6`
   em `<destination>:<visibility>` (policy/reachable-effects), tools aceitando
   `directory` via file access (limites 25 MiB/arquivo, 100 MiB total),
   `console_artifacts` upstream e trait `Host` (`LocalHost`/`PluginHost`/
-  `ConsoleHost`). **Pendente**: rebuild de `crates/oc-plugin/host/dist/host.js`
-  (exige checkout upstream v2.4.6 com `bun install` + bun 1.4.4 pinado;
-  até lá os testes de plugin Effect/Promise pulam pelo guard).
+  `ConsoleHost`). **host.js rebuildado** (`afa546c`): checkout pinado v2.4.6
+  (`9f37636`) + `bun install`, bundle com bun 1.4.4 (2,63 MiB, 482 módulos,
+  sha256 `484317a3`); os testes de plugin Effect/Promise não pulam mais o guard.
 
 Como foi planejado: triagem somente-leitura (2026-12-10) do compare
 `v2.4.6...v2.5.1` em `anomalyco/opencode` — **204 commits** em ~36 h
