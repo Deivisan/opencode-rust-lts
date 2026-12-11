@@ -1195,3 +1195,76 @@ async fn sends_the_configured_scope_with_a_refresh_when_none_was_saved() {
     setup.provider().await.token().await.unwrap();
     assert_eq!(token_requests(&server)[0]["scope"], "configured");
 }
+
+// ---- identity servers (M3.4) -----------------------------------------------------------------------------------
+
+/// A scripted `IdentityTokens` source: one fixed answer for the `acme` identity.
+struct FakeIdentitySource {
+    result: Result<String, String>,
+}
+
+impl oc_mcp::IdentityTokens for FakeIdentitySource {
+    fn token<'a>(&'a self, _id: &'a str) -> futures::future::BoxFuture<'a, Result<String, String>> {
+        Box::pin(async move { self.result.clone() })
+    }
+
+    fn name(&self, _id: &str) -> Option<String> {
+        Some("Acme SSO".into())
+    }
+}
+
+fn identity_config(url: &str) -> RemoteConfig {
+    let mut config = remote_with(url, None);
+    config.identity = Some("acme".into());
+    config
+}
+
+/// M3.4 acceptance 9: without a token the server makes **no** request and ends in needs_auth
+/// with the sign-in message.
+#[tokio::test]
+async fn identity_without_a_token_makes_no_request_and_needs_auth() {
+    let server = serve(Arc::new(|_, _| status(401))).await;
+    let config = identity_config(&server.url("/mcp"));
+    let provider = oc_mcp::oauth::identity_provider(
+        "jira",
+        "acme",
+        Arc::new(FakeIdentitySource { result: Err("Sign in to Acme SSO in /connect.".into()) }),
+    );
+    match connect(provider, &config).await {
+        Err(ConnectError::NeedsAuth { message, .. }) => {
+            assert_eq!(message, "Sign in to Acme SSO in /connect.")
+        }
+        other => panic!("{:?}", other.err()),
+    }
+    assert!(server.requests.lock().is_empty(), "no request may reach a server whose identity has no token");
+}
+
+/// M3.4: with a token, every request carries it as the bearer and the handshake succeeds; the
+/// server's own OAuth is never consulted.
+#[tokio::test]
+async fn identity_token_is_sent_as_the_bearer() {
+    let server = serve(Arc::new(|req, _| {
+        if req.path == "/mcp" && req.headers.get("authorization").and_then(|v| v.to_str().ok()) != Some("Bearer t1") {
+            return status(401);
+        }
+        mcp(req)
+    }))
+    .await;
+    let config = identity_config(&server.url("/mcp"));
+    let provider = oc_mcp::oauth::identity_provider(
+        "jira",
+        "acme",
+        Arc::new(FakeIdentitySource { result: Ok("t1".into()) }),
+    );
+    let connection = connect(provider, &config).await.unwrap();
+    connection.close().await;
+    let seen: Vec<_> = server
+        .requests
+        .lock()
+        .iter()
+        .filter(|r| r.method == Method::POST)
+        .filter_map(|r| r.headers.get("authorization").and_then(|v| v.to_str().ok()).map(str::to_string))
+        .collect();
+    assert!(!seen.is_empty());
+    assert!(seen.iter().all(|v| v == "Bearer t1"), "{seen:?}");
+}

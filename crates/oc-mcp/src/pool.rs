@@ -753,9 +753,13 @@ impl ElicitationHandler for Cancel {
 /// (`pool: false`); the new default already enters through [`ServerConfig::pool`]. Local servers run on this
 /// Location's execution plane, so only Locations on the host share them, and only when they opt in
 /// (`pool: true`; ocd Locations always are on the host — see the `environment.local` divergence on
-/// [`ServerConfig::pool`]). A `legacy` server never shares.
+/// [`ServerConfig::pool`]). A `legacy` server never shares. A server that names an `identity` never shares
+/// either (M3.4): the same identity name can stand for another account in another Location, so a shared
+/// connection would send one Location's token to another's server. This is unconditional here because
+/// `pooled` only sees the config; the `identities` flag decides later whether the identity is honoured at
+/// all (see `ManagerOptions.identity`).
 pub fn pooled(config: &ServerConfig) -> bool {
-    config.pool() && config.protocol() != Some(Protocol::Legacy)
+    config.pool() && config.protocol() != Some(Protocol::Legacy) && config.identity().is_none()
 }
 
 #[cfg(test)]
@@ -867,5 +871,17 @@ mod tests {
         assert!(!pooled(&local_plain));
         let local_pooled = remote(json!({"type": "local", "command": ["server"], "pool": true}));
         assert!(pooled(&local_pooled));
+    }
+
+    /// M3.4: a server that names an identity is never pooled, however `pool` is set — the same
+    /// identity name can stand for another account in another Location.
+    #[test]
+    fn never_pools_a_server_that_names_an_identity() {
+        let named = remote(json!({"type": "remote", "url": "https://x", "identity": "acme"}));
+        assert!(!pooled(&named));
+        let named_pooled = remote(json!({"type": "remote", "url": "https://x", "identity": "acme", "pool": true}));
+        assert!(!pooled(&named_pooled));
+        assert_eq!(named.identity(), Some("acme"));
+        assert_eq!(remote(json!({"type": "local", "command": ["server"]})).identity(), None);
     }
 }

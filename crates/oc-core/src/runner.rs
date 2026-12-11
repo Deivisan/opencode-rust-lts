@@ -611,6 +611,7 @@ impl Engine {
         });
         let m = crate::mcp::manager(
             self.models.credential_store(),
+            self.models.integrations_for(Some(&location.key)),
             self.app.global.locks(),
             &self.app.forms,
             location,
@@ -647,7 +648,9 @@ impl Engine {
             drop(changes);
         }
         // `Credential.Event.Switched` for a server's integration (an OAuth login through the
-        // integration API) brings that server back online with the new credential.
+        // integration API) brings that server back online with the new credential. The manager
+        // filters: its own integration id, or `identity:<id>` for every server using that
+        // identity (M3.4) — an unrelated switch is a no-op there.
         let mut events = self.app.bus.subscribe();
         let manager = Arc::downgrade(&m);
         tokio::spawn(async move {
@@ -662,9 +665,7 @@ impl Engine {
                 }
                 let Some(id) = event.data.get("integrationID").and_then(serde_json::Value::as_str) else { continue };
                 let Some(manager) = manager.upgrade() else { return };
-                if manager.servers().iter().any(|s| s.integration_id.as_deref() == Some(id)) {
-                    manager.credential_switched(id).await;
-                }
+                manager.credential_switched(id).await;
             }
         });
         mcps.insert(key, m.clone());

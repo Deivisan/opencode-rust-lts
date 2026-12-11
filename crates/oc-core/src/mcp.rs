@@ -1,13 +1,14 @@
 //! MCP integration (`core/src/mcp/index.ts`, `config/plugin/mcp.ts`): one manager per location,
 //! credentials in the `credential` table, tools exposed through the tool registry.
 
-use std::sync::Arc;
+use std::sync::{Arc, Weak};
 
 use async_trait::async_trait;
 use serde_json::Value;
 
+use futures::future::BoxFuture;
 use oc_mcp::manager::{ManagerOptions, McpManager};
-use oc_mcp::oauth::{McpCredentialStore, StoredCredential};
+use oc_mcp::oauth::{IdentityTokens, McpCredentialStore, StoredCredential};
 use oc_mcp::types::ClientInfo;
 use parking_lot::Mutex;
 use std::collections::HashMap;
@@ -104,11 +105,54 @@ impl oc_mcp::resilience::SavedStore for McpSaved {
     }
 }
 
+/// The `oc-mcp` boundary for the identity service (M3.4): `oc-mcp` cannot depend on `oc-core`, so
+/// core injects this adapter wherever a remote server names an `identity`. Tokens come fresh from
+/// [`crate::identity::IdentityService::token`] on every request (renewed under the credential lock
+/// there); an error surfaces as its message — `Sign in to <name> in /connect.` for
+/// `SignInRequired`, which is how the transport tells needs-auth from a plain failure.
+pub struct IdentityTokensAdapter {
+    service: Arc<crate::identity::IdentityService>,
+    names: HashMap<String, String>,
+}
+
+impl IdentityTokensAdapter {
+    pub fn new(service: Arc<crate::identity::IdentityService>, names: HashMap<String, String>) -> Self {
+        Self { service, names }
+    }
+
+    /// The adapter over the identities of `entries`, with the integrations registry that holds the
+    /// `identity:<id>` credentials (`None` is the caller's flag-off case, not this constructor's).
+    pub fn for_entries(
+        integrations: Arc<oc_ai::credentials::integration::Integrations>,
+        entries: &[oc_config::schema::Entry],
+    ) -> Self {
+        let names = crate::identity::configured(entries)
+            .iter()
+            .map(|(id, identity)| (id.clone(), identity.oidc().name.clone()))
+            .collect();
+        Self::new(Arc::new(crate::identity::IdentityService::for_entries(integrations, entries)), names)
+    }
+}
+
+impl IdentityTokens for IdentityTokensAdapter {
+    fn token<'a>(&'a self, id: &'a str) -> BoxFuture<'a, Result<String, String>> {
+        Box::pin(async move { self.service.token(id).await.map_err(|error| error.to_string()) })
+    }
+
+    fn name(&self, id: &str) -> Option<String> {
+        self.names
+            .get(id)
+            .cloned()
+            .or_else(|| self.service.get(id).map(|identity| identity.oidc().name.clone()))
+    }
+}
+
 /// The location's MCP manager. `sink` receives its events from the first one on (the startup statuses
 /// included), before the servers are set.
 #[allow(clippy::too_many_arguments)]
 pub async fn manager(
     credentials: Arc<dyn oc_ai::credentials::store::CredentialStore>,
+    integrations: Arc<oc_ai::credentials::integration::Integrations>,
     locks: std::path::PathBuf,
     forms: &Forms,
     location: &Location,
@@ -120,6 +164,15 @@ pub async fn manager(
     apps: bool,
     sink: oc_mcp::manager::EventSink,
 ) -> Arc<McpManager> {
+    // M3.4: while the `identities` flag is on at this location, servers that name an identity get
+    // their token from the identity service; with the flag off the source is `None` and `identity`
+    // is ignored completely (2.4.6 behaviour). The source is fixed for the manager's life: a flag
+    // flip on config reload does not swap it (the location's manager is recreated on close).
+    let identities_enabled = oc_config::flag::enabled(&location.entries, "identities");
+    let identity: Option<Arc<dyn IdentityTokens>> = identities_enabled.then(|| {
+        Arc::new(IdentityTokensAdapter::for_entries(integrations.clone(), &location.entries))
+            as Arc<dyn IdentityTokens>
+    });
     let manager = Arc::new(McpManager::new(ManagerOptions {
         skills,
         apps,
@@ -129,6 +182,7 @@ pub async fn manager(
         directory: location.directory.clone(),
         client_info: ClientInfo { name: "opencode".into(), version: version.into() },
         credentials: Some(Arc::new(McpCreds(credentials, Some(locks)))),
+        identity,
         elicitation: Some(Arc::new(Elicitation::new(
             forms.clone(),
             Some(oc_schema::types::LocationRef { directory: location.key.clone(), workspace_id: None }),
@@ -136,15 +190,34 @@ pub async fn manager(
     }));
     manager.on_event(sink);
     manager.set_servers(servers(plugins, location).await).await;
+    // Offer each identity server's shared sign-in (and every other server's own OAuth) on its
+    // `mcp_<hash>` integration now that the servers are listed; the backend's later
+    // `register_integrations` preserves the identity method. Done after `set_servers` because
+    // registration reads the listed servers — a first connect that must renew a token can still
+    // race this, but a fresh token never needs the registered flow.
+    register_integrations_with_identities(
+        &integrations,
+        &manager,
+        &location.entries,
+        identities_enabled,
+        oc_ai::credentials::http::FlowContext::new(oc_ai::credentials::user_agent(
+            oc_util::version::CHANNEL,
+            version,
+            "opencode",
+        )),
+        oc_ai::credentials::process_env(),
+    );
     manager
 }
 
 /// The OAuth login method of a remote MCP server (`register` in `core/src/mcp/index.ts`): the
-/// integration's `oauth` method runs the server's MCP OAuth flow.
+/// integration's `oauth` method runs the server's MCP OAuth flow. The manager is held weakly: the
+/// manager's identity adapter holds the integrations registry (M3.4), so a strong back-reference
+/// from a registered method would cycle manager ↔ registry and leak a closed location's manager.
 struct McpOAuthMethod {
     integration_id: String,
     name: String,
-    manager: Arc<McpManager>,
+    manager: Weak<McpManager>,
 }
 
 #[async_trait]
@@ -163,7 +236,10 @@ impl oc_ai::credentials::integration::OAuthMethod for McpOAuthMethod {
         scope: CancellationToken,
     ) -> oc_ai::credentials::integration::FlowResult<oc_ai::credentials::integration::AuthorizeResult> {
         use oc_ai::credentials::integration::{AuthorizeResult, FlowError};
-        let handle = self.manager.auth_start(&self.name).await.map_err(|e| FlowError::new(e.to_string()))?;
+        let Some(manager) = self.manager.upgrade() else {
+            return Err(FlowError::new(format!("MCP server \"{}\" is gone", self.name)));
+        };
+        let handle = manager.auth_start(&self.name).await.map_err(|e| FlowError::new(e.to_string()))?;
         // The callback server stops with the attempt's scope.
         let cancel = handle.canceller();
         tokio::spawn(async move {
@@ -196,27 +272,149 @@ impl oc_ai::credentials::integration::OAuthMethod for McpOAuthMethod {
 /// Registers every remote OAuth-capable server of `manager` as an integration (`mcp_<hash>`, named
 /// after the server, `metadata.source: "mcp"`, one `oauth` method labelled with the server name),
 /// and drops MCP integrations whose server is gone. Unchanged registrations are left alone.
+///
+/// This entry point knows nothing about identities (its caller, the backend's
+/// `integrations_ready`, has no location entries at hand): a shared identity sign-in already
+/// registered on a server by [`register_integrations_with_identities`] (from `manager(...)`) is
+/// preserved — never duplicated with the server's own `oauth` method, never removed here.
 pub fn register_integrations(integrations: &oc_ai::credentials::integration::Integrations, manager: &Arc<McpManager>) {
+    register_integrations_inner(integrations, manager, None, false, None, None);
+}
+
+/// [`register_integrations`] with the location's identities (M3.4): a server that names an `oidc`
+/// identity while the `identities` flag (`enabled`) is on offers only the shared sign-in — an
+/// [`IdentityOidcFlow`](oc_ai::credentials::flows::identity::IdentityOidcFlow) registered **first**
+/// on the server's `mcp_<hash>` integration, persisting once under `identity:<id>` (the same flow
+/// providers naming the identity offer, sharing the one credential) — and its own `oauth` method
+/// is removed, not duplicated. With the flag off the identity method is removed and the server's
+/// own `oauth` method is offered again. A server naming an identity the config does not define
+/// offers nothing (fail-closed: no token is ever resolved for it, and no other sign-in is offered
+/// in its place).
+pub fn register_integrations_with_identities(
+    integrations: &oc_ai::credentials::integration::Integrations,
+    manager: &Arc<McpManager>,
+    entries: &[oc_config::schema::Entry],
+    enabled: bool,
+    ctx: oc_ai::credentials::http::FlowContext,
+    env: oc_ai::credentials::EnvSource,
+) {
+    let configured = crate::identity::configured(entries);
+    register_integrations_inner(integrations, manager, Some(&configured), enabled, Some(ctx), Some(env));
+}
+
+fn register_integrations_inner(
+    integrations: &oc_ai::credentials::integration::Integrations,
+    manager: &Arc<McpManager>,
+    configured: Option<&indexmap::IndexMap<String, oc_config::schema::Identity>>,
+    enabled: bool,
+    ctx: Option<oc_ai::credentials::http::FlowContext>,
+    env: Option<oc_ai::credentials::EnvSource>,
+) {
+    use oc_ai::credentials::flows::identity::METHOD_ID as IDENTITY_METHOD_ID;
     use oc_ai::credentials::integration::Method;
     let is_mcp = |metadata: &Option<oc_ai::credentials::Metadata>| metadata.as_ref().and_then(|m| m.get("source")).and_then(Value::as_str) == Some("mcp");
     let servers: Vec<(String, String)> = manager.servers().into_iter().filter_map(|s| s.integration_id.map(|id| (id, s.name))).collect();
+    let identity_of: HashMap<String, String> =
+        manager.identity_servers().into_iter().map(|s| (s.name, s.identity)).collect();
     let refs = integrations.refs();
     for r in refs.iter().filter(|r| is_mcp(&r.metadata)) {
         if !servers.iter().any(|(id, _)| *id == r.id) {
             integrations.remove(&r.id);
         }
     }
+    // Servers whose manager lists no integration for them (e.g. identity with `oauth: false`):
+    // their `mcp_<hash>` is still computable, so an identity sign-in can be offered on it.
+    let mut servers = servers;
+    for server in manager.identity_servers() {
+        if !servers.iter().any(|(id, _)| *id == server.integration_id) {
+            servers.push((server.integration_id, server.name));
+        }
+    }
     for (id, name) in servers {
-        let registered = refs.iter().any(|r| r.id == id && r.name == name && is_mcp(&r.metadata))
-            && integrations.methods(&id).iter().any(|m| matches!(m, Method::Oauth { id: mid, label, .. } if *mid == id && *label == name));
-        if registered {
+        let methods = integrations.methods(&id);
+        let has = |method_id: &str| methods.iter().any(|m| matches!(m, Method::Oauth { id: mid, .. } if mid == method_id));
+        let ref_ok = refs.iter().any(|r| r.id == id && r.name == name && is_mcp(&r.metadata));
+        let own_oauth = || Method::Oauth { id: id.clone(), label: name.clone(), form: None };
+        let identity_method = || Method::Oauth { id: IDENTITY_METHOD_ID.into(), label: String::new(), form: None };
+
+        // The shared sign-in this server gets, when identities are known, on, and defined here.
+        let sign_in = match (configured, enabled, identity_of.get(&name)) {
+            (Some(configured), true, Some(identity_id)) => configured.get(identity_id).map(|identity| {
+                let oidc = identity.oidc();
+                (
+                    identity_id.clone(),
+                    oc_ai::credentials::flows::identity::IdentityOidcConfig {
+                        name: oidc.name.clone(),
+                        issuer: oidc.issuer.clone(),
+                        client_id: oidc.client_id.clone(),
+                        client_secret: oidc.client_secret.clone(),
+                        scope: oidc.scope.clone(),
+                        token: oidc.token.map(|t| t.as_str().to_string()),
+                        callback_port: oidc.callback_port,
+                        redirect_uri: oidc.redirect_uri.clone(),
+                    },
+                )
+            }),
+            _ => None,
+        };
+
+        if let Some((identity_id, config)) = &sign_in {
+            let label = format!("Sign in with {}", config.name);
+            let registered = ref_ok
+                && !has(&id)
+                && methods.iter().any(|m| matches!(m, Method::Oauth { id: mid, label: l, .. } if mid == IDENTITY_METHOD_ID && *l == label));
+            if registered {
+                continue;
+            }
+            integrations.update(&id, |r| {
+                r.name = name.clone();
+                r.metadata = Some(serde_json::Map::from_iter([("source".to_string(), Value::String("mcp".into()))]));
+            });
+            // The server's own OAuth method must not coexist with (or duplicate) the shared one.
+            if has(&id) {
+                integrations.remove_method(&id, &own_oauth());
+            }
+            integrations.register_oauth_first(Arc::new(oc_ai::credentials::flows::identity::IdentityOidcFlow::new(
+                ctx.clone().expect("identity registration carries a flow context"),
+                env.clone().expect("identity registration carries an env source"),
+                config.clone(),
+                identity_id.clone(),
+                id.clone(),
+            )));
+            continue;
+        }
+
+        // No (defined) identity in play. An identity the flag covers but the config does not define
+        // offers nothing when identities are known; the flag-off and unknown-identities paths fall
+        // through to the server's own OAuth below.
+        let undefined_identity =
+            configured.is_some() && enabled && identity_of.contains_key(&name) && sign_in.is_none();
+        if undefined_identity {
+            if has(IDENTITY_METHOD_ID) {
+                integrations.remove_method(&id, &identity_method());
+            }
+            if has(&id) {
+                integrations.remove_method(&id, &own_oauth());
+            }
+            continue;
+        }
+
+        // Preserve a shared sign-in registered elsewhere (the no-identities entry point above).
+        if configured.is_none() && has(IDENTITY_METHOD_ID) {
+            continue;
+        }
+        let registered = ref_ok && methods.iter().any(|m| matches!(m, Method::Oauth { id: mid, label, .. } if *mid == id && *label == name));
+        if registered && !has(IDENTITY_METHOD_ID) {
             continue;
         }
         integrations.update(&id, |r| {
             r.name = name.clone();
             r.metadata = Some(serde_json::Map::from_iter([("source".to_string(), Value::String("mcp".into()))]));
         });
-        integrations.register_oauth(Arc::new(McpOAuthMethod { integration_id: id, name, manager: manager.clone() }));
+        if has(IDENTITY_METHOD_ID) {
+            integrations.remove_method(&id, &identity_method());
+        }
+        integrations.register_oauth(Arc::new(McpOAuthMethod { integration_id: id, name, manager: Arc::downgrade(manager) }));
     }
 }
 
@@ -451,6 +649,126 @@ mod elicitation_tests {
         manager.set_servers(servers(json!({}))).await;
         register_integrations(&integrations, &manager);
         assert!(!integrations.list().await.unwrap().iter().any(|i| i.id.starts_with("mcp_")));
+    }
+
+    /// M3.4: with the flag on, a server naming a defined `oidc` identity offers only the shared
+    /// sign-in (`oidc`, "Sign in with <name>", first) on its `mcp_<hash>` integration — its own
+    /// `oauth` method is not duplicated alongside it; plain servers keep theirs. Flag off removes
+    /// the identity method and restores the server's own. Re-registering changes nothing.
+    #[tokio::test]
+    async fn identity_servers_offer_the_shared_sign_in_only() {
+        use oc_ai::credentials::http::FlowContext;
+        use oc_config::schema::{Entry, Identity, IdentityOidc, Info};
+        let integrations = oc_ai::credentials::integration::Integrations::new(oc_ai::credentials::store::MemoryCredentialStore::shared());
+        let manager = Arc::new(McpManager::new(ManagerOptions {
+            directory: std::env::temp_dir(),
+            client_info: ClientInfo { name: "opencode".into(), version: "test".into() },
+            credentials: None,
+            elicitation: None,
+            pool: None,
+            ..Default::default()
+        }));
+        let servers: indexmap::IndexMap<String, oc_mcp::config::ServerConfig> = serde_json::from_value(json!({
+            "alpha": {"type": "remote", "url": "http://127.0.0.1:9/alpha", "disabled": true},
+            "jira": {"type": "remote", "url": "http://127.0.0.1:9/jira", "identity": "acme", "disabled": true},
+        }))
+        .unwrap();
+        manager.set_servers(servers).await;
+        let jira_id = manager.integration_id("jira").unwrap();
+
+        let mut identities: indexmap::IndexMap<String, Identity> = indexmap::IndexMap::new();
+        identities.insert(
+            "acme".into(),
+            Identity::Oidc(IdentityOidc {
+                name: "Acme SSO".into(),
+                issuer: "https://acme.example.com".into(),
+                client_id: "client-1".into(),
+                ..IdentityOidc::default()
+            }),
+        );
+        let entries = vec![Entry::document(None, Info { identities: Some(identities), ..Info::default() })];
+        let env = oc_ai::credentials::process_env();
+        let ctx = || FlowContext::new("opencode/test");
+
+        register_integrations_with_identities(&integrations, &manager, &entries, true, ctx(), env.clone());
+        let methods = |id: &str| {
+            serde_json::to_value(integrations.methods(id)).unwrap()
+        };
+        assert_eq!(
+            methods(&jira_id),
+            json!([{"id": "oidc", "type": "oauth", "label": "Sign in with Acme SSO"}]),
+            "only the shared sign-in, no duplicated own oauth method"
+        );
+        let alpha_id = manager.integration_id("alpha").unwrap();
+        assert_eq!(methods(&alpha_id), json!([{"id": alpha_id, "type": "oauth", "label": "alpha"}]));
+
+        // The backend's identity-blind entry point preserves the shared sign-in untouched.
+        let revision = integrations.revision();
+        register_integrations(&integrations, &manager);
+        assert_eq!(integrations.revision(), revision);
+        assert_eq!(methods(&jira_id), json!([{"id": "oidc", "type": "oauth", "label": "Sign in with Acme SSO"}]));
+
+        // Flag off: the identity method is removed, the server's own OAuth returns.
+        register_integrations_with_identities(&integrations, &manager, &entries, false, ctx(), env.clone());
+        assert_eq!(methods(&jira_id), json!([{"id": jira_id, "type": "oauth", "label": "jira"}]));
+
+        // And back on: first again, still single.
+        register_integrations_with_identities(&integrations, &manager, &entries, true, ctx(), env);
+        assert_eq!(methods(&jira_id), json!([{"id": "oidc", "type": "oauth", "label": "Sign in with Acme SSO"}]));
+    }
+
+    /// M3.4: a server naming an identity the config does not define offers no sign-in at all
+    /// while the flag is on (fail-closed — never its own OAuth as a fallback).
+    #[tokio::test]
+    async fn identity_servers_naming_an_undefined_identity_offer_nothing() {
+        use oc_ai::credentials::http::FlowContext;
+        let integrations = oc_ai::credentials::integration::Integrations::new(oc_ai::credentials::store::MemoryCredentialStore::shared());
+        let manager = Arc::new(McpManager::new(ManagerOptions {
+            directory: std::env::temp_dir(),
+            client_info: ClientInfo { name: "opencode".into(), version: "test".into() },
+            ..Default::default()
+        }));
+        let servers: indexmap::IndexMap<String, oc_mcp::config::ServerConfig> = serde_json::from_value(json!({
+            "jira": {"type": "remote", "url": "http://127.0.0.1:9/jira", "identity": "nope", "disabled": true},
+        }))
+        .unwrap();
+        manager.set_servers(servers).await;
+        register_integrations_with_identities(
+            &integrations,
+            &manager,
+            &[],
+            true,
+            FlowContext::new("opencode/test"),
+            oc_ai::credentials::process_env(),
+        );
+        let jira_id = manager.integration_id("jira").unwrap();
+        assert!(integrations.methods(&jira_id).is_empty(), "no method offered for an undefined identity");
+    }
+
+    /// M3.4: the adapter over the identity service names identities from the configured map and
+    /// surfaces a missing sign-in as the canonical `/connect` message the transport keys on.
+    #[tokio::test]
+    async fn identity_adapter_names_and_sign_in_message() {
+        use oc_config::schema::{Entry, Identity, IdentityOidc, Info};
+        let mut identities: indexmap::IndexMap<String, Identity> = indexmap::IndexMap::new();
+        identities.insert(
+            "acme".into(),
+            Identity::Oidc(IdentityOidc {
+                name: "Acme SSO".into(),
+                issuer: "https://acme.example.com".into(),
+                client_id: "client-1".into(),
+                ..IdentityOidc::default()
+            }),
+        );
+        let entries = vec![Entry::document(None, Info { identities: Some(identities), ..Info::default() })];
+        let integrations = oc_ai::credentials::integration::Integrations::new(oc_ai::credentials::store::MemoryCredentialStore::shared());
+        let adapter = IdentityTokensAdapter::for_entries(integrations, &entries);
+        assert_eq!(adapter.name("acme").as_deref(), Some("Acme SSO"));
+        assert_eq!(adapter.name("nope"), None);
+        let error = adapter.token("acme").await.unwrap_err();
+        assert_eq!(error, "Sign in to Acme SSO in /connect.");
+        let error = adapter.token("nope").await.unwrap_err();
+        assert_eq!(error, "Identity \"nope\" isn't defined. Add it to \"identities\" in your config.");
     }
 
     #[test]

@@ -251,6 +251,13 @@ impl RemoteConfig {
     pub fn oauth_disabled(&self) -> bool {
         matches!(self.oauth, Some(OAuthSetting::Disabled))
     }
+
+    /// The `identity` this server names (an empty value counts as unset, as an unset `{env:VAR}`
+    /// substitutes one). Whether it is honoured depends on the `identities` flag, which only the
+    /// caller (core, through `ManagerOptions.identity`) knows.
+    pub fn identity_id(&self) -> Option<&str> {
+        self.identity.as_deref().filter(|id| !id.is_empty())
+    }
 }
 
 /// `Mcp.ServerConfig`: tagged union on `type`.
@@ -328,6 +335,13 @@ impl ServerConfig {
             Self::Remote(c) => Some(c),
             _ => None,
         }
+    }
+
+    /// The identity a remote server names (`RemoteConfig.identity`), or `None` for local servers
+    /// and servers naming none. The token source and the `identities` flag are the caller's to
+    /// check (see [`RemoteConfig::identity_id`]).
+    pub fn identity(&self) -> Option<&str> {
+        self.as_remote().and_then(RemoteConfig::identity_id)
     }
 
     pub fn startup_timeout_ms(&self) -> u64 {

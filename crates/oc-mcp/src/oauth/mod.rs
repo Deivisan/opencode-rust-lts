@@ -22,7 +22,7 @@ use url::Url;
 use crate::config::RemoteConfig;
 use crate::error::McpError;
 pub use callback::{AuthorizeHandle, AuthorizeOptions, Submitter, authorize};
-pub use connect::{ConnectAuth, connect_provider};
+pub use connect::{ConnectAuth, IdentityTokens, connect_provider, identity_provider};
 use discovery::{AuthServerMetadata, DiscoveryState, ResourceMetadata};
 use fetch::{Body, Fetcher, HttpRequest};
 

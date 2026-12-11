@@ -203,6 +203,12 @@ pub struct ManagerOptions {
     /// `{name:"opencode", version: app version}`.
     pub client_info: ClientInfo,
     pub credentials: Option<Arc<dyn McpCredentialStore>>,
+    /// Source of the tokens of the identities remote servers name (`RemoteConfig.identity`, M3.4):
+    /// a server with `identity` sends that token instead of its own OAuth credential, is never
+    /// pooled and keeps no saved listing. `None` means the `identities` flag is off at this
+    /// Location (or no identity service was wired): `identity` is then ignored completely and
+    /// every server behaves as in 2.4.6.
+    pub identity: Option<Arc<dyn crate::oauth::IdentityTokens>>,
     pub elicitation: Option<Arc<dyn ElicitationHandler>>,
     /// The process's connection pool (`McpPool.Service`): servers with `pool: true` share one connection with every
     /// other Location that configures them identically. Without one, every server connects on its own.
@@ -217,6 +223,27 @@ pub struct ManagerOptions {
     pub skills: bool,
     /// Declares MCP Apps (`mcp_apps`), so servers attach their interactive views to the tools they list.
     pub apps: bool,
+}
+
+/// A server that names an `identity` (M3.4): what core needs to offer the shared sign-in on the
+/// server's `mcp_<hash>` integration (gated on the `identities` flag by the caller).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct IdentityServer {
+    pub name: String,
+    /// The server's `mcp_<hash>` integration id (computed from name + URL when the server's own
+    /// OAuth is disabled, so the shared sign-in still has an integration to offer itself on).
+    pub integration_id: String,
+    /// The identity id the server names (its credential lives under `identity:<id>`).
+    pub identity: String,
+}
+
+/// Whether a `credential.switched` for `switched` (an integration id) concerns an entry: its own
+/// integration, or the `identity:<id>` credential of the identity it uses while identities are on
+/// (`credentialsOf` upstream). `identity` here is the entry's *active* identity (`None` when the
+/// flag is off), so a flag-off server never matches an identity switch.
+pub(crate) fn credential_matches(integration_id: Option<&str>, identity: Option<&str>, switched: &str) -> bool {
+    integration_id == Some(switched)
+        || identity.is_some_and(|id| switched.strip_prefix("identity:") == Some(id))
 }
 
 #[derive(Default)]
@@ -979,10 +1006,20 @@ impl McpManager {
             }
         };
         let provider = {
-            let (weak, credentials, server) = (weak_entry.clone(), credentials.clone(), name.to_string());
+            let (weak, credentials, server, identity_source) =
+                (weak_entry.clone(), credentials.clone(), name.to_string(), options.identity.clone());
             move |credential: Option<crate::oauth::StoredCredential>| -> Option<Arc<crate::oauth::ConnectAuth>> {
                 let entry = weak.upgrade()?;
-                let (ServerConfig::Remote(remote), Some(_)) = (&entry.config, &entry.integration_id) else { return None };
+                let ServerConfig::Remote(remote) = &entry.config else { return None };
+                // A server that names an identity sends its token instead of its own OAuth
+                // credential (M3.4) — the selected credential is still read (under
+                // `identity:<id>`, for change detection) but never used as this server's token.
+                if let (Some(source), Some(identity)) = (&identity_source, remote.identity_id()) {
+                    return Some(Arc::new(oauth::identity_provider(&server, identity, source.clone())));
+                }
+                if entry.integration_id.is_none() {
+                    return None;
+                }
                 Some(Arc::new(oauth::connect_provider(
                     remote,
                     credential,
@@ -1070,6 +1107,28 @@ impl McpManager {
         self.publish(McpEvent::SkillsChanged { server: name.to_string() });
     }
 
+    /// The identity `entry` uses while the source is wired (the `identities` flag on at this
+    /// Location): the id its config names. `None` when the flag is off — `identity` is then
+    /// ignored completely, exactly as before M3.4.
+    fn active_identity<'a>(&self, entry: &'a Entry) -> Option<&'a str> {
+        if self.inner.options.identity.is_none() {
+            return None;
+        }
+        entry.config.identity()
+    }
+
+    /// `credentialsOf`: where an entry's credentials live — its identity's (`identity:<id>`) for a
+    /// server that uses one, otherwise its own integration's.
+    fn credentials_of(&self, entry: &Entry) -> Option<String> {
+        if let Some(identity) = self.active_identity(entry) {
+            return Some(format!("identity:{identity}"));
+        }
+        match &entry.config {
+            ServerConfig::Remote(_) => entry.integration_id.clone(),
+            _ => None,
+        }
+    }
+
     /// The credential one start connects with: the integration's latest, or none (`selectCredential`). Read it once
     /// per start and pass the result along, so anything keyed on it and the provider it builds agree on the account.
     /// If another process switched accounts, the previous account's retained tools go at the source.
@@ -1079,11 +1138,9 @@ impl McpManager {
         entry: &Entry,
         clear: bool,
     ) -> Result<Option<crate::oauth::StoredCredential>, String> {
-        let (ServerConfig::Remote(_), Some(integration_id)) = (&entry.config, &entry.integration_id) else {
-            return Ok(None);
-        };
+        let Some(owner) = self.credentials_of(entry) else { return Ok(None) };
         let credential = match &self.inner.options.credentials {
-            Some(store) => store.list(integration_id).await.map(|mut rows| rows.pop()).map_err(|e| e.to_string())?,
+            Some(store) => store.list(&owner).await.map(|mut rows| rows.pop()).map_err(|e| e.to_string())?,
             None => None,
         };
         let selected = credential.as_ref().map(|c| c.id.clone());
@@ -1095,8 +1152,14 @@ impl McpManager {
     }
 
     /// `savedKeys`: where a server's listing is saved. A local server saves under its resolved working directory and
-    /// without one, and reads the first it finds.
+    /// without one, and reads the first it finds. A server that uses an identity saves nowhere and reads
+    /// nothing (M3.4): the same identity name can stand for another account in another Location, so a saved
+    /// listing must never restore one account's tools under another. Every caller goes through here, so this
+    /// one guard covers both `readSaved` and `save`.
     fn saved_keys(&self, entry: &Entry, credential: Option<&str>) -> Vec<String> {
+        if self.active_identity(entry).is_some() {
+            return Vec::new();
+        }
         let workspace = self.inner.options.workspace_id.as_deref();
         let key = |cwd: Option<&str>| resilience::saved_key(workspace, &entry.config, credential, cwd);
         match &entry.config {
@@ -1251,6 +1314,31 @@ impl McpManager {
     /// The OAuth integration id of a remote server (`None` for local servers or `oauth: false`).
     pub fn integration_id(&self, server: &str) -> Option<String> {
         self.entry(server).and_then(|e| e.integration_id.clone())
+    }
+
+    /// The identity `server` names in its config, if any. This is the raw config fact; whether
+    /// it is honoured is the `identities` flag's business (core wires the token source only
+    /// while the flag is on — see `active_identity` for the behavioural gate).
+    pub fn server_identity(&self, server: &str) -> Option<String> {
+        self.entry(server).and_then(|e| e.config.identity().map(str::to_string))
+    }
+
+    /// Every server that names an identity, with the `mcp_<hash>` integration the shared
+    /// sign-in is offered on (core's `register_integrations`, which gates on the flag itself).
+    pub fn identity_servers(&self) -> Vec<IdentityServer> {
+        let entries = self.inner.entries.lock();
+        let mut out: Vec<IdentityServer> = entries
+            .iter()
+            .filter_map(|(name, entry)| {
+                let identity = entry.config.identity()?.to_string();
+                let ServerConfig::Remote(remote) = &entry.config else { return None };
+                let integration_id =
+                    entry.integration_id.clone().unwrap_or_else(|| oauth::integration_id(name, &remote.url));
+                Some(IdentityServer { name: name.clone(), integration_id, identity })
+            })
+            .collect();
+        out.sort_by(|a, b| locale_cmp(&a.name, &b.name));
+        out
     }
 
     /// Waits until the server's first connect attempt has settled.
@@ -2053,22 +2141,28 @@ impl McpManager {
     }
 
     /// `Credential.Event.Switched` for an integration this registry owns: restart the server
-    /// (unless disabled) so a login takes effect without a restart.
+    /// (unless disabled) so a login takes effect without a restart. An identity's switch arrives
+    /// as `identity:<id>` and restarts **every** server that uses that identity (`credentialsOf`),
+    /// exactly like an integration id restarts its server (M3.4).
     pub async fn credential_switched(&self, integration_id: &str) {
-        let name = self
+        let names: Vec<String> = self
             .inner
             .entries
             .lock()
             .iter()
-            .find(|(_, e)| e.integration_id.as_deref() == Some(integration_id))
-            .map(|(n, _)| n.clone());
-        let Some(name) = name else { return };
-        let _guard = self.inner.locks.lock(&name).await;
-        let Some(entry) = self.entry(&name) else { return };
-        if entry.integration_id.as_deref() != Some(integration_id) || entry.disabled() {
-            return;
+            .filter(|(_, e)| credential_matches(e.integration_id.as_deref(), self.active_identity(e), integration_id))
+            .map(|(n, _)| n.clone())
+            .collect();
+        for name in names {
+            let _guard = self.inner.locks.lock(&name).await;
+            let Some(entry) = self.entry(&name) else { continue };
+            if entry.disabled()
+                || !credential_matches(entry.integration_id.as_deref(), self.active_identity(&entry), integration_id)
+            {
+                continue;
+            }
+            self.switch_credential(&name, &entry).await;
         }
-        self.switch_credential(&name, &entry).await;
     }
 
     /// Stops every server (Location disposal), publishing nothing. Servers stop in parallel, so one slow server's stop grace does not delay
@@ -2291,6 +2385,124 @@ mod tests {
         assert_eq!(seen[..3], [status("off"), status("a"), status("b")], "{seen:?}");
         let statuses: Vec<(String, Status)> = manager.servers().into_iter().map(|s| (s.name, s.status)).collect();
         assert!(statuses.contains(&("off".into(), Status::Disabled)), "{statuses:?}");
+    }
+
+    /// A scripted identity source (M3.4), for the saved-listing and identity-listing tests.
+    struct FakeSource;
+
+    impl crate::oauth::IdentityTokens for FakeSource {
+        fn token<'a>(&'a self, _id: &'a str) -> futures::future::BoxFuture<'a, Result<String, String>> {
+            Box::pin(async move { Ok("t1".to_string()) })
+        }
+
+        fn name(&self, _id: &str) -> Option<String> {
+            Some("Acme SSO".into())
+        }
+    }
+
+    fn manager_with_identity(identity: Option<Arc<dyn crate::oauth::IdentityTokens>>) -> McpManager {
+        McpManager::new(ManagerOptions {
+            directory: std::env::temp_dir(),
+            client_info: ClientInfo { name: "opencode".into(), version: "test".into() },
+            credentials: None,
+            identity,
+            elicitation: None,
+            pool: None,
+            ..Default::default()
+        })
+    }
+
+    fn remote_config(value: serde_json::Value) -> ServerConfig {
+        serde_json::from_value(value).unwrap()
+    }
+
+    /// M3.4: a server that uses an identity (source wired) has no saved keys at all — neither
+    /// read nor written. With the source unwired (flag off) the 2.4.6 saved listing is back.
+    #[test]
+    fn identity_servers_keep_no_saved_listing() {
+        let config = remote_config(serde_json::json!({
+            "type": "remote", "url": "https://x.test/mcp", "identity": "acme", "disabled": true
+        }));
+        let entry = Entry::new("jira", config.clone(), tokio::time::Instant::now());
+
+        let wired = manager_with_identity(Some(Arc::new(FakeSource)));
+        assert!(wired.saved_keys(&entry, None).is_empty(), "readSaved and save both go through saved_keys");
+        assert_eq!(wired.server_identity("jira"), None, "not listed yet (no set_servers)");
+
+        let unwired = manager_with_identity(None);
+        assert_eq!(unwired.saved_keys(&entry, None).len(), 1, "flag off: identity ignored, saved listing as before");
+    }
+
+    /// M3.4: a saved listing seeded for an identity server is never restored while the source is
+    /// wired; the same listing restores for a plain server at the same URL.
+    #[tokio::test]
+    async fn identity_servers_do_not_restore_a_saved_listing() {
+        let config = remote_config(serde_json::json!({"type": "remote", "url": "https://x.test/mcp", "disabled": true}));
+        let tool = serde_json::json!({"name": "lookup", "inputSchema": {"type": "object", "properties": {}}})
+            .as_object()
+            .unwrap()
+            .clone();
+        let saved = crate::resilience::encode_saved(crate::resilience::now_ms(), &[tool], None, &[]);
+        let key = crate::resilience::saved_key(None, &config, None, None);
+
+        let store = Arc::new(crate::resilience::MemorySavedStore::new());
+        store.set(&key, &saved);
+        let manager = McpManager::new(ManagerOptions {
+            directory: std::env::temp_dir(),
+            client_info: ClientInfo { name: "opencode".into(), version: "test".into() },
+            saved: Some(store.clone()),
+            identity: Some(Arc::new(FakeSource)),
+            ..Default::default()
+        });
+        let mut servers: IndexMap<String, ServerConfig> = IndexMap::new();
+        servers.insert(
+            "jira".into(),
+            remote_config(serde_json::json!({
+                "type": "remote", "url": "https://x.test/mcp", "identity": "acme", "disabled": true
+            })),
+        );
+        manager.set_servers(servers).await;
+        assert!(manager.tools().is_empty(), "another account's listing must not appear: {:?}", manager.tools());
+
+        // The seeded row is untouched by a save either (nothing was written under any key).
+        assert_eq!(store.rows().len(), 1);
+        assert_eq!(store.rows()[0].0, key);
+    }
+
+    /// M3.4: `identity:<id>` switches match the servers using that identity; a server's own
+    /// integration matches as before; nothing matches across.
+    #[test]
+    fn credential_switch_matches_identity_servers() {
+        assert!(credential_matches(Some("mcp_abc"), None, "mcp_abc"));
+        assert!(!credential_matches(Some("mcp_abc"), None, "identity:acme"), "flag off: identity ignored");
+        assert!(credential_matches(Some("mcp_abc"), Some("acme"), "identity:acme"));
+        assert!(!credential_matches(Some("mcp_abc"), Some("acme"), "identity:vault"));
+        assert!(!credential_matches(Some("mcp_abc"), Some("acme"), "mcp_other"));
+        assert!(credential_matches(None, Some("acme"), "identity:acme"), "oauth:false identity servers match too");
+    }
+
+    /// M3.4: `identity_servers` lists every server naming an identity with its `mcp_<hash>`
+    /// integration, whatever its `oauth` setting.
+    #[tokio::test]
+    async fn identity_servers_are_listed_with_their_integration() {
+        let manager = manager_with_identity(Some(Arc::new(FakeSource)));
+        let servers: IndexMap<String, ServerConfig> = serde_json::from_value(serde_json::json!({
+            "jira": {"type": "remote", "url": "https://x.test/jira", "identity": "acme", "disabled": true},
+            "plain": {"type": "remote", "url": "https://x.test/plain", "disabled": true},
+            "closed": {"type": "remote", "url": "https://x.test/closed", "oauth": false, "identity": "vault", "disabled": true},
+        }))
+        .unwrap();
+        manager.set_servers(servers).await;
+        let listed = manager.identity_servers();
+        assert_eq!(listed.len(), 2, "{listed:?}");
+        let jira = listed.iter().find(|s| s.name == "jira").unwrap();
+        assert_eq!(jira.identity, "acme");
+        assert_eq!(jira.integration_id, crate::oauth::integration_id("jira", "https://x.test/jira"));
+        let closed = listed.iter().find(|s| s.name == "closed").unwrap();
+        assert_eq!(closed.identity, "vault");
+        assert_eq!(closed.integration_id, crate::oauth::integration_id("closed", "https://x.test/closed"));
+        assert_eq!(manager.server_identity("jira").as_deref(), Some("acme"));
+        assert_eq!(manager.server_identity("plain"), None);
     }
 
     #[test]

@@ -28,9 +28,9 @@ pub use config::{
 };
 pub use connection::{ConnectError, Connection, Refusal};
 pub use error::McpError;
-pub use manager::{Attachment, ManagerError, ManagerOptions, McpManager};
+pub use manager::{Attachment, IdentityServer, ManagerError, ManagerOptions, McpManager};
 pub use pool::McpPool;
-pub use oauth::{AuthorizeHandle, McpCredentialStore, MemoryCredentialStore, StoredCredential};
+pub use oauth::{AuthorizeHandle, IdentityTokens, McpCredentialStore, MemoryCredentialStore, StoredCredential};
 pub use protocol::ElicitationHandler;
 pub use resilience::{MemorySavedStore, SavedStore};
 pub use types::*;
