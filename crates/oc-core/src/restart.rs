@@ -154,7 +154,23 @@ impl Engine {
         notification_id: Option<String>,
         limits: (usize, usize),
     ) {
-        let job = oc_tools::tools::shell::job(self.shell.clone(), info.clone(), limits.0, limits.1, None);
+        // M4: a reattached job's settled output is served to the model, so it is scrubbed with the
+        // project's redactor when `env_secrets` is on at the session's location.
+        let redactor = match self.app.sessions.get(session_id) {
+            Ok(session) => match self.location(&session.location.directory).await {
+                Ok(location) => crate::host::secret_redactor(&self.app, &location.entries, &session.project_id),
+                Err(_) => None,
+            },
+            Err(_) => None,
+        };
+        let job = oc_tools::tools::shell::job_with_redactor(
+            self.shell.clone(),
+            info.clone(),
+            limits.0,
+            limits.1,
+            None,
+            redactor,
+        );
         let started = self.app.jobs.start_input(crate::job::StartInput {
             id: info.id.clone(),
             kind: "shell".into(),

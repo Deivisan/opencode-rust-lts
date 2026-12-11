@@ -105,6 +105,54 @@ pub fn skill_info(skill: &oc_config::sources::Skill) -> SkillInfo {
 }
 
 #[async_trait]
+/// The env-secret `Redactor` (M4a) as the oc-tools boundary trait the shell/registry scrub use.
+struct SecretRedactorAdapter(Arc<crate::env_secret::Redactor>);
+
+impl SecretRedactor for SecretRedactorAdapter {
+    fn active(&self) -> bool {
+        self.0.active()
+    }
+    fn max_needle_length(&self) -> usize {
+        self.0.max_needle_length()
+    }
+    fn text(&self, input: &str) -> String {
+        self.0.text(input)
+    }
+    fn window(&self, prefix: &str, body: &str, suffix: &str, emit_leading: bool) -> String {
+        self.0.window(prefix, body, suffix, emit_leading)
+    }
+    fn value(&self, input: Value) -> Value {
+        self.0.value(&input)
+    }
+}
+
+/// The env-secret redactor (M4) for `project_id` at a location, when the `env_secrets` flag is
+/// on there: core's per-project `Redactor` behind the oc-tools boundary trait. Shared by the
+/// `CoreHost` and by the shell paths that serve output (`!` commands, reattached jobs).
+pub fn secret_redactor(
+    app: &App,
+    entries: &[oc_config::schema::Entry],
+    project_id: &str,
+) -> Option<Arc<dyn SecretRedactor>> {
+    if !oc_config::flag::enabled(entries, "env_secrets") {
+        return None;
+    }
+    let redactor = app.env_secrets.redactor(project_id).ok()?;
+    redactor.active().then(|| Arc::new(SecretRedactorAdapter(redactor)) as Arc<dyn SecretRedactor>)
+}
+
+impl CoreHost {
+    /// `env_secrets` at this session's location: the flag is opt-in in every build.
+    fn env_secrets_enabled(&self) -> bool {
+        self.location.as_deref().is_some_and(|key| {
+            self.app
+                .plugins
+                .entries(key)
+                .is_some_and(|entries| oc_config::flag::enabled(&entries, "env_secrets"))
+        })
+    }
+}
+
 impl ToolHost for CoreHost {
     async fn tool_durable(&self, session_id: &str, message_id: &str, call_id: &str, data: Value) {
         if !self.durable {

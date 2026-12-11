@@ -70,25 +70,42 @@ impl CoreEnvSecrets {
 
 impl EnvSecretSvc for CoreEnvSecrets {
     fn list(&self, project_id: Option<&str>) -> Vec<EnvSecretSummary> {
-        self.service
-            .list(project_id)
-            .into_iter()
+        // The wire `list` carries no error channel for a storage failure; a failed read is
+        // logged and answered empty rather than taking the service down.
+        let rows = self.service.list_project(project_id).unwrap_or_else(|error| {
+            tracing::warn!(error = %error, "failed to list env secrets");
+            Vec::new()
+        });
+        rows.into_iter()
             .map(|summary| crate::util::conv(summary).expect("env secret summary matches the wire schema"))
             .collect()
     }
 
     fn set(&self, input: EnvSecretSetInput) -> Result<EnvSecretSummary, Invalid> {
-        self.service
-            .set(input)
-            .map(|summary| crate::util::conv(summary).expect("env secret summary matches the wire schema"))
-            .map_err(|error| Invalid {
-                message: error.message.clone(),
-                field: error.field.clone(),
-            })
+        let scope = match input.scope {
+            EnvSecretScope::Global => oc_core::env_secret::Scope::Global,
+            EnvSecretScope::Project => oc_core::env_secret::Scope::Project,
+        };
+        let core = oc_core::env_secret::SetInput {
+            name: input.name,
+            value: input.value,
+            scope,
+            project_id: input.project_id,
+        };
+        match self.service.set(core) {
+            Ok(summary) => Ok(crate::util::conv(summary).expect("env secret summary matches the wire schema")),
+            Err(oc_core::env_secret::Error::Invalid(error)) => {
+                Err(Invalid { message: error.message, field: error.field })
+            }
+            Err(oc_core::env_secret::Error::Storage(error)) => Err(Invalid { message: error.to_string(), field: None }),
+        }
     }
 
     fn remove_by_id(&self, id: &str) -> bool {
-        self.service.remove(id)
+        self.service.remove_by_id(id).unwrap_or_else(|error| {
+            tracing::warn!(error = %error, "failed to remove env secret");
+            false
+        })
     }
 }
 
