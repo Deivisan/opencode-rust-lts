@@ -95,20 +95,20 @@ decisões grandes (M) → TUI/rebuild (T) → bump. Um workflow por vez (§7).
 | G1 | Assets + codegen OpenAPI: recópia de `assets/openapi.json`, regen de `generated.rs`; ops novas respondem **500 até serem portadas**; bump de hardening cross-spawn 7.1.2 nos sites de spawn | oc-server/assets, oc-util/oc-tools | M |
 | G2 | DB: assets de migration (retry blob-hash `#9966ca3`); a migration `env_secret` (+1 id) **só entra se M4 for aprovado** (§6) — migration órfã sem o resto do commit não é port parcial defensável aqui | oc-storage | S |
 | G3 | Config/schema/flags: shapes novas (pool, LiteLLM, identities, secrets se M4) atrás dos gates; **gate do pool-default com medição no device** antes de qualquer default mudar | oc-config/oc-schema | M |
-| P1 | Wire micro-fixes em `oc-ai` (Bedrock sign, drop temperature e congêneres do lote ai) | oc-ai | S |
+| P1 | ✅ `a57957f` — Workers AI content vazio (`d41bc7a`), Copilot 408 payload-too-large (`8f45ffc`), drop de sampling não suportado (`f40fef5`); Bedrock sign (`892e12f`) **pulado**: nosso Rust já resolve a região uma vez na construção e assina com ela (bug upstream não existe aqui) | oc-ai | S |
 | P2 | Copilot: 408/PDF/token | oc-ai/oc-core | M |
 | P3 | Google AI Ultra: **estado final** do cluster de ~8 commits (história intermediária não se porta) | oc-ai/oc-core | M |
 | P4 | LiteLLM (`#68347`); a parte SSO/identities compõe com M3 se o diff compartilhar a fundação | oc-ai/oc-config | M |
 | P5 | Transcription/speech: entry points novos | oc-ai/oc-core | M |
 | P6 | Erros tipados | oc-ai/oc-core | M |
 | P7 | Catálogo: snapshot `models.dev` novo (recópia + regen, sem pressa de schema) | oc-ai | S |
-| C0 | Code Mode: **psychoscript 0.16 (`b096e68`) como re-gravação de corpus**; fetch redirect manual/error; search non-ASCII; execute desc ≤2048; sub-calls interrompidas. **`b491132` (repl default local/dev) NÃO aceitar** — repl segue opt-in | oc-codemode/oc-core | M |
+| C0 | ✅ `7f7d52a` (menos o 0.16) — fetch redirect manual/error (`527d20d`), search non-ASCII com aproximação documentada (`c139a38`: NFC+combining marks; Han por caractere, sem `icu_segmenter`), execute desc ≤2048 com texto idêntico (`764f507`; variante repl ausente é gap pré-existente), sub-calls interrompidas ≠ erro (`7b47262`, `CallStatus::Interrupted`). **Pendente: psychoscript 0.16 (`b096e68`)** como re-gravação de corpus. **`b491132` (repl default local/dev) NÃO aceitar** — repl segue opt-in | oc-codemode/oc-core | M |
 | C1 | Sessão/instruções: textos de instrução do ciclo + **revert por posição** (twin TS `405dcf2` → `oc-tui`) + paired sessions até a rotação de senha (`#0b5f9c8`) | oc-core/oc-tui/oc-server | M |
 | M1 | Pool MCP remoto default (`#383873d`) — **só se o gate de G3 aprovar com número medido** (§6) | oc-core/oc-mcp | L |
 | M2 | MCP Apps fundação: protocol/server/tool separáveis (`e513f4a` via Code Mode); `ui://` **fora da lista do modelo, obrigatório junto** — recurso de UI nunca vira tool chamável pelo modelo | oc-mcp/oc-server/oc-codemode | L |
 | M3 | Identities OIDC (`#68709`/`#7dd7f48`, token no header `#69406`) — **revisão de segurança dedicada** antes de integrar | oc-core/oc-server | L |
 | M4 | Secrets (`#3f439e4`, 72 arquivos): DB `env_secret` + API + evento + redact + injeção em shell + instructions + composer — **portar inteiro ou deferir inteiro** (§6) | oc-storage/oc-server/oc-core/oc-tools/oc-tui | XL |
-| T1 | TUI espelhos: media viewer key capture; texto de `artifact_publish` | oc-tui | S |
+| T1 | ✅ `e96b7b0` — `artifact_publish` mostra destino/visibilidade (PT-BR, `1b864fa`); preview de imagem captura o teclado (`23ae73e`+`8832927` adaptados: não temos MediaViewer fullscreen — leader pré-aberta não completa comando atrás, wheel não rola, `shift+←/→` não pagina, navegar fecha; 6 testes novos) | oc-tui | S |
 | T2 | Fundação Roles: config/OpenAPI para o rebuild não degradar (sem UI Rust de Roles neste ciclo) | oc-config/oc-server | M |
 | T3 | Rebuild WebUI: pin `9f37636` → **v2.5.1** em `scripts/build-web-ui.sh` + nos 4 workflows — **por último**, depois de G/M/T2, para o app reconstruído não degradar em silêncio contra ops 500 | web (archive) | S |
 | V1 | Bump de versão do workspace + goldens (versão/help/wizard) | workspace/ocd | S |
