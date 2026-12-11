@@ -1371,7 +1371,7 @@ mod tests {
         let secret = "s3cr3t-value-that-is-long";
         let redactor = crate::host::test_redactor::FakeRedactor::new(&[("MY_SECRET", secret)]);
         // 90 pad bytes, then the secret: a 100-byte page ends inside the secret.
-        let script = format!("printf '%s'; printf '{}'; printf 'tail'", "a".repeat(90), secret);
+        let script = format!("printf '{}'; printf '{}'; printf 'tail'", "a".repeat(90), secret);
         let info = service.spawn(&invocation(&script, dir.path(), 0), Metadata::new(), "p").await.unwrap();
         service.wait(&info.id).await.unwrap();
         let page = service.output_with(&info.id, Some(0), Some(100), Some(&redactor)).unwrap();
