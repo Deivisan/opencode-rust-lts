@@ -119,7 +119,7 @@ fn command_identity_decodes_and_round_trips_through_normalize() {
     assert_eq!(vault["command"], json!(["vault", "token", "--audience", "ai"]));
 
     let info = Info::decode(&encoded).expect("config still decodes");
-    let identities = info.identities.expect("identities present");
+    let identities = info.identities.as_ref().expect("identities present");
     let command = identities["vault"].command().expect("command identity").clone();
     assert_eq!(command.name, "Vault");
     assert_eq!(command.command, ["vault", "token", "--audience", "ai"]);
