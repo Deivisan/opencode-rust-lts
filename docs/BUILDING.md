@@ -28,7 +28,7 @@ stands).
 ```sh
 git clone https://github.com/Deivisan/opencode-rust-lts.git
 cd opencode-rust-lts
-git checkout lts/2.4.6
+git checkout lts/2.5.1
 cargo build --release -p ocd
 ./target/release/ocd --version
 ```
@@ -143,10 +143,10 @@ python3 -B scripts/parity.py -q              # side-by-side comparison with upst
 dispatch the release with the existing tag as input:
 
 ```sh
-git tag v2.4.6-rodin.3
-git push origin v2.4.6-rodin.3
-gh workflow run test-rodin.yml --ref lts/2.4.6        # gate (manual, ~25 min)
-gh workflow run release-rodin.yml --ref lts/2.4.6 -f tag=v2.4.6-rodin.3
+git tag v2.5.1-rodin.1
+git push origin v2.5.1-rodin.1
+gh workflow run test-rodin.yml --ref lts/2.5.1        # gate (manual, ~25 min)
+gh workflow run release-rodin.yml --ref lts/2.5.1 -f tag=v2.5.1-rodin.1
 ```
 
 The workflows below are the inherited upstream-ocd release machinery (tag-triggered), kept for parity

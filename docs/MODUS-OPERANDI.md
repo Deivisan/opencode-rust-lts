@@ -137,9 +137,9 @@ corrigidas na revisão ponta a ponta (evidência em `docs/UPGRADE-2.4.6.md`,
 3. **Revisão ponta a ponta (DeepSeek) — CONCLUÍDA em 2026-12-08** (correções
    `8ae6b55`/`41dae37` e provas registradas em `docs/UPGRADE-2.4.6.md`). O prompt
    vivo é `docs/prompts/deepseek-reviewer.md`. Escopo: revisar o HEAD integrado
-   (`lts/2.4.6` local) + os erros colhidos das runs; corrigir o que for erro de
-   código; rodar checkpoints leves; **não** implementar P3/F6/T3/T6 nem batches
-   novos; **não** disparar workflow; commitar as correções na `lts/2.4.6` local.
+   (a branch canônica vigente, hoje `lts/2.5.1`) + os erros colhidos das runs; corrigir o
+   que for erro de código; rodar checkpoints leves; **não** implementar batches
+   novos; **não** disparar workflow; commitar as correções na branch canônica local.
 4. **Push único:** o orquestrador (ou o dono) faz `git push origin lts/2.4.6` uma
    vez, com o conjunto corrigido.
 5. **Nova sessão orquestradora:** usar `docs/prompts/next-orchestrator.md`. Ela lê

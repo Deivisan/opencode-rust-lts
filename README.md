@@ -118,7 +118,7 @@ side-by-side comparison with upstream runs on Linux x86_64.
 
 ```sh
 git clone https://github.com/Deivisan/opencode-rust-lts.git && cd opencode-rust-lts
-git checkout lts/2.4.6                # the single canonical branch ("2.4.6 rodin")
+git checkout lts/2.5.1                # the single canonical branch ("2.5.1 rodin")
 cargo build --release -p ocd          # needs Rust 1.88+ and a C compiler; the crate is still named ocd
 ./target/release/ocd --version        # OpenCode Rodin Rs v2.5.1+<sha> (opencode 2.5.1)
 ```

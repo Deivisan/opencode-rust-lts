@@ -23,7 +23,7 @@ verificação checkpoint-local→Actions, watchers, orquestrador dono ponta a po
 ## Quem executa o port (modelo principal, memória operacional)
 
 - **Eu sou o Muse Ember 1.1 Free** (`opencode/muse-ember-1.1-free`, OpenCode Zen) e sou o dono
-  ponta a ponta deste port: triagem do diff upstream → batches → integração na `lts/2.4.6` →
+  ponta a ponta deste port: triagem do diff upstream → batches → integração na `lts/2.5.1` →
   verificação → release. Subagentes (mesmo modelo) só ampliam mão de obra de código em worktrees.
 - **Capacidades (fontes públicas, dez/2026 — reconferir antes de citar como atuais):** contexto de
   1.048.576 tokens; entrada texto/imagem/áudio/vídeo; feito para trabalho de agente em volume
@@ -73,7 +73,7 @@ verificação checkpoint-local→Actions, watchers, orquestrador dono ponta a po
 
 ## Repo e produto
 
-- **Branch única: `lts/2.4.6`** (a “2.4.6 rodin”; renomeada de `lts/2.4.5` quando o binário virou 2.4.6). Nada de branches
+- **Branch única: `lts/2.5.1`** (a “2.5.1 rodin”; renomeada de `lts/2.4.6` quando o binário virou 2.5.1 — antes `lts/2.4.5`). Nada de branches
   paralelas permanentes — temporária de batch é mergeada e apagada no ciclo.
 - Escopo do produto: **HOST do dispositivo** — o `serve --service` é a superfície primária (sessões/config/MCPs/permissões servidas a TUI, WebUI, app Android oficial, OpenBot, ACP e clientes externos nas interfaces confiáveis do dono); CLI/TUI/`run` são clientes dele ([HOST.md](docs/HOST.md)). Fork proprietário de uso próprio: sem PRs ao upstream; `anomalyco/opencode` = fonte de correção, `sphinxid/ocd` = fonte de peças garimpáveis em batches próprios, `cli-rs` = ponte futura até consolidar (consulta via `opencode3` no device).
   Desktop e o `cli-rs` experimental da Anomaly ficam fora (o `cli-rs` é só consulta; binário deles
