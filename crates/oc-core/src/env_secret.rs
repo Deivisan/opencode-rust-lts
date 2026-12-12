@@ -918,7 +918,9 @@ mod tests {
             assert!(!scrubbed.contains(raw), "{case} leaked");
         }
         assert_eq!(redactor.text("port 8080 stays"), "port 8080 stays");
-        assert!(!Redactor::create(&indexmap(&[("TINY", "8080")]), &[]).active());
+        // A value whose versions (raw/base64/hex/...) are all below MIN is never registered; one
+        // with longer derived forms (e.g. "8080") legitimately activates the redactor.
+        assert!(!Redactor::create(&indexmap(&[("TINY", "aa")]), &[]).active());
         assert_eq!(Redactor::default().text("nothing to scrub"), "nothing to scrub");
     }
 
