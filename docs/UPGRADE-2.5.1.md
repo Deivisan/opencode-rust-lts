@@ -451,3 +451,16 @@ documentadas); canonicalização dos roots do gate M3.6 (hoje lexical, produtore
   G2, G3 (M1 medido), M2 (fundação), M3.1–M3.6, M4, T3, V1. Deferidos conhecidos:
   C6 (external artifact providers), rich_media playback, machines iroh/peer-links,
   cli-rs; e os adiados de segurança do §10/§13.
+
+## 15. Binários PC x86_64 no LTS (2026-12-12)
+
+- A matriz do `release.yml` (disparado no push da tag) publica, além do arm64 do device:
+  **`linux-x64`** (genérico, baseline SSE2 — qualquer PC) e, novo neste ciclo,
+  **`linux-x64-avx2`** (`-C target-cpu=x86-64-v3`: AVX2/BMI2/FMA para Zen/Haswell+,
+  ex. Ryzen 7 5700G). O alvo `windows-x64` foi removido da matriz (não é usado neste fork)
+  — era ele que barrava o job `release` inteiro.
+- O `release.yml` também builda `darwin-arm64`; o binário do device continua sendo o
+  `opencode-rodin-...-linux-arm64` do `release-rodin.yml` (manual, cortex-a725 + mimalloc).
+- Assets são anexados ao release da tag (upload com `--clobber`); o SHA256SUMS cobre os
+  `ocd-*` (x64, x64-avx2, arm64, darwin) e o `opencode-rodin` é verificado pelo hash
+  publicado no release do device.
