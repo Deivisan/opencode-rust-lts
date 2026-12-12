@@ -1,4 +1,4 @@
-# Port state / handoff (last updated 2026-12-11 — 2.5.1 LTS no ar; rodin.3 INSTALADO com WebUI 2.5.1)
+# Port state / handoff (last updated 2026-12-12 — 2.5.1 COMPLETO; rodin.4 INSTALADO com M4 secrets + M3.6 command)
 
 ## Ciclo 2.5.1 — LTS cravado (2026-12-11)
 
@@ -54,7 +54,23 @@
 - **Pendente para o rodin.2:** T3 (rebuild WebUI com pin v2.5.1 — depois de M2/M4) e
   os itens das decisões acima.
 
-## Ciclo rodin.3 — INSTALADO (2026-12-11, WebUI 2.5.1)
+## Ciclo rodin.4 — 2.5.1 COMPLETO (2026-12-12)
+
+- **Release `v2.5.1-rodin.4` publicado e instalado** (tag `5f1a3ac`, gate 34 SUCCESS,
+  release `48906867240` SUCCESS, SHA verificado). Smoke: `OpenCode Rodin Rs
+  v2.5.1-rodin.4+5f1a3ac (opencode 2.5.1)`, serviço `0.0.0.0:49374` (LAN 200), WebUI 2.5.1.
+- **M4 env-secrets (write-only)**: tabela/migração, serviço, redactor, instruções, tool
+  `request_secret`, injeção no shell + scrub central, rotas `experimental.secret.*`, flag
+  **opt-in**. **M3.6 `type:"command"`**: gate de origem (global/managed), execução
+  `env_clear`+timeout+cache, sem sign-in.
+- **Revisão de segurança** (2 ALTO + MÉDIOS + BAIXOS) corrigida; gates 26–34 fecharam a
+  suíte completa. Adiados documentados no §13 do `UPGRADE-2.5.1.md`.
+- **Flags no release (off por design):** `identities`, `mcp_apps` (off local/dev; ligáveis
+  por config/OPENCODE_FLAGS) e `env_secrets` (opt-in em todo canal). Para usar:
+  `experimental.env_secrets: true`, `experimental.identities: true`,
+  `experimental.mcp_apps: true` ou `OPENCODE_FLAGS=...`.
+
+## Ciclo rodin.3 — WebUI 2.5.1 (2026-12-11)
 
 - **Release `v2.5.1-rodin.3` publicado e instalado** (tag em `9640124`, release
   `48880655220` SUCCESS, SHA verificado). Smoke: `OpenCode Rodin Rs

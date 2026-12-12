@@ -436,3 +436,18 @@ o gate de origem já vale para `command`); scrub é best-effort contra transform
 (documentado); injeção só no shell tool (falha segura nos demais caminhos); cache de
 command com `expires_at` saturado e descendentes não mortos no timeout (armadilhas
 documentadas); canonicalização dos roots do gate M3.6 (hoje lexical, produtores confiáveis).
+
+## 14. rodin.4 — fecho do 2.5.1 (2026-12-12)
+
+- **Release `v2.5.1-rodin.4` (tag `5f1a3ac`) publicado e instalado.** Gate 34
+  (`48903521578`) SUCCESS com a suíte completa; release `48906867240` SUCCESS; smoke
+  `v2.5.1-rodin.4+5f1a3ac`; serviço na LAN `0.0.0.0:49374`; WebUI 2.5.1; PSS idle
+  ~288 MB.
+- Gates 26–34: cada falha foi de compilação/teste do M4/M3.6 (crate por crate):
+  `Value::from(String)` no SQL, `#[async_trait]` do host, closure/lock/env do command,
+  `Arc` no automation, MutexGuard nos testes do backend, `retain`→bool, `format!`
+  do redact, contagem de plugins (106) e variantes do redactor. Todas corrigidas.
+- **O 2.5.1 está completo no fork**: G1, R5, T1, P1, C0/C0.16, P7, C1, P2/P3, T2, P4,
+  G2, G3 (M1 medido), M2 (fundação), M3.1–M3.6, M4, T3, V1. Deferidos conhecidos:
+  C6 (external artifact providers), rich_media playback, machines iroh/peer-links,
+  cli-rs; e os adiados de segurança do §10/§13.
