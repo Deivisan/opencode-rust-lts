@@ -1,0 +1,212 @@
+# Release PocoServer (POCO X5 5G, moonstone): builds the aarch64 Linux binary against glibc 2.17 with the
+# generic ARMv8-A target (no cortex-a725 / SVE / i8mm), so it runs on the Snapdragon 695 (Kryo 660: 2x
+# Cortex-A78 + 6x Cortex-A55) as well as on any other aarch64 Linux with glibc 2.17+.
+#
+# Deliberately separate from release.yml and release-rodin.yml: those build the rodin edition with
+# `-C target-cpu=cortex-a725`, which raises SIGILL on the X5. This workflow changes nothing for them.
+#
+# Run from the Actions tab (workflow_dispatch). Without a `tag` it only uploads the artifact; with one it
+# also adds the tarball and its SHA256SUMS line to that existing release.
+name: Release PocoServer
+run-name: Release PocoServer ${{ inputs.version }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Product version (asset name: ocd-v<version>-linux-arm64-glibc2.17.tar.gz)"
+        required: true
+        default: "2.5.1-pocoserver.1"
+      tag:
+        description: "Existing release tag to attach the asset to (empty: artifact only)"
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+env:
+  RUST_VERSION: "1.99.0"
+  # The upstream opencode commit this LTS line pins, and the bun the web UI is built with.
+  UPSTREAM_REPO: https://github.com/anomalyco/opencode.git
+  UPSTREAM_COMMIT: d98c6c183c72d0f9aa66108721b2a27c04936df2
+  BUN_VERSION: "1.4.4"
+  CARGO_ZIGBUILD_VERSION: "0.24.0"
+  ZIG_VERSION: "0.17.0"
+  TARGET: aarch64-unknown-linux-gnu
+  CARGO_TERM_COLOR: always
+
+jobs:
+  meta:
+    runs-on: ubuntu-22.04
+    outputs:
+      version: ${{ steps.meta.outputs.version }}
+      build: ${{ steps.meta.outputs.build }}
+    steps:
+      - id: meta
+        shell: bash
+        run: |
+          version="${{ inputs.version }}"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "build=${version}" >> "$GITHUB_OUTPUT"
+          echo "Building PocoServer $version (arm64, glibc 2.17)"
+
+  # Same web UI archive the other release workflows build, from the pinned upstream commit.
+  web-ui:
+    runs-on: ubuntu-22.04
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v7
+      - id: webui-cache
+        uses: actions/cache@v4
+        with:
+          path: .cache/web-ui/app-archive.bin
+          key: webui-${{ env.UPSTREAM_COMMIT }}-${{ env.BUN_VERSION }}-${{ hashFiles('scripts/build-web-ui.sh', 'scripts/build-web-ui.ts') }}
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        if: steps.webui-cache.outputs.cache-hit != 'true'
+        with:
+          node-version: "24"
+          package-manager-cache: false
+      - name: Install bun
+        if: steps.webui-cache.outputs.cache-hit != 'true'
+        shell: bash
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/bun.zip" \
+            "https://github.com/oven-sh/bun/releases/download/bun-v$BUN_VERSION/bun-linux-x64.zip"
+          unzip -q "$RUNNER_TEMP/bun.zip" -d "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/bun-linux-x64" >> "$GITHUB_PATH"
+      - name: Check out upstream opencode
+        if: steps.webui-cache.outputs.cache-hit != 'true'
+        shell: bash
+        run: |
+          git init -q "$RUNNER_TEMP/opencode"
+          cd "$RUNNER_TEMP/opencode"
+          git fetch -q --depth 1 "$UPSTREAM_REPO" "$UPSTREAM_COMMIT"
+          git checkout -q FETCH_HEAD
+          bun install
+      - name: Build the web UI archive
+        if: steps.webui-cache.outputs.cache-hit != 'true'
+        shell: bash
+        run: |
+          mkdir -p "$GITHUB_WORKSPACE/.cache/web-ui"
+          scripts/build-web-ui.sh "$RUNNER_TEMP/opencode" "$GITHUB_WORKSPACE/.cache/web-ui/app-archive.bin"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: web-ui-pocoserver
+          path: .cache/web-ui/app-archive.bin
+          retention-days: 1
+
+  build:
+    needs: [meta, web-ui]
+    if: ${{ !cancelled() && needs.meta.result == 'success' }}
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.ref }}
+      - name: Cache cargo registry
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry/cache
+            ~/.cargo/registry/index
+            ~/.cargo/git/db
+          key: cargo-registry-${{ hashFiles('Cargo.lock') }}
+          restore-keys: |
+            cargo-registry-
+      - name: Install Rust
+        shell: bash
+        run: |
+          rustup toolchain install "$RUST_VERSION" --profile minimal --target "$TARGET"
+          rustup default "$RUST_VERSION"
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - name: Install cargo-zigbuild and zig
+        shell: bash
+        run: |
+          python -m venv "$RUNNER_TEMP/zig"
+          "$RUNNER_TEMP/zig/bin/pip" install -q "cargo-zigbuild==$CARGO_ZIGBUILD_VERSION" "ziglang==$ZIG_VERSION"
+          ln -sf "$("$RUNNER_TEMP/zig/bin/python" -c 'import ziglang,os;print(os.path.join(os.path.dirname(ziglang.__file__),"zig"))')" "$RUNNER_TEMP/zig/bin/zig"
+          echo "$RUNNER_TEMP/zig/bin" >> "$GITHUB_PATH"
+      - name: Download the web UI
+        uses: actions/download-artifact@v8
+        continue-on-error: true
+        with:
+          name: web-ui-pocoserver
+          path: .cache/web-ui
+      - name: Build (generic aarch64, glibc 2.17)
+        shell: bash
+        env:
+          OCD_BUILD_VERSION: ${{ needs.meta.outputs.version }}
+          OCD_RELEASE_PLATFORM: linux-arm64-pocoserver-glibc2.17
+          # No RUSTFLAGS / target-cpu on purpose: the generic ARMv8-A baseline is what runs on the
+          # Snapdragon 695. Adding -C target-cpu=cortex-a725 here would bring back the SIGILL.
+          OCD_WEB_UI_ARCHIVE: ${{ github.workspace }}/.cache/web-ui/app-archive.bin
+        run: |
+          cargo zigbuild --release --locked -p ocd --target "$TARGET.2.17"
+      - name: Assert binary fits glibc 2.17
+        shell: bash
+        run: |
+          bin="target/$TARGET/release/ocd"
+          newest="$(objdump -T "$bin" | grep -o 'GLIBC_[0-9][0-9.]*' | sort -uV | tail -n 1)"
+          echo "newest glibc symbol version: $newest"
+          if [ "$(printf '%s\n' "$newest" GLIBC_2.17 | sort -V | tail -n 1)" != GLIBC_2.17 ]; then
+            echo "::error::the binary needs $newest, newer than glibc 2.17"
+            exit 1
+          fi
+      - name: Smoke test under qemu (Cortex-A78, no SVE)
+        shell: bash
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq qemu-user-static libc6-arm64-cross
+          bin="target/$TARGET/release/ocd"
+          file "$bin"
+          qemu-aarch64-static -cpu cortex-a78ae -L /usr/aarch64-linux-gnu "$bin" --version
+      - name: Package
+        shell: bash
+        env:
+          VERSION: ${{ needs.meta.outputs.version }}
+        run: |
+          name="ocd-v$VERSION-linux-arm64-glibc2.17"
+          bin="target/$TARGET/release/ocd"
+          mkdir -p "dist/$name"
+          cp "$bin" "dist/$name/PocoServer"
+          cp LICENSE LICENSE-opencode README-POCOSERVER.md "dist/$name/"
+          cd dist
+          tar -czf "$name.tar.gz" "$name"
+          sha256sum "$name.tar.gz" > "$name.tar.gz.sha256"
+          rm -rf "$name"
+          cat "$name.tar.gz.sha256"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: opencode-pocoserver-linux-arm64-glibc2.17
+          path: dist/*
+          retention-days: 7
+
+  release:
+    needs: [meta, build]
+    if: ${{ inputs.tag != '' }}
+    runs-on: ubuntu-22.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: opencode-pocoserver-linux-arm64-glibc2.17
+          path: dist
+      - name: Add to the release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          cd dist
+          gh release view "$TAG" > /dev/null || { echo "::error::release $TAG doesn't exist"; exit 1; }
+          gh release upload "$TAG" ocd-*-linux-arm64-glibc2.17.tar.gz --clobber
+          gh release download "$TAG" -p SHA256SUMS -O SHA256SUMS.release || true
+          grep -v -- '-linux-arm64-glibc2\.17\.tar\.gz$' SHA256SUMS.release > SHA256SUMS || true
+          sha256sum ocd-*-linux-arm64-glibc2.17.tar.gz >> SHA256SUMS
+          cat SHA256SUMS
+          gh release upload "$TAG" SHA256SUMS --clobber

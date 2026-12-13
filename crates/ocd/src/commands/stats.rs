@@ -266,7 +266,7 @@ pub fn render(stats: &Value, o: &Options) -> String {
     let empty = sessions == 0.0 && n(stats, "/prompts") == 0.0 && n(stats, "/steps") == 0.0;
     let heading = format!(
         "{} {}",
-        style("OpenCode-Rodin stats", &primary, o.color),
+        style("PocoServer stats", &primary, o.color),
         style(&format!("· {} · {}", o.label, o.scope), "2", o.color)
     );
     let mut lines: Vec<String> = if details {
@@ -532,6 +532,6 @@ mod tests {
     fn empty_card() {
         let stats = json!({"sessions": 0, "prompts": 0, "steps": 0, "subagents": 0, "tokens": {}, "tools": {"mode": "summary", "totals": {}}});
         let o = Options { label: "2026 até agora".into(), scope: "todos os projetos".into(), models: false, tools: false, cost: false, limit: 5, color: false, width: 80 };
-        assert_eq!(render(&stats, &o), ["OpenCode-Rodin stats · 2026 até agora · todos os projetos", "", "nenhuma atividade neste período", "", "opencode.ai"].join(EOL));
+        assert_eq!(render(&stats, &o), ["PocoServer stats · 2026 até agora · todos os projetos", "", "nenhuma atividade neste período", "", "opencode.ai"].join(EOL));
     }
 }

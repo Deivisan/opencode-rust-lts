@@ -50,7 +50,7 @@ async fn ensure_client(global: &Global) -> Result<(connection::Resolved, Client)
     }
     if settings.server.is_none() && ServiceConfig::new(global).read()?.disabled == Some(true) {
         return Err(Failure::Other(
-            "Gerenciar máquinas exige o serviço em segundo plano; rode `OpenCode-Rodin service unset disabled` primeiro.".into(),
+            "Gerenciar máquinas exige o serviço em segundo plano; rode `PocoServer service unset disabled` primeiro.".into(),
         ));
     }
     let server = connection::resolve(global, Args::default()).await?;

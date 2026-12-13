@@ -1,9 +1,9 @@
-###-begin-opencode-rodin-completions-###
+###-begin-pocoserver-completions-###
 #
 # Static completion script for Bash
 #
 # Installation:
-#   OpenCode-Rodin --completions bash >> ~/.bashrc
+#   PocoServer --completions bash >> ~/.bashrc
 #
 
 if ! type _init_completion &>/dev/null; then
@@ -32,7 +32,7 @@ if ! type _init_completion &>/dev/null; then
   }
 fi
 
-_OpenCode-Rodin--choices()
+_PocoServer--choices()
 {
   local _cur="$1" _word="$2"; shift 2
 
@@ -77,7 +77,7 @@ _OpenCode-Rodin--choices()
   done
 }
 
-_OpenCode-Rodin--paths()
+_PocoServer--paths()
 {
   local _kind="$1" _cur="$2" _word="$3"
 
@@ -114,13 +114,13 @@ _OpenCode-Rodin--paths()
     _rest="${_prefix##*/}"
   fi
 
-  _OpenCode-Rodin--choices "${_cur%"$_word"}$_rest" "$_rest" "${_names[@]}"
+  _PocoServer--choices "${_cur%"$_word"}$_rest" "$_rest" "${_names[@]}"
   for ((_i = 0; _i < ${#COMPREPLY[@]}; _i++)); do
     COMPREPLY[_i]="$_typed${COMPREPLY[_i]}"
   done
 }
 
-_OpenCode-Rodin()
+_PocoServer()
 {
   local cur prev words cword i
   local _command_index=0
@@ -146,79 +146,79 @@ _OpenCode-Rodin()
       --prompt|-p) _skip_next=1 ;;
       --prompt=*|-p=*) ;;
       upgrade)
-        _OpenCode-Rodin_upgrade "$i"
+        _PocoServer_upgrade "$i"
         return
         ;;
       update)
-        _OpenCode-Rodin_update "$i"
+        _PocoServer_update "$i"
         return
         ;;
       uninstall)
-        _OpenCode-Rodin_uninstall "$i"
+        _PocoServer_uninstall "$i"
         return
         ;;
       acp)
-        _OpenCode-Rodin_acp "$i"
+        _PocoServer_acp "$i"
         return
         ;;
       api)
-        _OpenCode-Rodin_api "$i"
+        _PocoServer_api "$i"
         return
         ;;
       debug)
-        _OpenCode-Rodin_debug "$i"
+        _PocoServer_debug "$i"
         return
         ;;
       auth)
-        _OpenCode-Rodin_auth "$i"
+        _PocoServer_auth "$i"
         return
         ;;
       mcp)
-        _OpenCode-Rodin_mcp "$i"
+        _PocoServer_mcp "$i"
         return
         ;;
       plugin)
-        _OpenCode-Rodin_plugin "$i"
+        _PocoServer_plugin "$i"
         return
         ;;
       models)
-        _OpenCode-Rodin_models "$i"
+        _PocoServer_models "$i"
         return
         ;;
       stats)
-        _OpenCode-Rodin_stats "$i"
+        _PocoServer_stats "$i"
         return
         ;;
       mini)
-        _OpenCode-Rodin_mini "$i"
+        _PocoServer_mini "$i"
         return
         ;;
       run)
-        _OpenCode-Rodin_run "$i"
+        _PocoServer_run "$i"
         return
         ;;
       session)
-        _OpenCode-Rodin_session "$i"
+        _PocoServer_session "$i"
         return
         ;;
       service)
-        _OpenCode-Rodin_service "$i"
+        _PocoServer_service "$i"
         return
         ;;
       reload)
-        _OpenCode-Rodin_reload "$i"
+        _PocoServer_reload "$i"
         return
         ;;
       machine)
-        _OpenCode-Rodin_machine "$i"
+        _PocoServer_machine "$i"
         return
         ;;
       pair)
-        _OpenCode-Rodin_pair "$i"
+        _PocoServer_pair "$i"
         return
         ;;
       serve)
-        _OpenCode-Rodin_serve "$i"
+        _PocoServer_serve "$i"
         return
         ;;
     esac
@@ -252,7 +252,7 @@ _OpenCode-Rodin()
   COMPREPLY=( $(compgen -W 'upgrade update uninstall acp api debug auth mcp plugin models stats mini run session service reload machine pair serve' -- "$cur") )
 }
 
-_OpenCode-Rodin_upgrade()
+_PocoServer_upgrade()
 {
   local cur prev words cword i
   local _command_index="$1"
@@ -261,7 +261,7 @@ _OpenCode-Rodin_upgrade()
   # Flag value completions
   case "$prev" in
     --method|-m)
-      _OpenCode-Rodin--choices "$cur" "$_comp_word" 'curl' 'npm' 'pnpm' 'bun' 'yarn' 'vp' 'brew' 'winget'
+      _PocoServer--choices "$cur" "$_comp_word" 'curl' 'npm' 'pnpm' 'bun' 'yarn' 'vp' 'brew' 'winget'
       return
       ;;
   esac
@@ -285,7 +285,7 @@ _OpenCode-Rodin_upgrade()
 
 }
 
-_OpenCode-Rodin_update()
+_PocoServer_update()
 {
   local cur prev words cword i
   local _command_index="$1"
@@ -294,7 +294,7 @@ _OpenCode-Rodin_update()
   # Flag value completions
   case "$prev" in
     --method|-m)
-      _OpenCode-Rodin--choices "$cur" "$_comp_word" 'curl' 'npm' 'pnpm' 'bun' 'yarn' 'vp' 'brew' 'winget'
+      _PocoServer--choices "$cur" "$_comp_word" 'curl' 'npm' 'pnpm' 'bun' 'yarn' 'vp' 'brew' 'winget'
       return
       ;;
   esac
@@ -318,7 +318,7 @@ _OpenCode-Rodin_update()
 
 }
 
-_OpenCode-Rodin_uninstall()
+_PocoServer_uninstall()
 {
   local cur prev words cword i
   local _command_index="$1"
@@ -343,7 +343,7 @@ _OpenCode-Rodin_uninstall()
 
 }
 
-_OpenCode-Rodin_acp()
+_PocoServer_acp()
 {
   local cur prev words cword i
   local _command_index="$1"
@@ -366,7 +366,7 @@ _OpenCode-Rodin_acp()
 
 }
 
-_OpenCode-Rodin_api()
+_PocoServer_api()
 {
   local cur prev words cword i
   local _command_index="$1"
@@ -397,7 +397,7 @@ _OpenCode-Rodin_api()
 
 }
 
-_OpenCode-Rodin_debug()
+_PocoServer_debug()
 {
   local cur prev words cword i
   local _command_index="$1"
@@ -412,19 +412,19 @@ _OpenCode-Rodin_debug()
     fi
     case "${words[i]}" in
       agents)
-        _OpenCode-Rodin_debug_agents "$i"
+        _PocoServer_debug_agents "$i"
         return
         ;;
       config)
-        _OpenCode-Rodin_debug_config "$i"
+        _PocoServer_debug_config "$i"
         return
         ;;
       heap-dump)
-        _OpenCode-Rodin_debug_heap_dump "$i"
+        _PocoServer_debug_heap_dump "$i"
         return
         ;;
       paths)
-        _OpenCode-Rodin_debug_paths "$i"
+        _PocoServer_debug_paths "$i"
         return
         ;;
     esac
@@ -438,7 +438,7 @@ _OpenCode-Rodin_debug()
   COMPREPLY=( $(compgen -W 'agents config heap-dump paths' -- "$cur") )
 }
 
-_OpenCode-Rodin_debug_agents()
+_PocoServer_debug_agents()
 {
   local cur prev words cword i
   local _command_index="$1"
@@ -446,7 +446,7 @@ _OpenCode-Rodin_debug_agents()
 
 }
 
-_OpenCode-Rodin_debug_config()
+_PocoServer_debug_config()
 {
   local cur prev words cword i
   local _command_index="$1"
@@ -454,7 +454,7 @@ _OpenCode-Rodin_debug_config()
 
 }
 
-_OpenCode-Rodin_debug_heap_dump()
+_PocoServer_debug_heap_dump()
 {
   local cur prev words cword i
   local _command_index="$1"
@@ -481,7 +481,7 @@ _OpenCode-Rodin_debug_heap_dump()
 
 }
 
-_OpenCode-Rodin_debug_paths()
+_PocoServer_debug_paths()
 {
   local cur prev words cword i
   local _command_index="$1"
@@ -506,13 +506,13 @@ _OpenCode-Rodin_debug_paths()
   done
   case "$_position" in
     0)
-      _OpenCode-Rodin--choices "$cur" "$_comp_word" 'db' 'home' 'data' 'config' 'cache' 'state' 'tmp' 'bin' 'log' 'repos'
+      _PocoServer--choices "$cur" "$_comp_word" 'db' 'home' 'data' 'config' 'cache' 'state' 'tmp' 'bin' 'log' 'repos'
       return
       ;;
   esac
 }
 
-_OpenCode-Rodin_auth()
+_PocoServer_auth()
 {
   local cur prev words cword i
   local _command_index="$1"
@@ -527,27 +527,27 @@ _OpenCode-Rodin_auth()
     fi
     case "${words[i]}" in
       list)
-        _OpenCode-Rodin_auth_list "$i"
+        _PocoServer_auth_list "$i"
         return
         ;;
       login)
-        _OpenCode-Rodin_auth_login "$i"
+        _PocoServer_auth_login "$i"
         return
         ;;
       logout)
-        _OpenCode-Rodin_auth_logout "$i"
+        _PocoServer_auth_logout "$i"
         return
         ;;
       export)
-        _OpenCode-Rodin_auth_export "$i"
+        _PocoServer_auth_export "$i"
         return
         ;;
       import)
-        _OpenCode-Rodin_auth_import "$i"
+        _PocoServer_auth_import "$i"
         return
         ;;
       switch)
-        _OpenCode-Rodin_auth_switch "$i"
+        _PocoServer_auth_switch "$i"
         return
         ;;
     esac
@@ -561,7 +561,7 @@ _OpenCode-Rodin_auth()
   COMPREPLY=( $(compgen -W 'list login logout export import switch' -- "$cur") )
 }
 
-_OpenCode-Rodin_auth_list()
+_PocoServer_auth_list()
 {
   local cur prev words cword i
   local _command_index="$1"
@@ -570,7 +570,7 @@ _OpenCode-Rodin_auth_list()
   # Flag value completions
   case "$prev" in
     --format)
-      _OpenCode-Rodin--choices "$cur" "$_comp_word" 'default' 'json'
+      _PocoServer--choices "$cur" "$_comp_word" 'default' 'json'
       return
       ;;
   esac
@@ -592,7 +592,7 @@ _OpenCode-Rodin_auth_list()
 
 }
 
-_OpenCode-Rodin_auth_login()
+_PocoServer_auth_login()
 {
   local cur prev words cword i
   local _command_index="$1"
@@ -621,7 +621,7 @@ _OpenCode-Rodin_auth_login()
 
 }
 
-_OpenCode-Rodin_auth_logout()
+_PocoServer_auth_logout()
 {
   local cur prev words cword i
   local _command_index="$1"
@@ -629,7 +629,7 @@ _OpenCode-Rodin_auth_logout()
 
 }
 
-_OpenCode-Rodin_auth_export()
+_PocoServer_auth_export()
 {
   local cur prev words cword i
   local _command_index="$1"
@@ -637,7 +637,7 @@ _OpenCode-Rodin_auth_export()
 
 }
 
-_OpenCode-Rodin_auth_import()
+_PocoServer_auth_import()
 {
   local cur prev words cword i
   local _command_index="$1"
@@ -645,7 +645,7 @@ _OpenCode-Rodin_auth_import()
 
 }
 
-_OpenCode-Rodin_auth_switch()
+_PocoServer_auth_switch()
 {
   local cur prev words cword i
   local _command_index="$1"
@@ -653,7 +653,7 @@ _OpenCode-Rodin_auth_switch()
 
 }
 
-_OpenCode-Rodin_mcp()
+_PocoServer_mcp()
 {
   local cur prev words cword i
   local _command_index="$1"
@@ -668,19 +668,19 @@ _OpenCode-Rodin_mcp()
     fi
     case "${words[i]}" in
       list)
-        _OpenCode-Rodin_mcp_list "$i"
+        _PocoServer_mcp_list "$i"
         return
         ;;
       add)
-        _OpenCode-Rodin_mcp_add "$i"
+        _PocoServer_mcp_add "$i"
         return
         ;;
       auth)
-        _OpenCode-Rodin_mcp_auth "$i"
+        _PocoServer_mcp_auth "$i"
         return
         ;;
       logout)
-        _OpenCode-Rodin_mcp_logout "$i"
+        _PocoServer_mcp_logout "$i"
         return
         ;;
     esac
@@ -694,7 +694,7 @@ _OpenCode-Rodin_mcp()
   COMPREPLY=( $(compgen -W 'list add auth logout' -- "$cur") )
 }
 
-_OpenCode-Rodin_mcp_list()
+_PocoServer_mcp_list()
 {
   local cur prev words cword i
   local _command_index="$1"
@@ -702,7 +702,7 @@ _OpenCode-Rodin_mcp_list()
 
 }
 
-_OpenCode-Rodin_mcp_add()
+_PocoServer_mcp_add()
 {
   local cur prev words cword i
   local _command_index="$1"
@@ -735,7 +735,7 @@ _OpenCode-Rodin_mcp_add()
 
 }
 
-_OpenCode-Rodin_mcp_auth()
+_PocoServer_mcp_auth()
 {
   local cur prev words cword i
   local _command_index="$1"
@@ -743,7 +743,7 @@ _OpenCode-Rodin_mcp_auth()
 
 }
 
-_OpenCode-Rodin_mcp_logout()
+_PocoServer_mcp_logout()
 {
   local cur prev words cword i
   local _command_index="$1"
@@ -751,7 +751,7 @@ _OpenCode-Rodin_mcp_logout()
 
 }
 
-_OpenCode-Rodin_plugin()
+_PocoServer_plugin()
 {
   local cur prev words cword i
   local _command_index="$1"
@@ -766,23 +766,23 @@ _OpenCode-Rodin_plugin()
     fi
     case "${words[i]}" in
       list)
-        _OpenCode-Rodin_plugin_list "$i"
+        _PocoServer_plugin_list "$i"
         return
         ;;
       add)
-        _OpenCode-Rodin_plugin_add "$i"
+        _PocoServer_plugin_add "$i"
         return
         ;;
       check)
-        _OpenCode-Rodin_plugin_check "$i"
+        _PocoServer_plugin_check "$i"
         return
         ;;
       update)
-        _OpenCode-Rodin_plugin_update "$i"
+        _PocoServer_plugin_update "$i"
         return
         ;;
       remove)
-        _OpenCode-Rodin_plugin_remove "$i"
+        _PocoServer_plugin_remove "$i"
         return
         ;;
     esac
@@ -796,7 +796,7 @@ _OpenCode-Rodin_plugin()
   COMPREPLY=( $(compgen -W 'list add check update remove' -- "$cur") )
 }
 
-_OpenCode-Rodin_plugin_list()
+_PocoServer_plugin_list()
 {
   local cur prev words cword i
   local _command_index="$1"
@@ -819,7 +819,7 @@ _OpenCode-Rodin_plugin_list()
 
 }
 
-_OpenCode-Rodin_plugin_add()
+_PocoServer_plugin_add()
 {
   local cur prev words cword i
   local _command_index="$1"
@@ -827,7 +827,7 @@ _OpenCode-Rodin_plugin_add()
 
 }
 
-_OpenCode-Rodin_plugin_check()
+_PocoServer_plugin_check()
 {
   local cur prev words cword i
   local _command_index="$1"
@@ -835,7 +835,7 @@ _OpenCode-Rodin_plugin_check()
 
 }
 
-_OpenCode-Rodin_plugin_update()
+_PocoServer_plugin_update()
 {
   local cur prev words cword i
   local _command_index="$1"
@@ -843,7 +843,7 @@ _OpenCode-Rodin_plugin_update()
 
 }
 
-_OpenCode-Rodin_plugin_remove()
+_PocoServer_plugin_remove()
 {
   local cur prev words cword i
   local _command_index="$1"
@@ -851,7 +851,7 @@ _OpenCode-Rodin_plugin_remove()
 
 }
 
-_OpenCode-Rodin_models()
+_PocoServer_models()
 {
   local cur prev words cword i
   local _command_index="$1"
@@ -859,7 +859,7 @@ _OpenCode-Rodin_models()
 
 }
 
-_OpenCode-Rodin_stats()
+_PocoServer_stats()
 {
   local cur prev words cword i
   local _command_index="$1"
@@ -904,7 +904,7 @@ _OpenCode-Rodin_stats()
 
 }
 
-_OpenCode-Rodin_mini()
+_PocoServer_mini()
 {
   local cur prev words cword i
   local _command_index="$1"
@@ -945,7 +945,7 @@ _OpenCode-Rodin_mini()
 
 }
 
-_OpenCode-Rodin_run()
+_PocoServer_run()
 {
   local cur prev words cword i
   local _command_index="$1"
@@ -954,7 +954,7 @@ _OpenCode-Rodin_run()
   # Flag value completions
   case "$prev" in
     --format)
-      _OpenCode-Rodin--choices "$cur" "$_comp_word" 'default' 'json'
+      _PocoServer--choices "$cur" "$_comp_word" 'default' 'json'
       return
       ;;
   esac
@@ -998,7 +998,7 @@ _OpenCode-Rodin_run()
 
 }
 
-_OpenCode-Rodin_session()
+_PocoServer_session()
 {
   local cur prev words cword i
   local _command_index="$1"
@@ -1013,19 +1013,19 @@ _OpenCode-Rodin_session()
     fi
     case "${words[i]}" in
       list)
-        _OpenCode-Rodin_session_list "$i"
+        _PocoServer_session_list "$i"
         return
         ;;
       delete)
-        _OpenCode-Rodin_session_delete "$i"
+        _PocoServer_session_delete "$i"
         return
         ;;
       export)
-        _OpenCode-Rodin_session_export "$i"
+        _PocoServer_session_export "$i"
         return
         ;;
       import)
-        _OpenCode-Rodin_session_import "$i"
+        _PocoServer_session_import "$i"
         return
         ;;
     esac
@@ -1039,7 +1039,7 @@ _OpenCode-Rodin_session()
   COMPREPLY=( $(compgen -W 'list delete export import' -- "$cur") )
 }
 
-_OpenCode-Rodin_session_list()
+_PocoServer_session_list()
 {
   local cur prev words cword i
   local _command_index="$1"
@@ -1048,7 +1048,7 @@ _OpenCode-Rodin_session_list()
   # Flag value completions
   case "$prev" in
     --format)
-      _OpenCode-Rodin--choices "$cur" "$_comp_word" 'table' 'json'
+      _PocoServer--choices "$cur" "$_comp_word" 'table' 'json'
       return
       ;;
   esac
@@ -1072,7 +1072,7 @@ _OpenCode-Rodin_session_list()
 
 }
 
-_OpenCode-Rodin_session_delete()
+_PocoServer_session_delete()
 {
   local cur prev words cword i
   local _command_index="$1"
@@ -1080,7 +1080,7 @@ _OpenCode-Rodin_session_delete()
 
 }
 
-_OpenCode-Rodin_session_export()
+_PocoServer_session_export()
 {
   local cur prev words cword i
   local _command_index="$1"
@@ -1103,7 +1103,7 @@ _OpenCode-Rodin_session_export()
 
 }
 
-_OpenCode-Rodin_session_import()
+_PocoServer_session_import()
 {
   local cur prev words cword i
   local _command_index="$1"
@@ -1130,7 +1130,7 @@ _OpenCode-Rodin_session_import()
 
 }
 
-_OpenCode-Rodin_service()
+_PocoServer_service()
 {
   local cur prev words cword i
   local _command_index="$1"
@@ -1145,31 +1145,31 @@ _OpenCode-Rodin_service()
     fi
     case "${words[i]}" in
       start)
-        _OpenCode-Rodin_service_start "$i"
+        _PocoServer_service_start "$i"
         return
         ;;
       restart)
-        _OpenCode-Rodin_service_restart "$i"
+        _PocoServer_service_restart "$i"
         return
         ;;
       status)
-        _OpenCode-Rodin_service_status "$i"
+        _PocoServer_service_status "$i"
         return
         ;;
       stop)
-        _OpenCode-Rodin_service_stop "$i"
+        _PocoServer_service_stop "$i"
         return
         ;;
       get)
-        _OpenCode-Rodin_service_get "$i"
+        _PocoServer_service_get "$i"
         return
         ;;
       set)
-        _OpenCode-Rodin_service_set "$i"
+        _PocoServer_service_set "$i"
         return
         ;;
       unset)
-        _OpenCode-Rodin_service_unset "$i"
+        _PocoServer_service_unset "$i"
         return
         ;;
     esac
@@ -1183,7 +1183,7 @@ _OpenCode-Rodin_service()
   COMPREPLY=( $(compgen -W 'start restart status stop get set unset' -- "$cur") )
 }
 
-_OpenCode-Rodin_service_start()
+_PocoServer_service_start()
 {
   local cur prev words cword i
   local _command_index="$1"
@@ -1191,7 +1191,7 @@ _OpenCode-Rodin_service_start()
 
 }
 
-_OpenCode-Rodin_service_restart()
+_PocoServer_service_restart()
 {
   local cur prev words cword i
   local _command_index="$1"
@@ -1199,7 +1199,7 @@ _OpenCode-Rodin_service_restart()
 
 }
 
-_OpenCode-Rodin_service_status()
+_PocoServer_service_status()
 {
   local cur prev words cword i
   local _command_index="$1"
@@ -1207,7 +1207,7 @@ _OpenCode-Rodin_service_status()
 
 }
 
-_OpenCode-Rodin_service_stop()
+_PocoServer_service_stop()
 {
   local cur prev words cword i
   local _command_index="$1"
@@ -1215,7 +1215,7 @@ _OpenCode-Rodin_service_stop()
 
 }
 
-_OpenCode-Rodin_service_get()
+_PocoServer_service_get()
 {
   local cur prev words cword i
   local _command_index="$1"
@@ -1223,7 +1223,7 @@ _OpenCode-Rodin_service_get()
 
 }
 
-_OpenCode-Rodin_service_set()
+_PocoServer_service_set()
 {
   local cur prev words cword i
   local _command_index="$1"
@@ -1231,7 +1231,7 @@ _OpenCode-Rodin_service_set()
 
 }
 
-_OpenCode-Rodin_service_unset()
+_PocoServer_service_unset()
 {
   local cur prev words cword i
   local _command_index="$1"
@@ -1239,7 +1239,7 @@ _OpenCode-Rodin_service_unset()
 
 }
 
-_OpenCode-Rodin_reload()
+_PocoServer_reload()
 {
   local cur prev words cword i
   local _command_index="$1"
@@ -1247,7 +1247,7 @@ _OpenCode-Rodin_reload()
 
 }
 
-_OpenCode-Rodin_machine()
+_PocoServer_machine()
 {
   local cur prev words cword i
   local _command_index="$1"
@@ -1262,19 +1262,19 @@ _OpenCode-Rodin_machine()
     fi
     case "${words[i]}" in
       add)
-        _OpenCode-Rodin_machine_add "$i"
+        _PocoServer_machine_add "$i"
         return
         ;;
       list)
-        _OpenCode-Rodin_machine_list "$i"
+        _PocoServer_machine_list "$i"
         return
         ;;
       remove)
-        _OpenCode-Rodin_machine_remove "$i"
+        _PocoServer_machine_remove "$i"
         return
         ;;
       update)
-        _OpenCode-Rodin_machine_update "$i"
+        _PocoServer_machine_update "$i"
         return
         ;;
     esac
@@ -1288,7 +1288,7 @@ _OpenCode-Rodin_machine()
   COMPREPLY=( $(compgen -W 'add list remove update' -- "$cur") )
 }
 
-_OpenCode-Rodin_machine_add()
+_PocoServer_machine_add()
 {
   local cur prev words cword i
   local _command_index="$1"
@@ -1317,7 +1317,7 @@ _OpenCode-Rodin_machine_add()
 
 }
 
-_OpenCode-Rodin_machine_list()
+_PocoServer_machine_list()
 {
   local cur prev words cword i
   local _command_index="$1"
@@ -1325,7 +1325,7 @@ _OpenCode-Rodin_machine_list()
 
 }
 
-_OpenCode-Rodin_machine_remove()
+_PocoServer_machine_remove()
 {
   local cur prev words cword i
   local _command_index="$1"
@@ -1333,7 +1333,7 @@ _OpenCode-Rodin_machine_remove()
 
 }
 
-_OpenCode-Rodin_machine_update()
+_PocoServer_machine_update()
 {
   local cur prev words cword i
   local _command_index="$1"
@@ -1366,7 +1366,7 @@ _OpenCode-Rodin_machine_update()
 
 }
 
-_OpenCode-Rodin_pair()
+_PocoServer_pair()
 {
   local cur prev words cword i
   local _command_index="$1"
@@ -1397,7 +1397,7 @@ _OpenCode-Rodin_pair()
 
 }
 
-_OpenCode-Rodin_serve()
+_PocoServer_serve()
 {
   local cur prev words cword i
   local _command_index="$1"
@@ -1432,5 +1432,5 @@ _OpenCode-Rodin_serve()
 
 }
 
-complete -F _OpenCode-Rodin OpenCode-Rodin
-###-end-opencode-rodin-completions-###
+complete -F _PocoServer PocoServer
+###-end-pocoserver-completions-###

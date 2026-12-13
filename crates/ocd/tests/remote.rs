@@ -9,7 +9,7 @@ use std::time::{Duration, Instant};
 use oc_tunnel::fake::{FakeRelay, Options};
 use serde_json::{Value, json};
 
-const WARNING: &str = "Isso vai expor seu servidor OpenCode à internet.\nO tráfego é criptografado de ponta a ponta e o acesso exige a senha do seu servidor.\nPara parear localmente, rode `OpenCode-Rodin pair` sem a flag --remote.";
+const WARNING: &str = "Isso vai expor seu servidor OpenCode à internet.\nO tráfego é criptografado de ponta a ponta e o acesso exige a senha do seu servidor.\nPara parear localmente, rode `PocoServer pair` sem a flag --remote.";
 
 fn free_port() -> u16 {
     loop {
@@ -174,7 +174,7 @@ async fn pair_remote_creates_the_tunnel_and_serves_the_route_through_the_relay()
     assert_eq!(service.run(&["service", "stop"]).status.code(), Some(0));
     assert_eq!(service.run(&["service", "start"]).status.code(), Some(0));
     let deadline = Instant::now() + Duration::from_secs(20);
-    let expected = "remote access tunnel stopped; run `OpenCode-Rodin service set remote true` to retry";
+    let expected = "remote access tunnel stopped; run `PocoServer service set remote true` to retry";
     let line = loop {
         let found = files_under(&env.path("data"))
             .iter()

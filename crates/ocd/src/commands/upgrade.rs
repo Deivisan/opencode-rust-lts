@@ -152,7 +152,7 @@ pub async fn upgrade(global: &Global, input: &Input) -> anyhow::Result<i32> {
         async {
             ui::intro("Atualização");
             if let Some(method) = input.str("method") {
-                ui::log::warn(&format!("O OpenCode Rodin Rs instala apenas das suas releases do GitHub; ignorando --method {method}"));
+                ui::log::warn(&format!("O OpenCode PocoServer Rs instala apenas das suas releases do GitHub; ignorando --method {method}"));
             }
             release::cleanup_old();
             let platform = release::PLATFORM.ok_or_else(release::unsupported_platform)?;
@@ -170,13 +170,13 @@ pub async fn upgrade(global: &Global, input: &Input) -> anyhow::Result<i32> {
             match &installed {
                 release::Installed::Release { version: current, .. } => {
                     if current == version {
-                        ui::log::warn(&format!("Atualização do OpenCode-Rodin pulada: {version} já está instalada"));
+                        ui::log::warn(&format!("Atualização do PocoServer pulada: {version} já está instalada"));
                         ui::outro("Concluído");
                         return Ok(());
                     }
                     if current > version && target.is_none() {
                         ui::log::warn(&format!(
-                            "Atualização do OpenCode-Rodin pulada: {current} já está instalada, mais nova que a última release ({version})"
+                            "Atualização do PocoServer pulada: {current} já está instalada, mais nova que a última release ({version})"
                         ));
                         ui::outro("Concluído");
                         return Ok(());
@@ -184,14 +184,14 @@ pub async fn upgrade(global: &Global, input: &Input) -> anyhow::Result<i32> {
                 }
                 release::Installed::Local { build } => {
                     let build = build.as_deref().map(|b| format!(" ({b})")).unwrap_or_default();
-                    ui::log::warn(&format!("Este OpenCode Rodin Rs é um build local{build}, não uma release."));
+                    ui::log::warn(&format!("Este OpenCode PocoServer Rs é um build local{build}, não uma release."));
                     if !input.flag("yes") {
                         if !ui::interactive() {
                             return Err(Flow::Error(anyhow::anyhow!(
                                 "Passe --yes para substituir um build local sem terminal interativo."
                             )));
                         }
-                        if !ui::confirm(&format!("Substituir pelo OpenCode Rodin Rs {version}?"), false)? {
+                        if !ui::confirm(&format!("Substituir pelo OpenCode PocoServer Rs {version}?"), false)? {
                             ui::outro("Cancelado");
                             return Ok(());
                         }
@@ -233,7 +233,7 @@ async fn restart_running_service(global: &Global, exe: &Path) {
         Ok(_) => progress.stop("Serviço em segundo plano reiniciado", 0),
         Err(e) => {
             progress.stop("Não foi possível reiniciar o serviço em segundo plano", 1);
-            ui::log::warn(&format!("{e}\nRode OpenCode-Rodin service restart para usar a nova versão."));
+            ui::log::warn(&format!("{e}\nRode PocoServer service restart para usar a nova versão."));
         }
     }
 }

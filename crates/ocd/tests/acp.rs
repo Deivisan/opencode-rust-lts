@@ -47,7 +47,7 @@ impl Guarded {
                     let _ = child.kill();
                     let _ = child.wait();
                 }
-                panic!("OpenCode-Rodin acp did not exit within {secs}s");
+                panic!("PocoServer acp did not exit within {secs}s");
             }
             std::thread::sleep(std::time::Duration::from_millis(50));
         }

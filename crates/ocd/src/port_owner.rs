@@ -87,7 +87,7 @@ fn matches(address: &str, hostname: Option<&str>) -> bool {
 pub fn in_use_message(port: u16, hostname: &str) -> String {
     let owner = describe(port, Some(hostname)).unwrap_or_else(|| "outro processo".into());
     format!(
-        "A porta {port} do serviço gerenciado em {hostname} já está em uso por {owner}. Configure outra porta com `OpenCode-Rodin service set port <port>` e inicie o serviço de novo."
+        "A porta {port} do serviço gerenciado em {hostname} já está em uso por {owner}. Configure outra porta com `PocoServer service set port <port>` e inicie o serviço de novo."
     )
 }
 

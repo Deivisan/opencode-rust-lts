@@ -173,7 +173,7 @@ fn the_commands_refuse_a_server_that_does_not_keep_running() {
 
     std::fs::create_dir_all(env.path("config/opencode")).unwrap();
     std::fs::write(env.path("config/opencode/service.json"), r#"{"disabled": true}"#).unwrap();
-    let disabled = "Gerenciar máquinas exige o serviço em segundo plano; rode `OpenCode-Rodin service unset disabled` primeiro.\n";
+    let disabled = "Gerenciar máquinas exige o serviço em segundo plano; rode `PocoServer service unset disabled` primeiro.\n";
     for args in [vec!["machine", "list"], vec!["machine", "add", "gpu"], vec!["machine", "remove", "gpu"]] {
         assert_eq!(run(&env, &args), failed(disabled), "{args:?}");
     }

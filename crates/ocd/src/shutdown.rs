@@ -113,8 +113,8 @@ mod tests {
     #[test]
     fn reports_tracked_work() {
         assert_eq!(
-            report_with("SIGINT recebido de novo durante o encerramento", &[("child 7 running: /bin/OpenCode-Rodin serve --stdio --port 0".into(), Duration::from_millis(3849))]),
-            "SIGINT recebido de novo durante o encerramento; encerrando. Ainda pendentes:\n  3.8s  child 7 running: /bin/OpenCode-Rodin serve --stdio --port 0\n"
+            report_with("SIGINT recebido de novo durante o encerramento", &[("child 7 running: /bin/PocoServer serve --stdio --port 0".into(), Duration::from_millis(3849))]),
+            "SIGINT recebido de novo durante o encerramento; encerrando. Ainda pendentes:\n  3.8s  child 7 running: /bin/PocoServer serve --stdio --port 0\n"
         );
         let a = track("a");
         let b = track("b");

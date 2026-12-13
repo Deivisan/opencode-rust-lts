@@ -1,3 +1,9 @@
+> **This branch (`lts/2.5.1-pocoserver`) is the PocoServer edition for the POCO X5 5G.** It is not
+> the rodin/X7 Pro build: the binary is generic aarch64 against glibc 2.17 and the product is named
+> **OpenCode PocoServer Rs** (binary `PocoServer`). Build, install and verify:
+> [README-POCOSERVER.md](README-POCOSERVER.md). Everything below describes the rodin edition on
+> `lts/2.5.1`; its `-C target-cpu=cortex-a725` build is not produced from this branch.
+
 # OpenCode Rodin
 
 **OpenCode Rodin is Deivisan's LTS fork of [ocd](https://github.com/sphinxid/ocd) — [opencode](https://github.com/anomalyco/opencode)

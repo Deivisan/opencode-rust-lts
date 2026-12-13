@@ -1879,7 +1879,7 @@ impl Runtime {
 /// Run `ocd mini` until exit. Returns the process exit code.
 pub async fn run_mini(opts: TuiOptions, mini: MiniOptions) -> anyhow::Result<i32> {
     if !std::io::stdout().is_terminal() {
-        return Ok(fail("O OpenCode-Rodin mini requer um stdout TTY"));
+        return Ok(fail("O PocoServer mini requer um stdout TTY"));
     }
     if mini.replay_limit.is_some_and(|n| n <= 0) {
         return Ok(fail("--replay-limit must be a positive integer"));
@@ -1894,7 +1894,7 @@ pub async fn run_mini(opts: TuiOptions, mini: MiniOptions) -> anyhow::Result<i32
         initial_input = merge_input(Some(&piped), opts.prompt.as_deref());
         #[cfg(unix)]
         if std::fs::OpenOptions::new().read(true).write(true).open("/dev/tty").is_err() {
-            return Ok(fail("O OpenCode-Rodin mini requer um terminal de controle para entrada"));
+            return Ok(fail("O PocoServer mini requer um terminal de controle para entrada"));
         }
     }
     let config = crate::config::Config::load();

@@ -1,21 +1,21 @@
-#compdef OpenCode-Rodin
-###-begin-opencode-rodin-completions-###
+#compdef PocoServer
+###-begin-pocoserver-completions-###
 #
 # Static completion script for Zsh
 #
 # Installation:
-#   OpenCode-Rodin --completions zsh > ~/.zsh/completions/_OpenCode-Rodin
+#   PocoServer --completions zsh > ~/.zsh/completions/_PocoServer
 #   then add ~/.zsh/completions to your fpath
 #
 
-_OpenCode-Rodin() {
+_PocoServer() {
   local context state state_descr line
   typeset -A opt_args
 
   local -a commands
   commands=(
-    'upgrade:Upgrade OpenCode Rodin Rs to the latest GitHub release, or to the given version'
-    'update:Upgrade OpenCode Rodin Rs to the latest GitHub release, or to the given version'
+    'upgrade:Upgrade PocoServer Rs to the latest GitHub release, or to the given version'
+    'update:Upgrade PocoServer Rs to the latest GitHub release, or to the given version'
     'uninstall:Uninstall OpenCode, keeping session data, configuration, and state'
     'acp:Start an Agent Client Protocol server'
     'api:Make a request to the running server'
@@ -67,72 +67,72 @@ _OpenCode-Rodin() {
     args)
       case "$words[1]" in
         upgrade)
-          _OpenCode-Rodin_upgrade
+          _PocoServer_upgrade
           ;;
         update)
-          _OpenCode-Rodin_update
+          _PocoServer_update
           ;;
         uninstall)
-          _OpenCode-Rodin_uninstall
+          _PocoServer_uninstall
           ;;
         acp)
-          _OpenCode-Rodin_acp
+          _PocoServer_acp
           ;;
         api)
-          _OpenCode-Rodin_api
+          _PocoServer_api
           ;;
         debug)
-          _OpenCode-Rodin_debug
+          _PocoServer_debug
           ;;
         auth)
-          _OpenCode-Rodin_auth
+          _PocoServer_auth
           ;;
         mcp)
-          _OpenCode-Rodin_mcp
+          _PocoServer_mcp
           ;;
         plugin)
-          _OpenCode-Rodin_plugin
+          _PocoServer_plugin
           ;;
         models)
-          _OpenCode-Rodin_models
+          _PocoServer_models
           ;;
         stats)
-          _OpenCode-Rodin_stats
+          _PocoServer_stats
           ;;
         mini)
-          _OpenCode-Rodin_mini
+          _PocoServer_mini
           ;;
         run)
-          _OpenCode-Rodin_run
+          _PocoServer_run
           ;;
         session)
-          _OpenCode-Rodin_session
+          _PocoServer_session
           ;;
         service)
-          _OpenCode-Rodin_service
+          _PocoServer_service
           ;;
         reload)
-          _OpenCode-Rodin_reload
+          _PocoServer_reload
           ;;
         machine)
-          _OpenCode-Rodin_machine
+          _PocoServer_machine
           ;;
         pair)
-          _OpenCode-Rodin_pair
+          _PocoServer_pair
           ;;
         serve)
-          _OpenCode-Rodin_serve
+          _PocoServer_serve
           ;;
       esac
       ;;
   esac
 }
 
-_OpenCode-Rodin_upgrade() {
+_PocoServer_upgrade() {
   local -a specs
   specs=(
-    '(--method -m)--method[Ignored\: OpenCode-Rodin installs only from its GitHub releases]:value:(curl npm pnpm bun yarn vp brew winget)'
-    '(--method -m)-m[Ignored\: OpenCode-Rodin installs only from its GitHub releases]:value:(curl npm pnpm bun yarn vp brew winget)'
+    '(--method -m)--method[Ignored\: PocoServer installs only from its GitHub releases]:value:(curl npm pnpm bun yarn vp brew winget)'
+    '(--method -m)-m[Ignored\: PocoServer installs only from its GitHub releases]:value:(curl npm pnpm bun yarn vp brew winget)'
     '(--yes -y --no-yes)--yes[Replace a local build without asking (required without an interactive terminal)]'
     '(--yes -y --no-yes)-y[Replace a local build without asking (required without an interactive terminal)]'
     '(--yes -y --no-yes)--no-yes[Disable yes]'
@@ -141,11 +141,11 @@ _OpenCode-Rodin_upgrade() {
   _arguments "${specs[@]}"
 }
 
-_OpenCode-Rodin_update() {
+_PocoServer_update() {
   local -a specs
   specs=(
-    '(--method -m)--method[Ignored\: OpenCode-Rodin installs only from its GitHub releases]:value:(curl npm pnpm bun yarn vp brew winget)'
-    '(--method -m)-m[Ignored\: OpenCode-Rodin installs only from its GitHub releases]:value:(curl npm pnpm bun yarn vp brew winget)'
+    '(--method -m)--method[Ignored\: PocoServer installs only from its GitHub releases]:value:(curl npm pnpm bun yarn vp brew winget)'
+    '(--method -m)-m[Ignored\: PocoServer installs only from its GitHub releases]:value:(curl npm pnpm bun yarn vp brew winget)'
     '(--yes -y --no-yes)--yes[Replace a local build without asking (required without an interactive terminal)]'
     '(--yes -y --no-yes)-y[Replace a local build without asking (required without an interactive terminal)]'
     '(--yes -y --no-yes)--no-yes[Disable yes]'
@@ -154,7 +154,7 @@ _OpenCode-Rodin_update() {
   _arguments "${specs[@]}"
 }
 
-_OpenCode-Rodin_uninstall() {
+_PocoServer_uninstall() {
   local -a specs
   specs=(
     '(--dry-run --no-dry-run)--dry-run[Show what would be removed without removing]'
@@ -166,7 +166,7 @@ _OpenCode-Rodin_uninstall() {
   _arguments "${specs[@]}"
 }
 
-_OpenCode-Rodin_acp() {
+_PocoServer_acp() {
   local -a specs
   specs=(
     '(--login --no-login)--login[Run auth login instead of starting the server]'
@@ -175,7 +175,7 @@ _OpenCode-Rodin_acp() {
   _arguments "${specs[@]}"
 }
 
-_OpenCode-Rodin_api() {
+_PocoServer_api() {
   local -a specs
   specs=(
     '(--data -d)--data[Request body]:value:'
@@ -188,7 +188,7 @@ _OpenCode-Rodin_api() {
   _arguments "${specs[@]}"
 }
 
-_OpenCode-Rodin_debug() {
+_PocoServer_debug() {
   local context state state_descr line
   typeset -A opt_args
 
@@ -215,29 +215,29 @@ _OpenCode-Rodin_debug() {
     args)
       case "$words[1]" in
         agents)
-          _OpenCode-Rodin_debug_agents
+          _PocoServer_debug_agents
           ;;
         config)
-          _OpenCode-Rodin_debug_config
+          _PocoServer_debug_config
           ;;
         heap-dump)
-          _OpenCode-Rodin_debug_heap_dump
+          _PocoServer_debug_heap_dump
           ;;
         paths)
-          _OpenCode-Rodin_debug_paths
+          _PocoServer_debug_paths
           ;;
       esac
       ;;
   esac
 }
 
-_OpenCode-Rodin_debug_agents() {
+_PocoServer_debug_agents() {
 }
 
-_OpenCode-Rodin_debug_config() {
+_PocoServer_debug_config() {
 }
 
-_OpenCode-Rodin_debug_heap_dump() {
+_PocoServer_debug_heap_dump() {
   local -a specs
   specs=(
     '(--directory)--directory[Directory to write the snapshot into instead of the server'\''s log directory]:value:'
@@ -245,7 +245,7 @@ _OpenCode-Rodin_debug_heap_dump() {
   _arguments "${specs[@]}"
 }
 
-_OpenCode-Rodin_debug_paths() {
+_PocoServer_debug_paths() {
   local -a specs
   specs=(
     ':Print only one path\: db, home, data, config, cache, state, tmp, bin, log, repos:(db home data config cache state tmp bin log repos)'
@@ -253,7 +253,7 @@ _OpenCode-Rodin_debug_paths() {
   _arguments "${specs[@]}"
 }
 
-_OpenCode-Rodin_auth() {
+_PocoServer_auth() {
   local context state state_descr line
   typeset -A opt_args
 
@@ -282,29 +282,29 @@ _OpenCode-Rodin_auth() {
     args)
       case "$words[1]" in
         list)
-          _OpenCode-Rodin_auth_list
+          _PocoServer_auth_list
           ;;
         login)
-          _OpenCode-Rodin_auth_login
+          _PocoServer_auth_login
           ;;
         logout)
-          _OpenCode-Rodin_auth_logout
+          _PocoServer_auth_logout
           ;;
         export)
-          _OpenCode-Rodin_auth_export
+          _PocoServer_auth_export
           ;;
         import)
-          _OpenCode-Rodin_auth_import
+          _PocoServer_auth_import
           ;;
         switch)
-          _OpenCode-Rodin_auth_switch
+          _PocoServer_auth_switch
           ;;
       esac
       ;;
   esac
 }
 
-_OpenCode-Rodin_auth_list() {
+_PocoServer_auth_list() {
   local -a specs
   specs=(
     '(--format)--format[Output format]:value:(default json)'
@@ -312,7 +312,7 @@ _OpenCode-Rodin_auth_list() {
   _arguments "${specs[@]}"
 }
 
-_OpenCode-Rodin_auth_login() {
+_PocoServer_auth_login() {
   local -a specs
   specs=(
     '(--method)--method[Authentication method ID]:value:'
@@ -322,7 +322,7 @@ _OpenCode-Rodin_auth_login() {
   _arguments "${specs[@]}"
 }
 
-_OpenCode-Rodin_auth_logout() {
+_PocoServer_auth_logout() {
   local -a specs
   specs=(
     ':Integration ID or name:'
@@ -331,7 +331,7 @@ _OpenCode-Rodin_auth_logout() {
   _arguments "${specs[@]}"
 }
 
-_OpenCode-Rodin_auth_export() {
+_PocoServer_auth_export() {
   local -a specs
   specs=(
     ':Integration ID or name (exports every integration when omitted):'
@@ -339,7 +339,7 @@ _OpenCode-Rodin_auth_export() {
   _arguments "${specs[@]}"
 }
 
-_OpenCode-Rodin_auth_import() {
+_PocoServer_auth_import() {
   local -a specs
   specs=(
     ':JSON file to import (reads stdin when omitted):'
@@ -347,7 +347,7 @@ _OpenCode-Rodin_auth_import() {
   _arguments "${specs[@]}"
 }
 
-_OpenCode-Rodin_auth_switch() {
+_PocoServer_auth_switch() {
   local -a specs
   specs=(
     ':Integration ID or name:'
@@ -356,7 +356,7 @@ _OpenCode-Rodin_auth_switch() {
   _arguments "${specs[@]}"
 }
 
-_OpenCode-Rodin_mcp() {
+_PocoServer_mcp() {
   local context state state_descr line
   typeset -A opt_args
 
@@ -383,26 +383,26 @@ _OpenCode-Rodin_mcp() {
     args)
       case "$words[1]" in
         list)
-          _OpenCode-Rodin_mcp_list
+          _PocoServer_mcp_list
           ;;
         add)
-          _OpenCode-Rodin_mcp_add
+          _PocoServer_mcp_add
           ;;
         auth)
-          _OpenCode-Rodin_mcp_auth
+          _PocoServer_mcp_auth
           ;;
         logout)
-          _OpenCode-Rodin_mcp_logout
+          _PocoServer_mcp_logout
           ;;
       esac
       ;;
   esac
 }
 
-_OpenCode-Rodin_mcp_list() {
+_PocoServer_mcp_list() {
 }
 
-_OpenCode-Rodin_mcp_add() {
+_PocoServer_mcp_add() {
   local -a specs
   specs=(
     '(--url)--url[URL for a remote MCP server]:value:'
@@ -416,7 +416,7 @@ _OpenCode-Rodin_mcp_add() {
   _arguments "${specs[@]}"
 }
 
-_OpenCode-Rodin_mcp_auth() {
+_PocoServer_mcp_auth() {
   local -a specs
   specs=(
     ':Name of the MCP server:'
@@ -424,7 +424,7 @@ _OpenCode-Rodin_mcp_auth() {
   _arguments "${specs[@]}"
 }
 
-_OpenCode-Rodin_mcp_logout() {
+_PocoServer_mcp_logout() {
   local -a specs
   specs=(
     ':Name of the MCP server:'
@@ -432,7 +432,7 @@ _OpenCode-Rodin_mcp_logout() {
   _arguments "${specs[@]}"
 }
 
-_OpenCode-Rodin_plugin() {
+_PocoServer_plugin() {
   local context state state_descr line
   typeset -A opt_args
 
@@ -460,26 +460,26 @@ _OpenCode-Rodin_plugin() {
     args)
       case "$words[1]" in
         list)
-          _OpenCode-Rodin_plugin_list
+          _PocoServer_plugin_list
           ;;
         add)
-          _OpenCode-Rodin_plugin_add
+          _PocoServer_plugin_add
           ;;
         check)
-          _OpenCode-Rodin_plugin_check
+          _PocoServer_plugin_check
           ;;
         update)
-          _OpenCode-Rodin_plugin_update
+          _PocoServer_plugin_update
           ;;
         remove)
-          _OpenCode-Rodin_plugin_remove
+          _PocoServer_plugin_remove
           ;;
       esac
       ;;
   esac
 }
 
-_OpenCode-Rodin_plugin_list() {
+_PocoServer_plugin_list() {
   local -a specs
   specs=(
     '(--builtin --no-builtin)--builtin[Include built-in server plugins]'
@@ -488,7 +488,7 @@ _OpenCode-Rodin_plugin_list() {
   _arguments "${specs[@]}"
 }
 
-_OpenCode-Rodin_plugin_add() {
+_PocoServer_plugin_add() {
   local -a specs
   specs=(
     ':npm registry or Git package specifier:'
@@ -496,7 +496,7 @@ _OpenCode-Rodin_plugin_add() {
   _arguments "${specs[@]}"
 }
 
-_OpenCode-Rodin_plugin_check() {
+_PocoServer_plugin_check() {
   local -a specs
   specs=(
     ':Configured package target:'
@@ -504,7 +504,7 @@ _OpenCode-Rodin_plugin_check() {
   _arguments "${specs[@]}"
 }
 
-_OpenCode-Rodin_plugin_update() {
+_PocoServer_plugin_update() {
   local -a specs
   specs=(
     ':Configured package target; omit to update all outdated plugins:'
@@ -512,7 +512,7 @@ _OpenCode-Rodin_plugin_update() {
   _arguments "${specs[@]}"
 }
 
-_OpenCode-Rodin_plugin_remove() {
+_PocoServer_plugin_remove() {
   local -a specs
   specs=(
     ':configured package specifier:'
@@ -520,10 +520,10 @@ _OpenCode-Rodin_plugin_remove() {
   _arguments "${specs[@]}"
 }
 
-_OpenCode-Rodin_models() {
+_PocoServer_models() {
 }
 
-_OpenCode-Rodin_stats() {
+_PocoServer_stats() {
   local -a specs
   specs=(
     '(--days)--days[Show the last N days; 0 means today]:integer:'
@@ -546,7 +546,7 @@ _OpenCode-Rodin_stats() {
   _arguments "${specs[@]}"
 }
 
-_OpenCode-Rodin_mini() {
+_PocoServer_mini() {
   local -a specs
   specs=(
     '(--continue -c --no-continue)--continue[Continue the last session]'
@@ -568,7 +568,7 @@ _OpenCode-Rodin_mini() {
   _arguments "${specs[@]}"
 }
 
-_OpenCode-Rodin_run() {
+_PocoServer_run() {
   local -a specs
   specs=(
     '(--continue -c --no-continue)--continue[Continue the last session]'
@@ -598,7 +598,7 @@ _OpenCode-Rodin_run() {
   _arguments "${specs[@]}"
 }
 
-_OpenCode-Rodin_session() {
+_PocoServer_session() {
   local context state state_descr line
   typeset -A opt_args
 
@@ -625,23 +625,23 @@ _OpenCode-Rodin_session() {
     args)
       case "$words[1]" in
         list)
-          _OpenCode-Rodin_session_list
+          _PocoServer_session_list
           ;;
         delete)
-          _OpenCode-Rodin_session_delete
+          _PocoServer_session_delete
           ;;
         export)
-          _OpenCode-Rodin_session_export
+          _PocoServer_session_export
           ;;
         import)
-          _OpenCode-Rodin_session_import
+          _PocoServer_session_import
           ;;
       esac
       ;;
   esac
 }
 
-_OpenCode-Rodin_session_list() {
+_PocoServer_session_list() {
   local -a specs
   specs=(
     '(--max-count -n)--max-count[Limit to N most recent sessions (default\: 100)]:integer:'
@@ -651,7 +651,7 @@ _OpenCode-Rodin_session_list() {
   _arguments "${specs[@]}"
 }
 
-_OpenCode-Rodin_session_delete() {
+_PocoServer_session_delete() {
   local -a specs
   specs=(
     ':Session ID to delete:'
@@ -659,7 +659,7 @@ _OpenCode-Rodin_session_delete() {
   _arguments "${specs[@]}"
 }
 
-_OpenCode-Rodin_session_export() {
+_PocoServer_session_export() {
   local -a specs
   specs=(
     '(--sanitize --no-sanitize)--sanitize[Redact sensitive transcript and file data]'
@@ -669,7 +669,7 @@ _OpenCode-Rodin_session_export() {
   _arguments "${specs[@]}"
 }
 
-_OpenCode-Rodin_session_import() {
+_PocoServer_session_import() {
   local -a specs
   specs=(
     '(--directory)--directory[Directory in which to import the session]:value:'
@@ -678,7 +678,7 @@ _OpenCode-Rodin_session_import() {
   _arguments "${specs[@]}"
 }
 
-_OpenCode-Rodin_service() {
+_PocoServer_service() {
   local context state state_descr line
   typeset -A opt_args
 
@@ -708,44 +708,44 @@ _OpenCode-Rodin_service() {
     args)
       case "$words[1]" in
         start)
-          _OpenCode-Rodin_service_start
+          _PocoServer_service_start
           ;;
         restart)
-          _OpenCode-Rodin_service_restart
+          _PocoServer_service_restart
           ;;
         status)
-          _OpenCode-Rodin_service_status
+          _PocoServer_service_status
           ;;
         stop)
-          _OpenCode-Rodin_service_stop
+          _PocoServer_service_stop
           ;;
         get)
-          _OpenCode-Rodin_service_get
+          _PocoServer_service_get
           ;;
         set)
-          _OpenCode-Rodin_service_set
+          _PocoServer_service_set
           ;;
         unset)
-          _OpenCode-Rodin_service_unset
+          _PocoServer_service_unset
           ;;
       esac
       ;;
   esac
 }
 
-_OpenCode-Rodin_service_start() {
+_PocoServer_service_start() {
 }
 
-_OpenCode-Rodin_service_restart() {
+_PocoServer_service_restart() {
 }
 
-_OpenCode-Rodin_service_status() {
+_PocoServer_service_status() {
 }
 
-_OpenCode-Rodin_service_stop() {
+_PocoServer_service_stop() {
 }
 
-_OpenCode-Rodin_service_get() {
+_PocoServer_service_get() {
   local -a specs
   specs=(
     ':Service setting or env:'
@@ -754,7 +754,7 @@ _OpenCode-Rodin_service_get() {
   _arguments "${specs[@]}"
 }
 
-_OpenCode-Rodin_service_set() {
+_PocoServer_service_set() {
   local -a specs
   specs=(
     ':Service setting or env:'
@@ -764,7 +764,7 @@ _OpenCode-Rodin_service_set() {
   _arguments "${specs[@]}"
 }
 
-_OpenCode-Rodin_service_unset() {
+_PocoServer_service_unset() {
   local -a specs
   specs=(
     ':Service setting or env:'
@@ -773,10 +773,10 @@ _OpenCode-Rodin_service_unset() {
   _arguments "${specs[@]}"
 }
 
-_OpenCode-Rodin_reload() {
+_PocoServer_reload() {
 }
 
-_OpenCode-Rodin_machine() {
+_PocoServer_machine() {
   local context state state_descr line
   typeset -A opt_args
 
@@ -803,23 +803,23 @@ _OpenCode-Rodin_machine() {
     args)
       case "$words[1]" in
         add)
-          _OpenCode-Rodin_machine_add
+          _PocoServer_machine_add
           ;;
         list)
-          _OpenCode-Rodin_machine_list
+          _PocoServer_machine_list
           ;;
         remove)
-          _OpenCode-Rodin_machine_remove
+          _PocoServer_machine_remove
           ;;
         update)
-          _OpenCode-Rodin_machine_update
+          _PocoServer_machine_update
           ;;
       esac
       ;;
   esac
 }
 
-_OpenCode-Rodin_machine_add() {
+_PocoServer_machine_add() {
   local -a specs
   specs=(
     '(--url)--url[Use an external HTTP(S) server URL in the join string]:value:'
@@ -830,10 +830,10 @@ _OpenCode-Rodin_machine_add() {
   _arguments "${specs[@]}"
 }
 
-_OpenCode-Rodin_machine_list() {
+_PocoServer_machine_list() {
 }
 
-_OpenCode-Rodin_machine_remove() {
+_PocoServer_machine_remove() {
   local -a specs
   specs=(
     ':Name of the machine:'
@@ -841,7 +841,7 @@ _OpenCode-Rodin_machine_remove() {
   _arguments "${specs[@]}"
 }
 
-_OpenCode-Rodin_machine_update() {
+_PocoServer_machine_update() {
   local -a specs
   specs=(
     '(--all --no-all)--all[Update every online machine]'
@@ -856,7 +856,7 @@ _OpenCode-Rodin_machine_update() {
   _arguments "${specs[@]}"
 }
 
-_OpenCode-Rodin_pair() {
+_PocoServer_pair() {
   local -a specs
   specs=(
     '(--url)--url[Use an external HTTP(S) server URL in pairing links]:value:'
@@ -869,7 +869,7 @@ _OpenCode-Rodin_pair() {
   _arguments "${specs[@]}"
 }
 
-_OpenCode-Rodin_serve() {
+_PocoServer_serve() {
   local -a specs
   specs=(
     '(--hostname)--hostname:value:'
@@ -885,8 +885,8 @@ _OpenCode-Rodin_serve() {
 
 # Handle both direct invocation and autoload
 if [[ "${zsh_eval_context[-1]}" == "loadautofunc" ]]; then
-  _OpenCode-Rodin "$@"
+  _PocoServer "$@"
 else
-  compdef _OpenCode-Rodin OpenCode-Rodin
+  compdef _PocoServer PocoServer
 fi
-###-end-opencode-rodin-completions-###
+###-end-pocoserver-completions-###

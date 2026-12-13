@@ -88,13 +88,13 @@ async fn same_version_is_already_installed() {
         assert_eq!(o.status.code(), Some(0), "{}", out(&o));
         let text = common::text(&o.stdout);
         assert!(text.starts_with("┌  Atualização\n"), "{text}");
-        assert!(text.contains("▲  Atualização do OpenCode-Rodin pulada: 0.2.0 já está instalada\n"), "{text}");
+        assert!(text.contains("▲  Atualização do PocoServer pulada: 0.2.0 já está instalada\n"), "{text}");
         assert!(text.ends_with("└  Concluído\n\n"), "{text}");
     }
     // `update` and `-m` too; the method is ignored.
     let o = c.run("0.2.0+abc1234", &["update", "v0.2.0", "-m", "npm"]);
     assert_eq!(o.status.code(), Some(0), "{}", out(&o));
-    assert!(common::text(&o.stdout).contains("▲  O OpenCode Rodin Rs instala apenas das suas releases do GitHub; ignorando --method npm\n"));
+    assert!(common::text(&o.stdout).contains("▲  O OpenCode PocoServer Rs instala apenas das suas releases do GitHub; ignorando --method npm\n"));
     assert!(common::text(&o.stdout).contains("0.2.0 já está instalada"));
     assert_eq!(c.downloads(), 0);
     assert!(c.untouched());
@@ -128,7 +128,7 @@ async fn an_older_latest_is_skipped_but_an_explicit_target_downgrades() {
     let o = c.run("0.3.0+abc1234", &["upgrade"]);
     assert_eq!(o.status.code(), Some(0), "{}", out(&o));
     assert!(
-        common::text(&o.stdout).contains("▲  Atualização do OpenCode-Rodin pulada: 0.3.0 já está instalada, mais nova que a última release (0.2.0)\n"),
+        common::text(&o.stdout).contains("▲  Atualização do PocoServer pulada: 0.3.0 já está instalada, mais nova que a última release (0.2.0)\n"),
         "{}",
         out(&o)
     );
@@ -147,14 +147,14 @@ async fn a_local_build_asks_first() {
     let o = c.run("20261027.124153+abc1234", &["upgrade"]);
     assert_eq!(o.status.code(), Some(1), "{}", out(&o));
     let text = common::text(&o.stdout);
-    assert!(text.contains("▲  Este OpenCode Rodin Rs é um build local (20261027.124153+abc1234), não uma release.\n"), "{text}");
+    assert!(text.contains("▲  Este OpenCode PocoServer Rs é um build local (20261027.124153+abc1234), não uma release.\n"), "{text}");
     assert!(text.contains("■  Passe --yes para substituir um build local sem terminal interativo.\n"), "{text}");
     assert!(text.ends_with("└  Falha\n\n"), "{text}");
     assert!(c.untouched());
     // No build version at all.
     let o = c.run("", &["upgrade"]);
     assert_eq!(o.status.code(), Some(1));
-    assert!(common::text(&o.stdout).contains("▲  Este OpenCode Rodin Rs é um build local, não uma release.\n"), "{}", out(&o));
+    assert!(common::text(&o.stdout).contains("▲  Este OpenCode PocoServer Rs é um build local, não uma release.\n"), "{}", out(&o));
     assert_eq!(c.downloads(), 0);
 
     let o = c.run("20261027.124153+abc1234", &["upgrade", "--yes"]);
@@ -173,14 +173,14 @@ async fn a_bad_checksum_installs_nothing() {
     assert!(text.contains("■  Falha na atualização\n"), "{text}");
     assert!(text.contains("■  Checksum divergente para ocd-v0.2.0-"), "{text}");
     assert!(text.replace("\n│  ", " ").contains("Nada foi instalado."), "{text}");
-    assert!(text.contains("Tentar de novo Rode OpenCode-Rodin upgrade de novo."), "{text}");
+    assert!(text.contains("Tentar de novo Rode PocoServer upgrade de novo."), "{text}");
     assert!(text.ends_with("└  Falha\n\n"), "{text}");
     assert!(c.untouched());
 
     c.gh.publish("v0.2.0", &fake_binary("0.2.0+abc1234", None), Publish { latest: true, no_checksum_line: true, ..Default::default() });
     let o = c.run("0.1.0+abc1234", &["upgrade"]);
     assert_eq!(o.status.code(), Some(1), "{}", out(&o));
-    assert!(common::text(&o.stdout).contains("■  OpenCode Rodin Rs 0.2.0 não pode ser verificado\n"), "{}", out(&o));
+    assert!(common::text(&o.stdout).contains("■  OpenCode PocoServer Rs 0.2.0 não pode ser verificado\n"), "{}", out(&o));
     assert!(common::text(&o.stdout).contains("SHA256SUMS não tem entrada para ocd-v0.2.0-"), "{}", out(&o));
     assert!(c.untouched());
 }
@@ -192,7 +192,7 @@ async fn a_release_without_this_platform() {
     let o = c.run("0.1.0+abc1234", &["upgrade"]);
     assert_eq!(o.status.code(), Some(1), "{}", out(&o));
     let platform = common::releases::PLATFORM.unwrap();
-    assert!(common::text(&o.stdout).contains(&format!("■  OpenCode Rodin Rs 0.2.0 não tem download para {platform}\n")), "{}", out(&o));
+    assert!(common::text(&o.stdout).contains(&format!("■  OpenCode PocoServer Rs 0.2.0 não tem download para {platform}\n")), "{}", out(&o));
     assert!(c.untouched());
 }
 
@@ -202,7 +202,7 @@ async fn a_binary_that_does_not_run_is_not_installed() {
     c.gh.publish("v0.2.0", &fake_binary("0.1.9+abc1234", None), Publish { latest: true, ..Default::default() });
     let o = c.run("0.1.0+abc1234", &["upgrade"]);
     assert_eq!(o.status.code(), Some(1), "{}", out(&o));
-    assert!(common::text(&o.stdout).contains("■  O OpenCode Rodin Rs 0.2.0 baixado não roda neste sistema\n"), "{}", out(&o));
+    assert!(common::text(&o.stdout).contains("■  O OpenCode PocoServer Rs 0.2.0 baixado não roda neste sistema\n"), "{}", out(&o));
     assert!(c.untouched());
 }
 
@@ -211,11 +211,11 @@ async fn unknown_versions_and_tags() {
     let c = Case::new().await;
     let o = c.run("0.1.0+abc1234", &["upgrade"]);
     assert_eq!(o.status.code(), Some(1), "{}", out(&o));
-    assert!(common::text(&o.stdout).contains("■  Nenhuma release do OpenCode Rodin Rs encontrada\n"), "{}", out(&o));
+    assert!(common::text(&o.stdout).contains("■  Nenhuma release do OpenCode PocoServer Rs encontrada\n"), "{}", out(&o));
     let o = c.run("0.1.0+abc1234", &["upgrade", "9.9.9"]);
     assert_eq!(o.status.code(), Some(1), "{}", out(&o));
     let text = common::text(&o.stdout);
-    assert!(text.contains("■  OpenCode Rodin Rs v9.9.9 não encontrado\n│  \n│  Não há release com a tag v9.9.9.\n"), "{text}");
+    assert!(text.contains("■  OpenCode PocoServer Rs v9.9.9 não encontrado\n│  \n│  Não há release com a tag v9.9.9.\n"), "{text}");
     let o = c.run("0.1.0+abc1234", &["upgrade", "latest"]);
     assert_eq!(o.status.code(), Some(1), "{}", out(&o));
     assert!(common::text(&o.stdout).contains("■  Versão inválida: latest\n"), "{}", out(&o));
@@ -246,7 +246,7 @@ async fn an_unwritable_directory_fails_before_downloading() {
     // The message wraps at the terminal width, so a long temporary path can split it across lines.
     let flat = text.replace('│', " ").split_whitespace().collect::<Vec<_>>().join(" ");
     assert!(flat.contains("não é gravável por este usuário"), "{text}");
-    assert!(text.contains("Tentar de novo Rode sudo OpenCode-Rodin upgrade, ou baixe a release de"), "{text}");
+    assert!(text.contains("Tentar de novo Rode sudo PocoServer upgrade, ou baixe a release de"), "{text}");
     assert!(!text.contains("Atualizando"), "fails before the download starts: {text}");
     assert_eq!(c.downloads(), 0);
     assert!(c.untouched());
@@ -382,5 +382,5 @@ async fn the_real_v0_1_1_release() {
     });
     let mut version = version;
     let v = tokio::task::block_in_place(|| version.arg("--version").current_dir(c.env.path("work")).output().unwrap());
-    assert!(common::text(&v.stdout).starts_with("OpenCode Rodin Rs v0.1.1+"), "{}", out(&v));
+    assert!(common::text(&v.stdout).starts_with("OpenCode PocoServer Rs v0.1.1+"), "{}", out(&v));
 }

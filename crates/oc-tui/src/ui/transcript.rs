@@ -1968,7 +1968,7 @@ fn group_lines(ctx: &RCtx, kind: GroupKind, children: &[Node], completed: bool, 
             if completed && duration > 0 {
                 label.push_str(&format!(" · {}", locale::duration(duration)));
             }
-            // rodin fork: upstream-look — the live Thinking row is drawn while in progress.
+            // pocoserver fork: upstream-look — the live Thinking row is drawn while in progress.
             out.extend(inline_row(ctx, if expanded { "-" } else { "+" }, color, completed, false, false, !completed, &pending_label, vec![s(label, color)], None, None, click));
             if expanded {
                 out.extend(render_children("thought"));

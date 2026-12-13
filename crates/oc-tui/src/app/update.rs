@@ -240,20 +240,20 @@ impl App {
         let t = self.theme().clone();
         let state = self.update_display();
         let title = match state {
-            UpdateState::Installing(_) => "Atualizando o OpenCode Rodin Rs",
+            UpdateState::Installing(_) => "Atualizando o OpenCode PocoServer Rs",
             UpdateState::Available(_) | UpdateState::Failed(_) => "Atualização disponível",
             _ => "Atualização",
         };
         let (text, color) = match &state {
             UpdateState::Checking => ("Verificando atualizações…".to_string(), t.text.base),
             UpdateState::Available(_) => {
-                ("Uma atualização está disponível. Após instalar, você será solicitado a reiniciar o OpenCode Rodin Rs.".to_string(), t.text.muted)
+                ("Uma atualização está disponível. Após instalar, você será solicitado a reiniciar o OpenCode PocoServer Rs.".to_string(), t.text.muted)
             }
-            UpdateState::Installing(v) => (format!("Instalando o OpenCode Rodin Rs {v}…"), t.text.base),
+            UpdateState::Installing(v) => (format!("Instalando o OpenCode PocoServer Rs {v}…"), t.text.base),
             UpdateState::Installed(_) => {
-                ("Atualização concluída! Reiniciar fecha o OpenCode Rodin Rs; rode-o de novo para usar a nova versão.".to_string(), t.text.muted)
+                ("Atualização concluída! Reiniciar fecha o OpenCode PocoServer Rs; rode-o de novo para usar a nova versão.".to_string(), t.text.muted)
             }
-            UpdateState::Current => ("O OpenCode Rodin Rs já está atualizado.".to_string(), t.text.muted),
+            UpdateState::Current => ("O OpenCode PocoServer Rs já está atualizado.".to_string(), t.text.muted),
             UpdateState::Unavailable(m) => (m.clone(), t.text.muted),
             UpdateState::Failed(m) | UpdateState::CheckFailed(m) => (m.clone(), t.text.feedback.error.base),
         };

@@ -178,9 +178,9 @@ fn wizard_builds_runs_cancels_and_validates() {
     let out = wizard(&env, &["debug", "paths", "--wizard"], &["y", "\x1b[B", "\r", "\r"]);
     assert_eq!(out.status.code(), Some(0), "{}", common::text(&out.stderr));
     let stdout = common::text(&out.stdout);
-    assert!(stdout.contains(" · Wizard de comandos\nInterface de linha de comando do OpenCode Rodin Rs\nMonte um comando interativamente. Pressione Ctrl+C para cancelar.\n\n"));
-    assert!(stdout.contains(&figures("Comando atual\n  $ OpenCode-Rodin debug paths\n\nPATHS · ARGUMENTOS\n\x1b[?25l? Definir Name? › (s/N)\x1b[2K\x1b[1G")), "{stdout}");
-    assert!(stdout.contains(&figures("✔ Name …  home\n\x1b[?25h\nComando pronto\n  $ OpenCode-Rodin debug paths home\n\n")), "{stdout}");
+    assert!(stdout.contains(" · Wizard de comandos\nInterface de linha de comando do OpenCode PocoServer Rs\nMonte um comando interativamente. Pressione Ctrl+C para cancelar.\n\n"));
+    assert!(stdout.contains(&figures("Comando atual\n  $ PocoServer debug paths\n\nPATHS · ARGUMENTOS\n\x1b[?25l? Definir Name? › (s/N)\x1b[2K\x1b[1G")), "{stdout}");
+    assert!(stdout.contains(&figures("✔ Name …  home\n\x1b[?25h\nComando pronto\n  $ PocoServer debug paths home\n\n")), "{stdout}");
     assert!(stdout.ends_with(&figures(&format!("✔ Executar este comando? … sim / não\n\x1b[?25h\n{}\n", env.path("home").display()))), "{stdout}");
 
     // escape quits: exit 0

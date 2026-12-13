@@ -329,7 +329,7 @@ impl Release {
 }
 
 fn user_agent() -> String {
-    format!("OpenCode-Rodin/{} (opencode {})", crate::BUILD.unwrap_or("local"), oc_util::version::VERSION)
+    format!("PocoServer/{} (opencode {})", crate::BUILD.unwrap_or("local"), oc_util::version::VERSION)
 }
 
 fn client() -> reqwest::Client {
@@ -345,9 +345,9 @@ pub fn tag_of(target: &str) -> String {
     format!("v{}", target.trim().trim_start_matches('v'))
 }
 
-const RETRY_NETWORK: &str = "Verifique sua rede e rode OpenCode-Rodin upgrade de novo.";
+const RETRY_NETWORK: &str = "Verifique sua rede e rode PocoServer upgrade de novo.";
 const RETRY_LATER: &str = "Tente de novo em alguns minutos.";
-const CHECK_TITLE: &str = "Não foi possível verificar atualizações do OpenCode Rodin Rs";
+const CHECK_TITLE: &str = "Não foi possível verificar atualizações do OpenCode PocoServer Rs";
 
 /// The latest release, or the release tagged `target`.
 pub async fn fetch(source: &Source, target: Option<&str>, timeout: Duration) -> Result<Release, UpgradeError> {
@@ -378,26 +378,26 @@ pub async fn fetch(source: &Source, target: Option<&str>, timeout: Duration) -> 
             return Err(UpgradeError::new(
                 "Limite de requisições da API do GitHub atingido",
                 format!("O GitHub recusa mais buscas de releases a partir deste endereço{reset} (HTTP {}).", status.as_u16()),
-                "Aguarde o limite resetar, ou defina GITHUB_TOKEN com um token do GitHub, e rode OpenCode-Rodin upgrade de novo.",
+                "Aguarde o limite resetar, ou defina GITHUB_TOKEN com um token do GitHub, e rode PocoServer upgrade de novo.",
             ));
         }
         if status.as_u16() == 404 {
             return Err(match target {
                 None => UpgradeError::new(
-                    "Nenhuma release do OpenCode Rodin Rs encontrada",
+                    "Nenhuma release do OpenCode PocoServer Rs encontrada",
                     "Nenhuma release foi publicada ainda.",
-                    format!("Veja {RELEASES}, ou compile o OpenCode Rodin Rs do código-fonte."),
+                    format!("Veja {RELEASES}, ou compile o OpenCode PocoServer Rs do código-fonte."),
                 ),
                 Some(t) => UpgradeError::new(
-                    format!("OpenCode Rodin Rs {} não encontrado", tag_of(t)),
+                    format!("OpenCode PocoServer Rs {} não encontrado", tag_of(t)),
                     format!("Não há release com a tag {}.", tag_of(t)),
-                    format!("Veja as versões em {RELEASES} e rode OpenCode-Rodin upgrade de novo."),
+                    format!("Veja as versões em {RELEASES} e rode PocoServer upgrade de novo."),
                 ),
             });
         }
         return Err(UpgradeError::new(CHECK_TITLE, format!("A API do GitHub retornou HTTP {}.", status.as_u16()), RETRY_LATER));
     }
-    let read_error = |detail: String| UpgradeError::new("Não foi possível ler as informações da release do OpenCode Rodin Rs", detail, RETRY_LATER);
+    let read_error = |detail: String| UpgradeError::new("Não foi possível ler as informações da release do OpenCode PocoServer Rs", detail, RETRY_LATER);
     let body: Value = res.json().await.map_err(|e| read_error(error_detail(&e)))?;
     parse_release(&body).map_err(read_error)
 }
@@ -443,13 +443,13 @@ pub const PLATFORM: Option<&str> = match option_env!("OCD_RELEASE_PLATFORM") {
 
 pub fn unsupported_platform() -> UpgradeError {
     UpgradeError::new(
-        "Nenhuma release do OpenCode Rodin Rs para esta plataforma",
+        "Nenhuma release do OpenCode PocoServer Rs para esta plataforma",
         format!(
-            "As releases do OpenCode Rodin Rs são compiladas para Linux (x86_64, ARM64), macOS em Apple silicon e Windows (x86_64); esta é {} {}.",
+            "As releases do OpenCode PocoServer Rs são compiladas para Linux (x86_64, ARM64), macOS em Apple silicon e Windows (x86_64); esta é {} {}.",
             std::env::consts::OS,
             std::env::consts::ARCH
         ),
-        "Compile o OpenCode Rodin Rs do código-fonte: cargo build --release -p ocd",
+        "Compile o OpenCode PocoServer Rs do código-fonte: cargo build --release -p ocd",
     )
 }
 
@@ -500,7 +500,7 @@ pub fn extract(archive: &[u8], tag: &str, platform: &str) -> Result<Vec<u8>, Str
 }
 
 async fn get_bytes(url: &str, what: &str, version: &Version) -> Result<Vec<u8>, UpgradeError> {
-    let failed = |detail: String| UpgradeError::new(format!("Não foi possível baixar o OpenCode Rodin Rs {version}"), detail, RETRY_NETWORK);
+    let failed = |detail: String| UpgradeError::new(format!("Não foi possível baixar o OpenCode PocoServer Rs {version}"), detail, RETRY_NETWORK);
     let res = client().get(url).timeout(Duration::from_secs(10 * 60)).send().await.map_err(|e| failed(error_detail(&e)))?;
     if !res.status().is_success() {
         return Err(failed(format!("O download de {what} retornou HTTP {}.", res.status().as_u16())));
@@ -512,11 +512,11 @@ async fn get_bytes(url: &str, what: &str, version: &Version) -> Result<Vec<u8>, 
 pub async fn download(release: &Release, platform: &str) -> Result<Vec<u8>, UpgradeError> {
     let v = &release.version;
     let name = archive_name(&release.tag, platform);
-    let manual = format!("Baixe de {} e substitua o binário manualmente, ou compile o OpenCode Rodin Rs do código-fonte.", release.page);
+    let manual = format!("Baixe de {} e substitua o binário manualmente, ou compile o OpenCode PocoServer Rs do código-fonte.", release.page);
     let asset = release.asset(&name).ok_or_else(|| {
-        UpgradeError::new(format!("OpenCode Rodin Rs {v} não tem download para {platform}"), format!("A release não tem {name}."), manual.clone())
+        UpgradeError::new(format!("OpenCode PocoServer Rs {v} não tem download para {platform}"), format!("A release não tem {name}."), manual.clone())
     })?;
-    let unverified = |detail: String| UpgradeError::new(format!("OpenCode Rodin Rs {v} não pode ser verificado"), detail, manual.clone());
+    let unverified = |detail: String| UpgradeError::new(format!("OpenCode PocoServer Rs {v} não pode ser verificado"), detail, manual.clone());
     let sums = release.asset("SHA256SUMS").ok_or_else(|| unverified("A release não tem o arquivo SHA256SUMS.".into()))?;
     let sums = get_bytes(&sums.url, "SHA256SUMS", v).await?;
     let expected = checksum_for(&String::from_utf8_lossy(&sums), &name)
@@ -529,12 +529,12 @@ pub async fn download(release: &Release, platform: &str) -> Result<Vec<u8>, Upgr
             return Err(UpgradeError::new(
                 format!("Checksum divergente para {name}"),
                 format!("Esperado sha256 {want}, mas o download tem {actual}. Nada foi instalado."),
-                "Rode OpenCode-Rodin upgrade de novo. Se continuar falhando, reporte em https://github.com/sphinxid/ocd/issues.",
+                "Rode PocoServer upgrade de novo. Se continuar falhando, reporte em https://github.com/sphinxid/ocd/issues.",
             ));
         }
     }
     extract(&archive, &release.tag, platform)
-        .map_err(|e| UpgradeError::new(format!("Não foi possível descompactar {name}"), e, "Rode OpenCode-Rodin upgrade de novo."))
+        .map_err(|e| UpgradeError::new(format!("Não foi possível descompactar {name}"), e, "Rode PocoServer upgrade de novo."))
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -543,12 +543,12 @@ pub async fn download(release: &Release, platform: &str) -> Result<Vec<u8>, Upgr
 /// The real path of the running executable.
 pub fn executable() -> Result<PathBuf, UpgradeError> {
     let exe = std::env::current_exe()
-        .map_err(|e| UpgradeError::new("Não foi possível encontrar o executável do OpenCode Rodin Rs", e.to_string(), "Substitua o binário manualmente."))?;
+        .map_err(|e| UpgradeError::new("Não foi possível encontrar o executável do OpenCode PocoServer Rs", e.to_string(), "Substitua o binário manualmente."))?;
     Ok(oc_util::fs::canonicalize(&exe).unwrap_or(exe))
 }
 
 fn file_name(exe: &Path) -> String {
-    exe.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| "OpenCode-Rodin".into())
+    exe.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| "PocoServer".into())
 }
 
 /// Fails unless the directory of `exe` can take a new file (checked before downloading anything).
@@ -564,9 +564,9 @@ pub fn check_writable(exe: &Path, page: &str) -> Result<(), UpgradeError> {
             format!("Não é possível substituir {}", exe.display()),
             format!("{} não é gravável por este usuário ({e}).", dir.display()),
             if cfg!(windows) {
-                format!("Rode OpenCode-Rodin upgrade de um terminal de administrador, ou baixe a release de {page} e substitua o binário manualmente.")
+                format!("Rode PocoServer upgrade de um terminal de administrador, ou baixe a release de {page} e substitua o binário manualmente.")
             } else {
-                format!("Rode sudo OpenCode-Rodin upgrade, ou baixe a release de {page} e substitua o binário manualmente.")
+                format!("Rode sudo PocoServer upgrade, ou baixe a release de {page} e substitua o binário manualmente.")
             },
         )),
     }
@@ -599,7 +599,7 @@ pub fn cleanup_old() {
 fn staging_path(exe: &Path) -> PathBuf {
     let pid = std::process::id();
     if cfg!(windows) {
-        let stem = exe.file_stem().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| "OpenCode-Rodin".into());
+        let stem = exe.file_stem().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| "PocoServer".into());
         exe.with_file_name(format!("{stem}.upgrade-{pid}.exe"))
     } else {
         exe.with_file_name(format!(".{}.upgrade-{pid}", file_name(exe)))
@@ -626,7 +626,7 @@ fn remove_stale_staging(exe: &Path) {
 /// Runs `bin --version` with empty home, config, data, state and cache directories and checks that it reports
 /// `version`.
 async fn sanity_check(bin: &Path, version: &Version) -> Result<(), String> {
-    let root = std::env::temp_dir().join(format!("opencode-rodin-upgrade-check-{}-{:08x}", std::process::id(), rand::random::<u32>()));
+    let root = std::env::temp_dir().join(format!("pocoserver-upgrade-check-{}-{:08x}", std::process::id(), rand::random::<u32>()));
     let result = async {
         for d in ["home", "config", "data", "state", "cache"] {
             std::fs::create_dir_all(root.join(d)).map_err(|e| e.to_string())?;
@@ -649,15 +649,15 @@ async fn sanity_check(bin: &Path, version: &Version) -> Result<(), String> {
             .kill_on_drop(true);
         let out = tokio::time::timeout(Duration::from_secs(30), cmd.output())
             .await
-            .map_err(|_| "OpenCode-Rodin --version não terminou em 30 segundos".to_string())?
+            .map_err(|_| "PocoServer --version não terminou em 30 segundos".to_string())?
             .map_err(|e| format!("não foi possível executá-lo: {e}"))?;
         let stdout = crate::cli::help::strip_ansi(&String::from_utf8_lossy(&out.stdout));
         if !out.status.success() {
             let stderr = String::from_utf8_lossy(&out.stderr);
-            return Err(format!("OpenCode-Rodin --version saiu com {}: {}", out.status, stderr.trim()));
+            return Err(format!("PocoServer --version saiu com {}: {}", out.status, stderr.trim()));
         }
-        if !stdout.contains(&format!("OpenCode Rodin Rs v{version}+")) {
-            return Err(format!("OpenCode-Rodin --version imprimiu {:?}, não a versão {version}", stdout.trim()));
+        if !stdout.contains(&format!("OpenCode PocoServer Rs v{version}+")) {
+            return Err(format!("PocoServer --version imprimiu {:?}, não a versão {version}", stdout.trim()));
         }
         Ok(())
     }
@@ -690,7 +690,7 @@ fn swap(staged: &Path, exe: &Path) -> std::io::Result<()> {
 /// place of `exe`.
 pub async fn replace(exe: &Path, binary: &[u8], version: &Version) -> Result<(), UpgradeError> {
     let staged = staging_path(exe);
-    let retry = "Rode OpenCode-Rodin upgrade de novo.";
+    let retry = "Rode PocoServer upgrade de novo.";
     let write = || -> std::io::Result<()> {
         std::fs::write(&staged, binary)?;
         #[cfg(unix)]
@@ -709,9 +709,9 @@ pub async fn replace(exe: &Path, binary: &[u8], version: &Version) -> Result<(),
     if let Err(e) = sanity_check(&staged, version).await {
         let _ = std::fs::remove_file(&staged);
         return Err(UpgradeError::new(
-            format!("O OpenCode Rodin Rs {version} baixado não roda neste sistema"),
+            format!("O OpenCode PocoServer Rs {version} baixado não roda neste sistema"),
             format!("{e}. Nada foi substituído."),
-            format!("Baixe um build de {RELEASES}, ou compile o OpenCode Rodin Rs do código-fonte."),
+            format!("Baixe um build de {RELEASES}, ou compile o OpenCode PocoServer Rs do código-fonte."),
         ));
     }
     if let Err(e) = swap(&staged, exe) {
@@ -725,7 +725,7 @@ pub async fn replace(exe: &Path, binary: &[u8], version: &Version) -> Result<(),
 pub async fn install(global: &Global, release: &Release, platform: &str, exe: &Path) -> Result<(), UpgradeError> {
     let opts = oc_util::flock::Options { timeout: Duration::from_secs(15 * 60), ..Default::default() };
     let lease = oc_util::flock::acquire(&global.locks(), "cli-upgrade", opts).await.map_err(|e| {
-        UpgradeError::new("Não foi possível preparar a atualização do OpenCode Rodin Rs", e.to_string(), "Corrija o problema acima e rode OpenCode-Rodin upgrade de novo.")
+        UpgradeError::new("Não foi possível preparar a atualização do OpenCode PocoServer Rs", e.to_string(), "Corrija o problema acima e rode PocoServer upgrade de novo.")
     })?;
     let result = async {
         check_writable(exe, &release.page)?;
@@ -839,7 +839,7 @@ pub async fn inspect(global: &Global, source: &Source) -> Option<Notice> {
     if latest <= *current {
         return None;
     }
-    tracing::info!(current = %current, latest = %latest, policy = policy.as_str(), "OpenCode Rodin Rs update available");
+    tracing::info!(current = %current, latest = %latest, policy = policy.as_str(), "OpenCode PocoServer Rs update available");
     Some(Notice { policy, version: latest })
 }
 
@@ -869,7 +869,7 @@ pub async fn run(global: &Global, source: &Source, on_install: impl FnOnce(&str)
     }
 }
 
-pub const LOCAL_BUILD: &str = "Este OpenCode Rodin Rs é um build local, não uma release. Rode OpenCode-Rodin upgrade para substituí-lo pela última release.";
+pub const LOCAL_BUILD: &str = "Este OpenCode PocoServer Rs é um build local, não uma release. Rode PocoServer upgrade para substituí-lo pela última release.";
 
 /// `updater.check()` (the TUI's `/update`): looks the latest release up now.
 pub async fn check(source: &Source) -> Result<Option<Outcome>, UpgradeError> {
@@ -890,7 +890,7 @@ pub async fn apply(global: &Global, source: &Source, version: &str) -> Result<()
     let exe = source.executable()?;
     let release = fetch(source, Some(version), Duration::from_secs(10)).await?;
     install(global, &release, platform, &exe).await?;
-    tracing::info!(to = %release.version, "updated OpenCode Rodin Rs");
+    tracing::info!(to = %release.version, "updated OpenCode PocoServer Rs");
     Ok(())
 }
 

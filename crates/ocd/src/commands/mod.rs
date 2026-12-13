@@ -250,7 +250,7 @@ fn updater_hooks(global: &Global) -> oc_tui::UpdaterHooks {
 
 async fn mini(global: &Global, input: &Input) -> anyhow::Result<i32> {
     if !crate::term::stdout_is_tty() {
-        write_stderr("\x1b[91m\x1b[1mErro: \x1b[0mO OpenCode-Rodin mini requer um stdout TTY\n");
+        write_stderr("\x1b[91m\x1b[1mErro: \x1b[0mO PocoServer mini requer um stdout TTY\n");
         return Ok(1);
     }
     let requested = input.str("server");
@@ -687,7 +687,7 @@ async fn pair(global: &Global, input: &Input) -> anyhow::Result<i32> {
     let config = ServiceConfig::new(global);
     let info = config.read()?;
     if info.disabled == Some(true) {
-        anyhow::bail!("O pareamento exige o serviço em segundo plano; rode `OpenCode-Rodin service unset disabled` primeiro");
+        anyhow::bail!("O pareamento exige o serviço em segundo plano; rode `PocoServer service unset disabled` primeiro");
     }
     let remote = input.flag("remote");
     let url = input.str("url");
@@ -764,7 +764,7 @@ async fn pair(global: &Global, input: &Input) -> anyhow::Result<i32> {
             format!("  ssh -L {port}:{host}:{port} <host>"),
             format!("  Se a porta {port} estiver ocupada localmente, encaminhe outra porta e use-a no link."),
             String::new(),
-            "  Para conectar de outros dispositivos, rode `OpenCode-Rodin service set hostname 0.0.0.0`.".to_string(),
+            "  Para conectar de outros dispositivos, rode `PocoServer service set hostname 0.0.0.0`.".to_string(),
             String::new(),
         ]
         .join(EOL)
@@ -778,12 +778,12 @@ pub fn remote_warning() -> String {
     [
         "Isso vai expor seu servidor OpenCode à internet.",
         "O tráfego é criptografado de ponta a ponta e o acesso exige a senha do seu servidor.",
-        "Para parear localmente, rode `OpenCode-Rodin pair` sem a flag --remote.",
+        "Para parear localmente, rode `PocoServer pair` sem a flag --remote.",
     ]
     .join(EOL)
 }
 
-const REMOTE_NOT_ENABLED: &str = "O acesso remoto não foi ativado. Para parear localmente, rode `OpenCode-Rodin pair`.";
+const REMOTE_NOT_ENABLED: &str = "O acesso remoto não foi ativado. Para parear localmente, rode `PocoServer pair`.";
 
 /// The consent prompt's terminal (`RemoteConsentPrompt`).
 pub trait ConsentPrompt {
@@ -871,7 +871,7 @@ async fn remote_url(client: &Client, config: &ServiceConfig) -> anyhow::Result<S
         Ok(url) => Ok(url),
         // The service may not inherit the shell's environment.
         Err(_) => anyhow::bail!(
-            "Tempo esgotado aguardando o túnel remoto; rode `OpenCode-Rodin pair --remote` de novo para tentar outra vez.{EOL}Atrás de um proxy HTTP, informe o endereço dele ao serviço em segundo plano com `OpenCode-Rodin service set env HTTPS_PROXY <url>` (e `NO_PROXY` para os hosts acessados diretamente)."
+            "Tempo esgotado aguardando o túnel remoto; rode `PocoServer pair --remote` de novo para tentar outra vez.{EOL}Atrás de um proxy HTTP, informe o endereço dele ao serviço em segundo plano com `PocoServer service set env HTTPS_PROXY <url>` (e `NO_PROXY` para os hosts acessados diretamente)."
         ),
     }
 }
@@ -972,7 +972,7 @@ async fn service_get(global: &Global, input: &Input) -> anyhow::Result<i32> {
         Some(key) => {
             let selected = config_key(&key)?;
             if selected != "env" && name.is_some() {
-                anyhow::bail!("Uso: OpenCode-Rodin service get {selected}");
+                anyhow::bail!("Uso: PocoServer service get {selected}");
             }
             let info = config.read()?;
             match selected {
@@ -1007,7 +1007,7 @@ async fn service_set(global: &Global, input: &Input) -> anyhow::Result<i32> {
     let nested = input.str("nestedValue");
     let selected = config_key(&key)?;
     if selected != "env" && nested.is_some() {
-        anyhow::bail!("Uso: OpenCode-Rodin service set {selected} <valor>");
+        anyhow::bail!("Uso: PocoServer service set {selected} <valor>");
     }
     match selected {
         "disabled" => {
@@ -1053,7 +1053,7 @@ async fn service_set(global: &Global, input: &Input) -> anyhow::Result<i32> {
             config.password(Some(&value))?;
         }
         "env" => {
-            let Some(nested) = nested else { anyhow::bail!("Uso: OpenCode-Rodin service set env <chave> <valor>") };
+            let Some(nested) = nested else { anyhow::bail!("Uso: PocoServer service set env <chave> <valor>") };
             stop_service(&config).await?;
             let mut info = config.read()?;
             info.env.get_or_insert_with(Default::default).insert(value, nested);
@@ -1098,10 +1098,10 @@ async fn service_unset(global: &Global, input: &Input) -> anyhow::Result<i32> {
     let name = input.str("name");
     let selected = config_key(&key)?;
     if selected != "env" && name.is_some() {
-        anyhow::bail!("Uso: OpenCode-Rodin service unset {selected}");
+        anyhow::bail!("Uso: PocoServer service unset {selected}");
     }
     if selected == "env" && name.is_none() {
-        anyhow::bail!("Uso: OpenCode-Rodin service unset env <chave>");
+        anyhow::bail!("Uso: PocoServer service unset env <chave>");
     }
     if selected != "disabled" {
         stop_service(&config).await?;

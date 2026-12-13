@@ -480,7 +480,7 @@ impl App {
 
     /// The rendered status rows for the current session (empty when idle).
     pub(super) fn busy_lines(&self, _t: &Theme, _width: usize, _color: Rgba) -> Vec<SLine> {
-        // rodin fork: upstream-look TUI - no busy status line; the transcript's live
+        // pocoserver fork: upstream-look TUI - no busy status line; the transcript's live
         // "Thinking" row is the busy indicator (see transcript.rs thought groups).
         vec![]
     }

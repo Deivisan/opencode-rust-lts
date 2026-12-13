@@ -1,6 +1,6 @@
-# Rodin-only test run: workspace tests on ubuntu-22.04-arm (the POCO X7 Pro class runner).
+# PocoServer test run: workspace tests on ubuntu-22.04-arm (same architecture as the POCO X5 5G).
 # Dispatch-only; the full 3-platform matrix stays in test.yml for upstream parity checks.
-name: Test rodin
+name: Test pocoserver
 
 on:
   workflow_dispatch:
@@ -10,7 +10,7 @@ permissions:
 
 # A newer dispatch on the same ref supersedes a running one.
 concurrency:
-  group: test-rodin-${{ github.ref }}
+  group: test-pocoserver-${{ github.ref }}
   # false: três dispatches seguidos foram cancelados sem sucessor visível (2026-12-11);
   # um gate que já começou deve terminar. Supersessão manual continua possível pela UI.
   cancel-in-progress: false

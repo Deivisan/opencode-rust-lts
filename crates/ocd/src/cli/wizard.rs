@@ -422,10 +422,10 @@ mod tests {
         assert_eq!(format_shell_arg("a/b:c@d%e+f=g,h-i_j.k"), "a/b:c@d%e+f=g,h-i_j.k");
         assert_eq!(format_shell_arg(""), "''");
         assert_eq!(format_shell_arg("it's here"), "'it'\"'\"'s here'");
-        let line: Vec<String> = std::iter::once("OpenCode-Rodin".to_string()).chain((0..12).map(|i| format!("word{i:02}-xxxxxx"))).collect();
+        let line: Vec<String> = std::iter::once("PocoServer".to_string()).chain((0..12).map(|i| format!("word{i:02}-xxxxxx"))).collect();
         let wrapped = wrap_command(&line);
         assert_eq!(wrapped.len(), 3);
-        assert!(wrapped[0].starts_with("  $ OpenCode-Rodin word00-xxxxxx") && wrapped[0].ends_with(" \\"));
+        assert!(wrapped[0].starts_with("  $ PocoServer word00-xxxxxx") && wrapped[0].ends_with(" \\"));
         assert!(js_len(&wrapped[0]) <= 90);
         assert!(wrapped[1].starts_with("    word"));
     }
@@ -433,10 +433,10 @@ mod tests {
     #[test]
     fn introduction_completion_quit_without_colors() {
         assert_eq!(
-            render_introduction("OpenCode Rodin Rs", "2.2.2", Some("Interface de linha de comando do OpenCode Rodin Rs"), false),
-            "OpenCode Rodin Rs v2.2.2 · Wizard de comandos\nInterface de linha de comando do OpenCode Rodin Rs\nMonte um comando interativamente. Pressione Ctrl+C para cancelar.\n"
+            render_introduction("OpenCode PocoServer Rs", "2.2.2", Some("Interface de linha de comando do OpenCode PocoServer Rs"), false),
+            "OpenCode PocoServer Rs v2.2.2 · Wizard de comandos\nInterface de linha de comando do OpenCode PocoServer Rs\nMonte um comando interativamente. Pressione Ctrl+C para cancelar.\n"
         );
-        assert_eq!(render_completion(&s(&["OpenCode-Rodin", "models"]), false), "Comando pronto\n  $ OpenCode-Rodin models\n");
+        assert_eq!(render_completion(&s(&["PocoServer", "models"]), false), "Comando pronto\n  $ PocoServer models\n");
         assert_eq!(render_quit(false), "\nWizard cancelado.");
         assert_eq!(render_quit(true), "\n\x1b[31mWizard cancelado.\x1b[0m");
     }
@@ -445,7 +445,7 @@ mod tests {
     fn values_failing_the_parameter_parse_end_the_wizard() {
         let root = spec::root();
         let mut term = ScriptTerminal::new(&["y", "-", "1", "\r"], 100);
-        let end = run(&root, &s(&["stats", "--wizard"]), &s(&["OpenCode-Rodin", "stats"]), "2.2.2", false, &mut term);
+        let end = run(&root, &s(&["stats", "--wizard"]), &s(&["PocoServer", "stats"]), "2.2.2", false, &mut term);
         match end {
             End::Failed(e) => assert_eq!(
                 e.message(),
@@ -506,11 +506,11 @@ mod tests {
         let d = "\x1b[B";
         let keys = [d, d, d, d, "\r", d, d, d, "\r", "y", d, "\r", "\r"];
         let mut term = ScriptTerminal::new(&keys, 100);
-        assert_eq!(run(&root, &s(&["--wizard"]), &s(&["OpenCode-Rodin"]), "2.2.2", false, &mut term), End::Run(s(&["debug", "paths", "home"])));
+        assert_eq!(run(&root, &s(&["--wizard"]), &s(&["PocoServer"]), "2.2.2", false, &mut term), End::Run(s(&["debug", "paths", "home"])));
         let keys = ["y", "-x", "\r", "\r", "\r"];
         let mut term = ScriptTerminal::new(&keys, 100);
         let args = s(&["session", "import", "--wizard=true"]);
-        let end = run(&root, &args, &s(&["OpenCode-Rodin", "session", "import"]), "2.2.2", false, &mut term);
+        let end = run(&root, &args, &s(&["PocoServer", "session", "import"]), "2.2.2", false, &mut term);
         assert_eq!(end, End::Run(s(&["session", "import", "--directory=-x", ""])), "{}", term.out);
     }
 }

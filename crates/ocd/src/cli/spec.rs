@@ -227,14 +227,14 @@ fn with(mut a: Vec<Param>, b: Vec<Param>) -> Vec<Param> {
 
 /// The product name as shown to users, with spaces: prose, descriptions and `--version` name the product;
 /// command position (usage lines, the wizard's built command line, spawnable hints) uses [`CLI_NAME`].
-pub const DISPLAY_NAME: &str = "OpenCode Rodin Rs";
+pub const DISPLAY_NAME: &str = "OpenCode PocoServer Rs";
 /// The command token (`OPENCODE_CLI_NAME` build constant upstream): the name the shipped binary carries
-/// (`OpenCode-Rodin`), kept a single token so usage lines and completions stay runnable as printed.
-pub const CLI_NAME: &str = "OpenCode-Rodin";
+/// (`PocoServer`), kept a single token so usage lines and completions stay runnable as printed.
+pub const CLI_NAME: &str = "PocoServer";
 
-/// OpenCode Rodin Rs's own `upgrade` texts (upstream upgrades through an install method; it installs its GitHub releases).
-pub const UPGRADE_DESCRIPTION: &str = "Atualizar o OpenCode Rodin Rs para a última release do GitHub, ou para a versão indicada";
-pub const METHOD_DESCRIPTION: &str = "Ignorado: o OpenCode Rodin Rs instala apenas das suas releases do GitHub";
+/// OpenCode PocoServer Rs's own `upgrade` texts (upstream upgrades through an install method; it installs its GitHub releases).
+pub const UPGRADE_DESCRIPTION: &str = "Atualizar o OpenCode PocoServer Rs para a última release do GitHub, ou para a versão indicada";
+pub const METHOD_DESCRIPTION: &str = "Ignorado: o OpenCode PocoServer Rs instala apenas das suas releases do GitHub";
 pub const YES_DESCRIPTION: &str = "Substituir um build local sem perguntar (obrigatório sem terminal interativo)";
 
 pub const UPDATER_METHODS: &[&str] = &["curl", "npm", "pnpm", "bun", "yarn", "vp", "brew", "winget"];
@@ -268,7 +268,7 @@ pub fn root() -> Cmd {
         || string("session", "session").alias("s").desc("ID da sessão para continuar, ou criar se não existir").p();
     let mut root = cmd(
         CLI_NAME,
-        "Interface de linha de comando do OpenCode Rodin Rs",
+        "Interface de linha de comando do OpenCode PocoServer Rs",
         with(
             with(server_params(), permission_params()),
             vec![

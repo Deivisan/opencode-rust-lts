@@ -44,18 +44,18 @@ pub fn logo(t: &Theme, w: u16, h: u16) -> Vec<SLine> {
     if h < 12 {
         return vec![];
     }
-    // rodin fork branding: block glyphs "OpenCode" + accent text "RODIN" beside it.
-    let rodin = t.categorical(0, 500);
+    // pocoserver fork branding: block glyphs "OpenCode" + accent text "POCOSERVER" beside it.
+    let brand = t.categorical(0, 500);
     if w < 31 {
         return vec![SLine::new(vec![Seg::new(
-            "OpenCode Rodin",
+            "PocoServer",
             Style::default().fg(t.accent(500).tui()).add_modifier(Modifier::BOLD),
         )])];
     }
     if w < 53 {
         let mut out: Vec<SLine> = LOGO_LEFT[1..].iter().map(|l| SLine::new(logo_line(l, t, t.accent(500), false))).collect();
         out.extend(LOGO_CODE[1..].iter().map(|l| SLine::new(logo_line(l, t, t.text.base, true))));
-        out.push(SLine::new(vec![Seg::new("RODIN", Style::default().fg(rodin.tui()).add_modifier(Modifier::BOLD))]));
+        out.push(SLine::new(vec![Seg::new("POCOSERVER", Style::default().fg(brand.tui()).add_modifier(Modifier::BOLD))]));
         return out;
     }
     (0..4)
@@ -65,7 +65,7 @@ pub fn logo(t: &Theme, w: u16, h: u16) -> Vec<SLine> {
             segs.extend(logo_line(LOGO_CODE[i], t, t.text.base, true));
             segs.push(Seg::new(" ", Style::default()));
             if i == 2 {
-                segs.push(Seg::new("RODIN", Style::default().fg(rodin.tui()).add_modifier(Modifier::BOLD)));
+                segs.push(Seg::new("POCOSERVER", Style::default().fg(brand.tui()).add_modifier(Modifier::BOLD)));
             }
             SLine::new(segs)
         })
@@ -106,12 +106,12 @@ pub fn epilogue(session: Option<(&str, &str)>, updated_version: Option<&str>) ->
     }
     lines.push(String::new());
     if let Some(v) = updated_version {
-        lines.push(format!("  {dim}Rode {reset}{bold}OpenCode-Rodin{reset}{dim} para usar a {reset}{bold}{v}{reset}"));
+        lines.push(format!("  {dim}Rode {reset}{bold}PocoServer{reset}{dim} para usar a {reset}{bold}{v}{reset}"));
         lines.push(String::new());
     }
     if let Some((title, session_id)) = session {
         lines.push(format!("  {dim}{:<10}{reset}{bold}{title}{reset}", "Sessão"));
-        lines.push(format!("  {dim}{:<10}{reset}{bold}OpenCode-Rodin -s {session_id}{reset}", "Continuar"));
+        lines.push(format!("  {dim}{:<10}{reset}{bold}PocoServer -s {session_id}{reset}", "Continuar"));
         lines.push(String::new());
     }
     lines.join("\n")
@@ -123,7 +123,7 @@ mod tests {
     fn epilogue_format() {
         let e = super::session_epilogue("Fix bug", "ses_1");
         assert!(e.contains("\x1b[90mSessão    \x1b[0m\x1b[1mFix bug\x1b[0m"));
-        assert!(e.contains("Continuar \x1b[0m\x1b[1mOpenCode-Rodin -s ses_1"));
+        assert!(e.contains("Continuar \x1b[0m\x1b[1mPocoServer -s ses_1"));
         assert_eq!(e.lines().count(), 7);
     }
 }

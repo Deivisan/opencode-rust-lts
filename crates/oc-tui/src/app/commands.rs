@@ -278,7 +278,7 @@ impl App {
         v.push(cmd("opencode.settings", "Abrir configurações", "Sistema").slash("settings").suggested(true));
         v.push(cmd("opencode.status", "Ver status", "Sistema").slash("status"));
         if self.opts.updater.is_some() {
-            v.push(cmd("opencode.update", "Atualizar o rodin", "Sistema").slash("update"));
+            v.push(cmd("opencode.update", "Atualizar o PocoServer", "Sistema").slash("update"));
         }
         v.push(cmd("server.pair", "Parear dispositivo", "Sistema").slash("pair").aliases(&["web"]));
         if self.opts.service.is_some() {

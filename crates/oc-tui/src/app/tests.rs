@@ -147,17 +147,17 @@ fn home_wide_logo_and_prompt() {
     let mut a = app();
     let lines = render(&mut a, 100, 30);
     let joined = lines.join("\n");
-    // rodin fork branding: block glyphs "OpenCode" + text "RODIN" beside (row 3).
+    // pocoserver fork branding: block glyphs "OpenCode" + text "POCOSERVER" beside (row 3).
     assert!(joined.contains("█▀▀█ █▀▀█ █▀▀█ █▀▀▄ █▀▀▀ █▀▀█ █▀▀█ █▀▀█"), "{joined}");
-    assert!(joined.contains("RODIN"), "{joined}");
+    assert!(joined.contains("POCOSERVER"), "{joined}");
     assert!(contains(&lines, "┃  Pergunte qualquer coisa… \"Qual é a stack deste projeto?\""), "{joined}");
     assert!(contains(&lines, "┃  Build · Claude Sonnet 4.5 Anthropic"), "{joined}");
     assert!(contains(&lines, "╹▀▀▀"));
     assert!(contains(&lines, "shift+tab agentes  ctrl+p comandos"), "{joined}");
     assert!(contains(&lines, "2.0.26"));
-    // Logo is horizontally centered: 45 wide in 100 columns.
+    // Logo is horizontally centered: 50 wide in 100 columns.
     let row = lines.iter().find(|l| l.contains("█▀▀█ █▀▀█")).unwrap();
-    assert_eq!(row.chars().position(|c| c == '█').unwrap(), (100 - 45) / 2);
+    assert_eq!(row.chars().position(|c| c == '█').unwrap(), (100 - 50) / 2);
 }
 
 #[test]
@@ -167,7 +167,7 @@ fn home_narrow_stacked_logo() {
     let joined = lines.join("\n");
     assert!(joined.contains("█▀▀█ █▀▀█ █▀▀█ █▀▀▄"), "{joined}");
     assert!(joined.contains("█▀▀▀ █▀▀█ █▀▀█ █▀▀█"), "{joined}");
-    assert!(joined.contains("RODIN"), "{joined}");
+    assert!(joined.contains("POCOSERVER"), "{joined}");
     // Narrow: agent label and provider hidden.
     assert!(contains(&lines, "┃ Claude Sonnet 4.5"), "{joined}");
     assert!(!contains(&lines, "shift+tab agentes"));
@@ -203,7 +203,7 @@ fn prompt_footer_hints_can_be_hidden() {
 fn home_tiny_go_logo() {
     let mut a = app();
     let lines = render(&mut a, 20, 14);
-    assert!(contains(&lines, "OpenCode Rodin"));
+    assert!(contains(&lines, "PocoServer"));
 }
 
 #[test]
@@ -1053,7 +1053,7 @@ fn busy_row(lines: &[String]) -> String {
 
 #[test]
 fn busy_status_line_wide_and_narrow() {
-    // rodin fork: upstream-look - no busy status line; activity lives in the transcript.
+    // pocoserver fork: upstream-look - no busy status line; activity lives in the transcript.
     let mut a = app();
     let sid = busy_fixture(&mut a);
     let lines = render(&mut a, 100, 40);
@@ -1074,7 +1074,7 @@ fn busy_status_line_wide_and_narrow() {
 
 #[test]
 fn busy_status_replaces_the_live_thinking_row() {
-    // rodin fork: upstream-look - the live Thinking row lives in the transcript again.
+    // pocoserver fork: upstream-look - the live Thinking row lives in the transcript again.
     let mut a = app();
     a.config.set("session.verbosity", Some(json!("medium")));
     let sid = busy_fixture(&mut a);
@@ -1094,7 +1094,7 @@ fn busy_status_replaces_the_live_thinking_row() {
 
 #[test]
 fn busy_status_animated_spinner() {
-    // rodin fork: no busy status line to animate.
+    // pocoserver fork: no busy status line to animate.
     let mut a = app();
     a.config.set("animations", Some(json!(true)));
     busy_fixture(&mut a);

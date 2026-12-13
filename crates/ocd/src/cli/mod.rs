@@ -27,7 +27,7 @@ pub enum Outcome {
 
 #[derive(Debug, Clone)]
 pub struct Invocation {
-    /// `["OpenCode-Rodin", "auth", "list"]`
+    /// `["PocoServer", "auth", "list"]`
     pub path: Vec<String>,
     /// Handler key (`"run"`, `"auth list"`, `""` for the root).
     pub name: String,
@@ -357,7 +357,7 @@ pub fn emit(root: &Cmd, outcome: &Outcome) -> i32 {
             1
         }
         Outcome::Version => {
-            // The display name, not the command token: `OpenCode Rodin Rs v<build> (opencode <pin>)`.
+            // The display name, not the command token: `OpenCode PocoServer Rs v<build> (opencode <pin>)`.
             match crate::BUILD {
                 Some(build) => println!("{} (opencode {})", help::version(spec::DISPLAY_NAME, build, c), oc_util::version::VERSION),
                 None => println!("{}", help::version(spec::DISPLAY_NAME, oc_util::version::VERSION, c)),
@@ -435,11 +435,11 @@ mod tests {
             let path: Vec<String> = path.iter().map(|s| s.to_string()).collect();
             help::render(&root, &path, &path_globals(&root, &path), plain)
         };
-        let top = render(&["OpenCode-Rodin"]);
+        let top = render(&["PocoServer"]);
         assert!(top.lines().any(|l| l.trim_start().starts_with("auth ")), "{top}");
         assert!(!top.lines().any(|l| l.trim_start().starts_with("login ")), "{top}");
-        let (login, auth) = (render(&["OpenCode-Rodin", "login"]), render(&["OpenCode-Rodin", "auth", "login"]));
-        assert!(login.contains("OpenCode-Rodin login [flags] [<target>]"), "{login}");
+        let (login, auth) = (render(&["PocoServer", "login"]), render(&["PocoServer", "auth", "login"]));
+        assert!(login.contains("PocoServer login [flags] [<target>]"), "{login}");
         let sections = |h: &str| h[h.find("ARGUMENTOS").unwrap()..].to_string();
         assert_eq!(sections(&login), sections(&auth));
 
@@ -473,7 +473,7 @@ mod tests {
             other => panic!("{other:?}"),
         }
         let auth = root.subcommands.iter().find(|c| c.name == "auth").unwrap();
-        let path = vec!["OpenCode-Rodin".to_string(), "auth".to_string()];
+        let path = vec!["PocoServer".to_string(), "auth".to_string()];
         let text = help::render(&root, &path, &path_globals(&root, &path), help::Colors { on: false });
         assert!(!text.contains("logout"), "{text}");
         assert!(auth.find("logout").is_some());

@@ -1354,7 +1354,7 @@ impl Agent {
             "initialize" => {
                 let caps = params.get("clientCapabilities");
                 *self.caps.lock() = parse_caps(caps);
-                let mut auth = json!({"description": "Rode `OpenCode-Rodin auth login` no terminal", "name": "Entrar com OpenCode Rodin Rs", "id": AUTH_METHOD_ID});
+                let mut auth = json!({"description": "Rode `PocoServer auth login` no terminal", "name": "Entrar com OpenCode PocoServer Rs", "id": AUTH_METHOD_ID});
                 if caps.and_then(|c| c.pointer("/auth/terminal")).is_some_and(|t| t.as_bool().unwrap_or(!t.is_null())) {
                     auth["type"] = json!("terminal");
                     auth["args"] = json!(["--login"]);
@@ -3132,7 +3132,7 @@ pub async fn run(global: &Global, input: &Input) -> anyhow::Result<i32> {
         reason = exited => Some(format!("server exited unexpectedly ({reason})")),
     };
     if let Some(f) = failure {
-        crate::term::write_stderr(&format!("OpenCode-Rodin acp: {f}\n"));
+        crate::term::write_stderr(&format!("PocoServer acp: {f}\n"));
         std::process::exit(1);
     }
     std::process::exit(0);
